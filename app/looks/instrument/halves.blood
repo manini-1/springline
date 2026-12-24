@@ -85,10 +85,14 @@ priv fn one_half(
         hand: melting(mut v, "$name-hand", if told.hot { rgb_color(0xe8590c) } else { m.ink })
         lead: v.spring("$name-lead", if leads { 1.0 } else { 0.0 }, TURNING)
         known: v.spring("$name-known", if told.known { 1.0 } else { 0.0 }, TURNING), there: 1.0
-        even: v.spring("$name-even", told.even ?? told.left, FILLING), has_even: told.even.is_some()
+        even: v.spring("$name-even", in_steps(told.even ?? told.left), FILLING), has_even: told.even.is_some()
         sweep: SCALE_SWEEP
     }
 }
+
+/// In steps of half a percent. The pace mark moves on with every answer of the server, by far less than anyone
+/// can see, and each time a spring would draw for half a second.
+priv fn in_steps(part: f32) -> f32 { std.f32.round(part * 200.0) / 200.0 }
 
 priv fn half_thick(r: f32, lead: f32) -> f32 {
     r * (if is_small(r) { between(0.085, 0.14, lead) } else { between(0.052, 0.09, lead) })

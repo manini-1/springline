@@ -27,5 +27,6 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - A row that listens with `v.on_input` gets a Tab stop and swallows clicks. For hover use `is_rested`.
 - `Style.animate` slides things to a new place but never grows a box. What a row opens onto goes in a `drawer`.
 - Never time anything with an animation: `v.spring` draws 120 times a second until it settles. Use `sh.every`.
+- A spring on anything that follows the clock needs steps, or it draws for half a second with every answer.
 - What fills or rises when the panel or the window opens goes through `app/arrive.blood`, in every look.
 - One canvas takes a few hundred lines and triangles and silently drops the rest: give each larger drawing its own.

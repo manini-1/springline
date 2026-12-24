@@ -152,3 +152,34 @@ test "a changed figure is glided to in every look, and then nothing moves" {
         assert frames > 20
     }
 }
+
+test "answers in which only the time has moved on hardly make anything glide, in every look" {
+    for (_, look) in headroom.LOOKS {
+        for open in [Opened.Nothing, Opened.Limit { id: "codex..five_hour" }] {
+            let s = three_plans([40.0, 82.0, 20.0])
+            s.settings.look = look.clone()
+            s.page_waits = false
+            s.open = open.clone()
+            let t = Stage.open(move s)
+            while t.scene.wants_frame_now() { t.frame() }
+            // Ten seconds of five hours, eight times. A mark may take one small step meanwhile, and no more.
+            let glides: u64 = 0
+            for i in 1..9u64 {
+                let now = three_plans([40.0, 82.0, 20.0]).now ?? continue
+                for p in 0..now.plans.len() {
+                    for k in 0..now.plans[p].limits.len() {
+                        let before = now.plans[p].limits[k].elapsed ?? 0.5
+                        now.plans[p].limits[k].elapsed = .Some(before + i.to_f64() * 0.00055)
+                    }
+                }
+                t.s.now = .Some(move now)
+                t.s.at = 9_000 + i.to_i64() * 10
+                t.send(.Tick)
+                let frames: u64 = 0
+                while t.scene.wants_frame_now() { t.frame(); frames += 1; assert frames < 300 }
+                if frames > 2 { glides += 1 }
+            }
+            assert glides <= 2
+        }
+    }
+}
