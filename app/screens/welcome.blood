@@ -36,7 +36,8 @@ priv fn draw_welcome(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
                 let here = match s.source(agent) { .Some(source) => source.found, .None => false }
                 v.col_ix(i, ui.Box {}) { mut v =>
                     if i > 0 { divider(mut v, look, "l") }
-                    v.row("r", ui.Box { h: .Fixed(50.0), gap: 10.0, align: .Center }) { mut v =>
+                    v.row("r", ui.Box { h: .Fixed(50.0), gap: 12.0, align: .Center }) { mut v =>
+                        agent_icon(mut v, s, look, agent, 26.0)
                         v.col("w", ui.Box {}) { mut v =>
                             label(mut v, "a", agent.name(), BODY, SANS, look.ink)
                             label(

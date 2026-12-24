@@ -3,6 +3,7 @@ namespace headroom.app
 
 priv const PANEL_W: f32 = 320.0
 priv const PANEL_ROW: f32 = 50.0
+priv const PANEL_ICON: f32 = 14.0
 
 priv fn panel_height(s: State) -> f32 {
     let rows: f32 = 0.0
@@ -40,7 +41,7 @@ pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
                 let when = if limit.state is .Unknown { "No reading since" } else { limit.when(s.zone, s.at) }
                 let small = ui.Font.sized(SMALL, SANS)
                 // The time always shows whole. Long names give way to it.
-                let free = PANEL_W - 28.0 - 16.0 - v.measure_text(when, small)
+                let free = PANEL_W - 28.0 - PANEL_ICON - 21.0 - v.measure_text(when, small)
                 let name = fit_text(mut v, plan.name, BODY, SEMIBOLD, free * 0.7)
                 let left = free - v.measure_text(name, ui.Font.sized(BODY, SEMIBOLD))
                 v.stack("names", ui.Box { h: .Fixed(16.0) }) { mut v =>
@@ -49,18 +50,23 @@ pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
                         "${plan.name}, ${limit.title()}: ${headroom.percent_text(limit.used)} used. $when",
                         200.0, 16.0
                     )
-                    v.row("t", ui.Box { gap: 5.0, align: .Baseline }) { mut v =>
-                        label(mut v, "n", name, BODY, SEMIBOLD, look.ink)
-                        v.decorative()
-                        label(
-                            mut v, "k",
-                            fit_text(mut v, if pool == "" { kind } else { "$pool $kind" }, SMALL, SANS, left),
-                            SMALL, SANS, look.mute
-                        )
-                        v.decorative()
-                        v.space()
-                        label(mut v, "w", when, SMALL, SANS, ink)
-                        v.decorative()
+                    v.row("t", ui.Box { gap: 5.0, align: .Center }) { mut v =>
+                        agent_icon(mut v, s, look, plan.id, PANEL_ICON)
+                        v.row("w", ui.Box { gap: 5.0, align: .Baseline }) { mut v =>
+                            label(mut v, "n", name, BODY, SEMIBOLD, look.ink)
+                            v.decorative()
+                            label(
+                                mut v, "k",
+                                fit_text(
+                                    mut v, if pool == "" { kind } else { "$pool $kind" }, SMALL, SANS, left
+                                ),
+                                SMALL, SANS, look.mute
+                            )
+                            v.decorative()
+                            v.space()
+                            label(mut v, "w", when, SMALL, SANS, ink)
+                            v.decorative()
+                        }
                     }
                     v.decorative()
                 }

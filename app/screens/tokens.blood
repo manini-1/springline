@@ -91,7 +91,12 @@ priv fn draw_tokens(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
     v.row("legend", ui.Box { gap: 16.0, align: .Center }) { mut v =>
         for group in order {
             v.row_ix(group, ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
-                colour_dot(mut v, s.tint(look, usage.groups[group].key))
+                let key = usage.groups[group].key
+                colour_dot(mut v, s.tint(look, key))
+                // A letter on the same colour would only say it twice.
+                if s.icon_agent(key) is .Some(agent) && s.apps.contains(agent) {
+                    agent_icon(mut v, s, look, agent, 14.0)
+                }
                 label(mut v, "n", group_name(s.by, usage.groups[group].key), SMALL, SANS, look.ink)
             }
         }

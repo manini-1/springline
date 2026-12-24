@@ -13,6 +13,8 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - The toolbar, the sidebar, the menus and the settings window are AppKit, one file each in `app/mac/`. Blood draws the page beside the sidebar and leaves a hole (`Style.vibrancy`) where the system's own views show. `State.chrome` tells them what to show, `State.read` hears what someone did. A new command goes into `app/mac/commands.h` too.
 - Blood paints whatever has the keyboard as if it were pressed: `Look.ringed` makes that a focus ring.
 - Paths between packages are always full: `core/` is the package `headroom`. A subfolder adds nothing to a name.
+- An agent's icon comes from its app on this Mac, see `app/agent_icon.blood`. It is a trademark: never put one,
+  or a picture that shows one, into the repository, and never change its colours.
 - Text in the data file and in JSON never changes. `core/wire_tests.blood` pins it. A new column is a new migration.
 - Anything another program wrote goes through `core/bounds.blood` before arithmetic: overflow ends the program.
 - Lines stay under about 110 characters. Blood has no formatter.

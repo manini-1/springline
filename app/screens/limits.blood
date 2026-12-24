@@ -126,16 +126,19 @@ priv fn draw_limits(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
     for plan in now.plans {
         let glide = v.style(ui.Style { animate: look.glide })
         v.row("head-${plan.id.id()}", ui.Box {
-            style: glide, gap: 6.0, align: .Baseline
+            style: glide, gap: 6.0, align: .Center
             pad: ui.Insets { left: 12.0, top: 0.0, right: 12.0, bottom: 7.0 }
         }) { mut v =>
-            label(mut v, "n", plan.name, BODY, SEMIBOLD, look.ink)
-            label(mut v, "p", plan.plan, BODY, SANS, look.mute)
-            v.space()
-            label(
-                mut v, "f", read_when(s, plan), SMALL, SANS,
-                if is_stale(s, plan) { look.warn } else { look.mute }
-            )
+            agent_icon(mut v, s, look, plan.id, 16.0)
+            v.row("w", ui.Box { gap: 6.0, align: .Baseline }) { mut v =>
+                label(mut v, "n", plan.name, BODY, SEMIBOLD, look.ink)
+                label(mut v, "p", plan.plan, BODY, SANS, look.mute)
+                v.space()
+                label(
+                    mut v, "f", read_when(s, plan), SMALL, SANS,
+                    if is_stale(s, plan) { look.warn } else { look.mute }
+                )
+            }
         }
         let box = card(mut v, look, plan.id.id(), ui.Insets.xy(0.0, 2.0))
         if plan.limits.is_empty() {

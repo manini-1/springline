@@ -13,6 +13,15 @@ priv fn colour_dot(mut v: ui.View<Msg>, ink: ui.Color) {
     v.rect("dot", ui.Box { style: st, w: .Fixed(9.0), h: .Fixed(9.0) })
 }
 
+/// What stands for a group beside its name: an agent's icon, or else the group's colour in the chart.
+priv fn group_mark(mut v: ui.View<Msg>, s: State, look: Look, key: str) {
+    if s.icon_agent(key) is .Some(agent) {
+        agent_icon(mut v, s, look, agent, 16.0)
+    } else {
+        colour_dot(mut v, s.tint(look, key))
+    }
+}
+
 priv fn token_table(
     mut v: ui.View<Msg>, s: State, look: Look, usage: headroom.UsageReply, order: Vec<u64>, width: f32
 ) {
@@ -115,7 +124,7 @@ priv fn totals_table(
                 }) { mut v =>
                     v.on_click(.PickGroup { key: group.key.clone() })
                     v.describe(if s.picked == .Some(group.key.clone()) { ui.SELECTED } else { 0 }, "")
-                    colour_dot(mut v, s.tint(look, group.key))
+                    group_mark(mut v, s, look, group.key)
                     paragraph(mut v, "n", group_name(s.by, group.key), BODY, SANS, look.ink)
                 }
                 for cell in 1..6u64 {

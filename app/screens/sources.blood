@@ -69,7 +69,7 @@ priv fn source_tag(mut v: ui.View<Msg>, look: Look, key: str, head: str, basis: 
 priv fn source_details(mut v: ui.View<Msg>, s: State, look: Look, source: headroom.SourceInfo) {
     let come = v.style(ui.Style { fade_enter: true })
     v.col("more", ui.Box {
-        style: come, max_w: 680.0, pad: ui.Insets { left: 34.0, top: 2.0, right: 12.0, bottom: 14.0 }
+        style: come, max_w: 680.0, pad: ui.Insets { left: 72.0, top: 2.0, right: 12.0, bottom: 14.0 }
         gap: 10.0
     }) { mut v =>
         if source.error != "" { paragraph(mut v, "err", source.error, BODY, MEDIUM, look.warn) }
@@ -145,6 +145,7 @@ priv fn draw_sources(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
                         },
                         10.0, 10.0, 12.0, look.mute, 2
                     )
+                    agent_icon(mut v, s, look, source.id, 26.0)
                     v.col("n", ui.Box { min_w: (room.w - 130.0) * 0.4, gap: 2.0 }) { mut v =>
                         label(mut v, "a", source_title(source.id), BODY, SANS, look.ink)
                         label(

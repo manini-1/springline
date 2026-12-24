@@ -79,6 +79,11 @@ The first run reads every file there is, and after that only what is new in them
 their form in late 2026. The older ones give a reply's tokens and the thread's total, and a fork repeats
 its parent's, so `core/agents/codex.blood` tells replies apart by those figures.
 
+## Names and icons
+
+Claude, Codex, OpenCode and Antigravity belong to their makers, who have nothing to do with Headroom. Their icons
+aren't in this repository: macOS gives them from the apps on your Mac. Without the app you see a letter.
+
 ## What is kept
 
 Counts, times, model names and folder names, in `~/.headroom/headroom.db`. Tokens stay there for good, also
