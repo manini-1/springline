@@ -100,46 +100,98 @@ static void prepare(void) {
     }];
 }
 
-// The gauge from the app's icon, with a needle that follows the use.
-static NSImage *gauge(uint32_t level, uint32_t used) {
+// Headroom's own gauge, for when there is no agent to show.
+static NSImage *gauge(void) {
     NSImage *image = [NSImage imageWithSize:NSMakeSize(18, 16) flipped:NO drawingHandler:^BOOL(NSRect rect) {
-        NSPoint mid = NSMakePoint(9, 7.2);
         NSBezierPath *arc = [NSBezierPath bezierPath];
-        [arc appendBezierPathWithArcWithCenter:mid radius:6.6 startAngle:215 endAngle:-35 clockwise:YES];
+        [arc appendBezierPathWithArcWithCenter:NSMakePoint(9, 7.2) radius:6.6 startAngle:215 endAngle:-35
+                                     clockwise:YES];
         arc.lineWidth = 1.6;
         arc.lineCapStyle = NSLineCapStyleRound;
         [NSColor.blackColor setStroke];
         [arc stroke];
-        if (level != HEADROOM_UNKNOWN) {
-            double angle = (215 - 250 * MIN(used, 1000u) / 1000.0) * M_PI / 180;
-            NSBezierPath *needle = [NSBezierPath bezierPath];
-            [needle moveToPoint:mid];
-            [needle lineToPoint:NSMakePoint(mid.x + 3.6 * cos(angle), mid.y + 3.6 * sin(angle))];
-            needle.lineWidth = 1.6;
-            needle.lineCapStyle = NSLineCapStyleRound;
-            [needle stroke];
-        }
         return YES;
     }];
     image.template = YES;
     return image;
 }
 
-int32_t headroom_tray(const uint8_t *title, uint64_t len, uint32_t level, uint32_t used) {
+// An app's icon has air around it, a tenth of its size on each side. So its picture is larger than
+// what the eye sees, which is 16 points.
+static const CGFloat ICON = 20, SEEN = 16;
+
+// The icon that macOS gives for an app, unchanged and never a template, which would lose its colours.
+static NSImage *app_icon(NSString *path) {
+    NSImage *image = [[NSWorkspace.sharedWorkspace iconForFile:path] copy];
+    image.size = NSMakeSize(ICON, ICON);
+    image.template = NO;
+    return image;
+}
+
+// The same stand-in as in the window: a letter on the agent's colour.
+static NSImage *letter_tile(NSString *letter, NSArray<NSNumber *> *rgb) {
+    CGColorSpaceRef linear = CGColorSpaceCreateWithName(kCGColorSpaceLinearSRGB);
+    CGFloat parts[] = {rgb[0].doubleValue, rgb[1].doubleValue, rgb[2].doubleValue, 1};
+    CGColorRef fill = CGColorCreate(linear, parts);
+    NSColor *colour = [NSColor colorWithCGColor:fill];
+    CGColorRelease(fill);
+    CGColorSpaceRelease(linear);
+    return [NSImage imageWithSize:NSMakeSize(ICON, ICON) flipped:NO drawingHandler:^BOOL(NSRect rect) {
+        NSRect tile = NSInsetRect(rect, (ICON - SEEN) / 2, (ICON - SEEN) / 2);
+        [colour setFill];
+        [[NSBezierPath bezierPathWithRoundedRect:tile xRadius:SEEN / 4 yRadius:SEEN / 4] fill];
+        NSDictionary *look = @{
+            NSFontAttributeName: [NSFont systemFontOfSize:SEEN * 0.62 weight:NSFontWeightSemibold],
+            NSForegroundColorAttributeName: NSColor.whiteColor
+        };
+        NSSize size = [letter sizeWithAttributes:look];
+        [letter drawAtPoint:NSMakePoint(NSMidX(rect) - size.width / 2, NSMidY(rect) - size.height / 2)
+             withAttributes:look];
+        return YES;
+    }];
+}
+
+// A limit that runs low has an outlined warning sign after its figure, one that is used up a filled
+// one. The shape says it, since the menu bar has no colours of its own.
+static NSAttributedString *title_with_sign(NSString *title, NSString *sign) {
+    // Digits of one width, so that the item keeps its size while the figure changes.
+    NSFont *font = [NSFont monospacedDigitSystemFontOfSize:NSFont.systemFontSize weight:NSFontWeightRegular];
+    NSMutableAttributedString *text = [[NSMutableAttributedString alloc] initWithString:title];
+    if (sign.length) {
+        BOOL out = [sign isEqualToString:@"out"];
+        NSString *name = out ? @"exclamationmark.triangle.fill" : @"exclamationmark.triangle";
+        NSTextAttachment *mark = [NSTextAttachment new];
+        mark.image = [HeadroomSymbol(name, nil) imageWithSymbolConfiguration:
+            [NSImageSymbolConfiguration configurationWithPointSize:10 weight:NSFontWeightMedium]];
+        mark.image.template = YES;
+        [text appendAttributedString:[[NSAttributedString alloc] initWithString:@"\u2009"]];
+        [text appendAttributedString:[NSAttributedString attributedStringWithAttachment:mark]];
+    }
+    [text addAttribute:NSFontAttributeName value:font range:NSMakeRange(0, text.length)];
+    return text;
+}
+
+int32_t headroom_item(const uint8_t *json, uint64_t len) {
     if (!NSThread.isMainThread || !NSApp) return 0;
     @autoreleasepool {
         prepare();
+        NSData *data = [NSData dataWithBytes:json length:(NSUInteger)len];
+        NSDictionary<NSString *, id> *item = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
         if (!g_item) {
             g_item = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
             g_item.button.target = g_target;
             g_item.button.action = @selector(clicked:);
             [g_item.button sendActionOn:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown];
             g_item.button.imagePosition = NSImageLeading;
+            g_item.button.imageHugsTitle = YES;
         }
-        g_item.button.image = gauge(level, used);
-        NSString *words = HeadroomString(title, len);
-        g_item.button.title = words.length ? [@" " stringByAppendingString:words] : @"";
-        g_item.button.accessibilityLabel = words.length ? [@"Headroom, " stringByAppendingString:words] : @"Headroom";
+        NSString *app = item[@"app"], *letter = item[@"letter"], *said = item[@"said"];
+        NSImage *stand_in = letter.length ? letter_tile(letter, item[@"colour"]) : gauge();
+        g_item.button.image = app.length ? app_icon(app) : stand_in;
+        g_item.button.attributedTitle = title_with_sign(item[@"title"], item[@"sign"]);
+        g_item.button.toolTip = said.length ? said : @"Headroom";
+        NSString *label = said.length ? [@"Headroom, " stringByAppendingString:said] : @"Headroom";
+        g_item.button.accessibilityLabel = label;
     }
     return 1;
 }

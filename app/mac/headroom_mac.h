@@ -35,9 +35,8 @@ enum {
 // What the system wants. `side` is how much of the sidebar shows, `accent` the accent colour as 0xRRGGBB.
 uint32_t headroom_wishes(float *side, uint32_t *accent);
 
-enum { HEADROOM_FINE = 0, HEADROOM_LOW = 1, HEADROOM_OUT = 2, HEADROOM_UNKNOWN = 3 };
-// The menu bar item. `used` goes from 0 to 1000. Returns 0 when it is too early for one.
-int32_t headroom_tray(const uint8_t *title, uint64_t len, uint32_t level, uint32_t used);
+// The menu bar item, as the JSON of app/menu_bar_item.blood. Returns 0 when it is too early for one.
+int32_t headroom_item(const uint8_t *json, uint64_t len);
 
 // Dresses the main window: toolbar, sidebar material, menus, remembered place. Cheap to call again.
 void headroom_dress(void);

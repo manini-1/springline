@@ -30,28 +30,11 @@ priv fn find_apps() -> Map<headroom.Agent, str> needs { Mac } {
     apps
 }
 
-/// The menu bar item: a gauge, and what is left of one limit.
-priv fn show_tray(s: State, mut shown: str) needs { Mac } {
-    let (title, level, used) = match (s.now, s.tray_spot()) {
-        (.Some(now), .Some(spot)) => {
-            let limit = now.at_spot(spot)
-            let level: u32 = match limit.state {
-                .Fine => FINE
-                .Low => LOW
-                .Out => OUT
-                .Unknown => UNKNOWN
-            }
-            let left = if limit.state is .Unknown { "?" } else { headroom.left_text(limit.used) }
-            (
-                "${now.plans[spot.plan].name} $left left",
-                level, (limit.used * 10.0).to_i64().to_u32()
-            )
-        }
-        _ => (if s.is_first_start() { "Set up" } else { "" }, UNKNOWN, 0u32)
-    }
-    let said = "$title/$level/$used"
-    if said == shown { return }
-    if Mac.tray(title, level, used) == 1 { shown = said }
+/// Tells the Mac what the menu bar item shows, when that has changed.
+priv fn show_item(s: State, mut told: Option<MenuBarItem>) needs { Mac } {
+    let item = s.menu_bar_item()
+    if told == .Some(item.clone()) { return }
+    if Mac.item(std.json.encode(item)) == 1 { told = .Some(move item) }
 }
 
 /// Takes in what someone did in the toolbar, the menus and the settings window, and what the server

@@ -1,0 +1,71 @@
+namespace headroom.app
+
+priv fn limit_of(used: f64, state: headroom.State) -> headroom.NowLimit {
+    headroom.NowLimit { id: "x", kind: "five_hour", used, state, read_at: 0 }
+}
+
+/// A state whose menu bar item shows Codex with this one limit.
+priv fn shows(move limit: headroom.NowLimit) -> State {
+    let plan = headroom.NowPlan { id: .Codex, name: "Codex", limits: [move limit] }
+    State {
+        settings: headroom.Settings { setup: true, tray: .Codex }
+        now: .Some(headroom.Now { at: 1, plans: [move plan] })
+    }
+}
+
+test "the menu bar has the figure alone, and the words are in the tooltip" {
+    let item = shows(limit_of(38.0, .Fine)).menu_bar_item()
+    assert (item.title, item.said, item.sign) == ("+62%", "Codex, 62% left, 5-hour limit", "")
+}
+
+test "a limit that runs low or is used up has a sign, not only a figure" {
+    let low = shows(limit_of(82.0, .Low)).menu_bar_item()
+    assert (low.title, low.said, low.sign) == ("+18%", "Codex, 18% left, running low, 5-hour limit", "low")
+    let nearly = shows(limit_of(99.6, .Low)).menu_bar_item()
+    assert (nearly.title, nearly.sign) == ("<1%", "low")
+    let out = shows(limit_of(100.0, .Out)).menu_bar_item()
+    assert (out.title, out.said, out.sign) == ("0%", "Codex, 0% left, used up, 5-hour limit", "out")
+}
+
+test "what isn't known has no plus" {
+    let item = shows(limit_of(40.0, .Unknown)).menu_bar_item()
+    assert (item.title, item.said, item.sign) == ("?", "Codex, amount left unknown, 5-hour limit", "")
+}
+
+test "without an agent the item is Headroom's own" {
+    assert State {}.menu_bar_item() == MenuBarItem {}
+    let first = State { settings: headroom.Settings { setup: false } }.menu_bar_item()
+    assert first == MenuBarItem { title: "Set up", said: "Set up" }
+    let empty = State { now: .Some(headroom.Now { at: 1 }) }
+    assert empty.menu_bar_item() == MenuBarItem {}
+}
+
+test "the item has the agent's app, or else its letter and colour" {
+    let s = shows(limit_of(10.0, .Fine))
+    let blue = s.look().a1
+    let item = s.menu_bar_item()
+    assert (item.app, item.letter) == ("", "C")
+    assert item.colour == [blue.r, blue.g, blue.b]
+    s.apps.insert(.Codex, "/Applications/Some.app")
+    assert s.menu_bar_item().app == "/Applications/Some.app"
+}
+
+test "every choice in Settings shows the agent it names" {
+    let plans: Vec<headroom.NowPlan> = []
+    let used = 10.0
+    for agent in headroom.AGENTS {
+        let pool = if agent == .Antigravity { "gemini" } else { "" }
+        let limit = headroom.NowLimit { pool, ..limit_of(used, .Fine) }
+        plans.push(headroom.NowPlan { id: agent, name: agent.name(), limits: [move limit] })
+        used += 10.0
+    }
+    let s = State { now: .Some(headroom.Now { at: 1, plans }) }
+    let seen: Vec<str> = []
+    for (tray, _) in TRAY_CHOICES {
+        let msg = s.read("tray $tray") ?? { assert false; return }
+        let cmds = ui.Cmds.new<Msg>()
+        State.on(mut s, move msg, mut cmds)
+        seen.push(s.menu_bar_item().title.clone())
+    }
+    assert seen == ["+60%", "+90%", "+80%", "+70%", "+60%"]
+}

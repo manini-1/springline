@@ -3,7 +3,7 @@
 //
 // Reads one command a line from the file HEADROOM_DRIVE (a FIFO) and answers in HEADROOM_DRIVE.out:
 //   windows | click X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
-//   frames | size W H | tree | press LABEL | close | front | quit |
+//   item [FILE light|dark] (the menu bar's) | frames | size W H | tree | press LABEL | close | front | quit |
 //   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | notes |
 //   back [pop|settings] | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still|
 //   no-apps [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
@@ -315,6 +315,33 @@ static void act(NSArray<NSString *> *a) {
                     [(NSStatusBarButton *)b performClick:nil];
             }
     if ([c isEqual:@"frames"]) fprintf(g_out, "%d\n", atomic_load(&g_frames));
+    if ([c isEqual:@"item"])
+        for (NSWindow *v in NSApp.windows)
+            if ([NSStringFromClass(v.class) hasPrefix:@"NSStatusBar"]) {
+                NSView *b = v.contentView;
+                while (b && ![b isKindOfClass:NSStatusBarButton.class]) b = b.subviews.firstObject;
+                if (!b) continue;
+                NSStatusBarButton *button = (NSStatusBarButton *)b;
+                fprintf(g_out, "%.1f wide, tooltip \"%s\", read out as \"%s\"\n", NSWidth(button.bounds),
+                        button.toolTip.UTF8String, button.accessibilityLabel.UTF8String);
+                if (a.count < 3) continue;
+                // On nothing, as it would lie on a menu bar of that look.
+                NSAppearance *kept = button.appearance;
+                BOOL dark = [a[2] isEqual:@"dark"];
+                button.appearance = [NSAppearance
+                    appearanceNamed:dark ? NSAppearanceNameVibrantDark : NSAppearanceNameVibrantLight];
+                NSInteger wide = (NSInteger)ceil(NSWidth(button.bounds) * 2);
+                NSInteger high = (NSInteger)ceil(NSHeight(button.bounds) * 2);
+                NSBitmapImageRep *into = [[NSBitmapImageRep alloc]
+                    initWithBitmapDataPlanes:NULL pixelsWide:wide pixelsHigh:high bitsPerSample:8 samplesPerPixel:4
+                                    hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0
+                                bitsPerPixel:0];
+                into.size = button.bounds.size;
+                [button cacheDisplayInRect:button.bounds toBitmapImageRep:into];
+                button.appearance = kept;
+                NSData *png = [into representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+                [png writeToFile:a[1] atomically:YES];
+            }
     if ([c isEqual:@"shot"]) {
         // Only our own two windows go into the picture.
         FromArray shot = (FromArray)dlsym(RTLD_DEFAULT, "CGWindowListCreateImageFromArray");

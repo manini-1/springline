@@ -84,6 +84,9 @@ its parent's, so `core/agents/codex.blood` tells replies apart by those figures.
 Claude, Codex, OpenCode and Antigravity belong to their makers, who have nothing to do with Headroom. Their icons
 aren't in this repository: macOS gives them from the apps on your Mac. Without the app you see a letter.
 
+The menu bar shows the icon and what is left: `+18%` means that 18% of the limit is left. A warning sign
+means that it runs low, a filled one that it is used up. The tooltip has the words.
+
 ## What is kept
 
 Counts, times, model names and folder names, in `~/.headroom/headroom.db`. Tokens stay there for good, also

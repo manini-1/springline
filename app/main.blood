@@ -56,7 +56,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
     s.apps = find_apps()
     let _ = obey(mut s)
     // What the Mac was last told, because telling it again would redraw its views each time.
-    let told_tray = ""
+    let told_item: Option<MenuBarItem> = .None
     let told_chrome = ""
     let told_shown = true
     let zone_read_at = start
@@ -95,7 +95,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         if run_errands(mut s, mut runner) { changed = true }
         for ask in std.mem.replace(mut s.asks, []) { let _ = asks.send(ask.clone()) }
         if s.shown != told_shown { told_shown = s.shown; Mac.dock(if told_shown { 1 } else { 0 }) }
-        show_tray(s, mut told_tray)
+        show_item(s, mut told_item)
         if changed { runner.invalidate_all(); runner.wake_now() }
     }
     s.started_server

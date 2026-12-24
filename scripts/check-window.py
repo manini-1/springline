@@ -48,7 +48,12 @@ def walk(log):
     check(
         "the window opens on Limits", shows("Codex, 5-hour: 82% used", "Reading 4 sources"), drive("tree"),
     )
-    check("the menu bar shows the tightest limit", "Codex 18% left" in drive("title"), drive("title"))
+    said = "Codex, 18% left, running low, 5-hour limit"
+    check("the menu bar shows the tightest limit", drive("title").startswith("+18%"), drive("title"))
+    check(
+        "its tooltip and VoiceOver have the words",
+        f'tooltip "{said}", read out as "Headroom, {said}"' in drive("item"), drive("item"),
+    )
 
     # An animation that times something draws the window 120 times a second for as long as it lasts.
     drive("size 1060 740", "move 900 60", "key-window", "wait 1")
