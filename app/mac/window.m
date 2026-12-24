@@ -154,6 +154,20 @@ void headroom_show(const uint8_t *json, uint64_t len) {
     }
 }
 
+void headroom_settle(void) {
+    static NSTimer *still;
+    if (!NSThread.isMainThread || !g_window) return;
+    @autoreleasepool {
+        if (!still) {
+            still = [NSTimer timerWithTimeInterval:DBL_MAX repeats:YES block:^(NSTimer *t) {
+                HeadroomDropSpares(g_window);
+            }];
+            [NSRunLoop.mainRunLoop addTimer:still forMode:NSRunLoopCommonModes];
+        }
+        still.fireDate = [NSDate dateWithTimeIntervalSinceNow:1];
+    }
+}
+
 void headroom_veil(uint32_t on) {
     static int turn;
     int mine = ++turn;

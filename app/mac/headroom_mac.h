@@ -45,6 +45,8 @@ int32_t headroom_item(const uint8_t *json, uint64_t len);
 
 // Dresses the main window: toolbar, sidebar material, menus, remembered place. Cheap to call again.
 void headroom_dress(void);
+// Called on every turn. Once they stop for a second, nothing moves, and the window gives memory back.
+void headroom_settle(void);
 
 // The menu bar item's panel, see stage.m. It grows out of the item: `at` has its left, bottom, width and
 // height on the screen, then the left, top and side of where the item's icon comes to rest in it, from the

@@ -2,6 +2,7 @@
 // names come from looking at version 0.0.21. When a name changes, the app still runs, but without the
 // system's toolbar and sidebar, and a line in the log says why.
 #import "shared.h"
+#import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 
 static NSString *const DRAWING = @"UiMetal", *const PANEL = @"Ui";
@@ -16,6 +17,18 @@ NSView *HeadroomDrawing(NSWindow *window) {
         NSLog(@"headroom: no view named %@… in the window \"%@\". Has Blood changed?", DRAWING, window.title);
     }
     return nil;
+}
+
+// Blood lets the system keep three pictures as large as the window, so that motion never waits for a free one.
+// Here that's 12 MB each, and while nothing moves only the one on screen is of use. The system lets go of the
+// others when their size changes, if only for a moment, and makes new ones for the next motion in 2 ms.
+void HeadroomDropSpares(NSWindow *window) {
+    CALayer *layer = HeadroomDrawing(window).layer;
+    if (![layer isKindOfClass:CAMetalLayer.class]) return;
+    CAMetalLayer *pictures = (CAMetalLayer *)layer;
+    CGSize size = pictures.drawableSize;
+    pictures.drawableSize = CGSizeMake(1, 1);
+    pictures.drawableSize = size;
 }
 
 // Calls `ready` with each of Blood's panels right before it first comes up, when nobody can see it yet.

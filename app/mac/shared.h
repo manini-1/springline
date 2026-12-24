@@ -82,6 +82,7 @@ void HeadroomUpdateSettings(void);
 
 // blood_views.m
 NSView *_Nullable HeadroomDrawing(NSWindow *window);
+void HeadroomDropSpares(NSWindow *window);
 void HeadroomBeforePanel(void (^ready)(NSWindow *panel));
 void HeadroomPassClicks(NSView *drawing, BOOL (^through)(NSView *view, NSPoint point));
 

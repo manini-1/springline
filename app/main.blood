@@ -72,6 +72,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         { mut s, move msg, mut cmds => State.on(mut s, move msg, mut cmds) }
     ) {
         Mac.dress()
+        Mac.settle()
         s.catches_up = false
         let (was_old, had_panel) = (is_old, !(s.panel is .Closed))
         let changed = take_in(mut s, news)
