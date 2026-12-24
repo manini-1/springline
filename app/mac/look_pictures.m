@@ -52,6 +52,52 @@ static void draw_air(NSRect r, const Plan *plans, NSUInteger n, BOOL dark) {
     }
 }
 
+static double needle_turn(double left) { return (225 - 270 * left) * M_PI / 180; }
+
+static void draw_gauge(NSPoint mid, double r, Plan plan, BOOL dark) {
+    NSRect round = NSMakeRect(mid.x - r, mid.y - r, 2 * r, 2 * r);
+    [[NSColor colorWithSRGBRed:0.62 green:0.63 blue:0.66 alpha:1] setFill];
+    [[NSBezierPath bezierPathWithOvalInRect:round] fill];
+    [(dark ? [NSColor colorWithSRGBRed:0.07 green:0.07 blue:0.08 alpha:1] : NSColor.whiteColor) setFill];
+    [[NSBezierPath bezierPathWithOvalInRect:NSInsetRect(round, 1, 1)] fill];
+    NSBezierPath *arc = [NSBezierPath bezierPath];
+    [arc appendBezierPathWithArcWithCenter:mid radius:r * 0.68 startAngle:225 endAngle:225 - 270 * plan.left
+                                 clockwise:YES];
+    arc.lineWidth = r * 0.18;
+    [(plan.left < 0.2 ? NSColor.systemOrangeColor : plan.colour) setStroke];
+    if (plan.left > 0) [arc stroke];
+    NSBezierPath *needle = [NSBezierPath bezierPath];
+    double turn = needle_turn(plan.left);
+    [needle moveToPoint:mid];
+    [needle lineToPoint:NSMakePoint(mid.x + cos(turn) * r * 0.7, mid.y + sin(turn) * r * 0.7)];
+    needle.lineWidth = MAX(1, r * 0.08);
+    [(dark ? NSColor.whiteColor : NSColor.blackColor) setStroke];
+    [needle stroke];
+    [plan.colour setFill];
+    [rounded(NSMakeRect(mid.x - r * 0.26, mid.y - r * 0.26, r * 0.52, r * 0.52), r * 0.12) fill];
+}
+
+// A large gauge for the first plan, and small ones for the others.
+static void draw_instrument(NSRect r, const Plan *plans, NSUInteger n, BOOL dark) {
+    NSColor *top = [NSColor colorWithSRGBRed:0.20 green:0.21 blue:0.24 alpha:1];
+    NSColor *foot = [NSColor colorWithSRGBRed:0.11 green:0.12 blue:0.13 alpha:1];
+    if (!dark) {
+        top = [NSColor colorWithSRGBRed:0.95 green:0.95 blue:0.94 alpha:1];
+        foot = [NSColor colorWithSRGBRed:0.85 green:0.85 blue:0.84 alpha:1];
+    }
+    [[[NSGradient alloc] initWithStartingColor:foot endingColor:top] drawInRect:r angle:90];
+    if (!n) return;
+    NSUInteger first = 0;
+    for (NSUInteger i = 1; i < n; i++) if (plans[i].left < plans[first].left) first = i;
+    draw_gauge(NSMakePoint(NSMinX(r) + (n > 1 ? 26 : NSWidth(r) / 2), NSMidY(r)), 19, plans[first], dark);
+    double y = NSMidY(r) + 14 * (MIN(n, 4) - 2) / 2.0;
+    for (NSUInteger i = 0; i < MIN(n, 4); i++) {
+        if (i == first) continue;
+        draw_gauge(NSMakePoint(NSMaxX(r) - 17, y), 6, plans[i], dark);
+        y -= 14;
+    }
+}
+
 @implementation HeadroomLookTile {
     NSString *_name;
 }
@@ -97,6 +143,7 @@ static void draw_air(NSRect r, const Plan *plans, NSUInteger n, BOOL dark) {
     [NSGraphicsContext saveGraphicsState];
     [rounded(r, 6) addClip];
     if ([_name isEqual:@"air"]) draw_air(r, plans, n, dark);
+    else if ([_name isEqual:@"instrument"]) draw_instrument(r, plans, n, dark);
     else draw_classic(r, plans, n);
     [NSGraphicsContext restoreGraphicsState];
     NSBezierPath *edge = rounded(on ? NSInsetRect(r, -2.5, -2.5) : NSInsetRect(r, -0.25, -0.25), on ? 8.5 : 6);

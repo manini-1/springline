@@ -78,29 +78,31 @@ def glass():
         drive("auto")
 
 
-def motion(is_open):
+def motion(is_open, look):
     """The panel grows out of the item, comes to rest and leaves nothing behind. Leaves it open."""
     parts = ("Headroom icon", "Headroom limits", "Headroom shadow")
     left = lambda: [w for w in parts if f'"{w}" visible 1' in drive("windows")]
     with tempfile.TemporaryDirectory(prefix="headroom-film-") as d:
-        drive(f"film {d} 2200", "tray")
+        drive(f"film {d} 3600", "tray")
         check("the menu bar item opens its panel", until(is_open), drive("windows"))
         check("the item's icon is in the panel", drive("icon").strip() == "panel", drive("icon"))
-        time.sleep(2.6)
+        time.sleep(4.0)
         # The app itself writes the pictures, which takes it a while and would count as its work below.
         count, seen = -1, []
         while len(seen) != count:
             count = len(seen)
             time.sleep(0.5)
             seen = sorted(pathlib.Path(d).glob("*.png"))
-        rest = [p for p in seen if int(p.name[:4]) >= 1700]
+        # Taking pictures holds the app up, by up to a second. So when it rests is not to be seen here.
+        rest = [p for p in seen if int(p.name[:4]) >= 3200]
         check("it shows its way there", len(seen) > len(rest) + 10, len(seen))
         moves = [b.name for a, b in zip(rest, rest[1:]) if a.read_bytes() != b.read_bytes()]
-        check("it comes to rest", rest and not moves, moves)
-    before = cpu_seconds()
+        check(f"{look} comes to rest", rest and not moves, moves)
+    before, drawn = cpu_seconds(), int(drive("frames"))
     time.sleep(10)
-    share = (cpu_seconds() - before) * 10
-    check("while it is open and nothing moves the app takes less than 2% of a processor", share < 2, share)
+    share, drawn = (cpu_seconds() - before) * 10, int(drive("frames")) - drawn
+    check(f"while {look} is open it only draws what the clock changes", drawn < 40, drawn)
+    check(f"while {look} is open and nothing moves the app takes less than 2% of a processor", share < 2, share)
     drive("tray")
     check("it closes and leaves nothing behind", until(lambda: not left()), left())
     check("the icon is back in the menu bar", drive("icon").strip() == "menu bar", drive("icon"))
@@ -120,7 +122,7 @@ def panel():
     is_open = lambda: '"Headroom limits" visible 1' in drive("windows")
     is_lit = lambda: drive("lit").strip() == "lit"
     new = int(platform.mac_ver()[0].split(".")[0]) >= 27
-    motion(is_open)
+    motion(is_open, "Classic")
     # Only from macOS 27 on does the menu bar say so.
     if new:
         check("the item stays lit while the panel is open", is_lit(), drive("lit"))
@@ -239,7 +241,7 @@ def walk(log):
     check("and so is a switch", sent('"alert_back":false'), log.read_text()[-400:])
 
     drive("use Auto")
-    air(log)
+    looks(log)
 
     drive("menu Refresh Limits")
     busy = drive("item-menu")
@@ -249,8 +251,9 @@ def walk(log):
     check("and can again after it", again, drive("item-menu"))
 
 
-def air(log):
-    """The look can be changed at once, and Air's panel and page work like Classic's."""
+def looks(log):
+    """The look can be changed at once, and the panel and the page of the others work like Classic's."""
+    shows = lambda *words: until(lambda: all(w in drive("tree") for w in words))
     drive("menu Limits", "use Air")
     saved = until(lambda: '"look":"air"' in log.read_text())
     check("another look is saved", saved, log.read_text()[-400:])
@@ -260,7 +263,15 @@ def air(log):
     drive(f"press {limit[1]}" if limit else "tree", "wait 1")
     check("a limit shows its way through the sky", "At this pace" in drive("tree"), drive("tree"))
     is_open = lambda: '"Headroom limits" visible 1' in drive("windows")
-    motion(is_open)
+    motion(is_open, "Air")
+    drive("tray")
+    until(lambda: not is_open())
+
+    drive("use Instrument")
+    limit = re.search(r'AXButton "(Codex, Weekly: 73% left[^"]*)"', drive("tree"))
+    drive(f"press {limit[1]}" if limit else "tree")
+    check("Instrument turns its large gauge to another limit", shows("Codex, weekly"), drive("tree"))
+    motion(is_open, "Instrument")
     drive("tray")
     until(lambda: not is_open())
 

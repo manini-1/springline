@@ -1,0 +1,89 @@
+/// The strip of paper under the large gauge, on which its needle has written: from full at the left, through
+/// now, to where today's pace leads.
+namespace headroom.app
+
+priv const PAPER_H: f32 = 76.0
+/// Room inside the paper's edges.
+priv const PAPER_PAD: f32 = 9.0
+/// The paper and the times under it.
+priv const RECORD_H: f32 = PAPER_H + 20.0
+
+/// Where a moment and a percentage used are on a strip that is `w` wide.
+@derive(Copy) pub struct Paper { start: i64, end: i64, w: f32 }
+
+pub fn Paper.x(p: Paper, at: i64) -> f32 {
+    let part = ((at - p.start).to_f64() / (p.end - p.start).to_f64()).to_f32()
+    PAPER_PAD + std.num.clamp(part, 0.0, 1.0) * (p.w - 2.0 * PAPER_PAD)
+}
+
+pub fn Paper.pt(p: Paper, at: i64, used: f64) -> ui.canvas.Pt {
+    let gone = (std.num.clamp(used, 0.0, 100.0) / 100.0).to_f32()
+    ui.canvas.Pt.new(p.x(at), PAPER_PAD + gone * (PAPER_H - 2.0 * PAPER_PAD))
+}
+
+/// Draws a limit's strip, or nothing on it while its window isn't known.
+priv fn record(
+    mut v: ui.View<Msg>, s: State, pal: Palette, m: Metal, agent: headroom.Agent, told: headroom.NowLimit, w: f32
+) {
+    let st = v.style(ui.Style { radius: 9.0, border_w: 0.75, border: .Some(m.rim_b), ..sheen(m.face_a, m.face_b) })
+    v.stack("record", ui.Box { w: .Fixed(w), h: .Fixed(RECORD_H) }) { mut v =>
+        v.rect("paper", ui.Box { style: st, w: .Fixed(w), h: .Fixed(PAPER_H) })
+        let .Some((start, end)) = window_of(told) else { return }
+        let p = Paper { start, end, w }
+        let now = std.num.clamp(s.at, start, end)
+        let hot = told.state is .Low | .Out
+        let own = if hot { rgb_color(0xf08a1a) } else { pal.agent_tint(agent) }
+        let ink = if told.state is .Unknown { m.mute } else { own }
+        v.canvas_static("line", ui.Size { w, h: PAPER_H }) { mut c =>
+            let grid = ui.canvas.StrokeStyle { width: 1.0, ink: m.groove }
+            for part in [0.0f64, 50.0, 100.0] { c.line(p.pt(start, part), p.pt(end, part), grid) }
+            c.line(p.pt(now, 0.0), p.pt(now, 100.0), ui.canvas.StrokeStyle { width: 1.0, ink: m.mute })
+            let even = ui.canvas.StrokeStyle { width: 1.0, ink: m.mute, dash_period: 4.0, dash_duty: 0.35 }
+            dashes(mut c, p.pt(start, 0.0), p.pt(end, 100.0), even)
+            let st = ui.canvas.StrokeStyle { width: 2.0, ink, caps: ui.CAP_ROUND }
+            let line = used_so_far(told, start, now)
+            for i in 1..line.len() { c.line(p.pt(line[i - 1].0, line[i - 1].1), p.pt(line[i].0, line[i].1), st) }
+            if pace_end(told) is .Some((at, used)) {
+                dashes(mut c, p.pt(now, told.used), p.pt(at, used), ui.canvas.StrokeStyle {
+                    dash_period: 7.0, dash_duty: 0.45, ..st
+                })
+            }
+            // Where the pen is now.
+            c.arc(p.pt(now, told.used), 1.75, 0.0, 6.283, ui.canvas.StrokeStyle { width: 3.5, ink })
+        }
+        record_times(mut v, s, m, p, told, now)
+    }
+    v.decorative()
+}
+
+/// Each time under its own place on the paper. One that has no room beside those that matter more is left out.
+priv fn record_times(mut v: ui.View<Msg>, s: State, m: Metal, p: Paper, told: headroom.NowLimit, now: i64) {
+    let taken: Vec<(f32, f32)> = []
+    let words = [
+        ("end", "Resets ${headroom.day_text(s.zone, p.end, s.at)}", p.x(p.end), 1.0f32, m.mute)
+        ("now", "Now", p.x(now), 0.5, m.ink)
+        ("start", headroom.when_text(s.zone, p.start, s.at), p.x(p.start), 0.0, m.mute)
+    ]
+    v.stack("times", ui.Box { w: .Fixed(p.w), h: .Fixed(RECORD_H) }) { mut v =>
+        for (_, text, x, lean, ink) in words {
+            let w = v.measure_text(text, ui.Font.sized(SMALL, SANS)) + 2.0
+            let left = std.num.clamp(x - w * lean, 2.0, std.num.max(p.w - w - 2.0, 2.0))
+            if taken.any({ t => left < t.1 + 8.0 && left + w + 8.0 > t.0 }) { continue }
+            taken.push((left, left + w))
+            let at = ui.Rect.new(left, PAPER_H + 4.0, w, 14.0)
+            let _ = v.paint_text(text, ui.PaintText { at, color: ink, font: ui.Font.aligned(SMALL, SANS, .Left) })
+        }
+    }
+}
+
+/// Every piece of a line begins its dashes anew, so each dash is a line of its own.
+priv fn dashes(mut c: ui.canvas.Ctx, a: ui.canvas.Pt, b: ui.canvas.Pt, st: ui.canvas.StrokeStyle) {
+    let n = std.num.max((ui.canvas.Pt.dist(a, b) / st.dash_period).to_u64(), 1)
+    let (dx, dy) = ((b.x - a.x) / n.to_f32(), (b.y - a.y) / n.to_f32())
+    for i in 0..n {
+        let k = i.to_f32()
+        let from = ui.canvas.Pt.new(a.x + dx * k, a.y + dy * k)
+        let to = ui.canvas.Pt.new(from.x + dx * st.dash_duty, from.y + dy * st.dash_duty)
+        c.line(from, to, ui.canvas.StrokeStyle { width: st.width, ink: st.ink, caps: ui.CAP_ROUND })
+    }
+}

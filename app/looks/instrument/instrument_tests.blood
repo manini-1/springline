@@ -1,0 +1,57 @@
+namespace headroom.app
+
+test "words on the plate and on a gauge's face can be read" {
+    for dark in [false, true] {
+        for strong in [false, true] {
+            let m = Metal.make(Palette.make(System { dark, contrast: strong }), strong)
+            for back in [m.plate_a, m.plate_b, m.face_a, m.face_b] {
+                for ink in [m.ink, m.mute, m.warn] { assert contrast(ink, back) >= 4.5 }
+            }
+        }
+    }
+}
+
+test "the needle goes over the top from the lower left to the lower right" {
+    let r: f32 = 100.0
+    let (empty, half, full) = (needle_angle(0.0), needle_angle(0.5), needle_angle(1.0))
+    let (a, b, c) = (on_dial(r, empty, r), on_dial(r, half, r), on_dial(r, full, r))
+    assert a.x < r && a.y > r
+    assert std.f32.abs(b.x - r) < 0.1 && b.y < 1.0
+    assert c.x > r && std.f32.abs(c.y - a.y) < 0.2
+    // The stops hold, whatever the figure.
+    assert needle_angle(-5.0) > empty - 0.2 && needle_angle(9.0) < full + 0.2
+}
+
+test "the drums show a figure as it is, and the tens only turn with the last of the ones" {
+    for n in 0..101i64 {
+        for (unit, digit) in [(1.0f32, n % 10), (10.0, n / 10 % 10), (100.0, n / 100)] {
+            assert drum_turn(n.to_f32(), unit) == std.f32.floor(drum_turn(n.to_f32(), unit))
+            assert drum_turn(n.to_f32(), unit).to_i64() % 10 == digit
+        }
+    }
+    assert drum_turn(38.5, 10.0) == 3.0
+    assert std.f32.abs(drum_turn(39.5, 10.0) - 3.5) < 0.001
+}
+
+test "the pen's line begins at full, sinks as the limit is used, and stays on the paper" {
+    let p = Paper { start: 1_000, end: 2_000, w: 300.0 }
+    let (first, last) = (p.pt(1_000, 0.0), p.pt(2_000, 100.0))
+    assert first.x == PAPER_PAD && first.y == PAPER_PAD
+    assert last.x == 300.0 - PAPER_PAD && last.y == PAPER_H - PAPER_PAD
+    let beyond = p.pt(9_000, 250.0)
+    assert beyond.x == last.x && beyond.y == last.y
+}
+
+test "the large gauge shows the limit that someone opens, and otherwise the one to worry about first" {
+    let s = three_plans([40.0, 82.0, 20.0])
+    s.settings.look = "instrument"
+    s.open = .Tightest
+    let view = s.overview()
+    assert view.hero == .Some(1)
+    assert s.hero_limit(view) == .Some((1, view.plans[1].first ?? 9))
+    let opened = view.plans[2].limits[1].id.clone()
+    s.open = .Limit { id: opened }
+    assert s.hero_limit(view) == .Some((2, 1))
+    s.open = .Nothing
+    assert s.hero_limit(view) == .Some((1, view.plans[1].first ?? 9))
+}

@@ -1,0 +1,42 @@
+/// What Instrument is made of: brushed metal, a light or a dark face, and ink on it.
+namespace headroom.app
+
+@derive(Copy)
+pub struct Metal {
+    /// The plate that the gauges sit in, from its top to its foot, and what is written on it.
+    pub plate_a: ui.Color, pub plate_b: ui.Color
+    pub ink: ui.Color, pub mute: ui.Color, pub warn: ui.Color
+    /// The ring around a gauge, its face, and the groove that the scale fills.
+    pub rim_a: ui.Color, pub rim_b: ui.Color, pub face_a: ui.Color, pub face_b: ui.Color, pub groove: ui.Color
+    /// Light comes from the scale only where nobody asked for more contrast.
+    pub glows: bool, pub dark: bool
+}
+
+pub fn Metal.make(pal: Palette, strong: bool) -> Metal {
+    let (ink, mute, warn): (u32, u32, u32) = match (pal.dark, strong) {
+        (true, true) => (0xffffff, 0xffffff, 0xffc46b)
+        (true, false) => (0xf4f2ec, 0xb4b4ba, 0xffb45c)
+        (false, true) => (0x000000, 0x1c1d20, 0x7d3800)
+        (false, false) => (0x1c1d20, 0x54555b, 0x8f3d00)
+    }
+    let (plate_a, plate_b, rim_a, rim_b, face_a, face_b): (u32, u32, u32, u32, u32, u32) = if pal.dark {
+        (0x34363c, 0x1d1e22, 0x8d919b, 0x24262b, 0x17181c, 0x0b0c0e)
+    } else {
+        (0xf3f3f1, 0xdededb, 0xffffff, 0xa5a6a9, 0xfffffc, 0xf1f0ea)
+    }
+    let groove: u32 = match (pal.dark, strong) {
+        (true, true) => 0x55585f, (true, false) => 0x2b2d33, (false, true) => 0xb4b3ab, (false, false) => 0xdcdbd4
+    }
+    Metal {
+        plate_a: rgb_color(plate_a), plate_b: rgb_color(plate_b), rim_a: rgb_color(rim_a), rim_b: rgb_color(rim_b)
+        face_a: rgb_color(face_a), face_b: rgb_color(face_b), groove: rgb_color(groove), ink: rgb_color(ink)
+        mute: rgb_color(mute), warn: rgb_color(warn), glows: !strong, dark: pal.dark
+    }
+}
+
+pub fn State.metal(s: State, pal: Palette) -> Metal { Metal.make(pal, s.system.contrast) }
+
+/// From light above to dark below, or the other way round for an edge that turns inwards.
+priv fn sheen(from: ui.Color, to: ui.Color) -> ui.Style {
+    ui.Style { bg: .Some(from), gradient: .Some(ui.Gradient { from, to, vertical: true }) }
+}

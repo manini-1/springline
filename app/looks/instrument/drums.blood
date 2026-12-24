@@ -1,0 +1,81 @@
+/// A figure on drums, like a mileage counter's: a digit rolls on while the one after it goes from nine to nought.
+namespace headroom.app
+
+/// How the drums roll to a new figure. The first one is there at once.
+priv const ROLL: ui.motion.Token = ui.motion.Token {
+    enter: ui.motion.Spring { duration: 0.7, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.7, bounce: 0.0 }
+}
+
+priv fn drum_width(h: f32) -> f32 { h * 0.68 }
+
+/// How far the drum for `unit` has turned at `n`. The tens only move in the last tenth of the ones.
+priv fn drum_turn(n: f32, unit: f32) -> f32 {
+    if unit == 1.0 { return n }
+    let base = std.f32.floor(n / unit)
+    base + std.num.max(n - base * unit - (unit - 1.0), 0.0)
+}
+
+/// Draws a limit's figure as `18%`, `<1%` or, when nobody knows it, two dashes. `h` is a drum's height.
+priv fn drums(mut v: ui.View<Msg>, limit: LimitView, h: f32) {
+    let figure = limit.left_text.replace(" left", "")
+    let rolls = !(limit.state is .Unknown) && !figure.contains("<")
+    let whole = if rolls { (std.num.parse_i64(figure.replace("%", "")) catch { _ => 0 }).to_f32() } else { 0.0 }
+    let n = v.spring("said", whole, ROLL)
+    // So close to a whole figure it has come to rest.
+    if std.f32.abs(n - whole) < 0.04 { n = whole }
+    let digits: u64 = if rolls && std.num.max(n, whole) > 99.0 { 3 } else { 2 }
+    // Three of them are smaller, to stay clear of the scale's own figures.
+    let room = h
+    let h = if digits == 3 { h * 0.8 } else { h }
+    v.row("drums", ui.Box { w: .Hug, h: .Fixed(room), gap: 2.0, align: .Center }) { mut v =>
+        for d in 0..digits + 1 {
+            drum(mut v, d, h) { mut v =>
+                let w = drum_width(h)
+                if d == digits {
+                    drum_text(mut v, "%", 0.0, w, h, h * 0.5, rgb_color(0xc4c4ca))
+                } else if !rolls {
+                    let sign = if limit.state is .Unknown { "–" } else if d == 0 { "<" } else { "1" }
+                    drum_text(mut v, sign, 0.0, w, h, h * 0.72, rgb_color(0xfbf8f0))
+                } else {
+                    let unit: f32 = match digits - 1 - d { 0 => 1.0, 1 => 10.0, _ => 100.0 }
+                    let turned = drum_turn(n, unit)
+                    let base = std.f32.floor(turned)
+                    for step in 0..2u64 {
+                        let y = (step.to_f32() - (turned - base)) * h
+                        if y >= h { continue }
+                        let digit = (base.to_i64() + step.to_i64()) % 10
+                        // Nobody writes 05%.
+                        if d == 0 && digit == 0 { continue }
+                        drum_text(mut v, "$digit", y, w, h, h * 0.72, rgb_color(0xfbf8f0))
+                    }
+                }
+            }
+        }
+    }
+    v.decorative()
+}
+
+priv fn drum_text(mut v: ui.View<Msg>, s: str, y: f32, w: f32, h: f32, size: f32, ink: ui.Color) {
+    let at = ui.Rect.new(0.0, y + (h - size * 1.25) / 2.0, w, size * 1.25)
+    let _ = v.paint_text(s, ui.PaintText { at, color: ink, font: ui.Font.aligned(size, MEDIUM, .Center) })
+}
+
+/// One drum behind its window. It turns away into the dark at its upper and its lower edge.
+@inline
+priv fn drum(mut v: ui.View<Msg>, i: u64, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    let (w, radius) = (drum_width(h), h * 0.14)
+    let dark = rgb_color(0x000000)
+    let st = v.style(ui.Style { radius, clip_children: true, ..sheen(rgb_color(0x141416), rgb_color(0x2b2c31)) })
+    v.col_at("drum", i, ui.Box { w: .Fixed(w), h: .Fixed(h) }) { mut v =>
+        v.stack("d", ui.Box { style: st, w: .Fixed(w), h: .Fixed(h) }) { mut v =>
+            v.stack("t", ui.Box { w: .Fixed(w), h: .Fixed(h) }) { mut v => body(mut v) }
+            v.col("shade", ui.Box { w: .Fixed(w), h: .Fixed(h) }) { mut v =>
+                let above = v.style(sheen(dark.with_alpha(0.5), dark.with_alpha(0.0)))
+                v.rect("a", ui.Box { style: above, w: .Fixed(w), h: .Fixed(h * 0.26) })
+                v.space()
+                let below = v.style(sheen(dark.with_alpha(0.0), dark.with_alpha(0.45)))
+                v.rect("b", ui.Box { style: below, w: .Fixed(w), h: .Fixed(h * 0.26) })
+            }
+        }
+    }
+}

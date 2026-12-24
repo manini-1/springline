@@ -48,7 +48,7 @@ for day in old unused used_up missing one none; do
   all+=$'\n'"day-$day {\"case\":\"$day\"}"$'\n'"pop-$day {\"case\":\"$day\",\"pop\":true}"
 done
 # The other looks: their usual and unusual days, an opened limit, and little room.
-for look in air; do
+for look in air instrument; do
   while read -r name pose w h; do
     all+=$'\n'"$look$name {\"look\":\"$look\",$pose} ${w:-} ${h:-}"
     [ -z "${w:-}" ] && all+=$'\n'"$look-pop$name {\"look\":\"$look\",\"pop\":true,$pose}"
