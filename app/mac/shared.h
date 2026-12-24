@@ -29,6 +29,13 @@ NSImage *HeadroomSymbol(NSString *name, NSString *_Nullable description);
 void HeadroomHappened(uint32_t what);
 // Lets the menu bar show that the item's panel is open, or that it has closed.
 void HeadroomLightItem(BOOL on);
+// Where the item's icon is on the screen, as large as it is to the eye, and a large picture of it.
+NSRect HeadroomItemIcon(NSImage *_Nonnull *_Nonnull picture);
+// While the icon is in the panel, Headroom's own gauge stands in for it.
+void HeadroomItemIsAway(BOOL away);
+
+// stage.m: gives the panel its glass and its way in and out.
+void HeadroomTakePanel(NSWindow *panel);
 
 // menus.m
 @interface HeadroomMenus : NSObject <NSMenuItemValidation>

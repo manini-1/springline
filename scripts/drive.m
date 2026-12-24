@@ -4,7 +4,7 @@
 // Reads one command a line from the file HEADROOM_DRIVE (a FIFO) and answers in HEADROOM_DRIVE.out:
 //   windows | item-menu (its right button's) | click X Y | down X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
 //   real-click [MS [eager]] (on the item, as macOS 27 tells of it) | control-press (on it)
-//   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | frames | size W H | tree | press LABEL | close | front | quit [MS] |
+//   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | icon (where the item's is) | frames | size W H | tree | press LABEL | close | front | quit [MS] |
 //   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | notes |
 //   other-space | other-app | back [[white|black] pop|settings] | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still|
 //   no-apps [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
@@ -329,33 +329,31 @@ static void lit(NSWindow *bar, NSString *_Nullable file) {
                                 arguments:@[@"-x", at, file] error:nil terminationHandler:nil];
 }
 
-// Pictures of the panel, one after the other as fast as they come, from now on for `ms`. Each file's
-// name says when it was taken, and whether the panel was still invisible then. The app goes on meanwhile.
+// Films the way of the panel for this many milliseconds: everything of this app's from the menu bar down to
+// under the panel. Each picture is named by its time, and says whether the item's icon is in the menu bar.
 static void film(NSString *folder, int ms) {
     static dispatch_queue_t camera;
     if (!camera) camera = dispatch_queue_create("camera", DISPATCH_QUEUE_SERIAL);
     FromArray shot = (FromArray)dlsym(RTLD_DEFAULT, "CGWindowListCreateImageFromArray");
+    NSStatusBarButton *button = item();
+    CGRect place = CGRectMake(round(NSMidX(button.window.frame)) - 220, 0, 440, 480);
+    NSArray<NSString *> *titles = @[@"Headroom icon", @"Headroom limits", @"Headroom shadow"];
     CFTimeInterval start = CACurrentMediaTime();
-    __block NSInteger number = 0;
-    __block NSRect frame = NSZeroRect;
-    __block BOOL seen = NO;
     dispatch_async(camera, ^{
         while ((CACurrentMediaTime() - start) * 1000 < ms) {
+            __block CFMutableArrayRef list = CFArrayCreateMutable(NULL, 0, NULL);
+            __block BOOL away = NO;
             dispatch_sync(dispatch_get_main_queue(), ^{
-                NSWindow *pop = window(YES);
-                number = pop.visible ? pop.windowNumber : 0;
-                frame = pop.frame;
-                seen = pop.alphaValue > 0;
+                for (NSString *title in titles) for (NSWindow *w in NSApp.windows)
+                    if ([w.title isEqual:title] && w.visible && w.alphaValue > 0)
+                        CFArrayAppendValue(list, (void *)(uintptr_t)w.windowNumber);
+                away = button.image.template;
             });
-            if (!number) { usleep(2000); continue; }
-            const void *ids[1] = {(void *)(uintptr_t)number};
-            CFArrayRef list = CFArrayCreate(NULL, ids, 1, NULL);
             int now = (int)((CACurrentMediaTime() - start) * 1000);
-            CGFloat top = NSMaxY(NSScreen.screens.firstObject.frame) - NSMaxY(frame);
-            CGImageRef image = shot(CGRectMake(NSMinX(frame), top, NSWidth(frame), NSHeight(frame)), list, 8);
+            CGImageRef image = CFArrayGetCount(list) ? shot(place, list, 8) : NULL;
             CFRelease(list);
-            if (!image) continue;
-            NSString *name = [folder stringByAppendingFormat:@"/%04d%@.png", now, seen ? @"" : @"-unseen"];
+            if (!image) { usleep(2000); continue; }
+            NSString *name = [folder stringByAppendingFormat:@"/%04d%@.png", now, away ? @"-away" : @""];
             NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithCGImage:image];
             CGImageRelease(image);
             dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
@@ -500,6 +498,7 @@ static void act(NSArray<NSString *> *a) {
     if ([c isEqual:@"title"]) fprintf(g_out, "%s\n", item().title.UTF8String);
     if ([c isEqual:@"lit"]) lit(item().window, a.count > 1 ? a[1] : nil);
     if ([c isEqual:@"film"]) film(a[1], a[2].intValue);
+    if ([c isEqual:@"icon"]) fprintf(g_out, "%s\n", item().image.template ? "panel" : "menu bar");
     if ([c isEqual:@"frames"]) fprintf(g_out, "%d\n", atomic_load(&g_frames));
     if ([c isEqual:@"item"]) {
             NSStatusBarButton *button = item();

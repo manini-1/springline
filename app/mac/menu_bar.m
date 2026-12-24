@@ -8,6 +8,8 @@
 static int g_pipe[2] = {-1, -1};
 static _Atomic uint32_t g_events;
 static NSStatusItem *g_item;
+static NSDictionary<NSString *, id> *g_shown; // what the item was last told to show
+static BOOL g_away;                           // its icon is in the panel
 
 int32_t headroom_pipe(void) {
     if (g_pipe[0] >= 0) return g_pipe[0];
@@ -295,6 +297,37 @@ static NSAttributedString *item_title(NSDictionary<NSString *, id> *item) {
     return text;
 }
 
+// The gauge, as wide as an icon, so that the figure beside it stays where it is.
+static NSImage *wide_gauge(void) {
+    NSImage *own = gauge();
+    NSImage *image = [NSImage imageWithSize:NSMakeSize(ICON, ICON) flipped:NO drawingHandler:^BOOL(NSRect rect) {
+        [own drawInRect:NSMakeRect(1, 1.5, 18, 16)];
+        return YES;
+    }];
+    image.template = YES;
+    return image;
+}
+
+static void show_icon(void) {
+    NSImage *icon = agent_picture(g_shown, ICON);
+    if (icon && g_away) icon = wide_gauge();
+    g_item.button.image = icon ?: gauge();
+}
+
+void HeadroomItemIsAway(BOOL away) {
+    if (g_away == away) return;
+    g_away = away;
+    show_icon();
+}
+
+NSRect HeadroomItemIcon(NSImage **picture) {
+    *picture = agent_picture(g_shown, 128) ?: gauge();
+    NSStatusBarButton *button = g_item.button;
+    NSRect at = [button.cell imageRectForBounds:button.bounds];
+    at = [button.window convertRectToScreen:[button convertRect:at toView:nil]];
+    return NSInsetRect(at, NSWidth(at) / 10, NSHeight(at) / 10);
+}
+
 int32_t headroom_item(const uint8_t *json, uint64_t len) {
     if (!NSThread.isMainThread || !NSApp) return 0;
     @autoreleasepool {
@@ -314,7 +347,8 @@ int32_t headroom_item(const uint8_t *json, uint64_t len) {
             }
         }
         NSString *said = item[@"said"];
-        g_item.button.image = agent_picture(item, ICON) ?: gauge();
+        g_shown = item;
+        show_icon();
         g_item.button.attributedTitle = item_title(item);
         g_item.button.toolTip = said.length ? said : @"Headroom";
         NSString *label = said.length ? [@"Headroom, " stringByAppendingString:said] : @"Headroom";

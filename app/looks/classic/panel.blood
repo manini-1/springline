@@ -4,10 +4,23 @@ namespace headroom.app
 priv const PANEL_W: f32 = 320.0
 priv const PANEL_ROW: f32 = 50.0
 priv const PANEL_ICON: f32 = 14.0
+priv const PANEL_PAD: f32 = 14.0
+/// The headline and the space after it.
+priv const PANEL_TOP: f32 = 46.0
 
 priv fn classic_panel_size(view: Overview) -> ui.app.Size {
     let rows = view.plans.filter({ p => p.first.is_some() }).len()
-    ui.app.Size { w: PANEL_W, h: 28.0 + 46.0 + rows.to_f32() * PANEL_ROW + 30.0 }
+    ui.app.Size { w: PANEL_W, h: 2.0 * PANEL_PAD + PANEL_TOP + rows.to_f32() * PANEL_ROW + 30.0 }
+}
+
+priv fn classic_panel_icon(view: Overview, agent: headroom.Agent) -> Option<ui.Rect> {
+    let y = PANEL_PAD + PANEL_TOP
+    for plan in view.plans {
+        if plan.first.is_none() { continue }
+        if plan.id == agent { return .Some(ui.Rect.new(PANEL_PAD, y + 1.0, PANEL_ICON, PANEL_ICON)) }
+        y += PANEL_ROW
+    }
+    .None
 }
 
 priv fn classic_panel(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview) {

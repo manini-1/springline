@@ -21,6 +21,8 @@ enum {
     HEADROOM_OPENED = 4,  // the app was opened again
     HEADROOM_QUIT = 8,
     HEADROOM_BEGAN = 16, // the menu bar wants the panel, from macOS 27 on
+    HEADROOM_LANDED = 32, // the menu bar's icon has come to rest in the panel, which draws it from now on
+    HEADROOM_GONE = 64,   // the panel has gone back into the menu bar
 };
 // What happened since the last call. With HEADROOM_CLICKED or HEADROOM_BEGAN, x and y are the middle of the item's
 // lower edge in macOS's own screen coordinates, where y grows upwards.
@@ -42,9 +44,16 @@ int32_t headroom_item(const uint8_t *json, uint64_t len);
 
 // Dresses the main window: toolbar, sidebar material, menus, remembered place. Cheap to call again.
 void headroom_dress(void);
-// Shows the menu bar item's panel, which stays invisible until its first picture is whole, and with 0
-// tells the menu bar that it is closed.
-void headroom_panel(uint32_t open);
+
+// The menu bar item's panel, see stage.m. It grows out of the item: `at` has its left, bottom, width and
+// height on the screen, then the left, top and side of where the item's icon comes to rest in it, from the
+// panel's own top left corner. Without an icon that side is 0.
+void headroom_open_panel(const float *at, uint64_t len);
+// Its first picture is whole. Until then it has no words.
+void headroom_panel_is_drawn(void);
+// Sends it back into the menu bar. The icon leaves from this left, top and side.
+void headroom_close_panel(float left, float top, float side);
+
 // Everything the toolbar, the menus and the settings window show, as JSON.
 void headroom_show(const uint8_t *json, uint64_t len);
 // The next thing someone did in them, such as `days 7`. Returns its length, or 0 when there is none.

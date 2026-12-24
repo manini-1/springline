@@ -13,6 +13,11 @@ priv fn panel_size(s: State, view: Overview) -> ui.app.Size {
     match s.look() { .Classic => classic_panel_size(view) }
 }
 
+/// Where an agent's icon is in the panel. The menu bar's own flies there when the panel opens.
+priv fn panel_icon(s: State, view: Overview, agent: headroom.Agent) -> Option<ui.Rect> {
+    match s.look() { .Classic => classic_panel_icon(view, agent) }
+}
+
 /// What the panel shows above its row of buttons.
 priv fn panel_body(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview) {
     match s.look() { .Classic => classic_panel(mut v, s, pal, view) }

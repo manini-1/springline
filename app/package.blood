@@ -17,7 +17,7 @@ Package {
         macos: Link {
             c_sources: [
                 "mac/apps.m", "mac/blood_views.m", "mac/menu_bar.m", "mac/menus.m", "mac/notifications.m"
-                "mac/settings.m", "mac/shown.m", "mac/sidebar.m", "mac/toolbar.m", "mac/window.m"
+                "mac/settings.m", "mac/shown.m", "mac/sidebar.m", "mac/stage.m", "mac/toolbar.m", "mac/window.m"
             ]
             c_flags: ["-std=c23", "-fobjc-arc", "-Wall", "-Wextra", "-Wnullable-to-nonnull-conversion", "-Wno-unused-parameter"]
             frameworks: ["AppKit", "Foundation", "QuartzCore", "UserNotifications"]

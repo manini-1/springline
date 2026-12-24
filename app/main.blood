@@ -23,10 +23,11 @@ priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>, bell: i32) {
     sh.window_with(.Main, "Headroom", spec)
     sh.on_close(.Hide)
     // Only while it is open: with a second window, even a hidden one, Blood wakes 60 times a second.
-    if s.panel_open {
+    if !(s.panel is .Closed) {
         let size = panel_size(s, s.overview())
         sh.window_with(.Panel, "Headroom limits", ui.app.WindowSpec {
             kind: .FloatingPanel { size, origin: .Some(s.panel_at) }, theme
+            motion: if s.system.still { .Reduced } else { .Full }
         })
         sh.on_close(.PanelClosed)
     }
@@ -36,29 +37,6 @@ priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>, bell: i32) {
     sh.every("poll", std.time.seconds(60), .Poll)
     // A new name for each row, so that each one's wait starts from nothing.
     if s.awaits_rest() { sh.every("rest-${s.rests}", TOOLTIP_AFTER, .Rested) }
-}
-
-/// How far the panel is. It comes up invisible, gets its icons, draws itself with them, and then shows.
-priv enum PanelStep { Closed, Empty, Drawn, Shown }
-
-/// Goes one step on, once each time round. Says whether the panel has to be drawn again.
-priv fn PanelStep.follow(mut p: PanelStep, mut s: State, mut runner: ui.app.Runner<Win, Msg>) -> bool
-    needs { ui.WindowHost, Mac } {
-    if !s.panel_open {
-        if !(p is .Closed) { p = .Closed; s.panel_icons = Map.new(); Mac.panel(0) }
-        return false
-    }
-    match p {
-        .Closed => { p = .Empty; return true }
-        .Empty => {
-            if !hand_icons(mut runner, .Panel, s.apps, mut s.panel_icons) { return true }
-            p = .Drawn
-            return true
-        }
-        .Drawn => { p = .Shown; Mac.panel(1) }
-        .Shown => {}
-    }
-    false
 }
 
 /// Runs until the app quits.
@@ -85,7 +63,6 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
     let told_apps: Map<headroom.Agent, str> = Map.new()
     let zone_read_at = start
     let panel_closed_at: Option<u64> = .None
-    let panel = PanelStep.Closed
     while runner.next(
         mut s
         { s, mut sh => declare(s, mut sh, bell) }
@@ -125,7 +102,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
             told_apps = s.apps.clone()
             changed = true
         }
-        if panel.follow(mut s, mut runner) { changed = true }
+        if follow_panel(mut s, mut runner) { changed = true }
         for ask in std.mem.replace(mut s.asks, []) { let _ = asks.send(ask.clone()) }
         if s.shown != told_shown { told_shown = s.shown; Mac.dock(if told_shown { 1 } else { 0 }) }
         show_item(s, mut told_item)

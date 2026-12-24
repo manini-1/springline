@@ -99,80 +99,12 @@ static void add_context_menu(NSView *drawing) {
     }];
 }
 
-// What lies behind the panel: glass, the older menu material, or a plain colour for Reduce Transparency.
-static NSView *panel_material(void) {
-    if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceTransparency) {
-        NSBox *plain = [NSBox new];
-        plain.boxType = NSBoxCustom;
-        plain.cornerRadius = 18;
-        plain.fillColor = NSColor.windowBackgroundColor;
-        plain.borderColor = NSColor.separatorColor;
-        return plain;
-    }
-    if (@available(macOS 26.0, *)) {
-        NSGlassEffectView *glass = [NSGlassEffectView new];
-        glass.cornerRadius = 18;
-        return glass;
-    }
-    NSVisualEffectView *menu = [NSVisualEffectView new];
-    menu.material = NSVisualEffectMaterialPopover;
-    menu.state = NSVisualEffectStateActive;
-    menu.wantsLayer = YES;
-    menu.layer.cornerRadius = 12;
-    menu.layer.masksToBounds = YES;
-    return menu;
-}
-
-// Enough of the window's own colour to read small text over any wallpaper. The glass's own tint lets
-// far more through.
-static NSView *panel_veil(NSAppearance *look) {
-    NSView *veil = [NSView new];
-    veil.wantsLayer = YES;
-    [look performAsCurrentDrawingAppearance:^{
-        NSColor *own = [NSColor.windowBackgroundColor colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
-        veil.layer.backgroundColor = [own colorWithAlphaComponent:0.8].CGColor;
-    }];
-    return veil;
-}
-
-static void dress_panel(NSWindow *w, NSView *drawing) {
-    for (NSView *v in w.contentView.subviews.copy) if (v != drawing) v.hidden = YES;
-    for (NSView *back in @[panel_material(), panel_veil(w.effectiveAppearance)]) {
-        back.frame = w.contentView.bounds;
-        back.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-        [w.contentView addSubview:back positioned:NSWindowBelow relativeTo:drawing];
-    }
-    w.opaque = NO;
-    w.backgroundColor = NSColor.clearColor;
-    w.contentView.wantsLayer = YES;
-    w.contentView.layer.cornerRadius = 18;
-    w.contentView.layer.cornerCurve = kCACornerCurveContinuous;
-    w.contentView.layer.masksToBounds = YES;
-    // The shadow follows the round corners once Blood has drawn, which is a moment later.
-    __weak NSWindow *panel = w;
-    for (int i = 1; i <= 4; i++) {
-        dispatch_time_t soon = dispatch_time(DISPATCH_TIME_NOW, i * 60 * (int64_t)NSEC_PER_MSEC);
-        dispatch_after(soon, dispatch_get_main_queue(), ^{ [panel invalidateShadow]; });
-    }
-}
-
-// Blood makes a new panel each time it opens. This one stays invisible until the app has its picture.
-static __weak NSWindow *g_panel;
-
+// Blood makes a new panel each time it opens. Only the view it draws in is of use.
 static void take_panel(NSWindow *w) {
     NSView *drawing = HeadroomDrawing(w);
     if (!drawing) return;
-    g_panel = w;
-    w.alphaValue = 0;
-    dress_panel(w, drawing);
-}
-
-void headroom_panel(uint32_t open) {
-    if (!NSThread.isMainThread || !NSApp) return;
-    @autoreleasepool {
-        HeadroomLightItem(open != 0);
-        if (open) g_panel.alphaValue = 1;
-    }
+    for (NSView *v in w.contentView.subviews.copy) if (v != drawing) v.hidden = YES;
+    HeadroomTakePanel(w);
 }
 
 static void update_window(void) {

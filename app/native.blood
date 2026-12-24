@@ -8,7 +8,9 @@ priv extern service Mac {
     fn events(mut x: f32, mut y: f32) -> u32 = "headroom_events"
     fn wishes(mut side: f32, mut accent: u32) -> u32 = "headroom_wishes"
     fn dress() = "headroom_dress"
-    fn panel(open: u32) = "headroom_panel"
+    fn open_panel(at: [f32]) = "headroom_open_panel"
+    fn panel_is_drawn() = "headroom_panel_is_drawn"
+    fn close_panel(left: f32, top: f32, side: f32) = "headroom_close_panel"
     fn show(json: [u8]) = "headroom_show"
     fn action(mut out: [u8]) -> u64 = "headroom_action"
     fn open_settings() = "headroom_open_settings"
@@ -31,6 +33,8 @@ priv const OUTSIDE: u32 = 2
 priv const OPENED: u32 = 4
 priv const QUIT: u32 = 8
 priv const BEGAN: u32 = 16
+priv const LANDED: u32 = 32
+priv const GONE: u32 = 64
 
 priv const DARK: u32 = 1
 priv const CONTRAST: u32 = 2

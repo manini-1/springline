@@ -77,9 +77,12 @@ pub struct State {
     pub copied: Option<headroom.Agent> = .None
 
     pub shown: bool = true
-    /// The menu bar item's panel is open, and where.
+    /// The menu bar item's panel should be open, and where.
     pub panel_open: bool = false
     pub panel_at: ui.app.Point = ui.app.Point { x: 0.0, y: 0.0 }
+    /// How far it is with that, and whether the menu bar's icon has come down into it.
+    pub panel: PanelStep = .Closed
+    pub panel_has_icon: bool = false
     /// What the server should do and what the Mac should do. `main` sends both on and empties them.
     pub asks: Vec<Ask> = []
     pub errands: Vec<Errand> = []

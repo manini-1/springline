@@ -40,16 +40,6 @@ def free_port():
         return s.getsockname()[1]
 
 
-def icons(picture):
-    """The left edge of the panel, where the agents' icons are, as bare pixels."""
-    crop = picture.with_suffix(".bmp")
-    subprocess.run(
-        ["sips", "-s", "format", "bmp", "-c", "420", "56", "--cropOffset", "120", "24", picture, "--out", crop],
-        capture_output=True,
-    )
-    return crop.read_bytes()
-
-
 def back_of(picture):
     """How bright the panel is behind its words, from 0 to 255: the middle of its upper edge."""
     size = subprocess.run(["sips", "-g", "pixelWidth", picture], capture_output=True, text=True).stdout
@@ -75,7 +65,7 @@ def glass():
                 # Whoever uses this Mac can switch to another app meanwhile, and then the panel closes.
                 for _ in range(3):
                     drive(
-                        mode, "wait 0.2", "tray", "wait 0.4", f"back {over} pop", "wait 0.4", f"shot {shot} pop",
+                        mode, "wait 0.2", "tray", "wait 0.8", f"back {over} pop", "wait 0.4", f"shot {shot} pop",
                         "tray", "wait 0.4",
                     )
                     if shot.exists():
@@ -88,23 +78,38 @@ def glass():
         drive("auto")
 
 
+def motion(is_open):
+    """The panel grows out of the item, comes to rest and leaves nothing behind. Leaves it open."""
+    parts = ("Headroom icon", "Headroom limits", "Headroom shadow")
+    left = lambda: [w for w in parts if f'"{w}" visible 1' in drive("windows")]
+    with tempfile.TemporaryDirectory(prefix="headroom-film-") as d:
+        drive(f"film {d} 1500", "tray")
+        check("the menu bar item opens its panel", until(is_open), drive("windows"))
+        check("the item's icon is in the panel", drive("icon").strip() == "panel", drive("icon"))
+        time.sleep(2)
+        seen = sorted(pathlib.Path(d).glob("*.png"))
+        rest = [p for p in seen if int(p.name[:4]) >= 1100]
+        check("it shows its way there", len(seen) > len(rest) + 10, len(seen))
+        moves = [b.name for a, b in zip(rest, rest[1:]) if a.read_bytes() != b.read_bytes()]
+        check("it comes to rest", rest and not moves, moves)
+    drive("tray")
+    check("it closes and leaves nothing behind", until(lambda: not left()), left())
+    check("the icon is back in the menu bar", drive("icon").strip() == "menu bar", drive("icon"))
+    drive("tray", "wait 0.8")
+
+
 def panel():
     """Opens and closes the menu bar item's panel in every way there is. Leaves it open."""
     is_open = lambda: '"Headroom limits" visible 1' in drive("windows")
     is_lit = lambda: drive("lit").strip() == "lit"
     new = int(platform.mac_ver()[0].split(".")[0]) >= 27
-    with tempfile.TemporaryDirectory(prefix="headroom-film-") as d:
-        drive(f"film {d} 600", "tray")
-        check("the menu bar item opens its panel", until(is_open), drive("windows"))
-        time.sleep(1)
-        seen = sorted(p for p in pathlib.Path(d).glob("*.png") if "unseen" not in p.name)
-        check("the panel has its icons as soon as it shows", seen and icons(seen[0]) == icons(seen[-1]), seen[:1])
+    motion(is_open)
     # Only from macOS 27 on does the menu bar say so.
     if new:
         check("the item stays lit while the panel is open", is_lit(), drive("lit"))
     for how, does in {
         "the item": "tray", "Escape": "key esc 53 pop", "a click on the window": "click 700 60",
-        "another app": "other-app", "another Space": "other-space", "Open Headroom": "click 75 278 pop",
+        "another app": "other-app", "another Space": "other-space", "Open Headroom": "click 75 270 pop",
     }.items():
         drive(does)
         check(f"{how} closes the panel", until(lambda: not is_open()), drive("windows"))
@@ -120,7 +125,7 @@ def panel():
 def real_clicks(is_open, is_lit):
     """The same with the mouse, whose click on an open item macOS 27 tells the app nothing about."""
     def stays(open_, name):
-        time.sleep(0.8)
+        time.sleep(1.2)
         check(name, is_open() == open_ and is_lit() == open_, drive("windows", "lit"))
 
     drive("real-click")

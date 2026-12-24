@@ -75,12 +75,6 @@ priv fn take_in(mut s: State, news: std.sync.Channel<News>) -> bool needs { Mac 
     }
 }
 
-/// Where the panel goes when the middle of the menu bar item's lower edge is at `x` and `y`.
-priv fn panel_place(s: State, x: f32, y: f32) -> ui.app.Point {
-    let size = panel_size(s, s.overview())
-    ui.app.Point { x: x - size.w / 2.0, y: y - 6.0 - size.h }
-}
-
 /// How long after the panel closed a click on the menu bar item is still the click that closed it.
 priv const SAME_CLICK: u64 = 300_000_000
 
@@ -89,6 +83,8 @@ priv const SAME_CLICK: u64 = 300_000_000
 priv fn take_clicks(mut s: State, mut closed_at: Option<u64>, events: u32, x: f32, y: f32) -> bool
     needs { std.sys.Clock } {
     let changed = false
+    if events & LANDED != 0 && s.panel_open { s.panel_has_icon = true; changed = true }
+    if events & GONE != 0 { s.panel = .Gone; changed = true }
     if events & BEGAN != 0 {
         s.panel_open = true
         s.panel_at = panel_place(s, x, y)

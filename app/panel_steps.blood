@@ -1,0 +1,67 @@
+/// The panel's way in and out. `mac/stage.m` moves it. This decides when, and gives it what it needs.
+namespace headroom.app
+
+/// It starts to grow at once, while Blood still makes its window. That window gets its icons, draws itself
+/// with them, and only then shows its words. Closing, it goes back into the menu bar and can turn round on
+/// the way. Once it is gone, Blood's window goes too.
+@derive(Copy, Eq) pub enum PanelStep { Closed, Empty, Drawn, Shown, Leaving, Gone }
+
+/// Where the panel goes when the middle of the menu bar item's lower edge is at `x` and `y`.
+priv fn panel_place(s: State, x: f32, y: f32) -> ui.app.Point {
+    let size = panel_size(s, s.overview())
+    ui.app.Point { x: x - size.w / 2.0, y: y - 6.0 - size.h }
+}
+
+/// The agent in the menu bar, whose icon comes along into the panel, and where it rests there.
+pub fn State.flying_icon(s: State, view: Overview) -> Option<(headroom.Agent, ui.Rect)> {
+    let now = s.now ?? return .None
+    let spot = s.tray_spot() ?? return .None
+    let agent = now.plans[spot.plan].id
+    .Some((agent, panel_icon(s, view, agent) ?? return .None))
+}
+
+/// An agent's icon is still on its way from the menu bar, so the panel leaves its place empty.
+pub fn State.is_flying(s: State, view: Overview, agent: headroom.Agent) -> bool {
+    if s.panel_has_icon { return false }
+    match s.flying_icon(view) { .Some((own, _)) => own == agent, .None => false }
+}
+
+priv fn icon_rest(s: State, view: Overview) -> ui.Rect {
+    match s.flying_icon(view) { .Some((_, at)) => at, .None => ui.Rect.zero() }
+}
+
+priv fn send_in(s: State) needs { Mac } {
+    let view = s.overview()
+    let (size, icon) = (panel_size(s, view), icon_rest(s, view))
+    Mac.open_panel([s.panel_at.x, s.panel_at.y, size.w, size.h, icon.x, icon.y, icon.w])
+}
+
+/// Goes one step on, once each time round. Says whether the panel has to be drawn again.
+priv fn follow_panel(mut s: State, mut runner: ui.app.Runner<Win, Msg>) -> bool
+    needs { ui.WindowHost, Mac } {
+    if !s.panel_open && s.panel is .Empty | .Drawn | .Shown {
+        // The figures may have changed since it came, and the icon's place with them.
+        let icon = icon_rest(s, s.overview())
+        Mac.close_panel(icon.x, icon.y, icon.w)
+        s.panel = .Leaving
+        s.panel_has_icon = false
+        return true
+    }
+    match s.panel {
+        .Closed => {
+            if !s.panel_open { return false }
+            send_in(s)
+            s.panel = .Empty
+        }
+        .Empty => { if hand_icons(mut runner, .Panel, s.apps, mut s.panel_icons) { s.panel = .Drawn } }
+        .Drawn => { Mac.panel_is_drawn(); s.panel = .Shown }
+        .Shown => return false
+        .Leaving => {
+            if !s.panel_open { return false }
+            send_in(s)
+            s.panel = if s.panel_icons.is_empty() { .Empty } else { .Drawn }
+        }
+        .Gone => { s.panel = .Closed; s.panel_icons = Map.new() }
+    }
+    true
+}
