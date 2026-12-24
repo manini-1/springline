@@ -1,0 +1,55 @@
+namespace hr
+
+/// The Mac's UTC offsets around now, so that text and day totals can be worked out without asking
+/// the clock again. Each span starts at `from` and holds until the next one.
+pub struct Zone { priv spans: Vec<Span> = [] }
+
+@derive(Copy, Eq, Show)
+pub struct Span { pub from: i64, pub offset: i64 }
+
+pub fn Zone.fixed(offset: i64) -> Zone { Zone { spans: [Span { from: std.i64.MIN, offset }] } }
+
+/// Looks 70 days back and 40 ahead for clock changes and finds each one to the second.
+pub fn Zone.scan(now: i64, offset_at: i64 -> i64) -> Zone {
+    let step: i64 = 86_400
+    let at = now - 70 * step
+    let last = offset_at(at)
+    let z = Zone.fixed(last)
+    for _ in 0..110u64 {
+        let next = at + step
+        let off = offset_at(next)
+        if off != last {
+            let lo = at
+            let hi = next
+            while hi - lo > 1 {
+                let mid = lo + (hi - lo) / 2
+                if offset_at(mid) == last { lo = mid } else { hi = mid }
+            }
+            z.spans.push(Span { from: hi, offset: off })
+            last = off
+        }
+        at = next
+    }
+    z
+}
+
+pub fn Zone.offset(z: Zone, at: i64) -> i64 {
+    let off: i64 = 0
+    for s in z.spans { if s.from <= at { off = s.offset } }
+    off
+}
+
+pub fn Zone.local(z: Zone, at: i64) -> std.time.DateTime {
+    std.time.utc(std.time.Timestamp { ns: (at + z.offset(at)) * 1_000_000_000 })
+}
+
+priv fn floor_div(a: i64, b: i64) -> i64 { if a >= 0 { a / b } else { (a - b + 1) / b } }
+
+/// The local day a time falls in, counted from 1970.
+pub fn Zone.day(z: Zone, at: i64) -> i64 { floor_div(at + z.offset(at), 86_400) }
+
+/// The moment a local day begins. A clock change at midnight is off by at most the change.
+pub fn Zone.day_start(z: Zone, day: i64) -> i64 {
+    let guess = day * 86_400 - z.offset(day * 86_400)
+    day * 86_400 - z.offset(guess)
+}

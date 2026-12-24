@@ -1,0 +1,71 @@
+namespace hr
+
+/// One reading of one limit. `used` is always percent used, whatever the provider reports.
+@derive(Eq, Show)
+pub struct Reading {
+    pub source: str
+    pub kind: str
+    pub pool: str = ""
+    pub minutes: Option<i64> = .None
+    pub used: f64
+    pub resets_at: Option<i64> = .None
+    pub at: i64
+    pub origin: str
+}
+
+/// One model reply. Fresh input, cache reads and cache writes never overlap.
+/// `reasoning` is detail that is already inside `output`.
+@derive(Eq, Show)
+pub struct Usage {
+    pub id: str
+    pub source: str
+    pub at: i64
+    pub session: str = ""
+    pub model: str = ""
+    pub project: str = ""
+    pub fresh: i64 = 0
+    pub cache_read: i64 = 0
+    pub cache_write: i64 = 0
+    pub output: i64 = 0
+    pub reasoning: i64 = 0
+}
+
+pub const CLAUDE: str = "claude"
+pub const CODEX: str = "codex"
+pub const OPENCODE: str = "go"
+pub const ANTIGRAVITY: str = "agy"
+
+/// The stable id of a limit, such as `agy/gemini/weekly`.
+pub fn Reading.window_id(r: Reading) -> str {
+    if r.pool == "" { "${r.source}/${r.kind}" } else { "${r.source}/${r.pool}/${r.kind}" }
+}
+
+/// Names a window by its length, because a plan decides its own windows: ChatGPT Free has one of
+/// 30 days where Plus has 5 hours and a week.
+pub fn kind_of_minutes(m: i64) -> str {
+    if m == 300 { return "five_hour" }
+    if m == 1440 { return "daily" }
+    if m == 10080 { return "weekly" }
+    if m >= 40320 && m <= 44640 { return "monthly" }
+    "m$m"
+}
+
+pub fn nonneg(n: i64) -> i64 { if n < 0 { 0 } else { n } }
+
+pub fn clamp_percent(p: f64) -> f64 {
+    if p < 0.0 { return 0.0 }
+    if p > 100.0 { return 100.0 }
+    p
+}
+
+/// The last folder of a path: the only part of it that is kept.
+pub fn folder_name(path: str) -> str {
+    let last = ""
+    for part in path.split("/") { if part != "" { last = part.clone() } }
+    last
+}
+
+/// Seconds since 1970 for an RFC 3339 time, or `None`.
+pub fn parse_time(s: str) -> Option<i64> {
+    try { Option<i64>.Some(std.time.parse_rfc3339(s)?.ns / 1_000_000_000) } catch { std.Malformed { .. } => .None }
+}

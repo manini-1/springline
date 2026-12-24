@@ -1,0 +1,49 @@
+namespace hr
+
+/// `Fine` lasts until the reset at today's pace, `Low` does not, `Out` is used up, and `Unknown`
+/// means the reset time has passed and nothing has been read since.
+@derive(Copy, Eq, Show, std.Json)
+pub enum State { Fine, Low, Out, Unknown }
+
+@derive(Copy, Eq, Show)
+pub struct Forecast {
+    pub state: State
+    /// How much of the window has passed, from 0 to 1.
+    pub elapsed: Option<f64> = .None
+    pub dry_at: Option<i64> = .None
+    /// Percent used at the reset if the pace holds.
+    pub at_reset: Option<f64> = .None
+}
+
+priv const DAY: i64 = 86_400
+
+/// When a window opened. Calendar months have no fixed length, so the reset steps back a month.
+pub fn window_start(resets_at: i64, minutes: Option<i64>) -> i64 {
+    if minutes is .Some(m) { return resets_at - m * 60 }
+    let day = if resets_at >= 0 { resets_at / DAY } else { (resets_at - DAY + 1) / DAY }
+    let back = std.time.add_months(std.time.civil_from_days(day), -1)
+    std.time.days_from_civil(back) * DAY + (resets_at - day * DAY)
+}
+
+/// The average pace since the window opened, drawn forward. Nothing is predicted in the first
+/// tenth of a window, when one long reply would look like a trend.
+pub fn forecast(used: f64, resets_at: Option<i64>, minutes: Option<i64>, now: i64) -> Forecast {
+    let end = resets_at ?? return Forecast { state: if used >= 100.0 { .Out } else { .Fine } }
+    if end <= now { return Forecast { state: .Unknown } }
+    let start = hr.window_start(end, minutes)
+    let span = (end - start).to_f64()
+    let gone = (now - start).to_f64()
+    let elapsed = if span <= 0.0 { 0.0 } else { gone / span }
+    if used >= 100.0 { return Forecast { state: .Out, elapsed: .Some(elapsed), dry_at: .Some(now) } }
+    if elapsed < 0.1 || used <= 0.0 {
+        return Forecast { state: if used >= 95.0 { .Low } else { .Fine }, elapsed: .Some(elapsed) }
+    }
+    let dry = start + (gone * 100.0 / used).to_i64()
+    let early = dry < end
+    Forecast {
+        state: if early || used >= 95.0 { .Low } else { .Fine }
+        elapsed: .Some(elapsed)
+        dry_at: if early { .Some(dry) } else { .None }
+        at_reset: .Some(used / elapsed)
+    }
+}

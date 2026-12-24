@@ -1,0 +1,52 @@
+namespace hr
+
+/// Splits a bucket id such as `gemini-weekly` into its pool and window.
+priv fn split_bucket(id: str) -> (str, str, Option<i64>) {
+    let ends: [(str, str, i64); 6] = [
+        ("weekly", "weekly", 10080), ("5h", "five_hour", 300), ("5hr", "five_hour", 300),
+        ("5-hour", "five_hour", 300), ("five-hour", "five_hour", 300), ("daily", "daily", 1440),
+    ]
+    for e in ends {
+        if id == e.0 { return ("", e.1.clone(), .Some(e.2)) }
+        if id.ends_with("-${e.0}") || id.ends_with("_${e.0}") {
+            return (id[0..id.len() - e.0.len() - 1].clone(), e.1.clone(), .Some(e.2))
+        }
+    }
+    (id.clone(), "limit", .None)
+}
+
+/// Antigravity's status line JSON. It reports what is left, so the figure is turned round here.
+pub fn parse_antigravity_status(body: [u8], now: i64) -> Status fails { std.json.Bad } {
+    let c = std.json.Cursor.new(body)
+    let out = Status { session: c.str_or("session_id", "")?, plan: c.str_or("plan_tier", "")? }
+    if c.opt_field("workspace")? is .Some(ws) { out.project = hr.folder_name(ws.str_or("project_dir", "")?) }
+    if c.opt_field("quota")? is .Some(quota) {
+        let fields = quota
+        while fields.next_field()? is .Some(f) {
+            if f.value.bool_or("disabled", false)? { continue }
+            let left = f.value.opt_f64("remaining_fraction")? ?? continue
+            let (pool, kind, minutes) = split_bucket(f.key_str()?)
+            let reset = hr.parse_time(f.value.str_or("reset_time", "")?)
+            out.readings.push(Reading {
+                source: hr.ANTIGRAVITY.clone(), kind, pool, minutes
+                used: hr.clamp_percent((1.0 - left) * 100.0)
+                resets_at: reset, at: now, origin: "pushed"
+            })
+        }
+    }
+    let ctx = c.opt_field("context_window")? ?? return out
+    let use = ctx.opt_field("current_usage")? ?? return out
+    let model = match c.opt_field("model")? { .Some(m) => m.str_or("id", "")?, .None => "" }
+    let fresh = hr.nonneg(use.i64_or("input_tokens", 0)?)
+    let read = hr.nonneg(use.i64_or("cache_read_input_tokens", 0)?)
+    let write = hr.nonneg(use.i64_or("cache_creation_input_tokens", 0)?)
+    let output = hr.nonneg(use.i64_or("output_tokens", 0)?)
+    if fresh + read + write + output == 0 { return out }
+    // No request id is sent, and the same call is repeated on every redraw, so its own counts name it.
+    out.usage = .Some(Usage {
+        id: "agy:${out.session}:$fresh:$read:$write:$output", source: hr.ANTIGRAVITY.clone(), at: now
+        session: out.session.clone(), model, project: out.project.clone()
+        fresh, cache_read: read, cache_write: write, output
+    })
+    out
+}

@@ -1,0 +1,60 @@
+namespace hr
+
+/// What a status line command is told, reduced to what is kept.
+pub struct Status {
+    pub session: str = ""
+    pub project: str = ""
+    pub plan: str = ""
+    pub readings: Vec<Reading> = []
+    pub usage: Option<Usage> = .None
+}
+
+priv fn claude_window(limits: std.json.Cursor, key: str, kind: str, minutes: i64, now: i64) -> Option<Reading> fails { std.json.Bad } {
+    let w = limits.opt_field(key)? ?? return .None
+    let used = w.opt_f64("used_percentage")? ?? return .None
+    .Some(Reading {
+        source: hr.CLAUDE.clone(), kind: kind.clone(), minutes: .Some(minutes)
+        used: hr.clamp_percent(used), resets_at: w.opt_i64("resets_at")?
+        at: now, origin: "pushed"
+    })
+}
+
+/// Claude Code's status line JSON. Limits are missing until the first reply of a session.
+pub fn parse_claude_status(body: [u8], now: i64) -> Status fails { std.json.Bad } {
+    let c = std.json.Cursor.new(body)
+    let out = Status { session: c.str_or("session_id", "")? }
+    if c.opt_field("workspace")? is .Some(ws) {
+        out.project = hr.folder_name(ws.str_or("project_dir", "")?)
+    }
+    if c.opt_field("rate_limits")? is .Some(limits) {
+        if claude_window(limits, "five_hour", "five_hour", 300, now)? is .Some(r) { out.readings.push(r) }
+        if claude_window(limits, "seven_day", "weekly", 10080, now)? is .Some(r) { out.readings.push(r) }
+    }
+    out
+}
+
+/// One line of a Claude Code session file. Lines that are not a model reply give `None`.
+/// A reply is written once per content block, always with the same request id.
+pub fn parse_claude_line(line: [u8]) -> Option<Usage> fails { std.json.Bad } {
+    let c = std.json.Cursor.new(line)
+    if c.str_or("type", "")? != "assistant" { return .None }
+    let id = c.str_or("requestId", "")?
+    let msg = c.opt_field("message")? ?? return .None
+    let use = msg.opt_field("usage")? ?? return .None
+    let at = hr.parse_time(c.str_or("timestamp", "")?) ?? return .None
+    let model = msg.str_or("model", "")?
+    if id == "" || model == "<synthetic>" { return .None }
+    .Some(Usage {
+        id: "claude:$id", source: hr.CLAUDE.clone(), at
+        session: c.str_or("sessionId", "")?, model
+        project: hr.folder_name(c.str_or("cwd", "")?)
+        fresh: hr.nonneg(use.i64_or("input_tokens", 0)?)
+        cache_read: hr.nonneg(use.i64_or("cache_read_input_tokens", 0)?)
+        cache_write: hr.nonneg(use.i64_or("cache_creation_input_tokens", 0)?)
+        output: hr.nonneg(use.i64_or("output_tokens", 0)?)
+        reasoning: match use.opt_field("output_tokens_details")? {
+            .Some(d) => hr.nonneg(d.i64_or("thinking_tokens", 0)?)
+            .None => 0
+        }
+    })
+}

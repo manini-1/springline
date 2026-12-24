@@ -1,0 +1,394 @@
+{
+ "resourceLogs": [
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "x"
+      }
+     }
+    ]
+   },
+   "scopeLogs": [
+    {
+     "scope": {
+      "name": "com.anthropic.claude_code.events",
+      "version": "2.1.355"
+     },
+     "logRecords": []
+    }
+   ]
+  },
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "x"
+      }
+     }
+    ]
+   },
+   "scopeLogs": [
+    {
+     "scope": {
+      "name": "com.anthropic.claude_code.events",
+      "version": "2.1.355"
+     },
+     "logRecords": [
+      {
+       "timeUnixNano": "1798088400000000000",
+       "observedTimeUnixNano": "1798088400000000000",
+       "attributes": [
+        {
+         "key": "user.id",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "session.id",
+         "value": {
+          "stringValue": "session-1"
+         }
+        },
+        {
+         "key": "organization.id",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "user.email",
+         "value": {
+          "stringValue": "ada@example.com"
+         }
+        },
+        {
+         "key": "user.account_uuid",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "user.account_id",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "anthropic.provider",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "anthropic.custom_base_url",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "anthropic.plan",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "terminal.type",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "event.name",
+         "value": {
+          "stringValue": "user_prompt"
+         }
+        },
+        {
+         "key": "event.timestamp",
+         "value": {
+          "stringValue": "2026-12-24T05:00:00.000Z"
+         }
+        },
+        {
+         "key": "event.sequence",
+         "value": {
+          "intValue": 1
+         }
+        },
+        {
+         "key": "prompt.id",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "prompt_length",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "prompt",
+         "value": {
+          "stringValue": "SECRET PROMPT"
+         }
+        },
+        {
+         "key": "prompt_text",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "message.uuid",
+         "value": {
+          "stringValue": "x"
+         }
+        }
+       ],
+       "droppedAttributesCount": 0
+      },
+      {
+       "timeUnixNano": "1798088401000000000",
+       "observedTimeUnixNano": "1798088401000000000",
+       "attributes": [
+        {
+         "key": "user.id",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "session.id",
+         "value": {
+          "stringValue": "session-1"
+         }
+        },
+        {
+         "key": "organization.id",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "user.email",
+         "value": {
+          "stringValue": "ada@example.com"
+         }
+        },
+        {
+         "key": "user.account_uuid",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "user.account_id",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "anthropic.provider",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "anthropic.custom_base_url",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "anthropic.plan",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "terminal.type",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "event.name",
+         "value": {
+          "stringValue": "api_request"
+         }
+        },
+        {
+         "key": "event.timestamp",
+         "value": {
+          "stringValue": "2026-12-24T05:00:01.000Z"
+         }
+        },
+        {
+         "key": "event.sequence",
+         "value": {
+          "intValue": 2
+         }
+        },
+        {
+         "key": "prompt.id",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "model",
+         "value": {
+          "stringValue": "claude-haiku-5-5"
+         }
+        },
+        {
+         "key": "input_tokens",
+         "value": {
+          "intValue": 2
+         }
+        },
+        {
+         "key": "output_tokens",
+         "value": {
+          "intValue": 4
+         }
+        },
+        {
+         "key": "cache_read_tokens",
+         "value": {
+          "intValue": 0
+         }
+        },
+        {
+         "key": "cache_creation_tokens",
+         "value": {
+          "intValue": 64000
+         }
+        },
+        {
+         "key": "cache_creation_5m_tokens",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "cache_creation_1h_tokens",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "cost_usd",
+         "value": {
+          "doubleValue": 0.0128
+         }
+        },
+        {
+         "key": "cost_usd_micros",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "duration_ms",
+         "value": {
+          "intValue": 1000
+         }
+        },
+        {
+         "key": "ttft_ms",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "request_id",
+         "value": {
+          "stringValue": "req_1"
+         }
+        },
+        {
+         "key": "client_request_id",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "context_window_size",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "speed",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "query_source",
+         "value": {
+          "stringValue": "sdk"
+         }
+        },
+        {
+         "key": "effort",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "cache_outcome",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "cache_ttl",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "canonical_model",
+         "value": {
+          "stringValue": "x"
+         }
+        }
+       ],
+       "droppedAttributesCount": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "x"
+      }
+     }
+    ]
+   },
+   "scopeLogs": [
+    {
+     "scope": {
+      "name": "com.anthropic.claude_code.events",
+      "version": "2.1.355"
+     },
+     "logRecords": []
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,38 @@
+namespace hr
+
+const NOON: i64 = 1_798_027_200
+
+test "a fast pace runs out before the reset" {
+    // 82% used 2 h 20 min into five hours: 28 minutes of tokens are left.
+    let f = hr.forecast(82.0, .Some(NOON + 18_000), .Some(300), NOON + 8_400)
+    assert f.state == .Low
+    assert f.dry_at == .Some(NOON + 10_243)
+}
+
+test "a slow pace lasts" {
+    let f = hr.forecast(27.0, .Some(NOON + 18_000), .Some(300), NOON + 9_000)
+    assert f.state == .Fine && f.dry_at == .None && f.at_reset == .Some(54.0)
+}
+
+test "nothing is predicted in the first tenth" {
+    let f = hr.forecast(30.0, .Some(NOON + 18_000), .Some(300), NOON + 1_700)
+    assert f.state == .Fine && f.dry_at == .None && f.at_reset == .None
+}
+
+test "a used-up limit is out, and a passed reset is unknown rather than zero" {
+    assert hr.forecast(100.0, .Some(NOON + 60), .Some(300), NOON).state == .Out
+    assert hr.forecast(82.0, .Some(NOON), .Some(300), NOON).state == .Unknown
+}
+
+test "a calendar month opens on the same day of the month before" {
+    // 6 January 2027 back to 6 December 2026, 31 days.
+    assert hr.window_start(1_799_193_600, .None) == 1_799_193_600 - 31 * 86_400
+}
+
+test "the forecast never leaves the window" (seed: u64, mut random: std.Tape) {
+    let used = (random.pick(1000) + 1).to_f64() / 10.0
+    let into = random.pick(18_000).to_i64()
+    let f = hr.forecast(used, .Some(NOON + 18_000), .Some(300), NOON + into)
+    if f.dry_at is .Some(d) { assert d < NOON + 18_000 && d >= NOON }
+    if used < 95.0 && f.state == .Low { assert f.dry_at.is_some() }
+}

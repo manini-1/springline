@@ -1,0 +1,62 @@
+namespace hr
+
+pub struct CodexLimits { pub plan: str = "", pub readings: Vec<Reading> = [] }
+
+priv fn codex_window(limit: std.json.Cursor, key: str, pool: str, now: i64) -> Option<Reading> fails { std.json.Bad } {
+    let w = limit.opt_field(key)? ?? return .None
+    if w.kind()? is .Null { return .None }
+    let used = w.opt_f64("usedPercent")? ?? return .None
+    let minutes = w.opt_i64("windowDurationMins")?
+    .Some(Reading {
+        source: hr.CODEX.clone(), pool: pool.clone(), minutes
+        kind: match minutes { .Some(m) => hr.kind_of_minutes(m), .None => key.clone() }
+        used: hr.clamp_percent(used), resets_at: w.opt_i64("resetsAt")?, at: now, origin: "asked"
+    })
+}
+
+priv fn codex_limit(limit: std.json.Cursor, now: i64, mut out: CodexLimits) fails { std.json.Bad } {
+    let id = limit.str_or("limitId", "codex")?
+    let pool = if id == "codex" { "" } else { limit.opt_str("limitName")? ?? id }
+    if limit.opt_str("planType")? is .Some(p) { out.plan = p }
+    if codex_window(limit, "primary", pool, now)? is .Some(r) { out.readings.push(r) }
+    if codex_window(limit, "secondary", pool, now)? is .Some(r) { out.readings.push(r) }
+}
+
+/// The `result` of `account/rateLimits/read` from `codex app-server`.
+pub fn parse_codex_limits(result: std.json.Cursor, now: i64) -> CodexLimits fails { std.json.Bad } {
+    let out = CodexLimits {}
+    if result.opt_field("rateLimitsByLimitId")? is .Some(by) {
+        if by.kind()? is .Object {
+            let all = by
+            while all.next_field()? is .Some(f) { codex_limit(f.value, now, mut out)? }
+        }
+    }
+    if out.readings.is_empty() {
+        if result.opt_field("rateLimits")? is .Some(one) { codex_limit(one, now, mut out)? }
+    }
+    out
+}
+
+/// What is remembered between the lines of one Codex session file.
+pub struct CodexFile { pub project: str = "" }
+
+/// One line of a Codex session file. `token_usage_record` lines carry one reply each.
+pub fn CodexFile.line(mut f: CodexFile, line: [u8]) -> Option<Usage> fails { std.json.Bad } {
+    let c = std.json.Cursor.new(line)
+    let kind = c.str_or("type", "")?
+    let p = c.opt_field("payload")? ?? return .None
+    if kind == "session_meta" || kind == "turn_context" {
+        let cwd = p.str_or("cwd", "")?
+        if cwd != "" { f.project = hr.folder_name(cwd) }
+        return .None
+    }
+    if kind != "token_usage_record" { return .None }
+    let u = p.opt_field("usage")? ?? return .None
+    let at = hr.parse_time(c.str_or("timestamp", "")?) ?? return .None
+    .Some(hr.codex_usage(
+        p.str_or("thread_id", "")?, p.str_or("model", "")?, f.project, at
+        hr.nonneg(u.i64_or("input_tokens", 0)?), hr.nonneg(u.i64_or("cached_input_tokens", 0)?)
+        hr.nonneg(u.i64_or("cache_write_input_tokens", 0)?), hr.nonneg(u.i64_or("output_tokens", 0)?)
+        hr.nonneg(u.i64_or("reasoning_output_tokens", 0)?)
+    ))
+}

@@ -1,0 +1,487 @@
+{
+ "resourceLogs": [
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "x"
+      }
+     }
+    ]
+   },
+   "scopeLogs": [
+    {
+     "scope": {
+      "name": "codex_otel::auth_storage",
+      "version": "",
+      "attributes": [],
+      "droppedAttributesCount": 0
+     },
+     "logRecords": [],
+     "schemaUrl": ""
+    },
+    {
+     "scope": {
+      "name": "codex_otel.log_only",
+      "version": "",
+      "attributes": [],
+      "droppedAttributesCount": 0
+     },
+     "logRecords": [
+      {
+       "timeUnixNano": "0",
+       "observedTimeUnixNano": "1798088410000000000",
+       "severityNumber": 9,
+       "severityText": "INFO",
+       "attributes": [
+        {
+         "key": "event.name",
+         "value": {
+          "stringValue": "codex.conversation_starts"
+         }
+        },
+        {
+         "key": "config.legacy_multi_agent_disabled_sources",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "provider_name",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "auth.env_openai_api_key_present",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "auth.env_codex_api_key_present",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "auth.env_codex_api_key_enabled",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "auth.env_refresh_token_url_override_present",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "reasoning_effort",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "reasoning_summary",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "approval_policy",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "sandbox_policy",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "mcp_servers",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "event.timestamp",
+         "value": {
+          "stringValue": "2026-12-24T05:00:10.000Z"
+         }
+        },
+        {
+         "key": "conversation.id",
+         "value": {
+          "stringValue": "thread-1"
+         }
+        },
+        {
+         "key": "app.version",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "auth_mode",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "originator",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "user.account_id",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "user.email",
+         "value": {
+          "stringValue": "ada@example.com"
+         }
+        },
+        {
+         "key": "terminal.type",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "model",
+         "value": {
+          "stringValue": "gpt-6.3-astra"
+         }
+        },
+        {
+         "key": "slug",
+         "value": {
+          "stringValue": "gpt-6.3-astra"
+         }
+        }
+       ],
+       "droppedAttributesCount": 0,
+       "flags": 0,
+       "traceId": "",
+       "spanId": "",
+       "eventName": "event otel/src/events/session_telemetry.rs:763"
+      },
+      {
+       "timeUnixNano": "0",
+       "observedTimeUnixNano": "1798088411000000000",
+       "severityNumber": 9,
+       "severityText": "INFO",
+       "attributes": [
+        {
+         "key": "event.name",
+         "value": {
+          "stringValue": "codex.conversation_starts"
+         }
+        },
+        {
+         "key": "config.legacy_multi_agent_disabled_sources",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "provider_name",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "auth.env_openai_api_key_present",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "auth.env_codex_api_key_present",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "auth.env_codex_api_key_enabled",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "auth.env_refresh_token_url_override_present",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "reasoning_effort",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "reasoning_summary",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "approval_policy",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "sandbox_policy",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "mcp_servers",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "event.timestamp",
+         "value": {
+          "stringValue": "2026-12-24T05:00:11.000Z"
+         }
+        },
+        {
+         "key": "conversation.id",
+         "value": {
+          "stringValue": "thread-1"
+         }
+        },
+        {
+         "key": "app.version",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "auth_mode",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "originator",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "user.account_id",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "user.email",
+         "value": {
+          "stringValue": "ada@example.com"
+         }
+        },
+        {
+         "key": "terminal.type",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "model",
+         "value": {
+          "stringValue": "codex-auto-review"
+         }
+        },
+        {
+         "key": "slug",
+         "value": {
+          "stringValue": "codex-auto-review"
+         }
+        }
+       ],
+       "droppedAttributesCount": 0,
+       "flags": 0,
+       "traceId": "",
+       "spanId": "",
+       "eventName": "event otel/src/events/session_telemetry.rs:763"
+      }
+     ],
+     "schemaUrl": ""
+    }
+   ],
+   "schemaUrl": ""
+  },
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "x"
+      }
+     }
+    ]
+   },
+   "scopeLogs": [
+    {
+     "scope": {
+      "name": "codex_otel::auth_storage",
+      "version": "",
+      "attributes": [],
+      "droppedAttributesCount": 0
+     },
+     "logRecords": [],
+     "schemaUrl": ""
+    },
+    {
+     "scope": {
+      "name": "codex_otel.log_only",
+      "version": "",
+      "attributes": [],
+      "droppedAttributesCount": 0
+     },
+     "logRecords": [
+      {
+       "timeUnixNano": "0",
+       "observedTimeUnixNano": "1798088412000000000",
+       "severityNumber": 9,
+       "severityText": "INFO",
+       "attributes": [
+        {
+         "key": "event.name",
+         "value": {
+          "stringValue": "codex.sse_event"
+         }
+        },
+        {
+         "key": "event.kind",
+         "value": {
+          "stringValue": "response.completed"
+         }
+        },
+        {
+         "key": "input_token_count",
+         "value": {
+          "stringValue": "2"
+         }
+        },
+        {
+         "key": "output_token_count",
+         "value": {
+          "stringValue": "0"
+         }
+        },
+        {
+         "key": "cached_token_count",
+         "value": {
+          "intValue": "0"
+         }
+        },
+        {
+         "key": "cache_write_token_count",
+         "value": {
+          "intValue": "0"
+         }
+        },
+        {
+         "key": "reasoning_token_count",
+         "value": {
+          "intValue": "0"
+         }
+        },
+        {
+         "key": "tool_token_count",
+         "value": {
+          "stringValue": "2"
+         }
+        },
+        {
+         "key": "event.timestamp",
+         "value": {
+          "stringValue": "2026-12-24T05:00:12.000Z"
+         }
+        },
+        {
+         "key": "conversation.id",
+         "value": {
+          "stringValue": "thread-1"
+         }
+        },
+        {
+         "key": "app.version",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "auth_mode",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "originator",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "user.account_id",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "user.email",
+         "value": {
+          "stringValue": "ada@example.com"
+         }
+        },
+        {
+         "key": "terminal.type",
+         "value": {
+          "stringValue": "x"
+         }
+        },
+        {
+         "key": "model",
+         "value": {
+          "stringValue": "codex-auto-review"
+         }
+        },
+        {
+         "key": "slug",
+         "value": {
+          "stringValue": "codex-auto-review"
+         }
+        }
+       ],
+       "droppedAttributesCount": 0,
+       "flags": 0,
+       "traceId": "",
+       "spanId": "",
+       "eventName": "event otel/src/events/session_telemetry.rs:1213"
+      }
+     ],
+     "schemaUrl": ""
+    }
+   ],
+   "schemaUrl": ""
+  }
+ ]
+}

@@ -1,0 +1,82 @@
+namespace hr
+
+// Wednesday 23 December 2026, 2:20 PM at UTC+3: the moment the design is drawn at.
+const T: i64 = 1_798_024_800
+priv fn zone() -> Zone { hr.Zone.fixed(10_800) }
+
+priv fn limit(kind: str, used: f64, end: i64, minutes: i64) -> NowLimit {
+    let f = hr.forecast(used, .Some(end), .Some(minutes), T)
+    NowLimit {
+        id: kind.clone(), kind: kind.clone(), used, state: f.state, read_at: T, resets_at: .Some(end)
+        starts_at: .Some(end - minutes * 60), dry_at: f.dry_at, at_reset: f.at_reset, elapsed: f.elapsed
+    }
+}
+
+test "times read like the design" {
+    let z = zone()
+    assert hr.when_text(z, T, T) == "2:20 PM"
+    assert hr.when_text(z, T + 9_600, T) == "5:00 PM"
+    assert hr.when_text(z, T + 86_400, T) == "tomorrow 2:20 PM"
+    assert hr.when_text(z, T + 3 * 86_400, T) == "Sat 2:20 PM"
+    assert hr.when_text(z, T + 14 * 86_400, T) == "Jan 6"
+}
+
+test "numbers read like the design" {
+    assert hr.num_text(0) == "0" && hr.num_text(950) == "950" && hr.num_text(61_900) == "62K"
+    assert hr.num_text(4_820_000) == "4.8M" && hr.num_text(214_000_000) == "214M" && hr.num_text(2_580_400_000) == "2.58B"
+    assert hr.num_text(999_700) == "1.0M" && hr.num_text(1_020_000_000) == "1.02B"
+}
+
+test "a nearly full limit is never rounded to full" {
+    assert hr.percent_text(99.6) == "99%" && hr.left_text(99.6) == "<1%"
+    assert hr.percent_text(100.0) == "100%" && hr.left_text(100.0) == "0%"
+    assert hr.percent_text(0.4) == "<1%" && hr.percent_text(0.0) == "0%" && hr.percent_text(37.6) == "38%"
+}
+
+test "the headline names the limit that runs out first" {
+    let n = Now { at: T, plans: [
+        NowPlan { id: "codex", name: "Codex", limits: [limit("five_hour", 82.0, T + 9_600, 300), limit("weekly", 27.0, T + 400_000, 10_080)] },
+        NowPlan { id: "claude", name: "Claude", limits: [limit("weekly", 61.0, T + 100_000, 10_080)] },
+    ] }
+    let (a, b) = n.say(zone())
+    assert a == "Codex runs out around 2:50 PM, two hours before it resets."
+    assert b == "That assumes you keep today's pace. Your other plans last until they reset."
+}
+
+test "a used-up limit points to the plan with room, unless its longer limit is used up too" {
+    let n = Now { at: T, plans: [
+        NowPlan { id: "codex", name: "Codex", limits: [limit("five_hour", 100.0, T + 9_600, 300)] },
+        NowPlan { id: "claude", name: "Claude", limits: [limit("five_hour", 10.0, T + 9_600, 300)] },
+        NowPlan { id: "agy", name: "Antigravity", limits: [limit("five_hour", 4.0, T + 9_600, 300), limit("weekly", 100.0, T + 90_000, 10_080)] },
+    ] }
+    let (a, b) = n.say(zone())
+    assert a == "Antigravity is used up until tomorrow 3:20 PM." || a == "Codex is used up until 5:00 PM."
+    assert b == "Claude has the most room now, with 90% of its 5-hour limit left." || b == "Nothing else with a short limit has room."
+    assert n.blocked(2, "")
+}
+
+test "an unopened five-hour window has no reset time to show" {
+    let l = NowLimit { id: "x", kind: "five_hour", used: 0.0, state: .Fine, read_at: T, elapsed: .Some(0.0), resets_at: .Some(T + 18_000) }
+    assert l.when(zone(), T) == "Not started"
+}
+
+test "a day starts at local midnight across a clock change" {
+    // New York's clocks went back on 1 November 2026 at 06:00 UTC.
+    let change: i64 = 1_793_512_800
+    let z = hr.Zone.scan(1_794_000_000, { at => if at < change { -14_400 } else { -18_000 } })
+    assert z.offset(change - 1) == -14_400 && z.offset(change) == -18_000
+    let day = z.day(change)
+    assert z.day_start(day + 1) - z.day_start(day) == 25 * 3_600
+}
+
+test "small groups are added up, never dropped" {
+    let one = Tokens { fresh: 1, output: 1 }
+    let r = UsageReply { from: 0, to: 1, by: "model", bucket: "day", buckets: [0], groups: [], cells: [] }
+    for i in 0..7u64 {
+        r.groups.push(UsageGroup { key: "m$i", sum: one })
+        r.cells.push([one])
+    }
+    let t = r.top(4, false)
+    assert t.groups.len() == 5 && t.groups[4].key == "Other" && t.groups[4].sum.new_total() == 6
+    assert t.cells[4][0].new_total() == 6
+}

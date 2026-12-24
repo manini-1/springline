@@ -1,0 +1,45 @@
+namespace hr
+
+/// The columns the server asks OpenCode's database for. Message text is never selected.
+@derive(std.Json)
+pub struct OpenCodeRow {
+    pub id: str
+    pub session: str
+    pub at: i64
+    pub model: str = ""
+    pub dir: str = ""
+    pub input: i64 = 0
+    pub output: i64 = 0
+    pub reasoning: i64 = 0
+    pub cache_read: i64 = 0
+    pub cache_write: i64 = 0
+}
+
+/// OpenCode already takes cached tokens out of `input`, and it also takes reasoning out of
+/// `output`. Reasoning is written by the model, so it is put back here.
+pub fn OpenCodeRow.usage(r: OpenCodeRow) -> Usage {
+    let reasoning = hr.nonneg(r.reasoning)
+    Usage {
+        id: "go:${r.id}", source: hr.OPENCODE.clone(), at: r.at, session: r.session.clone(), model: r.model.clone()
+        project: hr.folder_name(r.dir), fresh: hr.nonneg(r.input), cache_read: hr.nonneg(r.cache_read)
+        cache_write: hr.nonneg(r.cache_write), output: hr.nonneg(r.output) + reasoning, reasoning
+    }
+}
+
+/// The reply of OpenCode Go's usage address.
+pub fn parse_go_usage(body: [u8], now: i64) -> Vec<Reading> fails { std.json.Bad } {
+    let out: Vec<Reading> = []
+    let u = std.json.Cursor.new(body).opt_field("usage")? ?? return out
+    let kinds: [(str, str, Option<i64>); 3] = [
+        ("rolling", "five_hour", .Some(300)), ("weekly", "weekly", .Some(10080)), ("monthly", "monthly", .None),
+    ]
+    for k in kinds {
+        let m = u.opt_field(k.0)? ?? continue
+        let used = m.opt_f64("percent")? ?? continue
+        out.push(Reading {
+            source: hr.OPENCODE.clone(), kind: k.1.clone(), minutes: k.2, used: hr.clamp_percent(used)
+            resets_at: hr.parse_time(m.str_or("resetsAt", "")?), at: now, origin: "asked"
+        })
+    }
+    out
+}

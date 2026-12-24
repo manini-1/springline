@@ -1,0 +1,127 @@
+namespace hr
+
+@derive(Copy, Eq, Show, std.Json)
+pub struct Point { pub at: i64, pub used: f64 }
+
+/// One limit as a client sees it: the last reading plus the forecast made from it.
+@derive(Eq, Show, std.Json)
+pub struct NowLimit {
+    pub id: str
+    pub kind: str
+    pub pool: str = ""
+    pub used: f64
+    pub state: State
+    pub read_at: i64
+    pub starts_at: Option<i64> = .None
+    pub resets_at: Option<i64> = .None
+    pub dry_at: Option<i64> = .None
+    pub at_reset: Option<f64> = .None
+    pub elapsed: Option<f64> = .None
+    pub points: Vec<Point> = []
+}
+
+@derive(Eq, Show, std.Json)
+pub struct NowPlan {
+    pub id: str
+    pub name: str
+    pub plan: str = ""
+    /// `pushed` by the agent or `asked` by the server.
+    pub origin: str = ""
+    pub read_at: Option<i64> = .None
+    pub error: str = ""
+    pub limits: Vec<NowLimit> = []
+}
+
+@derive(Eq, Show, std.Json)
+pub struct Now { pub at: i64, pub setup: bool = true, pub plans: Vec<NowPlan> = [] }
+
+@derive(Copy, Eq, Show, std.Json)
+pub struct Tokens {
+    pub fresh: i64 = 0
+    pub cache_write: i64 = 0
+    pub output: i64 = 0
+    pub cache_read: i64 = 0
+}
+
+@derive(Eq, Show, std.Json)
+pub struct UsageGroup { pub key: str, pub sum: Tokens = Tokens {} }
+
+/// `cells[g][b]` is group `g` in bucket `b`.
+@derive(Eq, Show, std.Json)
+pub struct UsageReply {
+    pub from: i64
+    pub to: i64
+    pub by: str
+    pub bucket: str
+    pub buckets: Vec<i64> = []
+    pub groups: Vec<UsageGroup> = []
+    pub cells: Vec<Vec<Tokens>> = []
+}
+
+@derive(Eq, Show, std.Json)
+pub struct SourceInfo {
+    pub id: str
+    pub name: str
+    pub enabled: bool
+    /// The agent is installed on this Mac.
+    pub found: bool = false
+    pub last_seen: Option<i64> = .None
+    pub last_limits: Option<i64> = .None
+    pub last_tokens: Option<i64> = .None
+    pub limits: str
+    pub tokens: str
+    pub error: str = ""
+    /// OpenCode Go only: whether a key is saved. The key itself is never sent back.
+    pub has_key: bool = false
+}
+
+@derive(std.Json)
+pub struct SourcePatch { pub enabled: Option<bool> = .None, pub key: Option<str> = .None }
+
+@derive(Eq, Show, std.Json)
+pub struct Settings {
+    pub alert_dry: bool = true
+    pub alert_near: bool = true
+    pub alert_back: bool = true
+    pub level: i64 = 80
+    pub tray: str = "tight"
+    pub appearance: str = "auto"
+    pub setup: bool = false
+}
+
+@derive(Eq, Show, std.Json)
+pub struct Alert { pub title: str, pub body: str }
+
+pub fn Tokens.new_total(t: Tokens) -> i64 { t.fresh + t.cache_write + t.output }
+pub fn Tokens.total(t: Tokens, cache: bool) -> i64 { t.new_total() + (if cache { t.cache_read } else { 0 }) }
+pub fn Tokens.add(mut t: Tokens, o: Tokens) {
+    t.fresh += o.fresh
+    t.cache_write += o.cache_write
+    t.output += o.output
+    t.cache_read += o.cache_read
+}
+
+/// Keeps the `n` largest groups and adds the others up under `Other`.
+pub fn UsageReply.top(move r: UsageReply, n: u64, cache: bool) -> UsageReply {
+    let order: Vec<u64> = [i for i in 0..r.groups.len()]
+    order.sort_by { a, b => r.groups[b].sum.total(cache).cmp(r.groups[a].sum.total(cache)) }
+    let groups: Vec<UsageGroup> = []
+    let cells: Vec<Vec<Tokens>> = []
+    for rank in 0..order.len() {
+        let g = order[rank]
+        if rank < n || (rank == n && order.len() == n + 1) {
+            groups.push(r.groups[g].clone())
+            cells.push(r.cells[g].clone())
+        } else {
+            if rank == n {
+                groups.push(UsageGroup { key: "Other" })
+                cells.push([Tokens {} for _ in 0..r.buckets.len()])
+            }
+            groups[n].sum.add(r.groups[g].sum)
+            for b in 0..r.buckets.len() { cells[n][b].add(r.cells[g][b]) }
+        }
+    }
+    r.groups = move groups
+    r.cells = move cells
+    r
+}

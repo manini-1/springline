@@ -1,0 +1,62 @@
+namespace hr
+
+test "Claude's status line gives two limits and the project's folder name" {
+    let s = hr.parse_claude_status(r#"{"session_id":"s1","workspace":{"project_dir":"/Users/ada/work/storefront"},"rate_limits":{"five_hour":{"used_percentage":5,"resets_at":1798100000},"seven_day":{"used_percentage":87.5,"resets_at":1798500000}}}"#, 100)?
+    assert s.project == "storefront" && s.session == "s1" && s.readings.len() == 2
+    assert s.readings[0].window_id() == "claude/five_hour" && s.readings[0].used == 5.0
+    assert s.readings[1].kind == "weekly" && s.readings[1].resets_at == .Some(1798500000)
+}
+
+test "a status line without limits gives no reading, not zero" {
+    assert hr.parse_claude_status(r#"{"session_id":"s1"}"#, 1)?.readings.is_empty()
+}
+
+test "Antigravity's remaining fraction is turned into percent used" {
+    let s = hr.parse_antigravity_status(r#"{"quota":{"3p-5h":{"remaining_fraction":1},"gemini-weekly":{"remaining_fraction":0.25,"reset_time":"2026-12-27T12:00:00Z"},"old-5h":{"remaining_fraction":0,"disabled":true}},"context_window":{"current_usage":null}}"#, 7)?
+    assert s.readings.len() == 2 && s.usage.is_none()
+    assert s.readings[0].window_id() == "agy/3p/five_hour" && s.readings[0].used == 0.0 && s.readings[0].resets_at == .None
+    assert s.readings[1].window_id() == "agy/gemini/weekly" && s.readings[1].used == 75.0
+}
+
+test "a redrawn status line names the same Antigravity call" {
+    let body = r#"{"session_id":"a","context_window":{"current_usage":{"input_tokens":10,"output_tokens":4,"cache_read_input_tokens":2}}}"#
+    let one = hr.parse_antigravity_status(body, 1)?.usage ?? return
+    let two = hr.parse_antigravity_status(body, 9)?.usage ?? return
+    assert one.id == two.id && one.output == 4
+}
+
+test "Codex's cached tokens leave the fresh count" {
+    let l = hr.parse_logs(r#"{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"attributes":[{"key":"event.name","value":{"stringValue":"codex.sse_event"}},{"key":"event.kind","value":{"stringValue":"response.completed"}},{"key":"input_token_count","value":{"stringValue":"1000"}},{"key":"cached_token_count","value":{"intValue":"600"}},{"key":"output_token_count","value":{"stringValue":"50"}},{"key":"reasoning_token_count","value":{"intValue":"20"}},{"key":"event.timestamp","value":{"stringValue":"2026-12-24T05:00:00.500Z"}},{"key":"conversation.id","value":{"stringValue":"t"}},{"key":"user.email","value":{"stringValue":"ada@example.com"}}]}]}]}]}"#)?
+    assert l.usages.len() == 1
+    let u = l.usages[0]
+    assert u.fresh == 400 && u.cache_read == 600 && u.output == 50 && u.reasoning == 20
+    // The session file of the same reply gives the same id, so it is stored once.
+    let f = hr.CodexFile {}
+    let _ = f.line(r#"{"type":"session_meta","payload":{"cwd":"/w/billing-api"}}"#)?
+    let same = f.line(r#"{"type":"token_usage_record","timestamp":"2026-12-24T05:00:00Z","payload":{"thread_id":"t","model":"gpt","usage":{"input_tokens":1000,"cached_input_tokens":600,"output_tokens":50}}}"#)? ?? return
+    assert same.id == u.id && same.project == "billing-api"
+}
+
+test "a Claude reply keeps its request id from telemetry and from the session file" {
+    let l = hr.parse_logs(r#"{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"attributes":[{"key":"event.name","value":{"stringValue":"user_prompt"}}]},{"attributes":[{"key":"event.name","value":{"stringValue":"api_request"}},{"key":"input_tokens","value":{"intValue":2}},{"key":"output_tokens","value":{"intValue":4}},{"key":"cache_creation_tokens","value":{"intValue":64000}},{"key":"request_id","value":{"stringValue":"req_1"}},{"key":"event.timestamp","value":{"stringValue":"2026-12-24T05:10:00.500Z"}}]}]}]}]}"#)?
+    assert l.usages.len() == 1 && l.ignored == 1
+    let u = hr.parse_claude_line(r#"{"type":"assistant","requestId":"req_1","timestamp":"2026-12-24T05:10:00Z","cwd":"/w/app","message":{"model":"claude","content":[{"type":"text","text":"hi"}],"usage":{"input_tokens":2,"cache_creation_input_tokens":64000,"cache_read_input_tokens":0,"output_tokens":4}}}"#)? ?? return
+    assert u.id == l.usages[0].id && u.cache_write == 64000 && u.project == "app"
+    assert hr.parse_claude_line(r#"{"type":"user","message":{"content":"hello"}}"#)? is .None
+}
+
+test "Codex on the free plan has one 30-day window" {
+    let l = hr.parse_codex_limits(std.json.Cursor.new(r#"{"rateLimits":{"limitId":"codex","primary":{"usedPercent":0},"planType":"free"},"rateLimitsByLimitId":{"codex":{"limitId":"codex","primary":{"usedPercent":12,"windowDurationMins":43200,"resetsAt":1800600000},"secondary":null,"planType":"free"}}}"#), 5)?
+    assert l.plan == "free" && l.readings.len() == 1
+    assert l.readings[0].window_id() == "codex/monthly" && l.readings[0].used == 12.0
+}
+
+test "OpenCode's reasoning is added back to its output" {
+    let u = hr.OpenCodeRow { id: "m", session: "s", at: 1, output: 300, reasoning: 60, input: 1500, cache_read: 48000 }.usage()
+    assert u.output == 360 && u.reasoning == 60 && u.fresh == 1500
+}
+
+test "OpenCode Go has a five-hour, weekly and calendar month limit" {
+    let r = hr.parse_go_usage(r#"{"usage":{"rolling":{"status":"ok","percent":12,"resetsAt":"2026-12-23T18:05:00Z"},"weekly":{"percent":30,"resetsAt":"2026-12-28T00:00:00Z"},"monthly":{"percent":41,"resetsAt":"2027-01-06T00:00:00Z"}}}"#, 1)?
+    assert r.len() == 3 && r[2].kind == "monthly" && r[2].minutes == .None && r[0].used == 12.0
+}
