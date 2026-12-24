@@ -55,6 +55,15 @@ pub fn CodexFile.resume(note: str) -> CodexFile {
     CodexFile { project: p[0].clone(), model: p[1].clone(), thread: p[2].clone(), records: p[3] == "1", total: p[4].clone() }
 }
 
+/// Codex counts cached tokens inside its input figure, so they are taken out here.
+pub fn codex_usage(thread: str, model: str, project: str, at: i64, input: i64, cached: i64, write: i64, output: i64, reasoning: i64) -> Usage fails { Strange } {
+    Usage {
+        id: "codex:$thread:$input:$cached:$output", source: .Codex, at: moment(at)?
+        session: thread.clone(), model: model.clone(), project: project.clone()
+        fresh: count(input - cached - write)?, cache_read: cached, cache_write: write, output, reasoning
+    }
+}
+
 priv fn codex_counts(id: str, u: std.json.Cursor, thread: str, model: str, project: str, at: i64) -> Usage fails { std.json.Bad, Strange } {
     let r = codex_usage(
         thread, model, project, at

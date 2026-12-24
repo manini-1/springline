@@ -67,15 +67,6 @@ priv fn read_record(attrs: std.json.Cursor) -> Rec fails { std.json.Bad } {
     r
 }
 
-/// Codex counts cached tokens inside its input figure, so they are taken out here.
-pub fn codex_usage(thread: str, model: str, project: str, at: i64, input: i64, cached: i64, write: i64, output: i64, reasoning: i64) -> Usage fails { Strange } {
-    Usage {
-        id: "codex:$thread:$input:$cached:$output", source: .Codex, at: moment(at)?
-        session: thread.clone(), model: model.clone(), project: project.clone()
-        fresh: count(input - cached - write)?, cache_read: cached, cache_write: write, output, reasoning
-    }
-}
-
 /// Reads an OTLP/JSON logs request from Claude Code or Codex.
 pub fn parse_logs(body: [u8]) -> Logs fails { std.json.Bad } {
     let out = Logs {}

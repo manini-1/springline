@@ -71,27 +71,6 @@ test "a meter's tooltip compares use with the time that has passed" {
     assert l.pace(zone(), T, true) == "60% of the time has passed. Nothing is left until it resets."
 }
 
-test "a day starts at local midnight across a clock change" {
-    // New York's clocks went back on 1 November 2026 at 06:00 UTC.
-    let change: i64 = 1_793_512_800
-    let z = Zone.scan(1_794_000_000, { at => if at < change { -14_400 } else { -18_000 } })
-    assert z.offset(change - 1) == -14_400 && z.offset(change) == -18_000
-    let day = z.day(change)
-    assert z.day_start(day + 1) - z.day_start(day) == 25 * 3_600
-}
-
-test "small groups are added up, never dropped" {
-    let one = Tokens { fresh: 1, output: 1 }
-    let r = UsageReply { from: 0, to: 1, by: .Model, bucket: .Day, buckets: [0], groups: [], cells: [] }
-    for i in 0..7u64 {
-        r.groups.push(UsageGroup { key: "m$i", sum: one })
-        r.cells.push([one])
-    }
-    let t = r.top(4, false)
-    assert t.groups.len() == 5 && t.groups[4].key == "Other" && t.groups[4].sum.new_total() == 6
-    assert t.cells[4][0].new_total() == 6
-}
-
 test "a time in a sentence takes the word its day needs" {
     let z = Zone.fixed(10_800)
     assert on_text(z, T + 3_600, T) == "at 3:20 PM"

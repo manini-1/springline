@@ -13,23 +13,6 @@ pub struct Reading {
     pub origin: str
 }
 
-/// One model reply. Fresh input, cache reads and cache writes never overlap.
-/// `reasoning` is detail that is already inside `output`.
-@derive(Eq, Show)
-pub struct Usage {
-    pub id: str
-    pub source: Agent
-    pub at: i64
-    pub session: str = ""
-    pub model: str = ""
-    pub project: str = ""
-    pub fresh: i64 = 0
-    pub cache_read: i64 = 0
-    pub cache_write: i64 = 0
-    pub output: i64 = 0
-    pub reasoning: i64 = 0
-}
-
 /// What an agent says about its limits, reduced to what is kept.
 pub struct Status {
     pub session: str = ""
@@ -65,16 +48,4 @@ pub fn kind_of_minutes(m: i64) -> str {
     if m == 10080 { return "weekly" }
     if m >= 40320 && m <= 44640 { return "monthly" }
     "m$m"
-}
-
-/// The last folder of a path: the only part of it that is kept.
-pub fn folder_name(path: str) -> str {
-    let last = ""
-    for part in path.split("/") { if part != "" { last = part.clone() } }
-    last
-}
-
-/// Seconds since 1970 for an RFC 3339 time, or `None`.
-pub fn parse_time(s: str) -> Option<i64> {
-    try { Option<i64>.Some(std.time.parse_rfc3339(s)?.ns / 1_000_000_000) } catch { std.Malformed { .. } => .None }
 }

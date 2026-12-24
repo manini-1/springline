@@ -1,0 +1,19 @@
+namespace headroom
+
+test "a day starts at local midnight across a clock change" {
+    // New York's clocks went back on 1 November 2026 at 06:00 UTC.
+    let change: i64 = 1_793_512_800
+    let z = Zone.scan(1_794_000_000, { at => if at < change { -14_400 } else { -18_000 } })
+    assert z.offset(change - 1) == -14_400 && z.offset(change) == -18_000
+    let day = z.day(change)
+    assert z.day_start(day + 1) - z.day_start(day) == 25 * 3_600
+}
+
+test "weeks start on Monday and months on the first" {
+    let z = Zone.fixed(0)
+    let day = z.day(1_798_024_800)
+    assert span_text(z, z.day_start(first_day(day, .Week)), .Week, 9) == "Week of Dec 21, 2026"
+    let m = first_day(day, .Month)
+    assert span_text(z, z.day_start(m), .Month, 9) == "Dec 2026" && span_text(z, z.day_start(next_day(m, .Month)), .Month, 9) == "Jan 2027"
+    assert period_for(30) == .Day && period_for(400) == .Week && period_for(800) == .Month
+}

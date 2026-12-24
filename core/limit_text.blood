@@ -1,0 +1,182 @@
+/// Everything that is said about limits: their names, the text beside a meter and the headline.
+namespace headroom
+
+pub fn kind_text(kind: str) -> str {
+    match kind {
+        "five_hour" => "5-hour"
+        "daily" => "Daily"
+        "weekly" => "Weekly"
+        "monthly" => "Monthly"
+        _ => kind.clone()
+    }
+}
+
+pub fn pool_text(pool: str) -> str {
+    match pool {
+        "" => ""
+        "gemini" => "Gemini"
+        "3p" => "Claude and GPT"
+        _ => pool.clone()
+    }
+}
+
+/// Provider plan codes in the words the provider uses for them.
+pub fn plan_text(source: Agent, plan: str) -> str {
+    if source == .Codex {
+        return match plan {
+            "" => ""
+            "free" => "ChatGPT Free"
+            "go" => "ChatGPT Go"
+            "plus" => "ChatGPT Plus"
+            "pro" => "ChatGPT Pro"
+            "business" | "team" => "ChatGPT Business"
+            "enterprise" => "ChatGPT Enterprise"
+            _ => "ChatGPT $plan"
+        }
+    }
+    if source == .Claude {
+        return match plan {
+            "pro" => "Pro"
+            "max" | "max_5x" | "max_20x" => "Max"
+            "ultra" => "Ultra"
+            _ => plan.clone()
+        }
+    }
+    plan.clone()
+}
+
+/// The same where there is little room.
+pub fn pool_short(pool: str) -> str { if pool == "3p" { "Claude/GPT" } else { pool_text(pool) } }
+
+/// A window whose first use hasn't happened yet has a reset that keeps moving away.
+pub fn NowLimit.unstarted(l: NowLimit) -> bool {
+    l.used <= 0.0 && l.kind == "five_hour" && (l.elapsed ?? 0.0) < 0.05
+}
+
+/// The text beside a meter.
+pub fn NowLimit.when(l: NowLimit, z: Zone, now: i64) -> str {
+    if l.unstarted() { return "Not started" }
+    let end = l.resets_at ?? return "No reset time given"
+    let at = when_text(z, end, now)
+    match l.state {
+        .Out => "Back ${on_text(z, end, now)}"
+        .Unknown => "Reset ${on_text(z, end, now)}, no reading since"
+        .Low | .Fine => match l.dry_at {
+            .Some(d) => "Runs out ${when_text(z, d, now)}"
+            .None => "Resets $at"
+        }
+    }
+}
+
+/// What a meter's tooltip says. `last` is for the meters that show time.
+pub fn NowLimit.pace(l: NowLimit, z: Zone, now: i64, last: bool) -> str {
+    let gone = l.elapsed ?? return ""
+    if l.state is .Unknown || l.unstarted() { return "" }
+    let part = percent_text(std.num.clamp(gone, 0.0, 1.0) * 100.0)
+    if !last { return "${percent_text(l.used)} used. An even pace would be $part by now." }
+    if l.state is .Out { return "$part of the time has passed. Nothing is left until it resets." }
+    match l.dry_at {
+        .Some(d) => "$part of the time has passed. The rest runs out ${when_text(z, d, now)}."
+        .None => "$part of the time has passed. The rest lasts until it resets."
+    }
+}
+
+/// The sentence under an opened limit.
+pub fn NowLimit.explain(l: NowLimit, z: Zone, now: i64) -> str {
+    if l.unstarted() { return "This window opens with your next message." }
+    let end = l.resets_at ?? return "The provider gave no reset time, so there's no forecast."
+    let at = on_text(z, end, now)
+    if l.state is .Out { return "Used up. The limit opens again $at." }
+    if l.state is .Unknown { return "It reset $at and nothing has been read since, so what's left is unknown." }
+    if l.dry_at is .Some(d) {
+        return "At this pace it runs out ${when_text(z, d, now)}, ${gap_text(end - d)} before the reset $at."
+    }
+    if l.at_reset is .Some(p) {
+        let whole = std.num.min((p + 0.5).to_i64(), 99)
+        return "At this pace about $whole% is used when it resets."
+    }
+    "Too early in this window for a forecast."
+}
+
+@derive(Copy, Eq) pub struct Spot { pub plan: u64, pub limit: u64 }
+
+priv fn rank(s: State) -> u64 { match s { .Out => 3, .Low => 2, .Fine => 1, .Unknown => 0 } }
+
+pub fn Now.at_spot(n: Now, s: Spot) -> view NowLimit from { n } { n.plans[s.plan].limits[s.limit] }
+
+/// The limit that matters most: used up first, then running out, then the fullest.
+pub fn Now.tightest(n: Now) -> Option<Spot> {
+    let best: Option<Spot> = .None
+    for p in 0..n.plans.len() {
+        for i in 0..n.plans[p].limits.len() {
+            let l = n.plans[p].limits[i]
+            if l.state is .Unknown { continue }
+            let better = match best {
+                .None => true
+                .Some(b) => {
+                    let o = n.plans[b.plan].limits[b.limit]
+                    rank(l.state) > rank(o.state) || (rank(l.state) == rank(o.state) && l.used > o.used)
+                }
+            }
+            if better { best = .Some(Spot { plan: p, limit: i }) }
+        }
+    }
+    best
+}
+
+pub fn Now.name(n: Now, s: Spot) -> str {
+    let p = n.plans[s.plan]
+    let pool = pool_text(p.limits[s.limit].pool)
+    if pool == "" { p.name.clone() } else { "${p.name} ($pool)" }
+}
+
+/// The headline and the line under it.
+pub fn Now.say(n: Now, z: Zone) -> (str, str) {
+    if n.plans.is_empty() { return ("No sources are on.", "Turn one on in Sources to see its limits.") }
+    let t = n.tightest() ?? return ("No limits have been read yet.", "They appear after an agent's next reply, or when the server next asks.")
+    let l = n.at_spot(t)
+    if l.state is .Out {
+        let until = match l.resets_at { .Some(e) => " until ${when_text(z, e, n.at)}", .None => "" }
+        let room: Option<Spot> = .None
+        for p in 0..n.plans.len() {
+            if p == t.plan { continue }
+            for i in 0..n.plans[p].limits.len() {
+                let o = n.plans[p].limits[i]
+                // A short window with room is no use when the same pool's longer one is used up.
+                if o.kind != "five_hour" || !(o.state is .Fine) || n.blocked(p, o.pool) { continue }
+                let more = match room { .None => true, .Some(r) => o.used < n.at_spot(r).used }
+                if more { room = .Some(Spot { plan: p, limit: i }) }
+            }
+        }
+        return (
+            "${n.name(t)} is used up$until.",
+            match room {
+                .Some(r) => "${n.name(r)} has the most room now, with ${left_text(n.at_spot(r).used)} of its 5-hour limit left."
+                .None => "Nothing else with a short limit has room."
+            }
+        )
+    }
+    if l.state is .Low {
+        if l.dry_at is .Some(d) {
+            let end = l.resets_at ?? d
+            return ("${n.name(t)} runs out ${around_text(z, d, n.at)}, ${gap_text(end - d)} before it resets.", "That assumes you keep today's pace.${n.others(t)}")
+        }
+        return ("${n.name(t)} is almost used up.", "${left_text(l.used)} is left until it resets.${n.others(t)}")
+    }
+    ("Every plan lasts until it resets.", "Nothing needs you to slow down.")
+}
+
+pub fn Now.blocked(n: Now, plan: u64, pool: str) -> bool {
+    for l in n.plans[plan].limits { if l.pool == pool && l.state is .Out { return true } }
+    false
+}
+
+priv fn Now.others(n: Now, t: Spot) -> str {
+    let low: u64 = 0
+    for p in 0..n.plans.len() {
+        if p == t.plan { continue }
+        for l in n.plans[p].limits { if l.state is .Low | .Out { low += 1; break } }
+    }
+    if low == 0 { return if n.plans.len() > 1 { " Your other plans last until they reset." } else { "" } }
+    if low == 1 { " One other plan is running out too." } else { " $low other plans are running out too." }
+}

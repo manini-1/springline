@@ -28,3 +28,15 @@ test "settings with a choice that doesn't exist are refused" {
     assert (try std.json.decode<Settings>(r#"{"tray":"grok"}"#)) is .Err(_)
     assert (try std.json.decode<Settings>(r#"{"appearance":""}"#)) is .Err(_)
 }
+
+test "small groups are added up, never dropped" {
+    let one = Tokens { fresh: 1, output: 1 }
+    let r = UsageReply { from: 0, to: 1, by: .Model, bucket: .Day, buckets: [0], groups: [], cells: [] }
+    for i in 0..7u64 {
+        r.groups.push(UsageGroup { key: "m$i", sum: one })
+        r.cells.push([one])
+    }
+    let t = r.top(4, false)
+    assert t.groups.len() == 5 && t.groups[4].key == "Other" && t.groups[4].sum.new_total() == 6
+    assert t.cells[4][0].new_total() == 6
+}

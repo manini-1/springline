@@ -1,0 +1,25 @@
+namespace headroom
+
+/// One model reply. Fresh input, cache reads and cache writes never overlap.
+/// `reasoning` is detail that is already inside `output`.
+@derive(Eq, Show)
+pub struct Usage {
+    pub id: str
+    pub source: Agent
+    pub at: i64
+    pub session: str = ""
+    pub model: str = ""
+    pub project: str = ""
+    pub fresh: i64 = 0
+    pub cache_read: i64 = 0
+    pub cache_write: i64 = 0
+    pub output: i64 = 0
+    pub reasoning: i64 = 0
+}
+
+/// The last folder of a path: the only part of it that is kept.
+pub fn folder_name(path: str) -> str {
+    let last = ""
+    for part in path.split("/") { if part != "" { last = part.clone() } }
+    last
+}
