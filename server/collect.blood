@@ -4,15 +4,15 @@
 namespace headroom.server
 
 pub enum Found {
-    Limits { source: str, told: headroom.Status }
+    Limits { source: headroom.Agent, told: headroom.Status }
     /// Replies read from an agent's own files, with how far the reading got.
-    Replies { source: str, usages: Vec<headroom.Usage>, cursor: CursorRow }
+    Replies { source: headroom.Agent, usages: Vec<headroom.Usage>, cursor: CursorRow }
     /// Why the limits couldn't be read.
-    Trouble { source: str, text: str }
+    Trouble { source: headroom.Agent, text: str }
     /// Why some tokens couldn't be read, or nothing once they can.
-    TokenTrouble { source: str, text: str }
+    TokenTrouble { source: headroom.Agent, text: str }
     /// How many older files a source still has to read, and how many are encrypted.
-    Past { source: str, left: i64, sealed: i64 }
+    Past { source: headroom.Agent, left: i64, sealed: i64 }
     /// Everything was asked once, as someone wished.
     Asked
 }
@@ -70,13 +70,12 @@ pub fn find_program(p: Places, name: str) -> Option<str> needs { std.sys.Fs } {
 }
 
 /// Whether an agent is on this Mac at all.
-pub fn is_installed(p: Places, id: str) -> bool needs { std.sys.Fs } {
-    match id {
-        "claude" => (std.sys.Fs.exists("${p.home}/.claude") ?? false)
-        "codex" => find_program(p, "codex").is_some()
-        "go" => (std.sys.Fs.exists(opencode_db(p)) ?? false)
-        "agy" => agy_dirs(p).len() > 0
-        _ => false
+pub fn is_installed(p: Places, source: headroom.Agent) -> bool needs { std.sys.Fs } {
+    match source {
+        .Claude => (std.sys.Fs.exists("${p.home}/.claude") ?? false)
+        .Codex => find_program(p, "codex").is_some()
+        .OpenCode => (std.sys.Fs.exists(opencode_db(p)) ?? false)
+        .Antigravity => agy_dirs(p).len() > 0
     }
 }
 
@@ -341,26 +340,26 @@ priv const LINE_MAX: u64 = 64 * 1024 * 1024
 
 /// Hands over replies with how far the reading got. Only the last part moves the position on, so a
 /// stop in between reads the same replies again, and the same reply is never stored twice.
-priv fn hand_over(source: str, usages: Vec<headroom.Usage>, before: CursorRow, after: CursorRow, out: std.sync.Channel<Found>) {
+priv fn hand_over(source: headroom.Agent, usages: Vec<headroom.Usage>, before: CursorRow, after: CursorRow, out: std.sync.Channel<Found>) {
     let i: u64 = 0
     while usages.len() - i > PART {
-        let _ = out.send(.Replies { source: source.clone(), usages: usages[i..i + PART].to_vec(), cursor: before.clone() })
+        let _ = out.send(.Replies { source, usages: usages[i..i + PART].to_vec(), cursor: before.clone() })
         i += PART
     }
-    let _ = out.send(.Replies { source: source.clone(), usages: usages[i..].to_vec(), cursor: after.clone() })
+    let _ = out.send(.Replies { source, usages: usages[i..].to_vec(), cursor: after.clone() })
 }
 
 /// Takes the replies out of the whole lines in `buf`, from where the last look for a line's end
 /// stopped, and counts the ones that can't be read. Returns how much of it is done with. What
 /// follows the last line's end is a line that is still being written.
-priv fn take_lines(source: str, mut codex: headroom.CodexFile, buf: [u8], from: u64, mut usages: Vec<headroom.Usage>, mut strange: i64) -> u64 {
+priv fn take_lines(source: headroom.Agent, mut codex: headroom.CodexFile, buf: [u8], from: u64, mut usages: Vec<headroom.Usage>, mut strange: i64) -> u64 {
     let start: u64 = 0
     let seen = from
     while seen < buf.len() {
         let end = std.bytes.find_byte(buf, seen, buf.len(), '\n')
         if end == buf.len() { break }
         let line = buf[start..end]
-        match if source == headroom.CLAUDE { claude_line(line) } else { codex_line(mut codex, line) } {
+        match if source == .Claude { claude_line(line) } else { codex_line(mut codex, line) } {
             .Reply { usage } => usages.push(usage.clone())
             .Strange => strange += 1
             .Other => {}
@@ -373,7 +372,7 @@ priv fn take_lines(source: str, mut codex: headroom.CodexFile, buf: [u8], from: 
 
 /// Reads the new whole lines of one file and hands over the replies in it. It stops at `until`, on
 /// the steady clock, once it has got somewhere.
-pub fn read_log(source: str, log: Log, from: CursorRow, until: u64, out: std.sync.Channel<Found>) -> CursorRow needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+pub fn read_log(source: headroom.Agent, log: Log, from: CursorRow, until: u64, out: std.sync.Channel<Found>) -> CursorRow needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
     let cur = CursorRow { path: log.path.clone(), offset: from.offset, note: from.note.clone(), strange: from.strange }
     if log.len < cur.offset { cur = CursorRow { path: log.path.clone() } }
     let codex = headroom.CodexFile.resume(cur.note)
@@ -397,7 +396,7 @@ pub fn read_log(source: str, log: Log, from: CursorRow, until: u64, out: std.syn
 }
 
 /// Reads a packed file, which never grows, in one go. Nothing when it is damaged.
-priv fn read_packed(source: str, log: Log, out: std.sync.Channel<Found>) -> Option<CursorRow> needs { std.sys.Fs } fails { std.sys.IoError } {
+priv fn read_packed(source: headroom.Agent, log: Log, out: std.sync.Channel<Found>) -> Option<CursorRow> needs { std.sys.Fs } fails { std.sys.IoError } {
     let start = CursorRow { path: log.path.clone() }
     let codex = headroom.CodexFile {}
     let fd = std.sys.Fs.open(log.path, std.sys.OpenHow.Read)?
@@ -450,7 +449,7 @@ priv fn codex_line(mut f: headroom.CodexFile, line: [u8]) -> Line {
 }
 
 /// Reads what is new in some folders, newest first, and says how many files its turn left over.
-priv fn read_new(source: str, dirs: Vec<str>, mut cursors: Map<str, CursorRow>, mut gaps: Gaps, out: std.sync.Channel<Found>) -> i64 needs { std.sys.Fs, std.sys.Clock } {
+priv fn read_new(source: headroom.Agent, dirs: Vec<str>, mut cursors: Map<str, CursorRow>, mut gaps: Gaps, out: std.sync.Channel<Found>) -> i64 needs { std.sys.Fs, std.sys.Clock } {
     let logs: Vec<Log> = []
     for d in dirs { list_logs(d, 5, mut logs, mut gaps) }
     let fresh: Vec<Log> = []
@@ -559,7 +558,7 @@ priv fn read_agy(p: Places, mut cursors: Map<str, CursorRow>, mut notes: AgyNote
                 if file.strange > 0 { notes.strange.insert(path.clone(), now_mark) } else { let _ = notes.strange.remove(path) }
                 let before = cursors.lookup(path) ?? CursorRow { path: path.clone() }
                 cursors.insert(path, cursor.clone())
-                hand_over(headroom.ANTIGRAVITY, file.usages, before, cursor, out)
+                hand_over(.Antigravity, file.usages, before, cursor, out)
             }
         }
     }
@@ -578,20 +577,27 @@ priv fn trouble(n: u64, one: str, many: str) -> str {
     if n == 0 { "" } else if n == 1 { "One $one couldn't be read, so its tokens are missing." } else { "$n $many couldn't be read, so their tokens are missing." }
 }
 
+/// What was last passed on about each source, so that only a change is.
+struct Told {
+    /// How many files are left to read, and how many are encrypted.
+    past: Map<headroom.Agent, (i64, i64)>
+    gaps: Map<headroom.Agent, str>
+}
+
+priv fn Told.nothing() -> Told { Told { past: Map.new(), gaps: Map.new() } }
+
 /// Passes on how much of a source's past is still to be read, when that has changed.
-priv fn tell_past(mut told: Map<str, str>, source: str, left: i64, sealed: i64, out: std.sync.Channel<Found>) {
-    let key = "past $source"
-    let now = "$left $sealed"
-    if told.lookup(key) == .Some(now.clone()) { return }
-    told.insert(key, now)
-    let _ = out.send(.Past { source: source.clone(), left, sealed })
+priv fn tell_past(mut told: Told, source: headroom.Agent, left: i64, sealed: i64, out: std.sync.Channel<Found>) {
+    if told.past.lookup(source) == .Some((left, sealed)) { return }
+    told.past.insert(source, (left, sealed))
+    let _ = out.send(.Past { source, left, sealed })
 }
 
 /// Passes on what is wrong with a source's tokens, when that has changed.
-priv fn tell_gap(mut told: Map<str, str>, source: str, text: str, out: std.sync.Channel<Found>) {
-    if told.lookup(source) == .Some(text.clone()) { return }
-    told.insert(source.clone(), text.clone())
-    let _ = out.send(.TokenTrouble { source: source.clone(), text: text.clone() })
+priv fn tell_gap(mut told: Told, source: headroom.Agent, text: str, out: std.sync.Channel<Found>) {
+    if told.gaps.lookup(source) == .Some(text.clone()) { return }
+    told.gaps.insert(source, text.clone())
+    let _ = out.send(.TokenTrouble { source, text: text.clone() })
 }
 
 /// A copy of what is wanted right now.
@@ -621,14 +627,14 @@ pub fn watch_limits(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, 
             codex_at = now
             try {
                 let l = ask_codex(p, now)?
-                let _ = out.send(.Limits { source: "codex", told: l })
-            } catch { Silent { text } => { let _ = out.send(.Trouble { source: "codex", text }) } }
+                let _ = out.send(.Limits { source: .Codex, told: l })
+            } catch { Silent { text } => { let _ = out.send(.Trouble { source: .Codex, text }) } }
         }
         if w.go && w.go_key != "" && now - go_at >= GO_EVERY {
             go_at = now
             match ask_go(w.go_key, now) {
-                .Ok(r) => { let _ = out.send(.Limits { source: "go", told: r.clone() }) }
-                .Err(text) => { let _ = out.send(.Trouble { source: "go", text: text.clone() }) }
+                .Ok(r) => { let _ = out.send(.Limits { source: .OpenCode, told: r.clone() }) }
+                .Err(text) => { let _ = out.send(.Trouble { source: .OpenCode, text: text.clone() }) }
             }
         }
         if w.claude && now - claude_at >= claude_wait {
@@ -636,19 +642,19 @@ pub fn watch_limits(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, 
             try {
                 let s = ask_claude(p, now)?
                 claude_wait = CLAUDE_EVERY
-                let _ = out.send(.Limits { source: "claude", told: s })
+                let _ = out.send(.Limits { source: .Claude, told: s })
             } catch { Silent { text } => {
                 // It may have asked too often. Each time without an answer doubles the wait.
                 claude_wait = std.num.min(claude_wait * 2, CLAUDE_REST)
-                let _ = out.send(.Trouble { source: "claude", text })
+                let _ = out.send(.Trouble { source: .Claude, text })
             } }
         }
         if pressed && w.agy && now - agy_at >= AGY_REST {
             agy_at = now
             try {
                 let r = ask_agy(p, now)?
-                let _ = out.send(.Limits { source: "agy", told: r })
-            } catch { Silent { text } => { let _ = out.send(.Trouble { source: "agy", text }) } }
+                let _ = out.send(.Limits { source: .Antigravity, told: r })
+            } catch { Silent { text } => { let _ = out.send(.Trouble { source: .Antigravity, text }) } }
         }
         if pressed { let _ = out.send(.Asked) }
         std.tasks.sleep(std.time.millis(500)) catch { _ => return }
@@ -662,7 +668,7 @@ pub fn watch_files(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, k
     for c in known { cursors.insert(c.path.clone(), c.clone()) }
     let at: i64 = 0
     let refreshes: u64 = 0
-    let told: Map<str, str> = Map.new()
+    let told = Told.nothing()
     let notes = AgyNotes { strange: Map.new(), sealed: 0, models: Map.new() }
     let claude_dirs = ["${p.home}/.claude/projects"].to_vec()
     let codex_dirs = ["${p.home}/.codex/sessions", "${p.home}/.codex/archived_sessions"].to_vec()
@@ -671,32 +677,32 @@ pub fn watch_files(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, k
     while !out.is_closed() {
         let w = current_wishes(wanted)
         // Switching a source counts as a refresh too, and clears what was told about it.
-        if w.refreshes != refreshes { at = 0; refreshes = w.refreshes; told = Map.new() }
+        if w.refreshes != refreshes { at = 0; refreshes = w.refreshes; told = Told.nothing() }
         if now_s() - at >= FILES_EVERY {
             at = now_s()
             let more = false
             if w.go {
                 let left = read_new_opencode(p, mut cursors, mut told, out)
                 if left > 0 { more = true }
-                tell_past(mut told, headroom.OPENCODE, left, 0, out)
+                tell_past(mut told, .OpenCode, left, 0, out)
             }
             if w.codex {
-                let left = read_new(headroom.CODEX, codex_dirs, mut cursors, mut codex_gaps, out)
+                let left = read_new(.Codex, codex_dirs, mut cursors, mut codex_gaps, out)
                 if left > 0 { more = true }
-                tell_past(mut told, headroom.CODEX, left, 0, out)
-                tell_gap(mut told, headroom.CODEX, gap_text(codex_gaps, cursors, codex_dirs, "Codex"), out)
+                tell_past(mut told, .Codex, left, 0, out)
+                tell_gap(mut told, .Codex, gap_text(codex_gaps, cursors, codex_dirs, "Codex"), out)
             }
             if w.claude {
-                let left = read_new(headroom.CLAUDE, claude_dirs, mut cursors, mut claude_gaps, out)
+                let left = read_new(.Claude, claude_dirs, mut cursors, mut claude_gaps, out)
                 if left > 0 { more = true }
-                tell_past(mut told, headroom.CLAUDE, left, 0, out)
-                tell_gap(mut told, headroom.CLAUDE, gap_text(claude_gaps, cursors, claude_dirs, "Claude Code"), out)
+                tell_past(mut told, .Claude, left, 0, out)
+                tell_gap(mut told, .Claude, gap_text(claude_gaps, cursors, claude_dirs, "Claude Code"), out)
             }
             if w.agy {
                 let left = read_agy(p, mut cursors, mut notes, out)
                 if left > 0 { more = true }
-                tell_past(mut told, headroom.ANTIGRAVITY, left, notes.sealed, out)
-                tell_gap(mut told, headroom.ANTIGRAVITY, trouble(notes.strange.len(), "Antigravity conversation", "Antigravity conversations"), out)
+                tell_past(mut told, .Antigravity, left, notes.sealed, out)
+                tell_gap(mut told, .Antigravity, trouble(notes.strange.len(), "Antigravity conversation", "Antigravity conversations"), out)
             }
             if more { at = 0; continue }
         }
@@ -714,14 +720,14 @@ priv fn replies_in(rows: Vec<headroom.OpenCodeRow>) -> (Vec<headroom.Usage>, Vec
 
 /// Reads the replies since the last look, and says whether its turn left some over. Replies are read
 /// again for two hours, because a long one is saved when it starts.
-priv fn read_new_opencode(p: Places, mut cursors: Map<str, CursorRow>, mut told: Map<str, str>, out: std.sync.Channel<Found>) -> i64 needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
-    if !is_installed(p, headroom.OPENCODE) { return 0 }
+priv fn read_new_opencode(p: Places, mut cursors: Map<str, CursorRow>, mut told: Told, out: std.sync.Channel<Found>) -> i64 needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    if !is_installed(p, .OpenCode) { return 0 }
     let key = "opencode"
     let until = std.sys.Clock.now() + TURN
     let cur = cursors.lookup(key) ?? CursorRow { path: key.clone() }
     loop {
         match read_opencode(p, cur.offset) {
-            .Err(text) => { tell_gap(mut told, headroom.OPENCODE, text, out); return 0 }
+            .Err(text) => { tell_gap(mut told, .OpenCode, text, out); return 0 }
             .Ok(rows) => {
                 let newest = cur.offset
                 // A time that can't be right must not move the position past everything.
@@ -732,10 +738,10 @@ priv fn read_new_opencode(p: Places, mut cursors: Map<str, CursorRow>, mut told:
                 // Rows from the next position on are read again, and only counted for good after that.
                 let again: i64 = 0
                 for at in strange { if at < next.offset { next.strange += 1 } else { again += 1 } }
-                if !rows.is_empty() { hand_over(headroom.OPENCODE, usages, cur, next, out) }
+                if !rows.is_empty() { hand_over(.OpenCode, usages, cur, next, out) }
                 cursors.insert(key.clone(), next.clone())
                 let older = match cursors.get_view("opencode older") { .Some(o) => o.strange, .None => 0 }
-                tell_gap(mut told, headroom.OPENCODE, trouble((next.strange + again + older).to_u64(), "OpenCode reply", "OpenCode replies"), out)
+                tell_gap(mut told, .OpenCode, trouble((next.strange + again + older).to_u64(), "OpenCode reply", "OpenCode replies"), out)
                 if !full { break }
                 cur = next
                 if std.sys.Clock.now() >= until || out.is_closed() { return 1 }
@@ -751,7 +757,7 @@ priv fn read_new_opencode(p: Places, mut cursors: Map<str, CursorRow>, mut told:
         }
         let (usages, strange) = replies_in(rows)
         let done = CursorRow { path: older.clone(), offset: 1, strange: strange.len().to_i64() }
-        hand_over(headroom.OPENCODE, usages, CursorRow { path: older.clone() }, done, out)
+        hand_over(.OpenCode, usages, CursorRow { path: older.clone() }, done, out)
         cursors.insert(older.clone(), done)
     }
     0

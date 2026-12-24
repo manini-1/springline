@@ -22,7 +22,7 @@ pub struct NowLimit {
 
 @derive(Eq, Show, std.Json)
 pub struct NowPlan {
-    pub id: str
+    pub id: Agent
     pub name: str
     pub plan: str = ""
     /// `pushed` by the agent or `asked` by the server.
@@ -68,7 +68,7 @@ pub struct UsageReply {
 
 @derive(Eq, Show, std.Json)
 pub struct SourceInfo {
-    pub id: str
+    pub id: Agent
     pub name: str
     pub enabled: bool
     /// The agent is installed on this Mac.
@@ -107,14 +107,14 @@ pub struct Settings {
 /// ends.
 pub fn Settings.problem(s: Settings) -> str {
     if s.level < 50 || s.level > 95 { return "level goes from 50 to 95" }
-    if !["tight", CLAUDE, CODEX, OPENCODE, ANTIGRAVITY].to_vec().contains(s.tray) { return "tray is tight, claude, codex, go or agy" }
+    if s.tray != "tight" && Agent.from_id(s.tray) is .None { return "tray is tight, claude, codex, go or agy" }
     if !["auto", "light", "dark"].to_vec().contains(s.appearance) { return "appearance is auto, light or dark" }
     ""
 }
 
 /// What to add to an agent's settings so that it reports to Headroom.
 @derive(Eq, Show, std.Json)
-pub struct Lines { pub id: str, pub file: str, pub text: str }
+pub struct Lines { pub id: Agent, pub file: str, pub text: str }
 
 @derive(Eq, Show, std.Json)
 pub struct Alert { pub title: str, pub body: str }

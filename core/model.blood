@@ -3,7 +3,7 @@ namespace headroom
 /// One reading of one limit. `used` is always percent used, whatever the provider reports.
 @derive(Eq, Show)
 pub struct Reading {
-    pub source: str
+    pub source: Agent
     pub kind: str
     pub pool: str = ""
     pub minutes: Option<i64> = .None
@@ -18,7 +18,7 @@ pub struct Reading {
 @derive(Eq, Show)
 pub struct Usage {
     pub id: str
-    pub source: str
+    pub source: Agent
     pub at: i64
     pub session: str = ""
     pub model: str = ""
@@ -29,11 +29,6 @@ pub struct Usage {
     pub output: i64 = 0
     pub reasoning: i64 = 0
 }
-
-pub const CLAUDE: str = "claude"
-pub const CODEX: str = "codex"
-pub const OPENCODE: str = "go"
-pub const ANTIGRAVITY: str = "agy"
 
 /// What an agent says about its limits, reduced to what is kept.
 pub struct Status {
@@ -59,7 +54,7 @@ pub fn Status.is_empty(s: Status) -> bool { s.readings.is_empty() && s.odd == 0 
 
 /// The stable id of a limit, such as `agy/gemini/weekly`.
 pub fn Reading.window_id(r: Reading) -> str {
-    if r.pool == "" { "${r.source}/${r.kind}" } else { "${r.source}/${r.pool}/${r.kind}" }
+    if r.pool == "" { "${r.source.id()}/${r.kind}" } else { "${r.source.id()}/${r.pool}/${r.kind}" }
 }
 
 /// Names a window by its length, because a plan decides its own windows: ChatGPT Free has one of

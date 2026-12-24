@@ -7,7 +7,7 @@ priv const CHART_LOW: f32 = 204.0
 
 pub fn group_name(by: str, key: str) -> str {
     if by == "agent" {
-        return match key { "claude" => "Claude Code", "codex" => "Codex", "go" => "OpenCode", "agy" => "Antigravity", _ => key.clone() }
+        return match headroom.Agent.from_id(key) { .Some(a) => a.name(), .None => key.clone() }
     }
     if key == "" { return if by == "project" { "No folder given" } else { "No model given" } }
     key.clone()
@@ -211,9 +211,9 @@ priv fn history_note(s: State, u: headroom.UsageReply) -> str {
     if left > 0 { out.push("Still reading older files, so these numbers will grow.") }
     if s.days == 0 {
         let from: Vec<str> = []
-        for id in ORDER {
+        for id in headroom.AGENTS {
             let x = s.source(id) ?? continue
-            if x.first is .Some(at) { from.push("${group_name("agent", id)} from ${headroom.full_date_text(s.zone, at)}") }
+            if x.first is .Some(at) { from.push("${id.name()} from ${headroom.full_date_text(s.zone, at)}") }
         }
         out.push("As far back as the files on this Mac go: ${std.text.join(from, ", ")}.")
     }

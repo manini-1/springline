@@ -117,32 +117,35 @@ pub struct SourceRow {
     pub odd: i64
 }
 
+/// The agent a row is about.
+pub fn SourceRow.agent(s: SourceRow) -> headroom.Agent fails { sql.Error } { headroom.Agent.from_id(s.id) ?? fail sql.Error.Decode }
+
 pub fn Store.sources() -> Vec<SourceRow> needs { sql.Db } fails { sql.Error } {
     sql"SELECT id, name, enabled, plan, last_limits, last_tokens, error, token_error, first_tokens, files_left, sealed, (SELECT count(*) FROM odd_reply o WHERE o.source_id = source.id) AS odd FROM source ORDER BY position".query_as<SourceRow>()?
 }
 
-pub fn Store.enabled(id: str) -> bool needs { sql.Db } fails { sql.Error } {
-    (sql"SELECT enabled FROM source WHERE id = $id".scalar_opt<i64>()? ?? 0) != 0
+pub fn Store.enabled(source: headroom.Agent) -> bool needs { sql.Db } fails { sql.Error } {
+    (sql"SELECT enabled FROM source WHERE id = ${source.id()}".scalar_opt<i64>()? ?? 0) != 0
 }
 
-pub fn Store.set_enabled(id: str, on: bool) needs { sql.Db } fails { sql.Error } {
-    let _ = sql"UPDATE source SET enabled = $on, error = '', token_error = '', files_left = 0 WHERE id = $id".exec()?
+pub fn Store.set_enabled(source: headroom.Agent, on: bool) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"UPDATE source SET enabled = $on, error = '', token_error = '', files_left = 0 WHERE id = ${source.id()}".exec()?
 }
 
-pub fn Store.set_error(id: str, text: str) needs { sql.Db } fails { sql.Error } {
-    let _ = sql"UPDATE source SET error = $text WHERE id = $id".exec()?
+pub fn Store.set_error(source: headroom.Agent, text: str) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"UPDATE source SET error = $text WHERE id = ${source.id()}".exec()?
 }
 
-pub fn Store.set_token_error(id: str, text: str) needs { sql.Db } fails { sql.Error } {
-    let _ = sql"UPDATE source SET token_error = $text WHERE id = $id".exec()?
+pub fn Store.set_token_error(source: headroom.Agent, text: str) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"UPDATE source SET token_error = $text WHERE id = ${source.id()}".exec()?
 }
 
-pub fn Store.set_past(id: str, left: i64, sealed: i64) needs { sql.Db } fails { sql.Error } {
-    let _ = sql"UPDATE source SET files_left = $left, sealed = $sealed WHERE id = $id".exec()?
+pub fn Store.set_past(source: headroom.Agent, left: i64, sealed: i64) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"UPDATE source SET files_left = $left, sealed = $sealed WHERE id = ${source.id()}".exec()?
 }
 
-pub fn Store.set_plan(id: str, plan: str) needs { sql.Db } fails { sql.Error } {
-    if plan != "" { let _ = sql"UPDATE source SET plan = $plan WHERE id = $id".exec()? }
+pub fn Store.set_plan(source: headroom.Agent, plan: str) needs { sql.Db } fails { sql.Error } {
+    if plan != "" { let _ = sql"UPDATE source SET plan = $plan WHERE id = ${source.id()}".exec()? }
 }
 
 @derive(sql.Row)
@@ -166,7 +169,7 @@ pub fn Store.put_reading(r: headroom.Reading) -> bool needs { sql.Db } fails { s
     let changed = match held { .None => true, .Some(h) => h.used != r.used || !same_reset(h.resets_at, r.resets_at) }
     let _ = sql"""
         INSERT INTO limit_window (id, source_id, kind, pool, minutes, used, resets_at, read_at, origin)
-        VALUES ($id, ${r.source}, ${r.kind}, ${r.pool}, ${r.minutes}, ${r.used}, ${r.resets_at}, ${r.at}, ${r.origin})
+        VALUES ($id, ${r.source.id()}, ${r.kind}, ${r.pool}, ${r.minutes}, ${r.used}, ${r.resets_at}, ${r.at}, ${r.origin})
         ON CONFLICT (id) DO UPDATE SET minutes = excluded.minutes, used = excluded.used, resets_at = excluded.resets_at,
           read_at = excluded.read_at, origin = excluded.origin
         """.exec()?
@@ -174,13 +177,13 @@ pub fn Store.put_reading(r: headroom.Reading) -> bool needs { sql.Db } fails { s
     if changed || last is .None || r.at - (last ?? 0) >= 300 {
         let _ = sql"INSERT OR REPLACE INTO limit_reading (window_id, at, used, resets_at) VALUES ($id, ${r.at}, ${r.used}, ${r.resets_at})".exec()?
     }
-    let _ = sql"UPDATE source SET last_limits = ${r.at} WHERE id = ${r.source}".exec()?
+    let _ = sql"UPDATE source SET last_limits = ${r.at} WHERE id = ${r.source.id()}".exec()?
     changed
 }
 
 /// Drops a source's limits that the provider no longer reports, as when a plan changes.
-pub fn Store.keep_windows(source: str, ids: Vec<str>) needs { sql.Db } fails { sql.Error } {
-    for old in sql"SELECT id FROM limit_window WHERE source_id = $source".query_as<IdRow>()? {
+pub fn Store.keep_windows(source: headroom.Agent, ids: Vec<str>) needs { sql.Db } fails { sql.Error } {
+    for old in sql"SELECT id FROM limit_window WHERE source_id = ${source.id()}".query_as<IdRow>()? {
         if ids.contains(old.id) { continue }
         let _ = sql"DELETE FROM limit_reading WHERE window_id = ${old.id}".exec()?
         let _ = sql"DELETE FROM limit_window WHERE id = ${old.id}".exec()?
@@ -200,7 +203,7 @@ pub fn Store.put_reply(u: headroom.Usage) needs { sql.Db } fails { sql.Error } {
     }
     let _ = sql"""
         INSERT INTO usage_event (id, source_id, at, session, model, project, input_fresh, cache_read, cache_write, output, reasoning)
-        VALUES (${u.id}, ${u.source}, ${u.at}, ${u.session}, ${u.model}, $project,
+        VALUES (${u.id}, ${u.source.id()}, ${u.at}, ${u.session}, ${u.model}, $project,
           ${u.fresh}, ${u.cache_read}, ${u.cache_write}, ${u.output}, ${u.reasoning})
         ON CONFLICT (id) DO UPDATE SET
           at = min(at, excluded.at), output = max(output, excluded.output), reasoning = max(reasoning, excluded.reasoning),
@@ -211,8 +214,8 @@ pub fn Store.put_reply(u: headroom.Usage) needs { sql.Db } fails { sql.Error } {
         """.exec()?
 }
 
-pub fn Store.touch_tokens(source: str, first: i64, last: i64) needs { sql.Db } fails { sql.Error } {
-    let _ = sql"UPDATE source SET last_tokens = max(coalesce(last_tokens, 0), $last), first_tokens = min(coalesce(first_tokens, $first), $first) WHERE id = $source".exec()?
+pub fn Store.touch_tokens(source: headroom.Agent, first: i64, last: i64) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"UPDATE source SET last_tokens = max(coalesce(last_tokens, 0), $last), first_tokens = min(coalesce(first_tokens, $first), $first) WHERE id = ${source.id()}".exec()?
 }
 
 /// Claude Code's telemetry doesn't say which folder a session is in, but its status line does.
@@ -277,7 +280,7 @@ pub fn Store.now(at: i64) -> headroom.Now needs { sql.Db } fails { sql.Error } {
     if Store.settings_damaged()? { out.notice = DAMAGED.clone() }
     for s in Store.sources()? {
         if !s.enabled { continue }
-        let p = headroom.NowPlan { id: s.id.clone(), name: s.name.clone(), plan: headroom.plan_text(s.id, s.plan), error: s.error.clone() }
+        let p = headroom.NowPlan { id: s.agent()?, name: s.name.clone(), plan: headroom.plan_text(s.agent()?, s.plan), error: s.error.clone() }
         for w in rows {
             if w.source_id != s.id { continue }
             let f = headroom.forecast(w.used, w.resets_at, w.minutes, at)

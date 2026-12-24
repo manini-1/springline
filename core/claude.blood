@@ -4,7 +4,7 @@ priv fn claude_window(limits: std.json.Cursor, key: str, kind: str, minutes: i64
     let w = limits.opt_field(key)? ?? return .None
     let used = w.opt_f64("used_percentage")? ?? return .None
     .Some(Reading {
-        source: CLAUDE.clone(), kind: kind.clone(), minutes: .Some(minutes)
+        source: .Claude, kind: kind.clone(), minutes: .Some(minutes)
         used, resets_at: w.opt_i64("resets_at")?
         at: now, origin: "pushed"
     })
@@ -39,7 +39,7 @@ pub fn parse_claude_line(line: [u8]) -> Option<Usage> fails { std.json.Bad, Stra
     let use = msg.opt_field("usage")? ?? fail Strange {}
     let at = parse_time(c.str_or("timestamp", "")?) ?? fail Strange {}
     .Some(Usage {
-        id: "claude:$id", source: CLAUDE.clone(), at: moment(at)?
+        id: "claude:$id", source: .Claude, at: moment(at)?
         session: c.str_or("sessionId", "")?, model
         project: folder_name(c.str_or("cwd", "")?)
         fresh: tokens(use, "input_tokens")?
@@ -88,7 +88,7 @@ priv fn claude_share(limits: std.json.Cursor, key: str, kind: str, minutes: i64,
 priv fn claude_reading(w: std.json.Cursor, kind: str, minutes: i64, at: i64) -> Option<Reading> fails { std.json.Bad } {
     let used = w.opt_f64("utilization_precise")? ?? (w.opt_f64("utilization")? ?? return .None)
     .Some(Reading {
-        source: CLAUDE.clone(), kind: kind.clone(), minutes: .Some(minutes)
+        source: .Claude, kind: kind.clone(), minutes: .Some(minutes)
         used, resets_at: parse_time(w.opt_str("resets_at")? ?? ""), at, origin: "asked"
     })
 }

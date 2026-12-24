@@ -1,11 +1,12 @@
 namespace headroom
 
-pub fn settings_file(source: str) -> str {
+/// The file that an agent's own settings are in. OpenCode needs no change to be read.
+pub fn settings_file(source: Agent) -> Option<str> {
     match source {
-        "claude" => "~/.claude/settings.json"
-        "codex" => "~/.codex/config.toml"
-        "agy" => "~/.gemini/antigravity-cli/settings.json"
-        _ => ""
+        .Claude => .Some("~/.claude/settings.json")
+        .Codex => .Some("~/.codex/config.toml")
+        .Antigravity => .Some("~/.gemini/antigravity-cli/settings.json")
+        .OpenCode => .None
     }
 }
 
@@ -29,8 +30,8 @@ priv fn word(s: str) -> str {
 
 /// The status line command that takes the numbers and then runs the one that was there. An agent
 /// allows only one, so replacing it would lose it.
-pub fn status_command(program: str, source: str, own: str) -> str {
-    let ask = "${word(program)} statusline${if source == "agy" { " --from antigravity" } else { "" }}"
+pub fn status_command(program: str, source: Agent, own: str) -> str {
+    let ask = "${word(program)} statusline${if source == .Antigravity { " --from antigravity" } else { "" }}"
     if own.contains(ask) { return own.clone() }
     if own == "" { return ask }
     // The agent's shell reads the line, so a plain command can follow as it is. One that uses the
@@ -40,10 +41,10 @@ pub fn status_command(program: str, source: str, own: str) -> str {
 }
 
 /// The lines an agent's settings need, exactly as they should be added.
-pub fn connect_text(source: str, command: str, ingest: str, port: i64) -> Option<str> {
+pub fn connect_text(source: Agent, command: str, ingest: str, port: i64) -> Option<str> {
     let line = std.json.encode(command)
     match source {
-        "claude" => .Some("""
+        .Claude => .Some("""
             {
               "statusLine": {
                 "type": "command",
@@ -59,7 +60,7 @@ pub fn connect_text(source: str, command: str, ingest: str, port: i64) -> Option
             }
 
             """)
-        "codex" => .Some("""
+        .Codex => .Some("""
             [otel]
             exporter = { otlp-http = {
               endpoint = "http://127.0.0.1:$port/v1/logs",
@@ -67,7 +68,7 @@ pub fn connect_text(source: str, command: str, ingest: str, port: i64) -> Option
               headers = { authorization = "Bearer $ingest" } } }
 
             """)
-        "agy" => .Some("""
+        .Antigravity => .Some("""
             {
               "statusLine": {
                 "type": "command",
@@ -76,6 +77,6 @@ pub fn connect_text(source: str, command: str, ingest: str, port: i64) -> Option
             }
 
             """)
-        _ => .None
+        .OpenCode => .None
     }
 }

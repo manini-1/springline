@@ -70,7 +70,7 @@ priv fn read_record(attrs: std.json.Cursor) -> Rec fails { std.json.Bad } {
 /// Codex counts cached tokens inside its input figure, so they are taken out here.
 pub fn codex_usage(thread: str, model: str, project: str, at: i64, input: i64, cached: i64, write: i64, output: i64, reasoning: i64) -> Usage fails { Strange } {
     Usage {
-        id: "codex:$thread:$input:$cached:$output", source: CODEX.clone(), at: moment(at)?
+        id: "codex:$thread:$input:$cached:$output", source: .Codex, at: moment(at)?
         session: thread.clone(), model: model.clone(), project: project.clone()
         fresh: count(input - cached - write)?, cache_read: cached, cache_write: write, output, reasoning
     }
@@ -99,7 +99,7 @@ pub fn parse_logs(body: [u8]) -> Logs fails { std.json.Bad } {
                 if r.odd || !is_moment(at) { out.refused += 1; continue }
                 if claude {
                     out.usages.push(Usage {
-                        id: "claude:${r.request}", source: CLAUDE.clone(), at, session: r.session, model: r.model
+                        id: "claude:${r.request}", source: .Claude, at, session: r.session, model: r.model
                         fresh: input, cache_read: r.read, cache_write: r.write, output: r.output
                     })
                 } else {

@@ -1,12 +1,14 @@
 /// What a person sees once: what may be read, before anything is.
 namespace headroom.app
 
-priv const WELCOME_ROWS: [(str, str); 4] = [
-    ("Claude Code", "Limits and tokens. Uses Claude Code's own login")
-    ("Codex", "Limits and tokens. Uses Codex's own login")
-    ("OpenCode", "Tokens from its local database, limits with your Go key")
-    ("Antigravity", "Tokens from its files on this Mac, limits when you press Refresh")
-]
+priv fn welcome_text(a: headroom.Agent) -> str {
+    match a {
+        .Claude => "Limits and tokens. Uses Claude Code's own login"
+        .Codex => "Limits and tokens. Uses Codex's own login"
+        .OpenCode => "Tokens from its local database, limits with your Go key"
+        .Antigravity => "Tokens from its files on this Mac, limits when you press Refresh"
+    }
+}
 
 pub fn draw_welcome(mut v: ui.View<Msg>, s: State, l: Look, r: Room) {
     let found: u64 = 0
@@ -21,16 +23,17 @@ pub fn draw_welcome(mut v: ui.View<Msg>, s: State, l: Look, r: Room) {
             paragraph(mut v, "sub", "Choose what Headroom may read. It keeps counts and times, never your prompts, and stores them only on this Mac.", BODY, SANS, l.mute)
             v.spacer("s2", .Fill, .Fixed(18.0))
             let g = card(mut v, l, "found", ui.Insets.xy(12.0, 0.0))
-            for i in 0..4u64 {
-                let here = match s.source(ORDER[i]) { .Some(x) => x.found, .None => false }
+            for i in 0..headroom.AGENTS.len() {
+                let agent = headroom.AGENTS[i]
+                let here = match s.source(agent) { .Some(x) => x.found, .None => false }
                 v.col_ix(i, ui.Box {}) { mut v =>
                     if i > 0 { divider(mut v, l, "l") }
                     v.row("r", ui.Box { h: .Fixed(50.0), gap: 10.0, align: .Center }) { mut v =>
                         v.col("w", ui.Box {}) { mut v =>
-                            label(mut v, "a", WELCOME_ROWS[i].0, BODY, SANS, l.ink)
-                            label(mut v, "b", if here || s.sources.is_empty() { WELCOME_ROWS[i].1.clone() } else { "Not found on this Mac" }, SMALL, SANS, l.mute)
+                            label(mut v, "a", agent.name(), BODY, SANS, l.ink)
+                            label(mut v, "b", if here || s.sources.is_empty() { welcome_text(agent) } else { "Not found on this Mac" }, SMALL, SANS, l.mute)
                         }
-                        toggle(mut v, l, "s", WELCOME_ROWS[i].0, s.picks[i], .Pick { i })
+                        toggle(mut v, l, "s", agent.name(), s.picks[i], .Pick { i })
                     }
                 }
             }

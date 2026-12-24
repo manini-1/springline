@@ -148,8 +148,8 @@ pub fn pool_text(pool: str) -> str {
 }
 
 /// Provider plan codes in the words the provider uses for them.
-pub fn plan_text(source: str, plan: str) -> str {
-    if source == CODEX {
+pub fn plan_text(source: Agent, plan: str) -> str {
+    if source == .Codex {
         return match plan {
             "" => ""
             "free" => "ChatGPT Free"
@@ -161,7 +161,7 @@ pub fn plan_text(source: str, plan: str) -> str {
             _ => "ChatGPT $plan"
         }
     }
-    if source == CLAUDE {
+    if source == .Claude {
         return match plan {
             "pro" => "Pro"
             "max" | "max_5x" | "max_20x" => "Max"

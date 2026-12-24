@@ -29,7 +29,7 @@ pub fn parse_antigravity_status(body: [u8], now: i64) -> Status fails { std.json
             let left = f.value.opt_f64("remaining_fraction")? ?? continue
             let (pool, kind, minutes) = split_bucket(f.key_str()?)
             out.add(Reading {
-                source: ANTIGRAVITY.clone(), kind, pool, minutes
+                source: .Antigravity, kind, pool, minutes
                 used: (1.0 - left) * 100.0
                 resets_at: begun(f.value.str_or("reset_time", "")?), at: now, origin: "pushed"
             })
@@ -58,7 +58,7 @@ pub fn parse_agy_usage(body: [u8], now: i64) -> Status fails { std.json.Bad } {
             let (pool, kind, minutes) = split_bucket(b.str_or("id", "")?)
             if kind == "limit" { continue }
             out.add(Reading {
-                source: ANTIGRAVITY.clone(), kind, pool, minutes
+                source: .Antigravity, kind, pool, minutes
                 used: (1.0 - left) * 100.0
                 resets_at: begun(b.str_or("reset_time", "")?), at: now, origin: "asked"
             })

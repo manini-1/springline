@@ -198,7 +198,7 @@ fn show_sources(s: headroom.client.Site) -> str needs { http.Client, std.sys.Fs,
     let out = ""
     for x in list {
         let state = if !x.found { "not on this Mac" } else if x.enabled { "on" } else { "off" }
-        out.push("${pad(x.id, 8)}${pad(x.name, 14)}${pad(state, 17)}${x.error}\n")
+        out.push("${pad(x.id.id(), 8)}${pad(x.name, 14)}${pad(state, 17)}${x.error}\n")
     }
     out
 }
@@ -256,9 +256,10 @@ fn run(s: headroom.client.Site, args: Vec<str>) -> str needs { std.sys.Host, htt
             "Saved in Keychain.\n"
         }
         "connect" => {
-            let id = if args.len() > 1 { args[1].clone() } else { "" }
             let t = tokens(s)?
-            let lines = connect_lines(id, places_of(s), t) ?? fail Stop { text: "connect which agent? claude, codex or agy" }
+            let which = Stop { text: "connect which agent? claude, codex or agy" }
+            let id = headroom.Agent.from_id(if args.len() > 1 { args[1].clone() } else { "" }) ?? fail which
+            let lines = connect_lines(id, places_of(s), t) ?? fail which
             std.sys.Stdio.eprintln("Add this to ${lines.file}:")
             lines.text
         }

@@ -6,7 +6,7 @@ priv fn codex_window(limit: std.json.Cursor, key: str, pool: str, now: i64) -> O
     let used = w.opt_f64("usedPercent")? ?? return .None
     let minutes = w.opt_i64("windowDurationMins")?
     .Some(Reading {
-        source: CODEX.clone(), pool: pool.clone(), minutes
+        source: .Codex, pool: pool.clone(), minutes
         kind: match minutes { .Some(m) => kind_of_minutes(m), .None => key.clone() }
         used, resets_at: w.opt_i64("resetsAt")?, at: now, origin: "asked"
     })

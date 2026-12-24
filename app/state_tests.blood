@@ -30,10 +30,10 @@ test "a setting that wasn't saved goes back, and says why" {
 }
 
 test "a source that wasn't switched shows its true state again" {
-    let s = State { sources: [headroom.SourceInfo { id: "codex", name: "Codex", enabled: true, limits: "none", tokens: "none" }] }
-    told(mut s, .Switch { id: "codex", on: false })
+    let s = State { sources: [headroom.SourceInfo { id: .Codex, name: "Codex", enabled: true, limits: "none", tokens: "none" }] }
+    told(mut s, .Switch { id: .Codex, on: false })
     assert !s.sources[0].enabled
-    s.hear(.Refused { ask: .Switch { id: "codex", on: false }, why: "the server isn't running" })
+    s.hear(.Refused { ask: .Switch { id: .Codex, on: false }, why: "the server isn't running" })
     assert s.sources[0].enabled && s.toast == "That source is still on: the server isn't running"
 }
 
@@ -75,7 +75,7 @@ test "the first run turns on only what was picked" {
     told(mut s, .Pick { i: 1 })
     told(mut s, .Begin)
     let on = ""
-    for a in s.asks { if a is .Switch { id, on: true } { on = "$on $id" } }
+    for a in s.asks { if a is .Switch { id, on: true } { on = "$on ${id.id()}" } }
     assert on == " claude go agy"
     assert s.settings.setup
     assert s.asks[4] is .Save { .. }
@@ -85,7 +85,7 @@ test "an agent that isn't on this Mac isn't picked" {
     // Until the settings arrive the window takes setup for done, so that its page never flashes by.
     let s = State {}
     s.hear(.Settings { settings: headroom.Settings {} })
-    s.hear(.Sources { sources: [headroom.SourceInfo { id: "agy", name: "Antigravity", enabled: false, found: false, limits: "official", tokens: "none" }] })
+    s.hear(.Sources { sources: [headroom.SourceInfo { id: .Antigravity, name: "Antigravity", enabled: false, found: false, limits: "official", tokens: "none" }] })
     let picked = ""
     for p in s.picks { picked = "$picked$p " }
     assert picked == "true true true false "
@@ -93,12 +93,12 @@ test "an agent that isn't on this Mac isn't picked" {
 
 test "opening an agent asks for its lines, except OpenCode, which has none" {
     let s = State {}
-    told(mut s, .Expand { id: "claude" })
-    assert s.asks.len() == 1 && s.asks[0] is .Connect { id: "claude" }
+    told(mut s, .Expand { id: .Claude })
+    assert s.asks.len() == 1 && s.asks[0] is .Connect { id: .Claude }
     s.asks.clear()
-    told(mut s, .Expand { id: "claude" })
-    assert s.expand == ""
-    told(mut s, .Expand { id: "go" })
+    told(mut s, .Expand { id: .Claude })
+    assert s.expand is .None
+    told(mut s, .Expand { id: .OpenCode })
     assert s.asks.is_empty()
 }
 

@@ -35,8 +35,8 @@ test "a nearly full limit is never rounded to full" {
 
 test "the headline names the limit that runs out first" {
     let n = Now { at: T, plans: [
-        NowPlan { id: "codex", name: "Codex", limits: [limit("five_hour", 82.0, T + 9_600, 300), limit("weekly", 27.0, T + 400_000, 10_080)] },
-        NowPlan { id: "claude", name: "Claude", limits: [limit("weekly", 61.0, T + 100_000, 10_080)] },
+        NowPlan { id: .Codex, name: "Codex", limits: [limit("five_hour", 82.0, T + 9_600, 300), limit("weekly", 27.0, T + 400_000, 10_080)] },
+        NowPlan { id: .Claude, name: "Claude", limits: [limit("weekly", 61.0, T + 100_000, 10_080)] },
     ] }
     let (a, b) = n.say(zone())
     assert a == "Codex runs out around 2:50 PM, two hours before it resets."
@@ -45,9 +45,9 @@ test "the headline names the limit that runs out first" {
 
 test "a used-up limit points to the plan with room, unless its longer limit is used up too" {
     let n = Now { at: T, plans: [
-        NowPlan { id: "codex", name: "Codex", limits: [limit("five_hour", 100.0, T + 9_600, 300)] },
-        NowPlan { id: "claude", name: "Claude", limits: [limit("five_hour", 10.0, T + 9_600, 300)] },
-        NowPlan { id: "agy", name: "Antigravity", limits: [limit("five_hour", 4.0, T + 9_600, 300), limit("weekly", 100.0, T + 90_000, 10_080)] },
+        NowPlan { id: .Codex, name: "Codex", limits: [limit("five_hour", 100.0, T + 9_600, 300)] },
+        NowPlan { id: .Claude, name: "Claude", limits: [limit("five_hour", 10.0, T + 9_600, 300)] },
+        NowPlan { id: .Antigravity, name: "Antigravity", limits: [limit("five_hour", 4.0, T + 9_600, 300), limit("weekly", 100.0, T + 90_000, 10_080)] },
     ] }
     let (a, b) = n.say(zone())
     assert a == "Codex is used up until 5:00 PM."

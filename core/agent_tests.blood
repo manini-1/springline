@@ -1,0 +1,12 @@
+namespace headroom
+
+test "an agent's text is the same everywhere, and stays as older data has it" {
+    let texts = ""
+    for a in AGENTS {
+        assert std.json.encode(a) == "\"${a.id()}\"" && std.json.decode<Agent>("\"${a.id()}\"")? == a
+        assert Agent.from_id(a.id()) == .Some(a)
+        texts = "$texts${a.id()} "
+    }
+    assert texts == "claude codex go agy "
+    assert Agent.from_id("grok") is .None
+}

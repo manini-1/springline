@@ -3,11 +3,11 @@ namespace headroom.server
 const T: i64 = 1_798_024_800
 
 priv fn reading(used: f64, at: i64) -> headroom.Reading {
-    headroom.Reading { source: "codex", kind: "five_hour", minutes: .Some(300), used, resets_at: .Some(T + 9_600), at, origin: "asked" }
+    headroom.Reading { source: .Codex, kind: "five_hour", minutes: .Some(300), used, resets_at: .Some(T + 9_600), at, origin: "asked" }
 }
 
 priv fn reply(id: str, at: i64, project: str = "") -> headroom.Usage {
-    headroom.Usage { id: id.clone(), source: "claude", at, session: "s1", model: "opus", project: project.clone(), fresh: 10, cache_write: 20, output: 5, cache_read: 100 }
+    headroom.Usage { id: id.clone(), source: .Claude, at, session: "s1", model: "opus", project: project.clone(), fresh: 10, cache_write: 20, output: 5, cache_read: 100 }
 }
 
 test "a repeated reading refreshes its age without growing the history" {
@@ -16,7 +16,7 @@ test "a repeated reading refreshes its age without growing the history" {
         assert !Store.put_reading(reading(40.0, T + 60))?
         assert Store.put_reading(reading(41.0, T + 90))?
         assert sql"SELECT count(*) FROM limit_reading".scalar<i64>()? == 2
-        Store.set_enabled("codex", true)?
+        Store.set_enabled(.Codex, true)?
         let n = Store.now(T + 100)?
         assert n.plans.len() == 1 && n.plans[0].read_at == .Some(T + 90)
         assert n.plans[0].limits[0].points.len() == 2 && n.plans[0].limits[0].used == 41.0
@@ -65,7 +65,7 @@ test "an alert is sent once until the limit resets, even when the reset time wan
 test "limits a plan no longer has are dropped" {
     provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() }) } {
         let _ = Store.put_reading(reading(40.0, T))?
-        Store.keep_windows("codex", ["codex/monthly"])?
+        Store.keep_windows(.Codex, ["codex/monthly"])?
         assert sql"SELECT count(*) FROM limit_window".scalar<i64>()? == 0
     }
 }
@@ -73,7 +73,7 @@ test "limits a plan no longer has are dropped" {
 test "a limit that will run out and is past the level interrupts once" {
     provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() }) } {
         let weekly = headroom.NowLimit { id: "claude/weekly", kind: "weekly", used: 87.0, read_at: T, resets_at: .Some(T + 90_000), dry_at: .Some(T + 20_000), state: .Low }
-        let n = headroom.Now { at: T, setup: true, plans: [headroom.NowPlan { id: "claude", name: "Claude", limits: [weekly] }] }
+        let n = headroom.Now { at: T, setup: true, plans: [headroom.NowPlan { id: .Claude, name: "Claude", limits: [weekly] }] }
         let s = headroom.Settings { level: 80 }
         assert due_alerts(n, s, headroom.Zone.fixed(0))?.len() == 1
         assert due_alerts(n, s, headroom.Zone.fixed(0))?.is_empty()
@@ -90,16 +90,16 @@ test "an answer older than the last reading doesn't replace it" {
 
 test "new tokens don't hide why the limits are missing" {
     provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() }) } {
-        Store.set_error("agy", "agy isn't signed in")?
-        Store.set_token_error("agy", "One is strange")?
-        Store.touch_tokens("agy", T, T)?
+        Store.set_error(.Antigravity, "agy isn't signed in")?
+        Store.set_token_error(.Antigravity, "One is strange")?
+        Store.touch_tokens(.Antigravity, T, T)?
         let s = Store.sources()?[3]
         assert s.error == "agy isn't signed in" && s.token_error == "One is strange"
     }
 }
 
 priv fn found(ids: Vec<str>, at: i64, offset: i64) -> Found {
-    .Replies { source: "claude", usages: [reply(id, at) for id in ids], cursor: CursorRow { path: "/w/a.jsonl", offset, note: "" } }
+    .Replies { source: .Claude, usages: [reply(id, at) for id in ids], cursor: CursorRow { path: "/w/a.jsonl", offset, note: "" } }
 }
 
 test "a reading that was cut off goes on without counting twice" {
@@ -148,7 +148,7 @@ test "a long history adds up in weeks and in months" {
 
 test "figures stored before they were checked neither stop the server nor count" {
     provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() }) } {
-        Store.set_enabled("codex", true)?
+        Store.set_enabled(.Codex, true)?
         Store.put_reply(reply("good", T))?
         let huge = reply("huge", T)
         huge.cache_read = std.i64.MAX
@@ -173,15 +173,15 @@ test "figures stored before they were checked neither stop the server nor count"
 
 test "a wrong reset time is told, and the next good answer settles it" {
     provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() }) } {
-        Store.set_enabled("codex", true)?
+        Store.set_enabled(.Codex, true)?
         let told = headroom.Status {}
         told.add(headroom.Reading { resets_at: .Some((T + 9_600) * 1_000), ..reading(90.0, T) })
-        let _ = save(.Limits { source: "codex", told })?
+        let _ = save(.Limits { source: .Codex, told })?
         assert Store.sources()?[1].error.contains("can't be right")
         assert Store.now(T)?.plans[0].limits[0].resets_at is .None
         let good = headroom.Status {}
         good.add(reading(91.0, T + 60))
-        let _ = save(.Limits { source: "codex", told: good })?
+        let _ = save(.Limits { source: .Codex, told: good })?
         assert Store.sources()?[1].error == ""
         assert Store.now(T)?.plans[0].limits[0].resets_at is .Some(_)
     }
@@ -225,7 +225,7 @@ test "damaged settings are kept aside and told, and the first start doesn't come
 
 test "telemetry is saved whole or not at all" {
     provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() }) } {
-        Store.set_enabled("claude", true)?
+        Store.set_enabled(.Claude, true)?
         let logs = headroom.Logs { usages: [reply("a", T), reply("b", T + 1)] }
         // The second reply can't be stored.
         let _ = sql"CREATE TRIGGER no_b BEFORE INSERT ON usage_event WHEN NEW.id = 'b' BEGIN SELECT RAISE(ABORT, 'full'); END".exec()?

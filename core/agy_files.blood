@@ -161,7 +161,7 @@ pub fn parse_agy_rows(session: str, rows: str, changed: i64, mut models: Map<i64
 
 priv fn AgyCall.usage(c: AgyCall, session: str, project: str, model: str, at: i64) -> Usage {
     Usage {
-        id: "agy:${c.id}", source: ANTIGRAVITY.clone(), at, session: session.clone(), model: model.clone(), project: project.clone()
+        id: "agy:${c.id}", source: .Antigravity, at, session: session.clone(), model: model.clone(), project: project.clone()
         fresh: c.fresh, cache_read: c.read, cache_write: c.write, output: c.output, reasoning: c.reasoning
     }
 }
