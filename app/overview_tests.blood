@@ -46,8 +46,77 @@ test "a plan without limits says what brings them" {
     assert why_no_limits(s, .Codex) == "Asking Codex for its limits."
     assert why_no_limits(s, .Antigravity).contains("Press Refresh")
     assert why_no_limits(s, .OpenCode) == "No limits read yet."
-    s.sources = [headroom.SourceInfo { id: .OpenCode, name: "OpenCode", enabled: true, limits: .None, tokens: .Local }]
+    s.sources = [
+        headroom.SourceInfo { id: .OpenCode, name: "OpenCode", enabled: true, limits: .None, tokens: .Local }
+    ]
     assert why_no_limits(s, .OpenCode).contains("save in Sources")
     s.sources[0].has_key = true
     assert why_no_limits(s, .OpenCode) == "Asking OpenCode for your Go limits."
+}
+
+/// The first second of 24 December 2026, in UTC.
+priv const DAWN: i64 = 1_798_070_400
+
+priv fn low_plan() -> headroom.Now {
+    let limit = headroom.NowLimit {
+        id: "x", kind: "five_hour", used: 82.0, state: .Low, read_at: 0, resets_at: .Some(DAWN + 9_600)
+        dry_at: .Some(DAWN + 2_400)
+    }
+    headroom.Now { at: DAWN, plans: [headroom.NowPlan { id: .Codex, name: "Codex", limits: [move limit] }] }
+}
+
+test "the panel's headline gets shorter when it doesn't fit" {
+    let view = State { now: .Some(low_plan()) }.overview()
+    assert view.glance.ends_with("two hours before it resets.")
+    assert view.glance_brief == "Codex runs out around 12:40 AM."
+}
+
+test "the panel says that the server has stopped, not what will happen" {
+    let s = State { server: .Down { since: 0, why: .None }, now: .Some(low_plan()) }
+    assert s.overview().glance.starts_with("The server isn't running.")
+}
+
+/// Half of a 5-hour window has passed.
+priv fn half_way(pool: str, state: headroom.State, used: f64) -> headroom.NowLimit {
+    headroom.NowLimit {
+        id: "agy.$pool.five_hour", kind: "five_hour", pool: pool.clone(), used, state, read_at: DAWN
+        starts_at: .Some(DAWN - 9_000), resets_at: .Some(DAWN + 9_000), elapsed: .Some(0.5)
+    }
+}
+
+priv fn one_plan(limits: Vec<headroom.NowLimit>) -> PlanView {
+    let plan = headroom.NowPlan { id: .Antigravity, name: "Antigravity", limits: limits.clone() }
+    let s = State { at: DAWN, server: .Up, now: .Some(headroom.Now { at: DAWN, plans: [move plan] }) }
+    s.overview().plans[0].clone()
+}
+
+test "a limit that runs out says so in words and as a part of its time" {
+    let low = half_way("gemini", .Low, 80.0)
+    low.dry_at = .Some(DAWN + 4_500)
+    let plan = one_plan([low, half_way("gemini", .Fine, 90.0), half_way("3p", .Fine, 20.0)])
+    assert plan.first == .Some(0)
+    let limit = plan.limits[0]
+    assert limit.passed == .Some(0.5)
+    assert limit.dry == 0.75
+    assert limit.used == 0.8
+    assert limit.brief == "5-hour, Gemini"
+    assert limit.aloud == "Antigravity, Gemini 5-hour: 80% used. Runs out 1:15 AM"
+    // The heading stands once above the limits that share it.
+    assert [l.part.clone() for l in plan.limits] == ["Gemini models", "", "Claude and GPT models"]
+    assert plan.limits[2].dry == 1.0
+}
+
+test "a limit without a reading since its reset claims nothing" {
+    let limit = one_plan([half_way("", .Unknown, 80.0)]).limits[0].clone()
+    assert limit.percent == "?"
+    assert limit.passed == .None
+    assert limit.pace == ""
+    assert limit.when == "Reset at 2:30 AM, no reading since"
+    assert limit.aloud_brief.ends_with("Not read since 2:30 AM")
+}
+
+test "a used-up limit has been dry since now" {
+    let limit = one_plan([half_way("", .Out, 100.0)]).limits[0].clone()
+    assert limit.dry == 0.5
+    assert limit.when == "Back at 2:30 AM"
 }

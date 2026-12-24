@@ -1,79 +1,52 @@
 namespace headroom.app
 
-/// How a plan's figures arrived and how old they are.
-priv fn read_when(s: State, plan: headroom.NowPlan) -> str {
-    let at = plan.read_at ?? return ""
-    if !s.is_up() { return "Last known at ${headroom.when_text(s.zone, at, s.at)}" }
-    let ago = headroom.ago_text(std.num.max(s.at - at, 0))
-    if plan.was_asked() { return "Asked $ago" }
-    if plan.id == .Claude { "From your last Claude Code reply, $ago" } else { "From its status line, $ago" }
-}
-
-/// Old enough to say so: well past the server's own next question, or a day for figures that only
-/// come when an agent is used or someone presses Refresh.
-priv fn is_stale(s: State, plan: headroom.NowPlan) -> bool {
-    let age = s.at - (plan.read_at ?? s.at)
-    let wait: i64 = if !plan.was_asked() || plan.id == .Antigravity {
-        headroom.DAY
-    } else if plan.id == .Claude {
-        25 * headroom.MINUTE
-    } else {
-        10 * headroom.MINUTE
-    }
-    !s.is_up() || age > wait
-}
-
 priv const NAME_W: f32 = 72.0
 priv const PERCENT_W: f32 = 48.0
 priv const WHEN_W: f32 = 168.0
 
 priv fn limit_row(
-    mut v: ui.View<Msg>, s: State, look: Look, plan: str, limit: headroom.NowLimit, width: f32
+    mut v: ui.View<Msg>, s: State, look: Look, limit: LimitView, told: headroom.NowLimit, width: f32
 ) {
     let open = s.opened() == .Some(limit.id.clone())
     let st = v.style(look.ringed(ui.Style {
         bg: .Some(look.card), pressed_bg: .Some(look.touch), radius: 9.0, squircle: true
         pad: ui.Insets.xy(12.0, 0.0)
     }))
-    let used = headroom.percent_text(limit.used)
     let tip = ""
     let long = width - 24.0 - 10.0 - NAME_W - PERCENT_W - WHEN_W - 48.0
     v.row("row", ui.Box { style: st, min_h: 36.0, gap: 12.0, align: .Center }) { mut v =>
-        if is_rested(mut v, s) { tip = limit.pace(s.zone, s.at, s.shows_time) }
+        if is_rested(mut v, s) { tip = if s.shows_time { limit.pace_in_time.clone() } else { limit.pace.clone() } }
         v.on_click(.Open { id: limit.id.clone() })
         v.describe(if open { ui.EXPANDED } else { 0 }, "")
         let arrow = if open { "chevron.down" } else { "chevron.right" }
         symbol(mut v, "c", arrow, 10.0, 10.0, 12.0, look.mute, 2)
         v.stack("k", ui.Box { w: .Fixed(NAME_W), h: .Fixed(16.0) }) { mut v =>
-            spoken(mut v, "$plan, ${limit.title()}: $used used. ${limit.when(s.zone, s.at)}", NAME_W, 16.0)
-            label(mut v, "t", headroom.kind_text(limit.kind), BODY, SANS, look.ink)
+            spoken(mut v, limit.aloud, NAME_W, 16.0)
+            label(mut v, "t", limit.kind, BODY, SANS, look.ink)
             v.decorative()
         }
         meter(mut v, look, limit, s.shows_time, long, look.card)
-        right_label(
-            mut v, "p", if limit.state is .Unknown { "?" } else { used }, PERCENT_W, BODY, SEMIBOLD, look.ink
-        )
+        right_label(mut v, "p", limit.percent, PERCENT_W, BODY, SEMIBOLD, look.ink)
         // The row says all of this in one go.
         v.decorative()
         let ink = match limit.state { .Out => look.bad, .Low => look.warn, _ => look.mute }
         v.row("w", ui.Box { w: .Fixed(WHEN_W) }) { mut v =>
             // A time stays on one line when the words don't fit beside it.
-            let when = limit.when(s.zone, s.at).replace(" AM", "\u{a0}AM").replace(" PM", "\u{a0}PM")
+            let when = limit.when.replace(" AM", "\u{a0}AM").replace(" PM", "\u{a0}PM")
             paragraph(mut v, "t", when, BODY, SANS, ink)
             v.decorative()
         }
     }
     meter_tip(mut v, look, limit, tip, 12.0 + 10.0 + 12.0 + NAME_W + 12.0, long)
-    let say = limit.explain(s.zone, s.at)
     drawer(
         mut v, "open", open
-        { mut v => 20.0 + curve_height(limit) + paragraph_height(mut v, say, BODY, SANS, width - 46.0) }
+        { mut v => 20.0 + curve_height(told) + paragraph_height(mut v, limit.story, BODY, SANS, width - 46.0) }
     ) { mut v =>
         v.col("in", ui.Box {
             pad: ui.Insets { left: 34.0, top: 6.0, right: 12.0, bottom: 14.0 }, gap: CURVE_GAP
         }) { mut v =>
-            limit_curve(mut v, s, look, limit, width - 46.0)
-            paragraph(mut v, "say", say, BODY, SANS, look.mute)
+            limit_curve(mut v, s, look, told, width - 46.0)
+            paragraph(mut v, "say", limit.story, BODY, SANS, look.mute)
         }
     }
 }
@@ -109,26 +82,20 @@ priv fn meter_legend(mut v: ui.View<Msg>, look: Look, shows_time: bool) {
 
 priv fn draw_limits(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
     server_banner(mut v, s, look)
-    if s.now is .Some(now) { if now.notice != "" {
+    let view = s.overview()
+    if view.notice != "" {
         let box = card(mut v, look, "notice", ui.Insets.xy(12.0, 10.0))
-        paragraph(mut v, "t", now.notice, BODY, SANS, look.ink)
+        paragraph(mut v, "t", view.notice, BODY, SANS, look.ink)
         v.end(move box)
         v.spacer("ns", .Fill, .Fixed(16.0))
-    } }
-    let .Some(now) = s.now else {
-        headline(
-            mut v, look, if s.is_up() { "Reading your limits." } else { "Nothing has been read yet." },
-            "They appear here as soon as the server has them."
-        )
-        return
     }
-    let (head, under) = now.say(s.zone)
-    headline(mut v, look, head, under)
-    if now.plans.is_empty() { return }
-    if now.has_pace() {
+    headline(mut v, look, view.head, view.under)
+    let .Some(now) = s.now else { return }
+    if view.has_pace {
         meter_legend(mut v, look, s.shows_time)
     }
-    for plan in now.plans {
+    for p in 0..view.plans.len() {
+        let plan = view.plans[p]
         v.row("head-${plan.id.id()}", ui.Box {
             gap: 6.0, align: .Center
             pad: ui.Insets { left: 12.0, top: 0.0, right: 12.0, bottom: 7.0 }
@@ -138,17 +105,13 @@ priv fn draw_limits(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
                 label(mut v, "n", plan.name, BODY, SEMIBOLD, look.ink)
                 label(mut v, "p", plan.plan, BODY, SANS, look.mute)
                 v.space()
-                label(
-                    mut v, "f", read_when(s, plan), SMALL, SANS,
-                    if is_stale(s, plan) { look.warn } else { look.mute }
-                )
+                label(mut v, "f", plan.read, SMALL, SANS, if plan.is_old { look.warn } else { look.mute })
             }
         }
         let box = card(mut v, look, plan.id.id(), ui.Insets.xy(0.0, 2.0))
         if plan.limits.is_empty() {
             v.col("none", ui.Box { pad: ui.Insets.xy(12.0, 9.0) }) { mut v =>
-                let why = if plan.error == "" { why_no_limits(s, plan.id) } else { plan.error.clone() }
-                paragraph(mut v, "t", why, BODY, SANS, look.mute)
+                paragraph(mut v, "t", plan.why_none, BODY, SANS, look.mute)
             }
         }
         for i in 0..plan.limits.len() {
@@ -159,17 +122,14 @@ priv fn draw_limits(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
                         divider(mut v, look, "l")
                     }
                 }
-                if limit.pool != "" && (i == 0 || plan.limits[i - 1].pool != limit.pool) {
+                if limit.part != "" {
                     v.row("pool", ui.Box {
                         pad: ui.Insets { left: 34.0, top: 8.0, right: 12.0, bottom: 0.0 }
                     }) { mut v =>
-                        label(
-                            mut v, "t", "${headroom.pool_text(limit.pool)} models", SMALL, SEMIBOLD,
-                            look.mute
-                        )
+                        label(mut v, "t", limit.part, SMALL, SEMIBOLD, look.mute)
                     }
                 }
-                limit_row(mut v, s, look, plan.name, limit, room.w)
+                limit_row(mut v, s, look, limit, now.plans[p].limits[i], room.w)
             }
         }
         if plan.error != "" && !plan.limits.is_empty() {
@@ -181,22 +141,5 @@ priv fn draw_limits(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
         }
         v.end(move box)
         v.spacer("s-${plan.id.id()}", .Fill, .Fixed(20.0))
-    }
-}
-
-/// Why a plan has no limits yet, and what brings them.
-priv fn why_no_limits(s: State, id: headroom.Agent) -> str {
-    match id {
-        .Claude => "Asking Claude Code for its limits."
-        .Antigravity => "Tokens are counted. Press Refresh to ask Antigravity's command line tool for its limits."
-        .OpenCode => match s.source(.OpenCode) {
-            .Some(go) => if go.has_key {
-                "Asking OpenCode for your Go limits."
-            } else {
-                "Tokens are counted. Limits need your OpenCode Go key, which you can save in Sources."
-            }
-            .None => "No limits read yet."
-        }
-        .Codex => "Asking Codex for its limits."
     }
 }

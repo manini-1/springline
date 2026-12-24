@@ -21,10 +21,10 @@ priv fn meter_bar(x: f32, wide: f32) -> ui.Rect { ui.Rect.new(x, 6.0, wide, 8.0)
 /// A tooltip under a row whose meter starts at `from` and is `w` wide. It is drawn, since Blood has
 /// none of its own, and takes no room: an overlay floats, but still counts in the group around it.
 priv fn meter_tip(
-    mut v: ui.View<Msg>, look: Look, limit: headroom.NowLimit, text: str, from: f32, width: f32
+    mut v: ui.View<Msg>, look: Look, limit: LimitView, text: str, from: f32, width: f32
 ) {
     if text == "" { return }
-    let mid = from + width * (std.num.clamp(limit.elapsed ?? 0.0, 0.0, 1.0)).to_f32()
+    let mid = from + width * (limit.passed ?? 0.0)
     let wide = v.measure_text(text, ui.Font.sized(SMALL, SANS)) + 17.0
     v.col("hint", ui.Box { h: .Fixed(0.0) }) { mut v =>
         let float = v.style(ui.Style { overlay: true, blocks_input: false, fade_enter: true })
@@ -51,11 +51,10 @@ priv fn meter_tip(
 
 /// A limit's bar. `last` shows time instead of use: what has passed, what is covered, what isn't.
 priv fn meter(
-    mut v: ui.View<Msg>, look: Look, limit: headroom.NowLimit, shows_time: bool, width: f32, back: ui.Color
+    mut v: ui.View<Msg>, look: Look, limit: LimitView, shows_time: bool, width: f32, back: ui.Color
 ) {
-    let gone = (std.num.clamp(limit.elapsed ?? 0.0, 0.0, 1.0)).to_f32()
-    let known = limit.elapsed.is_some() && !(limit.state is .Unknown)
-    let used = (std.num.clamp(limit.used, 0.0, 100.0) / 100.0).to_f32()
+    let gone = limit.passed ?? 0.0
+    let known = limit.passed.is_some()
     let fill = match limit.state {
         .Out => look.red
         .Low => look.a3
@@ -63,15 +62,8 @@ priv fn meter(
         .Unknown => look.gone
     }
     // New numbers slide into place.
-    let shown = v.spring("used", used, ui.motion.SETTLE)
-    let dry: f32 = match (limit.starts_at, limit.resets_at, limit.dry_at) {
-        (.Some(start), .Some(end), .Some(dry_at)) => if end > start {
-            ((dry_at - start).to_f64() / (end - start).to_f64()).to_f32()
-        } else {
-            1.0
-        }
-        _ => if limit.state is .Out { gone } else { 1.0 }
-    }
+    let shown = v.spring("used", limit.used, ui.motion.SETTLE)
+    let dry = limit.dry
     let track = if back == ui.Color.clear() { look.glass } else { look.soft }
     v.stack("meter", ui.Box { w: .Fixed(width), h: .Fixed(20.0) }) { mut v =>
         if shows_time && known {

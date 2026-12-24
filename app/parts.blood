@@ -200,10 +200,7 @@ priv fn server_banner(mut v: ui.View<Msg>, s: State, look: Look) {
     v.row("r", ui.Box { gap: 12.0, align: .Center }) { mut v =>
         symbol(mut v, "i", "exclamationmark.triangle.fill", 20.0, 26.0, 24.0, look.a3)
         v.col("w", ui.Box { gap: 2.0 }) { mut v =>
-            paragraph(
-                mut v, "a", "The server isn't running. These are the last numbers it saved.", BODY, SEMIBOLD,
-                look.ink
-            )
+            paragraph(mut v, "a", STOPPED, BODY, SEMIBOLD, look.ink)
             paragraph(
                 mut v, "b",
                 why ?? "When it's back it fills in the tokens it missed from the agents' own files.",
