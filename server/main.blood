@@ -24,7 +24,7 @@ fn new_token() -> str needs { std.sys.Random } fails { std.os.Errno } {
 }
 
 /// Reads a token file, making it on first use. Only this user can open it.
-fn token(s: client.Site, name: str) -> str needs { std.sys.Fs, std.sys.Random } fails { Stop } {
+fn token(s: headroom.client.Site, name: str) -> str needs { std.sys.Fs, std.sys.Random } fails { Stop } {
     let path = "${s.dir}/$name"
     let held = std.sys.Fs.read_text(path) ?? ""
     if held.trim() != "" { return held.trim() }
@@ -37,11 +37,11 @@ fn token(s: client.Site, name: str) -> str needs { std.sys.Fs, std.sys.Random } 
     } catch { _ => fail Stop { text: "couldn't write $path" } }
 }
 
-fn tokens(s: client.Site) -> api.Tokens needs { std.sys.Fs, std.sys.Random } fails { Stop } {
+fn tokens(s: headroom.client.Site) -> AccessTokens needs { std.sys.Fs, std.sys.Random } fails { Stop } {
     if !(std.sys.Fs.exists(s.dir) ?? false) {
         std.sys.Fs.create_dir_mode(s.dir, 448) catch { _ => fail Stop { text: "couldn't make ${s.dir}" } }
     }
-    api.Tokens { client: token(s, "client-token")?, ingest: token(s, "ingest-token")?, port: s.port }
+    AccessTokens { client: token(s, "client-token")?, ingest: token(s, "ingest-token")?, port: s.port }
 }
 
 // Server -----------------------------------------------------------------------------------
@@ -49,25 +49,25 @@ fn tokens(s: client.Site) -> api.Tokens needs { std.sys.Fs, std.sys.Random } fai
 priv const TICK_MS: u64 = 250
 
 /// Takes in what the collector found, then looks for alerts about twice a minute.
-priv layer Ticks(found: view std.sync.Channel<collect.Found>, held: view std.sync.Shared<std.sync.Mutex<api.Held>>, wanted: view std.sync.Shared<std.sync.Mutex<collect.Wanted>>): http.Ticker needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Stdio } {
+priv layer Ticks(found: view std.sync.Channel<Found>, held: view std.sync.Shared<std.sync.Mutex<Waiting>>, wanted: view std.sync.Shared<std.sync.Mutex<Wanted>>): http.Ticker needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Stdio } {
     let last: std.cell.Cell<u64> = std.cell.Cell.new(0u64)
     let day: std.cell.Cell<u64> = std.cell.Cell.new(0u64)
     fn on_tick(now_ms: u64) -> http.TickAction {
         // For a moment only, so that a long first import never holds up a window's question.
         let until = std.sys.Clock.now() + 60_000_000
-        let now = std.sync.Shared.with_mutex(held, { mut h => std.mem.replace(mut h, api.Held {}) })
-        let news = api.save_found(found, wanted, mut now, until)
+        let now = std.sync.Shared.with_mutex(held, { mut h => std.mem.replace(mut h, Waiting {}) })
+        let news = save_found(found, wanted, mut now, until)
         let waits = now.batch.is_some()
         std.sync.Shared.with_mutex(held, { mut h => { h = now.clone() } })
         let turned = std.sync.Shared.with_mutex(wanted, { mut w => std.mem.replace(mut w.unsaved, waits) != waits })
-        if news || turned { api.changed() }
+        if news || turned { tell_windows() }
         if now_ms - last.get() >= 25_000 {
             last.set(now_ms)
             alert_now() catch { e => std.sys.Stdio.eprintln("headroom: alerts weren't checked: $e") }
         }
         if day.get() == 0 || now_ms - day.get() >= 86_400_000 {
             day.set(now_ms)
-            store.prune(std.time.wall_ns() / 1_000_000_000) catch { e => std.sys.Stdio.eprintln("headroom: old events weren't cleared: $e") }
+            Store.prune(std.time.wall_ns() / 1_000_000_000) catch { e => std.sys.Stdio.eprintln("headroom: old events weren't cleared: $e") }
         }
         let stop = false
         std.sync.Shared.with_mutex(wanted, { mut w => stop = w.stop })
@@ -78,40 +78,40 @@ priv layer Ticks(found: view std.sync.Channel<collect.Found>, held: view std.syn
 fn alert_now() needs { sql.Db, http.SseHub, std.sys.Clock } fails { sql.Error } {
     if http.SseHub.subscriber_count("live") == 0 { return }
     let now = std.time.wall_ns() / 1_000_000_000
-    let n = store.now(now)?
-    for a in alerts.due(n, store.settings()?, api.zone(now))? {
+    let n = Store.now(now)?
+    for a in due_alerts(n, Store.settings()?, local_zone(now))? {
         let _ = http.SseHub.publish("live", http.SseFrame { event: "alert", data: std.json.encode(a) })
     }
 }
 
-fn places_of(s: client.Site) -> collect.Places {
-    collect.Places { home: s.home.clone(), path: s.path.clone(), dir: s.dir.clone(), user: s.user.clone(), temp: s.temp.clone() }
+fn places_of(s: headroom.client.Site) -> Places {
+    Places { home: s.home.clone(), path: s.path.clone(), dir: s.dir.clone(), user: s.user.clone(), temp: s.temp.clone() }
 }
 
-fn serve(s: client.Site) needs { std.sys.Host, std.tasks.Tasks } fails { Stop } {
+fn serve(s: headroom.client.Site) needs { std.sys.Host, std.tasks.Tasks } fails { Stop } {
     let t = tokens(s)?
     let places = places_of(s)
     let listener = http.listen(s.port) catch { _ => fail Stop { text: "port ${s.port} is taken. Is Headroom already running?" } }
     defer std.sys.Net.close_quiet(move listener)
-    let wanted = std.sync.Shared.new_mutex<collect.Wanted>(collect.Wanted { go_key: secret.go_key() })
+    let wanted = std.sync.Shared.new_mutex<Wanted>(Wanted { go_key: Keychain.go_key() })
     defer std.sync.Shared.release_mutex(move wanted)
-    let found = std.sync.Channel.new<collect.Found>(64)
+    let found = std.sync.Channel.new<Found>(64)
     defer std.sync.Channel.release(move found)
-    let held = std.sync.Shared.new_mutex<api.Held>(api.Held {})
+    let held = std.sync.Shared.new_mutex<Waiting>(Waiting {})
     defer std.sync.Shared.release_mutex(move held)
     try {
         provide { sql.sqlite.Open("${s.dir}/headroom.db", .{}), http.SseHub.Memory(http.SseHubConfig {}) } {
             let known = prepare(wanted)?
             std.sys.Stdio.eprintln("headroom: listening on 127.0.0.1:${s.port}")
             scope {
-                let limits = fork { collect.limits(places, wanted, found) }
-                let history = fork { collect.history(places, wanted, known, found) }
+                let limits = fork { watch_limits(places, wanted, found) }
+                let history = fork { watch_files(places, wanted, known, found) }
                 defer {
                     found.close()
                     std.tasks.Task.cancel(move limits)
                     std.tasks.Task.cancel(move history)
                 }
-                provide { api.Api(t, places, wanted), Ticks(found, held, wanted), http.WorkerLane.None, http.PipeLane.None } {
+                provide { Api(t, places, wanted), Ticks(found, held, wanted), http.WorkerLane.None, http.PipeLane.None } {
                     http.serve_exchange_on(listener, http.ServeOptions {
                         tick_ms: .Some(TICK_MS), config: http.Config { max_body: 16 * 1024 * 1024 }
                     })?
@@ -124,19 +124,19 @@ fn serve(s: client.Site) needs { std.sys.Host, std.tasks.Tasks } fails { Stop } 
     }
 }
 
-fn prepare(wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>) -> Vec<store.CursorRow> needs { sql.Db } fails { Stop } {
+fn prepare(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> Vec<CursorRow> needs { sql.Db } fails { Stop } {
     try {
-        let _ = sql.migrate(store.migrations())?
-        store.set_aside()?
-        api.want(wanted)?
-        store.cursors()?
+        let _ = sql.migrate(Store.migrations())?
+        Store.set_aside()?
+        read_switches(wanted)?
+        Store.cursors()?
     } catch { e => fail Stop { text: "the data file couldn't be prepared: $e" } }
 }
 
 // Clients ----------------------------------------------------------------------------------
 
-fn ask(s: client.Site, token: str, method: http.Method, path: str, body: Option<str>, ms: u64) -> str needs { http.Client } fails { Stop } {
-    client.call(s, token, method, path, body, ms) catch { client.Failed { text, .. } => fail Stop { text } }
+fn ask(s: headroom.client.Site, token: str, method: http.Method, path: str, body: Option<str>, ms: u64) -> str needs { http.Client } fails { Stop } {
+    headroom.client.call(s, token, method, path, body, ms) catch { headroom.client.Failed { text, .. } => fail Stop { text } }
 }
 
 fn bar(used: f64) -> str {
@@ -154,11 +154,11 @@ fn pad(s: str, n: u64) -> str {
     out
 }
 
-fn show_now(s: client.Site, json: bool) -> str needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Clock } fails { Stop } {
+fn show_now(s: headroom.client.Site, json: bool) -> str needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Clock } fails { Stop } {
     let text = ask(s, tokens(s)?.client, .Get, "/v1/now", .None, 3_000)?
     if json { return "$text\n" }
     let n = std.json.decode<headroom.Now>(text) catch { _ => fail Stop { text: "the server's answer wasn't understood" } }
-    let z = api.zone(n.at)
+    let z = local_zone(n.at)
     let (a, b) = n.say(z)
     let out = "$a\n$b\n"
     for p in n.plans {
@@ -176,9 +176,9 @@ fn show_now(s: client.Site, json: bool) -> str needs { http.Client, std.sys.Fs, 
     out
 }
 
-fn show_usage(s: client.Site, days: i64, by: str) -> str needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Clock } fails { Stop } {
+fn show_usage(s: headroom.client.Site, days: i64, by: str) -> str needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Clock } fails { Stop } {
     let now = std.time.wall_ns() / 1_000_000_000
-    let z = api.zone(now)
+    let z = local_zone(now)
     let from = if days == 0 { 0 } else { z.day_start(z.day(now) - days + 1) }
     let text = ask(s, tokens(s)?.client, .Get, "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=auto", .None, 10_000)?
     let u = std.json.decode<headroom.UsageReply>(text) catch { _ => fail Stop { text: "the server's answer wasn't understood" } }
@@ -193,7 +193,7 @@ fn show_usage(s: client.Site, days: i64, by: str) -> str needs { http.Client, st
     out
 }
 
-fn show_sources(s: client.Site) -> str needs { http.Client, std.sys.Fs, std.sys.Random } fails { Stop } {
+fn show_sources(s: headroom.client.Site) -> str needs { http.Client, std.sys.Fs, std.sys.Random } fails { Stop } {
     let list = std.json.decode<Vec<headroom.SourceInfo>>(ask(s, tokens(s)?.client, .Get, "/v1/sources", .None, 3_000)?) catch { _ => fail Stop { text: "the server's answer wasn't understood" } }
     let out = ""
     for x in list {
@@ -205,7 +205,7 @@ fn show_sources(s: client.Site) -> str needs { http.Client, std.sys.Fs, std.sys.
 
 /// The status line command: hands the agent's numbers over, then prints what your own status line
 /// would have printed. It must never slow the agent down or show an error in it.
-fn statusline(s: client.Site, args: Vec<str>) needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Stdio } fails { Stop } {
+fn statusline(s: headroom.client.Site, args: Vec<str>) needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Stdio } fails { Stop } {
     let agy = false
     let own: Vec<str> = []
     let rest = false
@@ -233,7 +233,7 @@ fn statusline(s: client.Site, args: Vec<str>) needs { http.Client, std.sys.Fs, s
     let _ = try std.sys.Stdio.write_out(out.stdout)
 }
 
-fn run(s: client.Site, args: Vec<str>) -> str needs { std.sys.Host, http.Client, std.tasks.Tasks } fails { Stop } {
+fn run(s: headroom.client.Site, args: Vec<str>) -> str needs { std.sys.Host, http.Client, std.tasks.Tasks } fails { Stop } {
     let verb = if args.is_empty() { "now" } else { args[0].clone() }
     match verb {
         "now" => show_now(s, args.contains("--json"))?
@@ -258,7 +258,7 @@ fn run(s: client.Site, args: Vec<str>) -> str needs { std.sys.Host, http.Client,
         "connect" => {
             let id = if args.len() > 1 { args[1].clone() } else { "" }
             let t = tokens(s)?
-            let lines = api.connect(id, places_of(s), t) ?? fail Stop { text: "connect which agent? claude, codex or agy" }
+            let lines = connect_lines(id, places_of(s), t) ?? fail Stop { text: "connect which agent? claude, codex or agy" }
             std.sys.Stdio.eprintln("Add this to ${lines.file}:")
             lines.text
         }
@@ -270,7 +270,7 @@ fn run(s: client.Site, args: Vec<str>) -> str needs { std.sys.Host, http.Client,
 
 pub fn main() -> u8 needs { std.sys.Host } {
     provide { std.tasks.PoolTasks, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }) } {
-        try { std.sys.Stdio.write_out(run(client.site(), std.os.args())?)?; 0 } catch {
+        try { std.sys.Stdio.write_out(run(headroom.client.Site.find(), std.os.args())?)?; 0 } catch {
             Stop { text } => { std.sys.Stdio.eprintln("headroom: $text"); 1 }
             _ => 1
         }

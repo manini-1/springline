@@ -1,6 +1,6 @@
 /// The app's colours and faces. The window, its text and its controls take the system's own values,
 /// so that they sit beside Apple's. Linen's palette stays for the data: meters, charts and warnings.
-namespace look
+namespace headroom.app
 
 // Blood's faces 0 to 6 are the system font in its weights.
 pub const SANS: u8 = 0
@@ -9,7 +9,7 @@ pub const SEMIBOLD: u8 = 2
 pub const BOLD: u8 = 3
 pub const MONO: u8 = 4
 /// Figures of one width, so that columns of numbers line up.
-pub const TAB: u8 = 6
+pub const FIGURES: u8 = 6
 /// New York, Apple's serif, for the one sentence at the top of Limits.
 pub const SERIF: u8 = 16
 
@@ -17,7 +17,7 @@ pub const SERIF: u8 = 16
 pub const BODY: f32 = 13.0
 pub const SMALL: f32 = 11.0
 
-pub const FILES: [(u8, str); 1] = [(16, ".AppleSystemUIFontSerif")]
+pub const FONT_FILES: [(u8, str); 1] = [(16, ".AppleSystemUIFontSerif")]
 
 @derive(Copy)
 pub struct Look {
@@ -40,44 +40,44 @@ pub struct Look {
     pub gone: ui.Color, pub mint: ui.Color, pub pale: ui.Color
 }
 
-priv fn c(rgb: u32) -> ui.Color { ui.Color.from_rgb(rgb, 1.0) }
+priv fn rgb_color(rgb: u32) -> ui.Color { ui.Color.from_rgb(rgb, 1.0) }
 
-pub fn make(dark: bool, accent: u32, contrast: bool, active: bool) -> Look {
-    let l = if dark { look.dark() } else { look.light() }
-    l.accent = if active { c(accent) } else { l.gone }
-    l.ring = ui.Color.mix_srgb(c(accent), l.paper, 0.35)
+pub fn Look.make(dark: bool, accent: u32, contrast: bool, active: bool) -> Look {
+    let l = if dark { dark_look() } else { light_look() }
+    l.accent = if active { rgb_color(accent) } else { l.gone }
+    l.ring = ui.Color.mix_srgb(rgb_color(accent), l.paper, 0.35)
     if contrast {
-        l.ring = c(accent)
-        l.ink = c(if dark { 0xffffff } else { 0x000000 })
-        l.mute = c(if dark { 0xcfcfcf } else { 0x454545 })
-        l.line = c(if dark { 0x7a7a7a } else { 0x9a9a9a })
-        l.gone = c(if dark { 0x8c8c8c } else { 0x7c7c7c })
-        l.soft = c(if dark { 0x484848 } else { 0xd2d2d2 })
+        l.ring = rgb_color(accent)
+        l.ink = rgb_color(if dark { 0xffffff } else { 0x000000 })
+        l.mute = rgb_color(if dark { 0xcfcfcf } else { 0x454545 })
+        l.line = rgb_color(if dark { 0x7a7a7a } else { 0x9a9a9a })
+        l.gone = rgb_color(if dark { 0x8c8c8c } else { 0x7c7c7c })
+        l.soft = rgb_color(if dark { 0x484848 } else { 0xd2d2d2 })
     }
     l
 }
 
-priv fn light() -> Look {
+priv fn light_look() -> Look {
     Look {
         dark: false
-        paper: c(0xffffff), card: c(0xf7f7f7), soft: c(0xe6e6e6), press: c(0xd8d8d8), raise: c(0xffffff)
-        ink: c(0x262626), mute: c(0x757575), line: c(0xe6e6e6)
-        accent: c(0x0088ff), off: c(0xdcdcdc), glass: c(0xd9d9dc), touch: c(0xefefef), ring: ui.Color.clear()
-        a1: c(0x037fed), a2: c(0xe56c46), a3: c(0xdc9e12), a4: c(0x0f9f8f), a5: c(0x8a63d2)
-        warn: c(0xb85a00), bad: c(0xb3261e), badbg: c(0xfbe3e0), red: c(0xd0453a)
-        gone: c(0xb4b4b4), mint: c(0xd3efd9), pale: c(0xdbedfe)
+        paper: rgb_color(0xffffff), card: rgb_color(0xf7f7f7), soft: rgb_color(0xe6e6e6), press: rgb_color(0xd8d8d8), raise: rgb_color(0xffffff)
+        ink: rgb_color(0x262626), mute: rgb_color(0x757575), line: rgb_color(0xe6e6e6)
+        accent: rgb_color(0x0088ff), off: rgb_color(0xdcdcdc), glass: rgb_color(0xd9d9dc), touch: rgb_color(0xefefef), ring: ui.Color.clear()
+        a1: rgb_color(0x037fed), a2: rgb_color(0xe56c46), a3: rgb_color(0xdc9e12), a4: rgb_color(0x0f9f8f), a5: rgb_color(0x8a63d2)
+        warn: rgb_color(0xb85a00), bad: rgb_color(0xb3261e), badbg: rgb_color(0xfbe3e0), red: rgb_color(0xd0453a)
+        gone: rgb_color(0xb4b4b4), mint: rgb_color(0xd3efd9), pale: rgb_color(0xdbedfe)
     }
 }
 
-priv fn dark() -> Look {
+priv fn dark_look() -> Look {
     Look {
         dark: true
-        paper: c(0x1e1e1e), card: c(0x262626), soft: c(0x393939), press: c(0x474747), raise: c(0x303030)
-        ink: c(0xdfdfdf), mute: c(0x9e9e9e), line: c(0x353535)
-        accent: c(0x0091ff), off: c(0x3f3f3f), glass: c(0x4c4c50), touch: c(0x2e2e2e), ring: ui.Color.clear()
-        a1: c(0x3295f6), a2: c(0xdd6d49), a3: c(0xd19b2c), a4: c(0x1f9f8e), a5: c(0x9b7be0)
-        warn: c(0xf0a04b), bad: c(0xf2857b), badbg: c(0x4a2521), red: c(0xe0675c)
-        gone: c(0x5e5e5e), mint: c(0x234230), pale: c(0x1c3a56)
+        paper: rgb_color(0x1e1e1e), card: rgb_color(0x262626), soft: rgb_color(0x393939), press: rgb_color(0x474747), raise: rgb_color(0x303030)
+        ink: rgb_color(0xdfdfdf), mute: rgb_color(0x9e9e9e), line: rgb_color(0x353535)
+        accent: rgb_color(0x0091ff), off: rgb_color(0x3f3f3f), glass: rgb_color(0x4c4c50), touch: rgb_color(0x2e2e2e), ring: ui.Color.clear()
+        a1: rgb_color(0x3295f6), a2: rgb_color(0xdd6d49), a3: rgb_color(0xd19b2c), a4: rgb_color(0x1f9f8e), a5: rgb_color(0x9b7be0)
+        warn: rgb_color(0xf0a04b), bad: rgb_color(0xf2857b), badbg: rgb_color(0x4a2521), red: rgb_color(0xe0675c)
+        gone: rgb_color(0x5e5e5e), mint: rgb_color(0x234230), pale: rgb_color(0x1c3a56)
     }
 }
 

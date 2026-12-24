@@ -1,8 +1,8 @@
-namespace state
+namespace headroom.app
 
 priv fn told(mut s: State, move msg: Msg) {
     let cmds = ui.Cmds.new<Msg>()
-    on(mut s, move msg, mut cmds)
+    State.on(mut s, move msg, mut cmds)
 }
 
 test "the server coming up asks for everything" {
@@ -162,21 +162,21 @@ test "a control that says where a switch stands never flips it twice" {
 }
 
 test "rows slide only while one opens, and never with Reduce Motion" {
-    let s = state.State {}
-    let cmds = ui.Cmds.new<state.Msg>()
+    let s = State {}
+    let cmds = ui.Cmds.new<Msg>()
     assert !s.look().glide
-    state.on(mut s, .Open { id: "a" }, mut cmds)
+    State.on(mut s, .Open { id: "a" }, mut cmds)
     assert s.look().glide
     s.still = true
     assert !s.look().glide
     s.still = false
-    state.on(mut s, .Slid, mut cmds)
+    State.on(mut s, .Slid, mut cmds)
     assert !s.look().glide
 }
 
 test "a row of the menu bar panel opens that limit in the window" {
-    let s = state.State { shown: false, pop: true, screen: .Tokens }
-    let cmds = ui.Cmds.new<state.Msg>()
-    state.on(mut s, .ShowLimit { id: "codex..weekly" }, mut cmds)
+    let s = State { shown: false, pop: true, screen: .Tokens }
+    let cmds = ui.Cmds.new<Msg>()
+    State.on(mut s, .ShowLimit { id: "codex..weekly" }, mut cmds)
     assert s.shown && !s.pop && s.screen is .Limits && s.opened() == "codex..weekly"
 }

@@ -1,6 +1,6 @@
 /// What the window knows and what can happen to it. Nothing here draws or talks to the server:
 /// what it wants from the server goes into `asks`, and `main` sends that on.
-namespace state
+namespace headroom.app
 
 @derive(Copy, Eq) pub enum Screen { Limits, Tokens, Sources }
 
@@ -161,7 +161,7 @@ pub const ORDER: [str; 4] = ["claude", "codex", "go", "agy"]
 
 pub fn State.first(s: State) -> bool { !s.settings.setup }
 pub fn State.up(s: State) -> bool { !(s.server is .Down { .. }) }
-pub fn State.look(s: State) -> look.Look { look.Look { glide: s.moving > 0 && !s.still, ..look.make(s.dark, s.accent, s.contrast, s.active) } }
+pub fn State.look(s: State) -> Look { Look { glide: s.moving > 0 && !s.still, ..Look.make(s.dark, s.accent, s.contrast, s.active) } }
 
 pub fn State.source(s: State, id: str) -> Option<headroom.SourceInfo> {
     for x in s.sources { if x.id == id { return .Some(x.clone()) } }
@@ -223,7 +223,7 @@ priv fn State.paint(mut s: State, u: headroom.UsageReply) {
     s.tints = move next
 }
 
-pub fn State.tint(s: State, l: look.Look, key: str) -> ui.Color {
+pub fn State.tint(s: State, l: Look, key: str) -> ui.Color {
     if s.by == "agent" { for i in 0..4u64 { if ORDER[i] == key { return l.tint(i) } } }
     for i in 0..s.tints.len() { if s.tints[i] == key { return l.tint(i) } }
     l.tint(9)
@@ -286,7 +286,7 @@ priv fn State.undo(mut s: State, ask: Ask, why: str) {
     }
 }
 
-pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
         .Go { screen } => {
             s.screen = screen
@@ -358,7 +358,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .PopLeft => s.pop = false
         .AllowAlerts => s.allow = true
         .Settings => s.open_settings = true
-        .CopyAll => { s.clip = said.all(s); if s.clip != "" { s.say("Copied") } }
+        .CopyAll => { s.clip = State.as_text(s); if s.clip != "" { s.say("Copied") } }
     }
 }
 

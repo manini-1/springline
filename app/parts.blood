@@ -1,79 +1,79 @@
 /// The pieces the screens are made of.
-namespace parts
+namespace headroom.app
 
-pub fn text(mut v: ui.View<state.Msg>, key: str, s: str, size: f32, face: u8, color: ui.Color) {
-    let st = v.style(look.font(size, face, color))
+pub fn label(mut v: ui.View<Msg>, key: str, s: str, size: f32, face: u8, color: ui.Color) {
+    let st = v.style(font(size, face, color))
     v.text(key, s, st)
 }
 
 /// Words for VoiceOver only, behind the ones that show. A group's name is made of the texts in it.
-pub fn aloud(mut v: ui.View<state.Msg>, s: str, w: f32, h: f32) {
-    let st = v.style(ui.Style { font: ui.Font.sized(4.0, look.SANS), color: .Some(ui.Color.clear()), clip_children: true })
+pub fn spoken(mut v: ui.View<Msg>, s: str, w: f32, h: f32) {
+    let st = v.style(ui.Style { font: ui.Font.sized(4.0, SANS), color: .Some(ui.Color.clear()), clip_children: true })
     v.text_box("aloud", s, .Fixed(w), .Fixed(h), st)
 }
 
 /// Text that fills its line and breaks where it must.
-pub fn para(mut v: ui.View<state.Msg>, key: str, s: str, size: f32, face: u8, color: ui.Color) {
-    let st = v.style(look.font(size, face, color))
+pub fn paragraph(mut v: ui.View<Msg>, key: str, s: str, size: f32, face: u8, color: ui.Color) {
+    let st = v.style(font(size, face, color))
     v.text_box(key, s, .Fill, .Hug, st)
 }
 
-pub fn right(mut v: ui.View<state.Msg>, key: str, s: str, w: f32, size: f32, face: u8, color: ui.Color) {
+pub fn right_label(mut v: ui.View<Msg>, key: str, s: str, w: f32, size: f32, face: u8, color: ui.Color) {
     let st = v.style(ui.Style { font: ui.Font.aligned(size, face, .Right), color: .Some(color) })
     v.text_box(key, s, .Fixed(w), .Hug, st)
 }
 
 /// One of the system's symbols. The words beside it say the same, so it isn't read out.
-pub fn symbol(mut v: ui.View<state.Msg>, key: str, name: str, pt: f32, w: f32, h: f32, ink: ui.Color, weight: u8 = 0) {
+pub fn symbol(mut v: ui.View<Msg>, key: str, name: str, pt: f32, w: f32, h: f32, ink: ui.Color, weight: u8 = 0) {
     let st = v.style(ui.Style { color: .Some(ink) })
     v.icon_styled(key, name, ui.Size { w, h }, ui.IconSpec { pt_size: pt, weight }, st)
     v.decorative()
 }
 
 /// Opens a group, the flat box that System Settings puts its rows in. Close it with `v.end`.
-pub fn card(mut v: ui.View<state.Msg>, l: look.Look, key: str, pad: ui.Insets, gap: f32 = 0.0) -> ui.Group {
+pub fn card(mut v: ui.View<Msg>, l: Look, key: str, pad: ui.Insets, gap: f32 = 0.0) -> ui.Group {
     let st = v.style(ui.Style { bg: .Some(l.card), radius: 12.0, squircle: true, animate: l.glide, clip_children: l.glide })
     v.open_col(key, ui.Box { style: st, pad, gap })
 }
 
-pub fn rule(mut v: ui.View<state.Msg>, l: look.Look, key: str) {
+pub fn divider(mut v: ui.View<Msg>, l: Look, key: str) {
     let st = v.style(ui.Style { bg: .Some(l.line) })
     v.rect(key, ui.Box { style: st, h: .Fixed(1.0) })
 }
 
 /// Words on a coloured patch.
-pub fn patch(mut v: ui.View<state.Msg>, key: str, s: str, size: f32, face: u8, ink: ui.Color, bg: ui.Color, pad: ui.Insets) {
+pub fn badge(mut v: ui.View<Msg>, key: str, s: str, size: f32, face: u8, ink: ui.Color, bg: ui.Color, pad: ui.Insets) {
     let st = v.style(ui.Style { bg: .Some(bg), radius: 4.0 })
-    v.row(key, ui.Box { style: st, w: .Hug, pad }) { mut v => parts.text(mut v, "t", s, size, face, ink) }
+    v.row(key, ui.Box { style: st, w: .Hug, pad }) { mut v => label(mut v, "t", s, size, face, ink) }
 }
 
 /// A push button in macOS's size. `main` is the one that Return presses.
-pub fn button(mut v: ui.View<state.Msg>, l: look.Look, key: str, label: str, main: bool, move msg: state.Msg, glass: bool = false) {
+pub fn button(mut v: ui.View<Msg>, l: Look, key: str, words: str, main: bool, move msg: Msg, glass: bool = false) {
     let (bg, press, ink) = if main { (l.accent, ui.Color.mix_srgb(l.accent, ui.Color.from_rgb(0, 1.0), 0.14), ui.Color.from_rgb(0xffffff, 1.0)) } else if glass { (l.glass, l.press, l.ink) } else { (l.soft, l.press, l.ink) }
     let st = v.style(l.ringed(ui.Style { bg: .Some(bg), hover_bg: .Some(bg), pressed_bg: .Some(press), radius: 6.0 }))
     v.row(key, ui.Box { style: st, w: .Hug, h: .Fixed(24.0), pad: ui.Insets.xy(12.0, 0.0), align: .Center, justify: .Center }) { mut v =>
         v.on_click(move msg)
-        parts.text(mut v, "t", label, look.BODY, look.SANS, ink)
+        label(mut v, "t", words, BODY, SANS, ink)
     }
 }
 
 /// A button that is only a symbol, for the menu bar item's panel.
-pub fn tool(mut v: ui.View<state.Msg>, l: look.Look, key: str, name: str, label: str, move msg: state.Msg) {
+pub fn tool_button(mut v: ui.View<Msg>, l: Look, key: str, name: str, words: str, move msg: Msg) {
     let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.glass), pressed_bg: .Some(l.glass), radius: 6.0, color: .Some(ui.Color.clear()), hover_color: .Some(ui.Color.clear()), pressed_color: .Some(ui.Color.clear()), clip_children: true })
     v.stack(key, ui.Box { w: .Fixed(28.0), h: .Fixed(24.0) }) { mut v =>
-        v.button_box("hit", label, .Fixed(28.0), .Fixed(24.0), st, move msg)
-        v.row("way", ui.Box { pad: ui.Insets.xy(5.0, 3.0) }) { mut v => parts.symbol(mut v, "i", name, 14.0, 18.0, 18.0, l.ink) }
+        v.button_box("hit", words, .Fixed(28.0), .Fixed(24.0), st, move msg)
+        v.row("way", ui.Box { pad: ui.Insets.xy(5.0, 3.0) }) { mut v => symbol(mut v, "i", name, 14.0, 18.0, 18.0, l.ink) }
         v.decorative()
     }
 }
 
 /// The small switch that System Settings uses in its rows.
-pub fn switch(mut v: ui.View<state.Msg>, l: look.Look, key: str, label: str, on: bool, move msg: state.Msg) {
+pub fn toggle(mut v: ui.View<Msg>, l: Look, key: str, words: str, on: bool, move msg: Msg) {
     let fill = if on { l.accent } else { l.off }
     let st = v.style(ui.Style { bg: .Some(fill), hover_bg: .Some(fill), pressed_bg: .Some(if on { ui.Color.mix_srgb(fill, ui.Color.from_rgb(0, 1.0), 0.2) } else { l.press }), radius: 8.0, color: .Some(ui.Color.clear()), hover_color: .Some(ui.Color.clear()) })
     let x = v.spring("$key-x", if on { 13.5 } else { 1.5 }, ui.motion.SNAP)
     v.stack(key, ui.Box { w: .Fixed(36.0), h: .Fixed(16.0) }) { mut v =>
-        v.button_box("hit", label, .Fixed(36.0), .Fixed(16.0), st, move msg)
+        v.button_box("hit", words, .Fixed(36.0), .Fixed(16.0), st, move msg)
         v.describe_switch(on)
         let knob = v.style(l.shadow(ui.Style { bg: .Some(ui.Color.from_rgb(0xffffff, 1.0)), corners: .Capsule }, 0.5, 2.0, 0.18, 0.3))
         v.row("way", ui.Box { pad: ui.Insets { left: x, top: 1.5, right: 0.0, bottom: 0.0 } }) { mut v =>
@@ -84,7 +84,7 @@ pub fn switch(mut v: ui.View<state.Msg>, l: look.Look, key: str, label: str, on:
 }
 
 /// Slanted red stripes: the part of a window with nothing left.
-priv fn stripes(mut v: ui.View<state.Msg>, l: look.Look, key: str, w: f32) {
+priv fn stripes(mut v: ui.View<Msg>, l: Look, key: str, w: f32) {
     let st = v.style(ui.Style { bg: .Some(l.badbg), radius: 4.0, clip_children: true })
     v.stack(key, ui.Box { style: st, w: .Fixed(w), h: .Fixed(8.0) }) { mut v =>
         v.canvas_static("s", ui.Size { w, h: 8.0 }) { mut c =>
@@ -98,10 +98,10 @@ priv fn stripes(mut v: ui.View<state.Msg>, l: look.Look, key: str, w: f32) {
     }
 }
 
-priv fn bar(x: f32, wide: f32) -> ui.Rect { ui.Rect.new(x, 6.0, wide, 8.0) }
+priv fn meter_bar(x: f32, wide: f32) -> ui.Rect { ui.Rect.new(x, 6.0, wide, 8.0) }
 
 /// The end of `s` gives way to dots where it doesn't fit.
-pub fn fit(mut v: ui.View<state.Msg>, s: str, size: f32, face: u8, w: f32) -> str {
+pub fn fit_text(mut v: ui.View<Msg>, s: str, size: f32, face: u8, w: f32) -> str {
     let font = ui.Font.sized(size, face)
     if v.measure_text(s, font) <= w { return s.clone() }
     let kept = ""
@@ -118,7 +118,7 @@ pub fn fit(mut v: ui.View<state.Msg>, s: str, size: f32, face: u8, w: f32) -> st
 priv const LINGER: ui.motion.Token = ui.motion.Token { enter: ui.motion.Spring { duration: 1.0, bounce: 0.0 }, exit: ui.motion.INSTANT.exit }
 
 /// Whether the pointer has rested on the group this is called in for long enough to show a tooltip.
-pub fn rested(mut v: ui.View<state.Msg>) -> bool {
+pub fn is_rested(mut v: ui.View<Msg>) -> bool {
     let me = v.scope_id()
     let over = v.hover_within(me)
     v.spring("rest", if over { 1.0 } else { 0.0 }, LINGER) > 0.9 && over
@@ -126,21 +126,21 @@ pub fn rested(mut v: ui.View<state.Msg>) -> bool {
 
 /// A tooltip under a row whose meter starts at `from` and is `w` wide. It is drawn, since Blood has
 /// none of its own, and takes no room: an overlay floats, but still counts in the group around it.
-pub fn hint(mut v: ui.View<state.Msg>, l: look.Look, n: headroom.NowLimit, text: str, from: f32, w: f32) {
+pub fn meter_tip(mut v: ui.View<Msg>, l: Look, n: headroom.NowLimit, text: str, from: f32, w: f32) {
     if text == "" { return }
     let mid = from + w * (std.num.clamp(n.elapsed ?? 0.0, 0.0, 1.0)).to_f32()
-    let wide = v.measure_text(text, ui.Font.sized(look.SMALL, look.SANS)) + 17.0
+    let wide = v.measure_text(text, ui.Font.sized(SMALL, SANS)) + 17.0
     v.col("hint", ui.Box { h: .Fixed(0.0) }) { mut v =>
         let float = v.style(ui.Style { overlay: true, blocks_input: false, fade_enter: true })
         v.row("f", ui.Box { style: float, w: .Hug, pad: ui.Insets { left: std.num.clamp(mid - wide / 2.0, 0.0, std.num.max(from + w - wide, 0.0)), top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
             let st = v.style(l.shadow(ui.Style { bg: .Some(l.raise), radius: 6.0, border_w: 0.5, border: .Some(l.line) }, 2.0, 10.0, 0.18, 0.5))
-            v.row("b", ui.Box { style: st, w: .Hug, pad: ui.Insets.xy(8.0, 4.0) }) { mut v => parts.text(mut v, "t", text, look.SMALL, look.SANS, l.ink); v.decorative() }
+            v.row("b", ui.Box { style: st, w: .Hug, pad: ui.Insets.xy(8.0, 4.0) }) { mut v => label(mut v, "t", text, SMALL, SANS, l.ink); v.decorative() }
         }
     }
 }
 
 /// A limit's bar. `last` shows time instead of use: what has passed, what is covered, what isn't.
-pub fn meter(mut v: ui.View<state.Msg>, l: look.Look, n: headroom.NowLimit, last: bool, w: f32, back: ui.Color) {
+pub fn meter(mut v: ui.View<Msg>, l: Look, n: headroom.NowLimit, last: bool, w: f32, back: ui.Color) {
     let gone = (std.num.clamp(n.elapsed ?? 0.0, 0.0, 1.0)).to_f32()
     let known = n.elapsed.is_some() && !(n.state is .Unknown)
     let used = (std.num.clamp(n.used, 0.0, 100.0) / 100.0).to_f32()
@@ -154,16 +154,16 @@ pub fn meter(mut v: ui.View<state.Msg>, l: look.Look, n: headroom.NowLimit, last
     let track = if back == ui.Color.clear() { l.glass } else { l.soft }
     v.stack("meter", ui.Box { w: .Fixed(w), h: .Fixed(20.0) }) { mut v =>
         if last && known {
-            let _ = v.paint_rect(ui.PaintRect { at: bar(0.0, w), fill: track, radius: 4.0 })
-            let _ = v.paint_rect(ui.PaintRect { at: bar(0.0, w * gone), fill: l.gone, radius: 4.0 })
+            let _ = v.paint_rect(ui.PaintRect { at: meter_bar(0.0, w), fill: track, radius: 4.0 })
+            let _ = v.paint_rect(ui.PaintRect { at: meter_bar(0.0, w * gone), fill: l.gone, radius: 4.0 })
             let until = std.num.clamp(dry, gone, 1.0)
             let round: f32 = if until >= 1.0 { 4.0 } else { 0.0 }
             let from = w * gone
-            let _ = v.paint_rect(ui.PaintRect { at: bar(from, w * until - from), fill: l.a1, radius: round })
-            if round > 0.0 && w * until - from > 4.0 { let _ = v.paint_rect(ui.PaintRect { at: bar(from, 4.0), fill: l.a1 }) }
+            let _ = v.paint_rect(ui.PaintRect { at: meter_bar(from, w * until - from), fill: l.a1, radius: round })
+            if round > 0.0 && w * until - from > 4.0 { let _ = v.paint_rect(ui.PaintRect { at: meter_bar(from, 4.0), fill: l.a1 }) }
         } else {
-            let _ = v.paint_rect(ui.PaintRect { at: bar(0.0, w), fill: track, radius: 4.0 })
-            if shown > 0.001 { let _ = v.paint_rect(ui.PaintRect { at: bar(0.0, std.num.max(w * shown, 8.0)), fill, radius: 4.0 }) }
+            let _ = v.paint_rect(ui.PaintRect { at: meter_bar(0.0, w), fill: track, radius: 4.0 })
+            if shown > 0.001 { let _ = v.paint_rect(ui.PaintRect { at: meter_bar(0.0, std.num.max(w * shown, 8.0)), fill, radius: 4.0 }) }
         }
         if known {
             let x = std.num.clamp(w * gone, 1.0, w - 1.0) - 1.0
@@ -181,7 +181,7 @@ pub fn meter(mut v: ui.View<state.Msg>, l: look.Look, n: headroom.NowLimit, last
 }
 
 /// The striped sample beside "nothing left".
-pub fn swatch(mut v: ui.View<state.Msg>, l: look.Look, key: str) {
+pub fn swatch(mut v: ui.View<Msg>, l: Look, key: str) {
     let st = v.style(ui.Style { bg: .Some(l.badbg), radius: 4.0, clip_children: true })
     v.stack(key, ui.Box { style: st, w: .Fixed(22.0), h: .Fixed(8.0) }) { mut v =>
         v.canvas_static("s", ui.Size { w: 22.0, h: 8.0 }) { mut c =>

@@ -1,4 +1,4 @@
-namespace client
+namespace headroom.client
 
 /// Where everything lives. `HEADROOM_HOME` moves it, and `HEADROOM_PORT` moves the address.
 pub struct Site { pub home: str, pub dir: str, pub port: u16, pub path: str, pub user: str, pub temp: str }
@@ -6,7 +6,7 @@ pub struct Site { pub home: str, pub dir: str, pub port: u16, pub path: str, pub
 /// Why there is no answer. `down` is false when something did answer, but not with what was asked.
 pub struct Failed { pub text: str, pub down: bool = false }
 
-pub fn site() -> Site needs { std.sys.Env } {
+pub fn Site.find() -> Site needs { std.sys.Env } {
     let home = std.sys.Env.var("HOME") ?? "/"
     let port = try { std.num.parse_u64(std.sys.Env.var("HEADROOM_PORT") ?? "4777")? } catch { _ => 4777 }
     Site {
@@ -22,7 +22,7 @@ pub fn request(s: Site, token: str, method: http.Method, path: str, timeout: htt
 
 /// Asks the server. The answer is the body, or a reason in words.
 pub fn call(s: Site, token: str, method: http.Method, path: str, body: Option<str>, ms: u64) -> str needs { http.Client } fails { Failed } {
-    let req = client.request(s, token, method, path, http.ClientTimeout { connect_ms: ms, headers_ms: ms, total_ms: ms })?
+    let req = request(s, token, method, path, http.ClientTimeout { connect_ms: ms, headers_ms: ms, total_ms: ms })?
     if body is .Some(b) { req = req.with_json_body(b) }
     let res = http.Client.execute(req) catch { _ => fail Failed { text: "the server isn't running. Open the Headroom app, or run: headroom serve", down: true } }
     let text = std.text.from_utf8_lossy(res.body)

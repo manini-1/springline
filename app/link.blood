@@ -1,50 +1,50 @@
 /// The two threads that talk to the server, so that the window never waits for it. What they learn
 /// goes into the `news` channel, and the bell wakes the window.
-namespace link
+namespace headroom.app
 
 priv const SECOND: u64 = 1_000_000_000
 
-priv fn tell(news: std.sync.Channel<state.News>, move n: state.News) needs { native.Bell } {
+priv fn send_news(news: std.sync.Channel<News>, move n: News) needs { Bell } {
     let _ = news.send(move n)
-    native.Bell.wake()
+    Bell.wake()
 }
 
-priv fn token(s: client.Site) -> str needs { std.sys.Fs } { (std.sys.Fs.read_text("${s.dir}/client-token") ?? "").trim() }
+priv fn read_token(s: headroom.client.Site) -> str needs { std.sys.Fs } { (std.sys.Fs.read_text("${s.dir}/client-token") ?? "").trim() }
 
 /// The folder a file lies in.
-pub fn folder(path: str) -> str {
+pub fn folder_of(path: str) -> str {
     let end: u64 = 0
     for i in 0..path.len() { if path[i..i + 1] == "/" { end = i } }
     path[0..end].clone()
 }
 
 /// Starts the server that lies beside this program, on its own, with its messages in a file.
-priv fn start(s: client.Site) needs { std.sys.Fs, std.sys.Process } {
+priv fn start_server(s: headroom.client.Site) needs { std.sys.Fs, std.sys.Process } {
     let me = std.sys.Process.self_path() ?? return
-    let program = "${link.folder(me)}/headroom"
+    let program = "${folder_of(me)}/headroom"
     if !(std.sys.Fs.exists(s.dir) ?? false) { let _ = try std.sys.Fs.create_dir_mode(s.dir, 448) }
     let cmd = std.sys.command("/bin/sh")
     cmd.args = ["-c", "umask 077; nohup \"$$0\" serve >\"$$1\" 2>&1 </dev/null &", program, "${s.dir}/server.log"]
     let _ran: Option<std.sys.Output> = try std.sys.Process.run(cmd)
 }
 
-priv fn up(s: client.Site) -> bool needs { http.Client, std.sys.Fs } {
-    let t = link.token(s)
+priv fn server_answers(s: headroom.client.Site) -> bool needs { http.Client, std.sys.Fs } {
+    let t = read_token(s)
     if t == "" { return false }
-    try { let _ = client.call(s, t, .Get, "/v1/settings", .None, 1_000)?; true } catch { _ => false }
+    try { let _ = headroom.client.call(s, t, .Get, "/v1/settings", .None, 1_000)?; true } catch { _ => false }
 }
 
-pub fn stop(s: client.Site) needs { http.Client, std.sys.Fs, std.sys.Clock } {
-    let _ = try client.call(s, link.token(s), .Post, "/v1/stop", .None, 1_000)
-    for _ in 0..30u64 { if !link.up(s) { return }; std.sys.Clock.sleep(std.time.millis(100)) }
+pub fn stop_server(s: headroom.client.Site) needs { http.Client, std.sys.Fs, std.sys.Clock } {
+    let _ = try headroom.client.call(s, read_token(s), .Post, "/v1/stop", .None, 1_000)
+    for _ in 0..30u64 { if !server_answers(s) { return }; std.sys.Clock.sleep(std.time.millis(100)) }
 }
 
 /// Starts the server unless it runs, and waits until it answers. `gate` keeps the two threads from
 /// doing so at once. The reason it didn't is the last line it wrote.
-priv fn bring_up(s: client.Site, news: std.sync.Channel<state.News>) -> str needs { http.Client, native.Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } {
-    if link.up(s) { return "" }
-    link.start(s)
-    for _ in 0..60u64 { if link.up(s) { tell(news, .Mine); return "" }; std.sys.Clock.sleep(std.time.millis(100)) }
+priv fn ensure_server(s: headroom.client.Site, news: std.sync.Channel<News>) -> str needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } {
+    if server_answers(s) { return "" }
+    start_server(s)
+    for _ in 0..60u64 { if server_answers(s) { send_news(news, .Mine); return "" }; std.sys.Clock.sleep(std.time.millis(100)) }
     let log = (std.sys.Fs.read_text("${s.dir}/server.log") ?? "").trim()
     let why = ""
     for l in log.split("\n") { why = l.clone() }
@@ -52,79 +52,79 @@ priv fn bring_up(s: client.Site, news: std.sync.Channel<state.News>) -> str need
     if why == "" { "It didn't start." } else { "It didn't start: $why." }
 }
 
-priv fn done(s: client.Site, news: std.sync.Channel<state.News>, gate: std.sync.Mutex<bool>, a: state.Ask) needs { http.Client, native.Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } fails { client.Failed, std.json.Bad } {
-    let t = link.token(s)
+priv fn carry_out(s: headroom.client.Site, news: std.sync.Channel<News>, gate: std.sync.Mutex<bool>, a: Ask) needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } fails { headroom.client.Failed, std.json.Bad } {
+    let t = read_token(s)
     match a {
-        .Now => tell(news, .Now { now: std.json.decode<headroom.Now>(client.call(s, t, .Get, "/v1/now", .None, 5_000)?)? })
+        .Now => send_news(news, .Now { now: std.json.decode<headroom.Now>(headroom.client.call(s, t, .Get, "/v1/now", .None, 5_000)?)? })
         .Usage { days, by } => {
             let now = std.time.wall_ns() / 1_000_000_000
-            let z = clock.zone(now)
+            let z = local_zone(now)
             // 0 is everything there is, and the server picks how wide the columns are.
             let from = if days == 0 { 0 } else { z.day_start(z.day(now) - (days - 1)) }
-            let text = client.call(s, t, .Get, "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=${match days { 0 => "auto", 1 => "hour", _ => "day" }}", .None, 10_000)?
-            tell(news, .Usage { days, by: by.clone(), usage: std.json.decode<headroom.UsageReply>(text)? })
+            let text = headroom.client.call(s, t, .Get, "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=${match days { 0 => "auto", 1 => "hour", _ => "day" }}", .None, 10_000)?
+            send_news(news, .Usage { days, by: by.clone(), usage: std.json.decode<headroom.UsageReply>(text)? })
         }
-        .Sources => tell(news, .Sources { sources: std.json.decode<Vec<headroom.SourceInfo>>(client.call(s, t, .Get, "/v1/sources", .None, 5_000)?)? })
-        .Settings => tell(news, .Settings { settings: std.json.decode<headroom.Settings>(client.call(s, t, .Get, "/v1/settings", .None, 5_000)?)? })
-        .Connect { id } => tell(news, .Lines { lines: std.json.decode<headroom.Lines>(client.call(s, t, .Get, "/v1/connect/$id", .None, 5_000)?)? })
-        .Save { settings } => { let _ = client.call(s, t, .Put, "/v1/settings", .Some(std.json.encode(settings)), 5_000)?; tell(news, .Settings { settings: settings.clone() }) }
-        .Switch { id, on } => { let _ = client.call(s, t, .Patch, "/v1/sources/$id", .Some(std.json.encode(headroom.SourcePatch { enabled: .Some(on) })), 5_000)?; tell(news, .Changed) }
+        .Sources => send_news(news, .Sources { sources: std.json.decode<Vec<headroom.SourceInfo>>(headroom.client.call(s, t, .Get, "/v1/sources", .None, 5_000)?)? })
+        .Settings => send_news(news, .Settings { settings: std.json.decode<headroom.Settings>(headroom.client.call(s, t, .Get, "/v1/settings", .None, 5_000)?)? })
+        .Connect { id } => send_news(news, .Lines { lines: std.json.decode<headroom.Lines>(headroom.client.call(s, t, .Get, "/v1/connect/$id", .None, 5_000)?)? })
+        .Save { settings } => { let _ = headroom.client.call(s, t, .Put, "/v1/settings", .Some(std.json.encode(settings)), 5_000)?; send_news(news, .Settings { settings: settings.clone() }) }
+        .Switch { id, on } => { let _ = headroom.client.call(s, t, .Patch, "/v1/sources/$id", .Some(std.json.encode(headroom.SourcePatch { enabled: .Some(on) })), 5_000)?; send_news(news, .Changed) }
         .Key { key } => {
-            let _ = client.call(s, t, .Patch, "/v1/sources/go", .Some(std.json.encode(headroom.SourcePatch { key: .Some(key.clone()) })), 15_000)?
-            tell(news, .Said { text: if key == "" { "Key removed" } else { "Key saved in Keychain" } })
-            tell(news, .Changed)
+            let _ = headroom.client.call(s, t, .Patch, "/v1/sources/go", .Some(std.json.encode(headroom.SourcePatch { key: .Some(key.clone()) })), 15_000)?
+            send_news(news, .Said { text: if key == "" { "Key removed" } else { "Key saved in Keychain" } })
+            send_news(news, .Changed)
         }
-        .Refresh => { let _ = client.call(s, t, .Post, "/v1/refresh", .None, 5_000)? }
+        .Refresh => { let _ = headroom.client.call(s, t, .Post, "/v1/refresh", .None, 5_000)? }
         .Start | .Restart => {
-            let why = std.sync.Mutex.with<bool, str>(gate, { (mut _busy: bool) -> str => { if a is .Restart { link.stop(s) }; link.bring_up(s, news) } })
-            tell(news, if why == "" { .Said { text: if a is .Restart { "Server restarted" } else { "Server started" } } } else { .Down { text: why } })
+            let why = std.sync.Mutex.with<bool, str>(gate, { (mut _busy: bool) -> str => { if a is .Restart { stop_server(s) }; ensure_server(s, news) } })
+            send_news(news, if why == "" { .Said { text: if a is .Restart { "Server restarted" } else { "Server started" } } } else { .Down { text: why } })
         }
     }
 }
 
 /// Whether `b` makes an earlier `a` pointless.
-priv fn covers(b: state.Ask, a: state.Ask) -> bool {
+priv fn covers(b: Ask, a: Ask) -> bool {
     match (a, b) { (.Now, .Now) => true, (.Usage { .. }, .Usage { .. }) => true, (.Sources, .Sources) => true, (.Settings, .Settings) => true, (.Save { .. }, .Save { .. }) => true, _ => false }
 }
 
 /// Answers the window's questions in turn, until the window closes the channel.
-pub fn answer(s: client.Site, asks: std.sync.Channel<state.Ask>, news: std.sync.Channel<state.News>, gate: std.sync.Mutex<bool>) needs { http.Client, native.Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } {
+pub fn answer_asks(s: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.Channel<News>, gate: std.sync.Mutex<bool>) needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } {
     loop {
         let first = asks.recv() catch { _ => return }
-        let list: Vec<state.Ask> = [first]
+        let list: Vec<Ask> = [first]
         let _ = asks.drain(mut list)
         for i in 0..list.len() {
             let again = false
-            for j in i + 1..list.len() { if link.covers(list[j], list[i]) { again = true } }
+            for j in i + 1..list.len() { if covers(list[j], list[i]) { again = true } }
             if again { continue }
-            done(s, news, gate, list[i]) catch {
-                client.Failed { text, down } => {
+            carry_out(s, news, gate, list[i]) catch {
+                headroom.client.Failed { text, down } => {
                     // A server that is gone is the listener's news, and it says so once. But a change
                     // that was shown as done has to be taken back.
                     let changes = list[i] is .Save { .. } | .Switch { .. } | .Key { .. } | .Refresh
-                    if !down || changes { tell(news, .Refused { ask: list[i].clone(), why: if down { "the server isn't running" } else { text } }) }
+                    if !down || changes { send_news(news, .Refused { ask: list[i].clone(), why: if down { "the server isn't running" } else { text } }) }
                 }
-                _ => tell(news, .Refused { ask: list[i].clone(), why: "the server's answer wasn't understood" })
+                _ => send_news(news, .Refused { ask: list[i].clone(), why: "the server's answer wasn't understood" })
             }
         }
     }
 }
 
 /// Follows the server's stream. Starts the server when nothing answers, once now and then.
-pub fn listen(s: client.Site, news: std.sync.Channel<state.News>, gate: std.sync.Mutex<bool>) needs { http.Client, native.Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } {
+pub fn follow_server(s: headroom.client.Site, news: std.sync.Channel<News>, gate: std.sync.Mutex<bool>) needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } {
     let tried: u64 = 0
     let fresh = true
     loop {
-        if follow(s, news) { fresh = true }
+        if read_stream(s, news) { fresh = true }
         if news.is_closed() { return }
         let now = std.sys.Clock.now()
         if tried == 0 || (fresh && now - tried > 300 * SECOND) {
             tried = now
-            let why = std.sync.Mutex.with<bool, str>(gate, { (mut _busy: bool) -> str => link.bring_up(s, news) })
+            let why = std.sync.Mutex.with<bool, str>(gate, { (mut _busy: bool) -> str => ensure_server(s, news) })
             if why == "" { continue }
-            tell(news, .Down { text: why })
+            send_news(news, .Down { text: why })
         } else if fresh {
-            tell(news, .Down { text: "" })
+            send_news(news, .Down { text: "" })
         }
         fresh = false
         std.sys.Clock.sleep(std.time.seconds(1))
@@ -132,15 +132,15 @@ pub fn listen(s: client.Site, news: std.sync.Channel<state.News>, gate: std.sync
 }
 
 /// Reads the stream until it ends. Says whether there was one.
-priv fn follow(s: client.Site, news: std.sync.Channel<state.News>) -> bool needs { http.Client, native.Bell, std.sys.Fs } {
-    let t = link.token(s)
+priv fn read_stream(s: headroom.client.Site, news: std.sync.Channel<News>) -> bool needs { http.Client, Bell, std.sys.Fs } {
+    let t = read_token(s)
     if t == "" { return false }
     let limits = http.ClientTimeout { connect_ms: 1_000, headers_ms: 3_000, total_ms: 0, idle_ms: 60_000 }
-    let req = client.request(s, t, .Get, "/v1/stream", limits) catch { _ => return false }
+    let req = headroom.client.request(s, t, .Get, "/v1/stream", limits) catch { _ => return false }
     let opened = http.Client.open(req) catch { _ => return false }
     let (status, _, body) = http.OpenedResponse.into_parts(move opened)
     if status == 200 {
-        tell(news, .Up)
+        send_news(news, .Up)
         let held = ""
         loop {
             let chunk = http.Client.read_body(mut body, 16_384) catch { _ => break }
@@ -150,7 +150,7 @@ priv fn follow(s: client.Site, news: std.sync.Channel<state.News>) -> bool needs
                 let end = held.find("\n\n") catch { _ => break }
                 let event = held[0..end].clone()
                 held = held[end + 2..].clone()
-                link.hear(event, news)
+                hear_event(event, news)
             }
         }
     }
@@ -158,13 +158,13 @@ priv fn follow(s: client.Site, news: std.sync.Channel<state.News>) -> bool needs
     status == 200
 }
 
-priv fn hear(event: str, news: std.sync.Channel<state.News>) needs { native.Bell } {
+priv fn hear_event(event: str, news: std.sync.Channel<News>) needs { Bell } {
     let kind = ""
     let data = ""
     for l in event.split("\n") {
         if l.starts_with("event:") { kind = l[6..].trim() }
         if l.starts_with("data:") { data = l[5..].trim() }
     }
-    if kind == "changed" { tell(news, .Changed) }
-    if kind == "alert" { if (try std.json.decode<headroom.Alert>(data)) is .Ok(a) { tell(news, .Alert { alert: a }) } }
+    if kind == "changed" { send_news(news, .Changed) }
+    if kind == "alert" { if (try std.json.decode<headroom.Alert>(data)) is .Ok(a) { send_news(news, .Alert { alert: a }) } }
 }

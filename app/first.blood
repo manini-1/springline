@@ -1,42 +1,42 @@
 /// What a person sees once: what may be read, before anything is.
-namespace first
+namespace headroom.app
 
-priv const WHAT: [(str, str); 4] = [
+priv const WELCOME_ROWS: [(str, str); 4] = [
     ("Claude Code", "Limits and tokens. Uses Claude Code's own login")
     ("Codex", "Limits and tokens. Uses Codex's own login")
     ("OpenCode", "Tokens from its local database, limits with your Go key")
     ("Antigravity", "Tokens from its files on this Mac, limits when you press Refresh")
 ]
 
-pub fn draw(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, r: frame.Room) {
+pub fn draw_welcome(mut v: ui.View<Msg>, s: State, l: Look, r: Room) {
     let found: u64 = 0
     for x in s.sources { if x.found { found += 1 } }
     let words: [str; 5] = ["No agents are on this Mac yet", "One agent is already on this Mac", "Two agents are already on this Mac", "Three agents are already on this Mac", "Four agents are already on this Mac"]
     v.col("mid", ui.Box { align: .Center }) { mut v =>
         v.spacer("s0", .Fill, .Fixed(std.num.max(r.h * 0.06, 8.0)))
         v.col("box", ui.Box { max_w: 520.0 }) { mut v =>
-            limits.banner(mut v, s, l)
-            parts.para(mut v, "title", words[std.num.min(found, 4)], 26.0, look.SERIF, l.ink)
+            server_banner(mut v, s, l)
+            paragraph(mut v, "title", words[std.num.min(found, 4)], 26.0, SERIF, l.ink)
             v.spacer("s1", .Fill, .Fixed(8.0))
-            parts.para(mut v, "sub", "Choose what Headroom may read. It keeps counts and times, never your prompts, and stores them only on this Mac.", look.BODY, look.SANS, l.mute)
+            paragraph(mut v, "sub", "Choose what Headroom may read. It keeps counts and times, never your prompts, and stores them only on this Mac.", BODY, SANS, l.mute)
             v.spacer("s2", .Fill, .Fixed(18.0))
-            let g = parts.card(mut v, l, "found", ui.Insets.xy(12.0, 0.0))
+            let g = card(mut v, l, "found", ui.Insets.xy(12.0, 0.0))
             for i in 0..4u64 {
-                let here = match s.source(state.ORDER[i]) { .Some(x) => x.found, .None => false }
+                let here = match s.source(ORDER[i]) { .Some(x) => x.found, .None => false }
                 v.col_ix(i, ui.Box {}) { mut v =>
-                    if i > 0 { parts.rule(mut v, l, "l") }
+                    if i > 0 { divider(mut v, l, "l") }
                     v.row("r", ui.Box { h: .Fixed(50.0), gap: 10.0, align: .Center }) { mut v =>
                         v.col("w", ui.Box {}) { mut v =>
-                            parts.text(mut v, "a", WHAT[i].0, look.BODY, look.SANS, l.ink)
-                            parts.text(mut v, "b", if here || s.sources.is_empty() { WHAT[i].1.clone() } else { "Not found on this Mac" }, look.SMALL, look.SANS, l.mute)
+                            label(mut v, "a", WELCOME_ROWS[i].0, BODY, SANS, l.ink)
+                            label(mut v, "b", if here || s.sources.is_empty() { WELCOME_ROWS[i].1.clone() } else { "Not found on this Mac" }, SMALL, SANS, l.mute)
                         }
-                        parts.switch(mut v, l, "s", WHAT[i].0, s.picks[i], .Pick { i })
+                        toggle(mut v, l, "s", WELCOME_ROWS[i].0, s.picks[i], .Pick { i })
                     }
                 }
             }
             v.end(move g)
             v.spacer("s3", .Fill, .Fixed(18.0))
-            v.row("go", ui.Box { justify: .End }) { mut v => parts.button(mut v, l, "b", "Start Reading", true, .Begin) }
+            v.row("go", ui.Box { justify: .End }) { mut v => button(mut v, l, "b", "Start Reading", true, .Begin) }
         }
     }
     v.key(ui.KeyIn.Enter, ui.Mods {}, .Begin)

@@ -10,15 +10,15 @@ priv const QUIT: u32 = 8
 
 fn fonts() -> ui.app.FontSet {
     let set = ui.app.FontSet.new()
-    for f in look.FILES { set.add(f.0, f.1) }
+    for f in FONT_FILES { set.add(f.0, f.1) }
     set
 }
 
 /// Takes over what the system wants: its appearance, accent colour, accessibility settings, and how
 /// far the sidebar has slid. Says whether anything changed.
-fn obey(mut s: state.State) -> bool needs { native.Mac } {
+fn obey(mut s: State) -> bool needs { Mac } {
     let (side, accent): (f32, u32) = (200.0, 0)
-    let w = native.Mac.wishes(mut side, mut accent)
+    let w = Mac.wishes(mut side, mut accent)
     let dark = match s.settings.appearance { "light" => false, "dark" => true, _ => w & 1 != 0 }
     let (contrast, solid, still, active) = (w & 2 != 0, w & 4 != 0, w & 8 != 0, w & 16 != 0)
     if dark == s.dark && accent == s.accent && contrast == s.contrast && solid == s.solid && still == s.still && active == s.active && side == s.side { return false }
@@ -27,7 +27,7 @@ fn obey(mut s: state.State) -> bool needs { native.Mac } {
 }
 
 /// The menu bar item: a gauge, and what is left of one limit.
-fn show_tray(s: state.State, mut last: str) needs { native.Mac } {
+fn show_tray(s: State, mut last: str) needs { Mac } {
     let (title, level, used) = match (s.now, s.tray_spot()) {
         (.Some(n), .Some(t)) => {
             let l = n.at_spot(t)
@@ -38,18 +38,18 @@ fn show_tray(s: state.State, mut last: str) needs { native.Mac } {
     }
     let now = "$title/$level/$used"
     if now == last { return }
-    if native.Mac.tray(title, level, used) == 1 { last = now }
+    if Mac.tray(title, level, used) == 1 { last = now }
 }
 
 /// Runs until the app quits. Says whether the server is this app's to end.
-fn run(site: client.Site, asks: std.sync.Channel<state.Ask>, news: std.sync.Channel<state.News>) -> bool
-    needs { ui.WindowHost, native.Mac, std.sys.Clock, std.sys.Env, std.sys.Process } {
-    let bell = native.Mac.pipe()
-    let r = ui.app.Runner.open<Win, state.Msg>()
+fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.Channel<News>) -> bool
+    needs { ui.WindowHost, Mac, std.sys.Clock, std.sys.Env, std.sys.Process } {
+    let bell = Mac.pipe()
+    let r = ui.app.Runner.open<Win, Msg>()
     defer r.close()
     r.set_quit_policy(.Explicit)
-    r.set_fonts(headroom.app.fonts())
-    let s = state.State { at: clock.now(), zone: clock.zone(clock.now()), address: "127.0.0.1:${site.port}" }
+    r.set_fonts(fonts())
+    let s = State { at: seconds_now(), zone: local_zone(seconds_now()), address: "127.0.0.1:${site.port}" }
     s.data_file = if site.dir == "${site.home}/.headroom" { "~/.headroom/headroom.db" } else { "${site.dir}/headroom.db" }
     let _ = obey(mut s)
     let tray = ""
@@ -65,7 +65,7 @@ fn run(site: client.Site, asks: std.sync.Channel<state.Ask>, news: std.sync.Chan
             sh.on_close(.Hide)
             // Only while it is open: with a second window, even a hidden one, Blood wakes 60 times a second.
             if s.pop {
-                sh.window_with(.Pop, "Headroom limits", ui.app.WindowSpec { kind: .FloatingPanel { size: ui.app.Size { w: popover.W, h: popover.height(s) }, origin: .Some(s.pop_at) }, theme })
+                sh.window_with(.Pop, "Headroom limits", ui.app.WindowSpec { kind: .FloatingPanel { size: ui.app.Size { w: PANEL_W, h: panel_height(s) }, origin: .Some(s.pop_at) }, theme })
                 sh.on_close(.PopLeft)
             }
             sh.fd(bell, .Woke)
@@ -73,53 +73,53 @@ fn run(site: client.Site, asks: std.sync.Channel<state.Ask>, news: std.sync.Chan
             if s.toast != "" { sh.every("toast", std.time.seconds(1), .Tick) }
             sh.every("poll", std.time.seconds(60), .Poll)
         }
-        { id, s, mut v => if id == Win.Main { frame.draw(mut v, s) } else { popover.draw(mut v, s) } }
-        { mut s, move msg, mut cmds => state.on(mut s, move msg, mut cmds) }
+        { id, s, mut v => if id == Win.Main { draw_window(mut v, s) } else { draw_panel(mut v, s) } }
+        { mut s, move msg, mut cmds => State.on(mut s, move msg, mut cmds) }
     ) {
-        native.Mac.drain()
-        native.Mac.dress()
-        if s.pop { native.Mac.dress_panel() }
+        Mac.drain()
+        Mac.dress()
+        if s.pop { Mac.dress_panel() }
         let heard = false
         loop {
             let line: [u8; 128] = [0; 128]
-            let n = native.Mac.action(mut line)
+            let n = Mac.action(mut line)
             if n == 0 { break }
             let text = std.text.from_utf8_lossy(line[0..n])
             let msg = s.read(text) ?? continue
-            let cmds = ui.Cmds.new<state.Msg>()
-            state.on(mut s, move msg, mut cmds)
+            let cmds = ui.Cmds.new<Msg>()
+            State.on(mut s, move msg, mut cmds)
             heard = true
         }
         loop {
             match news.try_recv() { .Ok(n) => { s.hear(move n); heard = true }, .Err(_) => break }
         }
         let (x, y): (f32, f32) = (0.0, 0.0)
-        let events = native.Mac.events(mut x, mut y)
+        let events = Mac.events(mut x, mut y)
         if events & CLICKED != 0 {
             // A click on the item can first count as one outside the popover, which has then just closed.
             s.pop = !s.pop && std.sys.Clock.now() - left > 300_000_000
-            s.pop_at = ui.app.Point { x: x - popover.W / 2.0, y: y - 6.0 - popover.height(s) }
+            s.pop_at = ui.app.Point { x: x - PANEL_W / 2.0, y: y - 6.0 - panel_height(s) }
             heard = true
         } else if events & OUTSIDE != 0 && s.pop { s.pop = false; left = std.sys.Clock.now(); heard = true }
         if events & QUIT != 0 { r.request_quit(); continue }
         // The popover makes the app active too, which is no reason to bring up the window.
         if events & OPENED != 0 && !s.shown && !s.pop { s.shown = true; s.pop = false; heard = true }
 
-        let at = clock.now()
+        let at = seconds_now()
         let tick = at / 10 != s.at / 10
         if tick { heard = true }
         s.at = at
         if s.toast != "" && at > s.toast_until { s.toast = ""; heard = true }
-        if at - zoned > 3_600 { s.zone = clock.zone(at); zoned = at }
+        if at - zoned > 3_600 { s.zone = local_zone(at); zoned = at }
         if tick || s.open_settings {
-            let muted = native.Mac.notes() == 2
+            let muted = Mac.notes() == 2
             if muted != s.muted { s.muted = muted; heard = true }
         }
-        if s.allow { s.allow = false; native.Mac.open_notes() }
+        if s.allow { s.allow = false; Mac.open_notes() }
         if obey(mut s) { heard = true }
-        let now = std.json.encode(said.shown(s))
-        if now != told { native.Mac.show(now); told = now }
-        if s.open_settings { s.open_settings = false; s.pop = false; native.Mac.open_settings() }
+        let now = std.json.encode(State.shown(s))
+        if now != told { Mac.show(now); told = now }
+        if s.open_settings { s.open_settings = false; s.pop = false; Mac.open_settings() }
 
         if s.clip != "" {
             let text = s.clip.clone()
@@ -134,11 +134,11 @@ fn run(site: client.Site, asks: std.sync.Channel<state.Ask>, news: std.sync.Chan
             if key == "" || key.len() > 400 || key.contains(" ") || key.contains("\n") { s.say("Copy your Go key first") } else { s.asks.push(.Key { key }) }
             heard = true
         }
-        for a in s.alerts { let _ = native.Mac.notify(a.title, a.body) }
+        for a in s.alerts { let _ = Mac.notify(a.title, a.body) }
         s.alerts.clear()
         for a in s.asks { let _ = asks.send(a.clone()) }
         s.asks.clear()
-        if s.shown != shown { shown = s.shown; native.Mac.dock(if shown { 1 } else { 0 }) }
+        if s.shown != shown { shown = s.shown; Mac.dock(if shown { 1 } else { 0 }) }
         show_tray(s, mut tray)
         if heard { r.invalidate_all(); r.wake_now() }
     }
@@ -146,30 +146,30 @@ fn run(site: client.Site, asks: std.sync.Channel<state.Ask>, news: std.sync.Chan
 }
 
 /// Starts the threads that talk to the server, then the window.
-fn start() needs { std.sys.Host, std.tasks.Tasks, http.Client, ui.WindowHost, native.Mac, native.Bell } {
-    let site = client.site()
-    let asks = std.sync.Channel.new<state.Ask>(256)
+fn start() needs { std.sys.Host, std.tasks.Tasks, http.Client, ui.WindowHost, Mac, Bell } {
+    let site = headroom.client.Site.find()
+    let asks = std.sync.Channel.new<Ask>(256)
     defer std.sync.Channel.release(move asks)
-    let news = std.sync.Channel.new<state.News>(256)
+    let news = std.sync.Channel.new<News>(256)
     defer std.sync.Channel.release(move news)
     let gate = std.sync.Mutex.new<bool>(false)
     defer { let _ = std.sync.Mutex.into_inner<bool>(move gate) }
     scope {
-        let answering = fork { link.answer(site, asks, news, gate) }
-        let listening = fork { link.listen(site, news, gate) }
+        let answering = fork { answer_asks(site, asks, news, gate) }
+        let listening = fork { follow_server(site, news, gate) }
         defer {
             asks.close()
             std.tasks.Task.cancel(move answering)
             std.tasks.Task.cancel(move listening)
         }
-        let mine = headroom.app.run(site, asks, news)
+        let mine = run(site, asks, news)
         // First, so that the listener doesn't take the server's end for a failure and start it again.
         news.close()
-        if mine { link.stop(site) }
+        if mine { stop_server(site) }
     }
 }
 
 pub fn main() -> u8 needs { std.sys.Host } {
-    provide { std.tasks.PoolTasks, http.DnsLookup, http.Client.Reactor(http.ClientReactorConfig { allow_http: true, allow_private_ips: true }), ui.WindowHost, native.Mac, native.Bell } { headroom.app.start() }
+    provide { std.tasks.PoolTasks, http.DnsLookup, http.Client.Reactor(http.ClientReactorConfig { allow_http: true, allow_private_ips: true }), ui.WindowHost, Mac, Bell } { start() }
     0
 }

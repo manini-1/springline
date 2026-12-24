@@ -1,14 +1,14 @@
 /// The window's frame: the sidebar, and the screen beside it. The material behind the sidebar, the
 /// toolbar and the title are the system's own, from `mac/chrome.m`.
-namespace frame
+namespace headroom.app
 
 /// The toolbar's height. The page scrolls away under it.
-pub const BAR: f32 = 52.0
+pub const TOP_BAR: f32 = 52.0
 
 /// The room a screen has, worked out once from the window's width.
 @derive(Copy) pub struct Room { pub pad: f32, pub w: f32, pub h: f32 }
 
-pub fn room(w: f32, h: f32, side: f32) -> Room {
+pub fn Room.of(w: f32, h: f32, side: f32) -> Room {
     let inner = std.num.max(w - side, 340.0)
     // On a wide window the page stays readable, in the middle.
     let wide = std.num.min(inner - 40.0, 980.0)
@@ -16,17 +16,17 @@ pub fn room(w: f32, h: f32, side: f32) -> Room {
 }
 
 /// The big line at the top of a screen and the quiet one under it.
-pub fn title(mut v: ui.View<state.Msg>, l: look.Look, a: str, b: str) {
+pub fn headline(mut v: ui.View<Msg>, l: Look, a: str, b: str) {
     v.col("head", ui.Box { gap: 4.0, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
-        parts.para(mut v, "title", a, 26.0, look.SERIF, l.ink)
-        if b != "" { parts.para(mut v, "sub", b, look.BODY, look.SANS, l.mute) }
+        paragraph(mut v, "title", a, 26.0, SERIF, l.ink)
+        if b != "" { paragraph(mut v, "sub", b, BODY, SANS, l.mute) }
     }
     v.spacer("t2", .Fill, .Fixed(18.0))
 }
 
-pub fn draw(mut v: ui.View<state.Msg>, s: state.State) {
+pub fn draw_window(mut v: ui.View<Msg>, s: State) {
     let l = s.look()
-    let r = frame.room(v.width(), v.height(), s.side)
+    let r = Room.of(v.width(), v.height(), s.side)
     let root = v.style(ui.Style { bg: .Some(l.paper) })
     v.stack("root", ui.Box { style: root, w: .Fill, h: .Fill }) { mut v =>
         v.row("win", ui.Box.fill()) { mut v =>
@@ -38,12 +38,12 @@ pub fn draw(mut v: ui.View<state.Msg>, s: state.State) {
             }
             v.stack("page", ui.Box.fill()) { mut v =>
                 v.scroll(if s.first() { "first" } else { match s.screen { .Limits => "limits", .Tokens => "tokens", .Sources => "sources" } }, ui.Box.fill()) { mut v =>
-                    v.col("view", ui.Box { pad: ui.Insets { left: r.pad, top: BAR + 12.0, right: r.pad, bottom: 24.0 } }) { mut v =>
-                        if s.first() { first.draw(mut v, s, l, r) } else {
+                    v.col("view", ui.Box { pad: ui.Insets { left: r.pad, top: TOP_BAR + 12.0, right: r.pad, bottom: 24.0 } }) { mut v =>
+                        if s.first() { draw_welcome(mut v, s, l, r) } else {
                             match s.screen {
-                                .Limits => limits.draw(mut v, s, l, r)
-                                .Tokens => tokens.draw(mut v, s, l, r)
-                                .Sources => sources.draw(mut v, s, l, r)
+                                .Limits => draw_limits(mut v, s, l, r)
+                                .Tokens => draw_tokens(mut v, s, l, r)
+                                .Sources => draw_sources(mut v, s, l, r)
                             }
                         }
                     }
@@ -52,7 +52,7 @@ pub fn draw(mut v: ui.View<state.Msg>, s: state.State) {
                 let over = v.style(ui.Style { overlay: true, blocks_input: false })
                 v.col("edge", ui.Box { style: over, w: .Fill, h: .Hug }) { mut v =>
                     let solid = v.style(ui.Style { bg: .Some(l.paper) })
-                    v.rect("a", ui.Box { style: solid, w: .Fill, h: .Fixed(BAR - 8.0) })
+                    v.rect("a", ui.Box { style: solid, w: .Fill, h: .Fixed(TOP_BAR - 8.0) })
                     let fade = v.style(ui.Style { gradient: .Some(ui.Gradient { from: l.paper, to: ui.Color.with_alpha(l.paper, 0.0), vertical: true }) })
                     v.rect("b", ui.Box { style: fade, w: .Fill, h: .Fixed(16.0) })
                 }
@@ -63,7 +63,7 @@ pub fn draw(mut v: ui.View<state.Msg>, s: state.State) {
             let over = v.style(ui.Style { overlay: true, blocks_input: false, fade_enter: true, fade_exit: true })
             v.col("toast", ui.Box { style: over, w: .Fill, h: .Fill, align: .Center, justify: .End, pad: ui.Insets { left: s.side, top: 0.0, right: 0.0, bottom: 20.0 } }) { mut v =>
                 let st = v.style(l.shadow(ui.Style { bg: .Some(l.raise), corners: .Capsule, border_w: 0.5, border: .Some(l.line) }, 4.0, 18.0, 0.16, 0.5))
-                v.row("b", ui.Box { style: st, w: .Hug, h: .Fixed(32.0), pad: ui.Insets.xy(16.0, 0.0), align: .Center }) { mut v => parts.text(mut v, "t", s.toast, look.BODY, look.SANS, l.ink) }
+                v.row("b", ui.Box { style: st, w: .Hug, h: .Fixed(32.0), pad: ui.Insets.xy(16.0, 0.0), align: .Center }) { mut v => label(mut v, "t", s.toast, BODY, SANS, l.ink) }
             }
         }
     }

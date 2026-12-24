@@ -1,5 +1,5 @@
 /// The HTTP side. One thread runs this and owns the database.
-namespace api
+namespace headroom.server
 
 priv const R_NOW: u32 = 1
 priv const R_USAGE: u32 = 2
@@ -15,10 +15,10 @@ priv const R_STOP: u32 = 11
 priv const R_CONNECT: u32 = 12
 
 /// `client` opens everything. `ingest` sits in agents' settings files and can only add events.
-pub struct Tokens { pub client: str, pub ingest: str, pub port: u16 = 4777 }
+pub struct AccessTokens { pub client: str, pub ingest: str, pub port: u16 = 4777 }
 
 pub struct Shared {
-    pub wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>
+    pub wanted: std.sync.Shared<std.sync.Mutex<Wanted>>
 }
 
 priv fn now_s() -> i64 needs { std.sys.Clock } { std.time.wall_ns() / 1_000_000_000 }
@@ -32,15 +32,15 @@ priv fn offset_at(at: i64) -> i64 needs { std.sys.Clock } {
     days * 86_400 + secs - at
 }
 
-pub fn zone(now: i64) -> headroom.Zone needs { std.sys.Clock } { headroom.Zone.scan(now, { at => offset_at(at) }) }
+pub fn local_zone(now: i64) -> headroom.Zone needs { std.sys.Clock } { headroom.Zone.scan(now, { at => offset_at(at) }) }
 
-priv fn oops() -> http.Response { http.Response.error_json(500, "store", "The data file couldn't be read") }
+priv fn store_failed() -> http.Response { http.Response.error_json(500, "store", "The data file couldn't be read") }
 
-priv fn later() -> http.Response {
+priv fn try_later() -> http.Response {
     http.Response.error_json(503, "store", "This couldn't be saved right now").with_header("Retry-After", "5")
 }
 
-priv fn query(req: http.Request, key: str) -> Option<str> {
+priv fn query_text(req: http.Request, key: str) -> Option<str> {
     let q = std.text.from_utf8_slice(req.query()) ?? return .None
     for pair in q.split("&") {
         let eq = pair.find("=") ?? continue
@@ -52,12 +52,12 @@ priv fn query(req: http.Request, key: str) -> Option<str> {
 /// A question that makes no sense, with what would.
 struct Refused { why: str }
 
-priv fn int(req: http.Request, key: str, or: i64) -> i64 fails { Refused } {
-    let text = query(req, key) ?? return or
+priv fn query_number(req: http.Request, key: str, or: i64) -> i64 fails { Refused } {
+    let text = query_text(req, key) ?? return or
     std.num.parse_i64(text) catch { _ => fail Refused { why: "$key is a number" } }
 }
 
-pub layer Api(tokens: view Tokens, places: view collect.Places, wanted: view std.sync.Shared<std.sync.Mutex<collect.Wanted>>): http.Exchange
+pub layer Api(tokens: view AccessTokens, places: view Places, wanted: view std.sync.Shared<std.sync.Mutex<Wanted>>): http.Exchange
     needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Fs, std.sys.Process } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         b.add(.Get, "/v1/now", R_NOW)?
@@ -79,7 +79,7 @@ pub layer Api(tokens: view Tokens, places: view collect.Places, wanted: view std
         let given = req.bearer() ?? ""
         let route = req.route_id()
         let adds = route == R_LOGS || route == R_STATUS
-        let allowed = same(given, tokens.client) || (adds && same(given, tokens.ingest))
+        let allowed = same_token(given, tokens.client) || (adds && same_token(given, tokens.ingest))
         if !allowed { return .Reply(http.Response.error_json(401, "token", "This needs Headroom's token")) }
         if route == R_STREAM {
             let _ = http.SseHub.subscribe(meta.conn_id, "live")
@@ -88,78 +88,78 @@ pub layer Api(tokens: view Tokens, places: view collect.Places, wanted: view std
         .Reply(answer(route, req, tokens, places, wanted) catch {
             Refused { why } => http.Response.error_json(400, "question", why)
             // The agent's telemetry sender keeps what it couldn't deliver and tries again.
-            _ => if route == R_LOGS { later() } else { oops() }
+            _ => if route == R_LOGS { try_later() } else { store_failed() }
         })
     }
 }
 
 /// Compares without stopping at the first difference, so timing gives nothing away.
-priv fn same(a: str, b: str) -> bool { b != "" && a.len() == b.len() && std.crypto.ct_eq(a, b) }
+priv fn same_token(a: str, b: str) -> bool { b != "" && a.len() == b.len() && std.crypto.ct_eq(a, b) }
 
-priv fn answer(route: u32, req: http.Request, tokens: Tokens, places: collect.Places, wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>) -> http.Response
+priv fn answer(route: u32, req: http.Request, tokens: AccessTokens, places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> http.Response
     needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Fs, std.sys.Process } fails { sql.Error, Refused } {
     let now = now_s()
     match route {
         R_NOW => {
-            let n = store.now(now)?
+            let n = Store.now(now)?
             std.sync.Shared.with_mutex(wanted, { mut w => n.asking = w.asking })
             http.Response.json(200, n)
         }
         R_USAGE => {
-            let from = int(req, "from", now - 7 * 86_400)?
-            let to = std.num.min(int(req, "to", now + 1)?, now + 86_400)
-            let z = api.zone(now)
+            let from = query_number(req, "from", now - 7 * 86_400)?
+            let to = std.num.min(query_number(req, "to", now + 1)?, now + 86_400)
+            let z = local_zone(now)
             // From 0 means everything there is.
-            if from <= 0 { from = z.day_start(z.day(std.num.min(store.first_reply()? ?? to - 1, to - 1))) }
+            if from <= 0 { from = z.day_start(z.day(std.num.min(Store.first_reply()? ?? to - 1, to - 1))) }
             if from >= to { fail Refused { why: "from must be before to" } }
-            let by = query(req, "by") ?? "agent"
+            let by = query_text(req, "by") ?? "agent"
             if by != "agent" && by != "model" && by != "project" { fail Refused { why: "by is agent, model or project" } }
-            let bucket = query(req, "bucket") ?? (if to - from <= 90_000 { "hour" } else { "auto" })
+            let bucket = query_text(req, "bucket") ?? (if to - from <= 90_000 { "hour" } else { "auto" })
             if bucket == "auto" { bucket = headroom.bucket_for(z.day(to - 1) - z.day(from) + 1) }
             if bucket != "hour" && bucket != "day" && bucket != "week" && bucket != "month" { fail Refused { why: "bucket is hour, day, week, month or auto" } }
             if bucket == "day" && to - from > 400 * 86_400 { fail Refused { why: "Days go back 400 days at most" } }
             if bucket == "hour" && to - from > 40 * 86_400 { fail Refused { why: "Hours go back 40 days at most" } }
-            http.Response.json(200, store.usage(from, to, by, bucket, z)?)
+            http.Response.json(200, Store.usage(from, to, by, bucket, z)?)
         }
-        R_SOURCES => http.Response.json(200, api.sources(places, wanted)?)
+        R_SOURCES => http.Response.json(200, source_infos(places, wanted)?)
         R_SOURCE => patch_source(req, places, wanted)?
-        R_SETTINGS => http.Response.json(200, store.settings()?)
+        R_SETTINGS => http.Response.json(200, Store.settings()?)
         R_PUT_SETTINGS => {
             let s = std.json.decode_bytes<headroom.Settings>(req.body_bytes()) catch { _ => return bad_json() }
             if s.problem() != "" { fail Refused { why: s.problem() } }
-            store.put_settings(s)?
-            api.changed()
+            Store.put_settings(s)?
+            tell_windows()
             http.Response.json(200, s)
         }
         R_REFRESH => {
             // One round at a time. A press during one is part of it.
             std.sync.Shared.with_mutex(wanted, { mut w => if !w.asking { w.asking = true; w.refreshes += 1; w.presses += 1 } })
-            api.changed()
+            tell_windows()
             http.Response.no_content()
         }
         R_STOP => {
             std.sync.Shared.with_mutex(wanted, { mut w => w.stop = true })
             http.Response.no_content()
         }
-        R_CONNECT => match api.connect(req.param(0) ?? "", places, tokens) {
+        R_CONNECT => match connect_lines(req.param(0) ?? "", places, tokens) {
             .Some(l) => http.Response.json(200, l)
             .None => http.Response.status_json(404)
         }
         R_LOGS => {
             let logs = headroom.parse_logs(req.body_bytes()) catch { _ => return bad_json() }
-            api.take_logs(logs)?
-            if !logs.usages.is_empty() { api.changed() }
+            take_logs(logs)?
+            if !logs.usages.is_empty() { tell_windows() }
             // The way OpenTelemetry says that some of it wasn't taken, and needn't be sent again.
             let left = if logs.refused == 0 { "{}" } else { "{\"partialSuccess\":{\"rejectedLogRecords\":\"${logs.refused}\",\"errorMessage\":\"figures that can't be right\"}}" }
             http.Response.ok(left).with_content_type("application/json")
         }
         R_STATUS => {
-            let agy = (query(req, "from") ?? "claude") == "antigravity"
+            let agy = (query_text(req, "from") ?? "claude") == "antigravity"
             let source = if agy { "agy" } else { "claude" }
             let s = try {
                 if agy { headroom.parse_antigravity_status(req.body_bytes(), now)? } else { headroom.parse_claude_status(req.body_bytes(), now)? }
             } catch { _ => return bad_json() }
-            if !store.enabled(source)? { return http.Response.no_content() }
+            if !Store.enabled(source)? { return http.Response.no_content() }
             take_status(source, s, now)?
             http.Response.no_content()
         }
@@ -168,7 +168,7 @@ priv fn answer(route: u32, req: http.Request, tokens: Tokens, places: collect.Pl
 }
 
 /// The lines an agent needs, with a status line of the user's own kept working inside.
-pub fn connect(id: str, places: collect.Places, t: Tokens) -> Option<headroom.Lines> needs { std.sys.Fs, std.sys.Process } {
+pub fn connect_lines(id: str, places: Places, t: AccessTokens) -> Option<headroom.Lines> needs { std.sys.Fs, std.sys.Process } {
     let file = headroom.settings_file(id)
     if file == "" { return .None }
     let own = headroom.own_status_line(std.sys.Fs.read_text("${places.home}${file[1..]}") ?? "")
@@ -181,17 +181,17 @@ priv fn bad_json() -> http.Response { http.Response.error_json(400, "json", "The
 
 priv fn take_status(source: str, s: headroom.Status, now: i64) needs { sql.Db, http.SseHub } fails { sql.Error } {
     let news = take_limits(source, s)?
-    store.put_session(s.session, s.project)?
-    if news { api.changed() }
+    Store.put_session(s.session, s.project)?
+    if news { tell_windows() }
 }
 
 /// Saves what an agent said about its limits. Says whether anything is new.
 priv fn take_limits(source: str, s: headroom.Status) -> bool needs { sql.Db } fails { sql.Error } {
     let news = false
-    for r in s.readings { if store.put_reading(r)? { news = true } }
-    store.set_plan(source, s.plan)?
+    for r in s.readings { if Store.put_reading(r)? { news = true } }
+    Store.set_plan(source, s.plan)?
     // Any answer about limits settles what was wrong before. A status line can come without one.
-    if !s.is_empty() { store.set_error(source, if s.odd == 0 { "" } else { ODD_LIMITS })? }
+    if !s.is_empty() { Store.set_error(source, if s.odd == 0 { "" } else { ODD_LIMITS })? }
     news
 }
 
@@ -200,11 +200,11 @@ pub fn take_logs(logs: headroom.Logs) needs { sql.Db } fails { sql.Error } {
     sql.tx_write({ mut tx: sql.Tx =>
         provide { sql.InTx(tx.id()) } {
             for u in logs.usages {
-                if !store.enabled(u.source)? { continue }
-                store.put_usage(u)?
-                store.touch_tokens(u.source, u.at, u.at)?
+                if !Store.enabled(u.source)? { continue }
+                Store.put_reply(u)?
+                Store.touch_tokens(u.source, u.at, u.at)?
             }
-            if logs.plan != "" { store.set_plan("claude", logs.plan)? }
+            if logs.plan != "" { Store.set_plan("claude", logs.plan)? }
         }
     })?
 }
@@ -216,9 +216,9 @@ priv fn odd_replies(n: i64) -> str {
 }
 
 /// Tells every open window that something is new. They ask for what they show.
-pub fn changed() needs { http.SseHub } { let _ = http.SseHub.publish("live", http.SseFrame { event: "changed", data: "{}" }) }
+pub fn tell_windows() needs { http.SseHub } { let _ = http.SseHub.publish("live", http.SseFrame { event: "changed", data: "{}" }) }
 
-priv fn patch_source(req: http.Request, places: collect.Places, wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>) -> http.Response
+priv fn patch_source(req: http.Request, places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> http.Response
     needs { sql.Db, http.SseHub, std.sys.Fs, std.sys.Process } fails { sql.Error, Refused } {
     let id = req.param(0) ?? ""
     if id != "claude" && id != "codex" && id != "go" && id != "agy" { return http.Response.status_json(404) }
@@ -227,21 +227,21 @@ priv fn patch_source(req: http.Request, places: collect.Places, wanted: std.sync
     if p.key.is_some() && id != "go" { fail Refused { why: "Only OpenCode Go takes a key" } }
     // The key first, because Keychain can refuse it. Then nothing has changed.
     if p.key is .Some(key) {
-        if !secret.put_go_key(key.trim()) { return http.Response.error_json(500, "keychain", "Keychain didn't take the key") }
+        if !Keychain.put_go_key(key.trim()) { return http.Response.error_json(500, "keychain", "Keychain didn't take the key") }
         std.sync.Shared.with_mutex(wanted, { mut w => w.go_key = key.trim() })
     }
-    if p.enabled is .Some(on) { store.set_enabled(id, on)? }
-    api.want(wanted)?
-    api.changed()
-    http.Response.json(200, api.sources(places, wanted)?)
+    if p.enabled is .Some(on) { Store.set_enabled(id, on)? }
+    read_switches(wanted)?
+    tell_windows()
+    http.Response.json(200, source_infos(places, wanted)?)
 }
 
 /// Copies the switches to the collector's side and asks it to look again.
-pub fn want(wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>) needs { sql.Db } fails { sql.Error } {
-    let claude = store.enabled("claude")?
-    let codex = store.enabled("codex")?
-    let go = store.enabled("go")?
-    let agy = store.enabled("agy")?
+pub fn read_switches(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) needs { sql.Db } fails { sql.Error } {
+    let claude = Store.enabled("claude")?
+    let codex = Store.enabled("codex")?
+    let go = Store.enabled("go")?
+    let agy = Store.enabled("agy")?
     std.sync.Shared.with_mutex(wanted, { mut w =>
         w.claude = claude
         w.codex = codex
@@ -253,25 +253,25 @@ pub fn want(wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>) needs { sql
 
 priv const UNSAVED: str = "What was read can't be saved right now, and waits. Is the disk full?"
 
-pub fn sources(places: collect.Places, wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>) -> Vec<headroom.SourceInfo> needs { sql.Db, std.sys.Fs, std.sys.Process } fails { sql.Error } {
+pub fn source_infos(places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> Vec<headroom.SourceInfo> needs { sql.Db, std.sys.Fs, std.sys.Process } fails { sql.Error } {
     let out: Vec<headroom.SourceInfo> = []
     let unsaved = std.sync.Shared.with_mutex(wanted, { mut w => w.unsaved })
-    for s in store.sources()? {
+    for s in Store.sources()? {
         let last: Option<i64> = if s.last_limits is .None { s.last_tokens } else { .Some(std.num.max(s.last_limits ?? 0, s.last_tokens ?? 0)) }
         out.push(headroom.SourceInfo {
-            id: s.id.clone(), name: s.name.clone(), enabled: s.enabled, found: collect.found(places, s.id)
+            id: s.id.clone(), name: s.name.clone(), enabled: s.enabled, found: is_installed(places, s.id)
             last_seen: last, last_limits: s.last_limits, last_tokens: s.last_tokens
-            // The limits come from the agent or its provider. Tokens are counted here, from the agent's files.
+            // The limits come from the agent or its provider. AccessTokens are counted here, from the agent's files.
             limits: if s.last_limits is .None { "none" } else { "official" }, tokens: if s.last_tokens is .None { "none" } else { "local" }
             error: "${s.error} ${s.token_error} ${odd_replies(s.odd)} ${if unsaved && s.enabled { UNSAVED } else { "" }}".trim().clone(), first: s.first_tokens, left: s.files_left, sealed: s.sealed
-            has_key: s.id == "go" && secret.has_go_key()
+            has_key: s.id == "go" && Keychain.has_go_key()
         })
     }
     out
 }
 
 /// Something that was found and couldn't be saved, with when to try again.
-pub struct Held { pub batch: Option<collect.Found> = .None, pub again_at: u64 = 0 }
+pub struct Waiting { pub batch: Option<Found> = .None, pub again_at: u64 = 0 }
 
 /// The wait after a failure. Each try may itself wait for a lock, on the thread that also answers
 /// the window.
@@ -280,38 +280,38 @@ priv const AGAIN: u64 = 2_000_000_000
 /// Saves what the collector found, in the order it was found, until `until` on the steady clock.
 /// What can't be saved is held and tried again before anything newer. The newer batch of a file
 /// carries a later reading position, and saving that first would lose the replies in between.
-pub fn save_found(found: std.sync.Channel<collect.Found>, wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>, mut held: Held, until: u64) -> bool needs { sql.Db, std.sys.Clock, std.sys.Stdio } {
+pub fn save_found(found: std.sync.Channel<Found>, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, mut held: Waiting, until: u64) -> bool needs { sql.Db, std.sys.Clock, std.sys.Stdio } {
     let news = false
     if held.batch.is_some() && std.sys.Clock.now() < held.again_at { return false }
     while std.sys.Clock.now() < until {
         if held.batch is .None { held.batch = .Some(found.try_recv() catch { _ => return news }) }
         if held.batch is .Some(batch) {
             if batch is .Asked { std.sync.Shared.with_mutex(wanted, { mut w => w.asking = false }) }
-            if api.absorb(batch) catch { e => {
+            if save(batch) catch { e => {
                 if held.again_at == 0 { std.sys.Stdio.eprintln("headroom: a batch couldn't be saved and will be tried again: $e") }
                 held.again_at = std.sys.Clock.now() + AGAIN
                 return news
             } } { news = true }
         }
-        held = Held {}
+        held = Waiting {}
     }
     news
 }
 
 /// Takes in what the collector found. Each batch and its reading position are saved together, so
 /// a stop in between can neither lose replies nor count them twice.
-pub fn absorb(f: collect.Found) -> bool needs { sql.Db } fails { sql.Error } {
+pub fn save(f: Found) -> bool needs { sql.Db } fails { sql.Error } {
     match f {
         .Limits { source, told } => {
-            if !store.enabled(source)? { return false }
+            if !Store.enabled(source)? { return false }
             let news = take_limits(source, told)?
             // With a figure left out, a limit may be missing here that the plan still has.
-            if told.odd == 0 { store.keep_windows(source, [r.window_id() for r in told.readings])? }
+            if told.odd == 0 { Store.keep_windows(source, [r.window_id() for r in told.readings])? }
             news
         }
-        .Trouble { source, text } => { store.set_error(source, text)?; true }
-        .TokenTrouble { source, text } => { store.set_token_error(source, text)?; true }
-        .Past { source, left, sealed } => { store.set_past(source, left, sealed)?; true }
+        .Trouble { source, text } => { Store.set_error(source, text)?; true }
+        .TokenTrouble { source, text } => { Store.set_token_error(source, text)?; true }
+        .Past { source, left, sealed } => { Store.set_past(source, left, sealed)?; true }
         .Asked => true
         .Replies { source, usages, cursor } => {
             sql.tx_write({ mut tx: sql.Tx =>
@@ -319,12 +319,12 @@ pub fn absorb(f: collect.Found) -> bool needs { sql.Db } fails { sql.Error } {
                     let newest: i64 = 0
                     let oldest = std.i64.MAX
                     for u in usages {
-                        store.put_usage(u)?
+                        Store.put_reply(u)?
                         newest = std.num.max(newest, u.at)
                         oldest = std.num.min(oldest, u.at)
                     }
-                    if newest > 0 { store.touch_tokens(source, oldest, newest)? }
-                    store.put_cursor(cursor)?
+                    if newest > 0 { Store.touch_tokens(source, oldest, newest)? }
+                    Store.put_cursor(cursor)?
                 }
             })?
             !usages.is_empty()

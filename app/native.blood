@@ -1,5 +1,5 @@
 /// The Objective-C side: see `mac/headroom_mac.h`.
-namespace native
+namespace headroom.app
 
 pub extern service Mac {
     fn pipe() -> i32 = "headroom_pipe"

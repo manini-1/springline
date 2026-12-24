@@ -28,8 +28,8 @@ struct Pose {
     contrast: bool = false
 }
 
-priv fn pose(p: Pose) -> state.State {
-    let s = state.State {
+priv fn pose(p: Pose) -> headroom.app.State {
+    let s = headroom.app.State {
         at: p.at, zone: headroom.Zone.fixed(p.offset), dark: p.dark, settings: p.settings.clone(), sources: p.sources.clone(), now: p.now.clone()
         last: p.last, open: p.open.clone(), days: p.days, by: p.by.clone(), cache: p.cache, table: p.table, only: p.only.clone(), hover: p.hover
         expand: p.expand.clone(), toast: p.toast.clone(), contrast: p.contrast
@@ -44,7 +44,7 @@ priv fn pose(p: Pose) -> state.State {
 }
 
 pub fn fonts(mut w: ui.Window) needs { ui.WindowHost } {
-    for f in look.FILES { let _ = w.font(f.0, f.1, 0) }
+    for f in headroom.app.FONT_FILES { let _ = w.font(f.0, f.1, 0) }
 }
 
 fn shoot(p: Pose, out: str, w: f32, h: f32) -> bool needs { ui.WindowHost } {
@@ -53,10 +53,10 @@ fn shoot(p: Pose, out: str, w: f32, h: f32) -> bool needs { ui.WindowHost } {
     if !win.is_open() { return false }
     defer win.close()
     headroom.shots.fonts(mut win)
-    let scene = ui.Scene.open<state.Msg>(1024, w, h)
+    let scene = ui.Scene.open<headroom.app.Msg>(1024, w, h)
     scene.prefer(.Instant)
     for _ in 0..3u64 {
-        let kind = if p.pop { scene.step_host_with(s, mut win, { s, mut v => popover.draw(mut v, s) }) } else { scene.step_host_with(s, mut win, { s, mut v => frame.draw(mut v, s) }) }
+        let kind = if p.pop { scene.step_host_with(s, mut win, { s, mut v => headroom.app.draw_panel(mut v, s) }) } else { scene.step_host_with(s, mut win, { s, mut v => headroom.app.draw_window(mut v, s) }) }
         let _ = win.present_offscreen(mut scene, kind, false)
     }
     win.screenshot(out)

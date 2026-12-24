@@ -1,5 +1,5 @@
 /// What the app says outside its own drawing: the window's title, and text for the clipboard.
-namespace said
+namespace headroom.app
 
 /// What the toolbar, the menus and the settings window need to know.
 @derive(std.Json)
@@ -11,13 +11,13 @@ pub struct Shown {
     pub trays: Vec<Vec<str>>
 }
 
-pub const TRAYS: [(str, str); 5] = [
+pub const TRAY_CHOICES: [(str, str); 5] = [
     ("tight", "The tightest limit"), ("claude", "Claude, 5-hour"), ("codex", "Codex, first limit")
     ("go", "OpenCode Go, 5-hour"), ("agy", "Antigravity, Gemini 5-hour")
 ]
 
 /// The small line under the title.
-pub fn subtitle(s: state.State) -> str {
+pub fn State.subtitle(s: State) -> str {
     if s.first() { return "" }
     if !s.up() { return "Server stopped" }
     match s.screen {
@@ -33,12 +33,12 @@ pub fn subtitle(s: state.State) -> str {
     }
 }
 
-pub fn shown(s: state.State) -> Shown {
+pub fn State.shown(s: State) -> Shown {
     let trays: Vec<Vec<str>> = []
-    for t in TRAYS { trays.push([t.0.clone(), t.1.clone()]) }
+    for t in TRAY_CHOICES { trays.push([t.0.clone(), t.1.clone()]) }
     Shown {
         title: if s.first() { "Welcome" } else { match s.screen { .Limits => "Limits", .Tokens => "Tokens", .Sources => "Sources" } }
-        subtitle: said.subtitle(s), first: s.first(), up: s.up(), muted: s.muted
+        subtitle: State.subtitle(s), first: s.first(), up: s.up(), muted: s.muted
         screen: match s.screen { .Limits => "limits", .Tokens => "tokens", .Sources => "sources" }
         asking: match s.now { .Some(n) => n.asking, .None => false }
         mode: if s.last { "last" } else { "used" }, days: "${s.days}", by: s.by.clone(), view: if s.table { "table" } else { "chart" }, cache: if s.cache { "1" } else { "0" }
@@ -54,7 +54,7 @@ pub fn shown(s: state.State) -> Shown {
 }
 
 /// What is on screen as lines with tabs, which paste into a table.
-pub fn all(s: state.State) -> str {
+pub fn State.as_text(s: State) -> str {
     let out: Vec<str> = []
     if s.screen is .Limits {
         let now = s.now ?? return ""
@@ -66,7 +66,7 @@ pub fn all(s: state.State) -> str {
     if s.screen is .Tokens {
         let u = s.usage ?? return ""
         out.push("Name\tFresh input\tCache writes\tOutput\tCache reads")
-        for g in u.groups { out.push("${tokens.name(s.by, g.key)}\t${g.sum.fresh}\t${g.sum.cache_write}\t${g.sum.output}\t${g.sum.cache_read}") }
+        for g in u.groups { out.push("${group_name(s.by, g.key)}\t${g.sum.fresh}\t${g.sum.cache_write}\t${g.sum.output}\t${g.sum.cache_read}") }
     }
     std.text.join(out, "\n")
 }
