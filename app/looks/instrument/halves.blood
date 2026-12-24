@@ -1,0 +1,176 @@
+/// A gauge for two limits of a plan: the 5-hour one fills the left half and a longer one the right half, both
+/// from the bottom to the top. The one to watch stands out. With one limit the whole scale is its own.
+namespace headroom.app
+
+/// How far a half goes. At the top there is room between two full ones for both needles beside the figure.
+priv const HALF_SWEEP: f32 = 2.05
+/// How a whole scale becomes two halves, and how the other half comes forward.
+priv const TURNING: ui.motion.Token = ui.motion.Token {
+    enter: ui.motion.Spring { duration: 0.45, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.45, bounce: 0.0 }
+}
+
+/// What a gauge shows: one limit, or two.
+@derive(Copy)
+pub struct Halves {
+    /// The 5-hour limit, or the only one.
+    pub left: Reading = Reading {}
+    pub right: Option<Reading> = .None
+    /// The one to watch is on the right.
+    pub leads_right: bool = false
+}
+
+pub fn PlanView.halves(plan: PlanView, i: u64) -> Halves {
+    let (short, long) = plan.both(i) ?? return Halves { left: plan.limits[i].reading() }
+    Halves { left: plan.limits[short].reading(), right: .Some(plan.limits[long].reading()), leads_right: i == long }
+}
+
+/// The 5-hour limit and the longer one that a gauge shows for limit `i`, unless that is on its own.
+pub fn PlanView.both(plan: PlanView, i: u64) -> Option<(u64, u64)> {
+    let k = plan.mate(i) ?? return .None
+    .Some(if plan.limits[i].is_short { (i, k) } else { (k, i) })
+}
+
+/// One limit's part of a dial as it is right now.
+@derive(Copy)
+pub struct Half {
+    pub is_right: bool, pub left: f32, pub ink: ui.Color, pub hand: ui.Color
+    /// From 0, stepped back, to 1, the one to watch.
+    pub lead: f32
+    /// Whether its figure is known, and whether it is there at all, both from 0 to 1.
+    pub known: f32, pub there: f32
+    pub even: f32, pub has_even: bool
+    /// How far its scale goes.
+    pub sweep: f32
+}
+
+@derive(Copy) pub struct Dial { pub halves: [Half; 2], pub split: f32 }
+
+priv fn between(from: f32, to: f32, part: f32) -> f32 { from + (to - from) * part }
+
+/// Where the needle of a half points for a part from 0 to 1.
+priv fn half_angle(left: f32, is_right: bool) -> f32 { turn_of(left, is_right, HALF_SWEEP) }
+
+/// Both begin at the bottom, and the right one runs the other way round. The stops give way a little.
+priv fn turn_of(left: f32, is_right: bool, sweep: f32) -> f32 {
+    let along = std.num.clamp(left, -0.02, 1.02) * sweep
+    if is_right { SCALE_FROM + SCALE_SWEEP - along } else { SCALE_FROM + along }
+}
+
+pub fn Half.turn(h: Half, left: f32) -> f32 { turn_of(left, h.is_right, h.sweep) }
+
+/// Where everything on the dial is by now. Each side has springs of its own, so that only what changed moves.
+priv fn gauge_dial(
+    mut v: ui.View<Msg>, pal: Palette, m: Metal, agent: headroom.Agent, told: Halves, there: f32
+) -> Dial {
+    let split = v.spring("split", if told.right.is_some() { 1.0 } else { 0.0 }, TURNING)
+    // The one to watch goes first.
+    let after = v.spring("after", if there < ARRIVED { 0.0 } else { 1.0 }, FILLING)
+    let own = pal.agent_tint(agent)
+    let (first, second) = if told.leads_right { (after, there) } else { (there, after) }
+    let a = one_half(mut v, m, "a", told.left, !told.leads_right, first, own)
+    let b = one_half(mut v, m, "b", told.right ?? Reading {}, told.leads_right, second, own)
+    a.sweep = between(SCALE_SWEEP, HALF_SWEEP, split)
+    b.is_right = true
+    b.there = split
+    b.sweep = HALF_SWEEP * split
+    Dial { halves: [a, b], split }
+}
+
+priv fn one_half(
+    mut v: ui.View<Msg>, m: Metal, name: str, told: Reading, leads: bool, there: f32, own: ui.Color
+) -> Half {
+    Half {
+        is_right: false, left: filling(mut v, "$name-left", told.left, there, SWING)
+        ink: melting(mut v, "$name-ink", if told.hot { rgb_color(0xf59a23) } else { own })
+        hand: melting(mut v, "$name-hand", if told.hot { rgb_color(0xe8590c) } else { m.ink })
+        lead: v.spring("$name-lead", if leads { 1.0 } else { 0.0 }, TURNING)
+        known: v.spring("$name-known", if told.known { 1.0 } else { 0.0 }, TURNING), there: 1.0
+        even: v.spring("$name-even", told.even ?? told.left, FILLING), has_even: told.even.is_some()
+        sweep: SCALE_SWEEP
+    }
+}
+
+priv fn half_thick(r: f32, lead: f32) -> f32 {
+    r * (if is_small(r) { between(0.085, 0.14, lead) } else { between(0.052, 0.09, lead) })
+}
+
+/// The groove, and what is left in it.
+priv fn draw_half(mut c: ui.canvas.Ctx, m: Metal, r: f32, h: Half) {
+    if h.there < 0.01 { return }
+    let thick = half_thick(r, h.lead)
+    half_arc(mut c, r, h, 0.0, 1.0, r * 0.755, ui.canvas.StrokeStyle {
+        width: thick, ink: m.groove.scale_alpha(h.there), caps: ui.CAP_ROUND
+    })
+    let seen = h.known * h.there
+    if h.left < 0.004 || seen < 0.01 { return }
+    half_arc(mut c, r, h, 0.0, h.left, r * 0.755, ui.canvas.StrokeStyle {
+        width: thick, ink: h.ink.scale_alpha(seen), caps: ui.CAP_ROUND
+    })
+    if m.glows && h.lead > 0.01 {
+        let light = rgb_color(0xffffff).with_alpha(0.42 * h.lead * seen)
+        half_arc(mut c, r, h, 0.0, h.left, r * 0.755 + thick * 0.18, ui.canvas.StrokeStyle {
+            width: thick * 0.16, ink: light, caps: ui.CAP_ROUND
+        })
+    }
+}
+
+/// An arc along a half's scale. The canvas only draws clockwise.
+priv fn half_arc(
+    mut c: ui.canvas.Ctx, r: f32, h: Half, from: f32, to: f32, track: f32, st: ui.canvas.StrokeStyle
+) {
+    let (a, b) = if h.is_right { (h.turn(to), h.turn(from)) } else { (h.turn(from), h.turn(to)) }
+    c.arc(ui.canvas.Pt.new(r, r), track, a, b, st)
+}
+
+/// The one to watch shines on the face around it.
+priv fn draw_light(mut c: ui.canvas.Ctx, m: Metal, r: f32, h: Half) {
+    let strong = (if m.dark { 0.42 } else { 0.24 }) * h.lead * h.known * h.there
+    if !m.glows || strong < 0.004 || h.left < 0.004 { return }
+    let (track, thick) = (r * 0.755, half_thick(r, h.lead))
+    let (near, none) = (h.ink.with_alpha(strong), h.ink.with_alpha(0.0))
+    let n: u64 = 28
+    for i in 0..n {
+        let a = h.turn(h.left * i.to_f32() / n.to_f32())
+        let b = h.turn(h.left * (i + 1).to_f32() / n.to_f32())
+        for far in [track - thick * 1.9, track + thick * 1.5] {
+            c.tri(on_dial(r, a, track), on_dial(r, a, far), on_dial(r, b, far), near, none, none, SHARP)
+            c.tri(on_dial(r, a, track), on_dial(r, b, far), on_dial(r, b, track), near, none, near, SHARP)
+        }
+    }
+}
+
+priv fn draw_hand(mut c: ui.canvas.Ctx, m: Metal, r: f32, h: Half) {
+    let seen = h.known * h.there
+    if seen < 0.01 { return }
+    if h.has_even && !is_small(r) { draw_pace_mark(mut c, m, r, h.turn(h.even), seen) }
+    draw_needle(mut c, m, r, h.turn(h.left), h.lead, h.hand.scale_alpha(seen))
+}
+
+/// The two figures on the lower part of a large gauge's face, each on its own side: whose it is, the figure, and
+/// what it counts. The one to watch is larger.
+priv fn half_figures(mut v: ui.View<Msg>, m: Metal, plan: PlanView, pair: (u64, u64), i: u64, r: f32, waits: bool) {
+    let size = std.num.max(r * 0.09, SMALL)
+    let comes = v.style(ui.Style { fade_enter: !waits })
+    v.row("figures", ui.Box {
+        style: comes, gap: r * 0.01, pad: ui.Insets { left: r * 0.535, top: r * 1.335, right: 0.0, bottom: 0.0 }
+    }) { mut v =>
+        for (key, k) in [("a", pair.0), ("b", pair.1)] {
+            let limit = plan.limits[k]
+            let lead = v.spring("$key-lead", if k == i { 1.0 } else { 0.0 }, TURNING)
+            let is_hot = limit.state is .Low | .Out
+            v.col(key, ui.Box { w: .Fixed(r * 0.46), align: .Center }) { mut v =>
+                let ink = if k == i { m.ink } else { m.mute }
+                label(mut v, "whose", limit.kind, size, if k == i { SEMIBOLD } else { MEDIUM }, ink)
+                v.row("figure", ui.Box { w: .Hug, h: .Fixed(r * 0.24), align: .Center }) { mut v =>
+                    drums(mut v, limit, r * between(0.165, 0.205, lead))
+                }
+                v.row("what", ui.Box { w: .Hug, gap: 3.0, align: .Center }) { mut v =>
+                    if is_hot { symbol(mut v, "s", "exclamationmark.triangle.fill", 9.5, 12.0, 11.0, m.warn) }
+                    // Without a reading the figure is two dashes. There is no room for a word like `unknown`.
+                    label(mut v, "l", "left", size, MEDIUM, m.mute)
+                }
+            }
+        }
+    }
+    v.decorative()
+}

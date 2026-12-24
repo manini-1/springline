@@ -1,5 +1,5 @@
 /// A gauge like a watch's power reserve: the needle says how much is still in the spring. The agent's icon is
-/// its hub.
+/// its hub. For two limits it has two halves, see `halves.blood`.
 namespace headroom.app
 
 /// What a gauge shows of a limit.
@@ -50,22 +50,27 @@ priv fn disc(mut v: ui.View<Msg>, key: str, half: f32, r: f32, look: ui.Style) {
 /// Draws a gauge of radius `r` in a box as large as itself. `there` is from `arrive.blood`. It is `bare` while
 /// its icon is still on its way from the menu bar.
 priv fn gauge(
-    mut v: ui.View<Msg>, s: State, pal: Palette, m: Metal, agent: headroom.Agent, told: Reading, r: f32
+    mut v: ui.View<Msg>, s: State, pal: Palette, m: Metal, agent: headroom.Agent, told: Halves, r: f32
     there: f32, bare: bool = false
 ) {
-    let left = filling(mut v, "needle", told.left, there, SWING)
-    let ink = melting(mut v, "ink", if told.hot { rgb_color(0xf59a23) } else { pal.agent_tint(agent) })
-    let hand = melting(mut v, "hand", if told.hot { rgb_color(0xe8590c) } else { m.ink })
+    let dial = gauge_dial(mut v, pal, m, agent, told, there)
+    let whole = ui.Size { w: 2.0 * r, h: 2.0 * r }
     let side = ui.Box { w: .Fixed(2.0 * r), h: .Fixed(2.0 * r) }
     v.stack("gauge", side) { mut v =>
         disc(mut v, "rim", r, r, pal.shadow(sheen(m.rim_a, m.rim_b), r * 0.06, r * 0.2, 0.22, 0.6))
         disc(mut v, "lip", r, r * 0.955, sheen(m.rim_b, m.rim_a))
         disc(mut v, "face", r, r * 0.925, sheen(m.face_a, m.face_b))
-        if !is_small(r) { gauge_scale(mut v, m, r) }
-        v.canvas("hand", ui.Size { w: 2.0 * r, h: 2.0 * r }) { mut c, _ =>
-            draw_reserve(mut c, m, r, left, ink)
-            if told.even is .Some(even) { if !is_small(r) { draw_pace_mark(mut c, m, r, even) } }
-            if told.known { draw_needle(mut c, m, r, left, hand) }
+        if !is_small(r) { gauge_scale(mut v, m, r, dial.split) }
+        // The light lies under everything. Each has a canvas of its own: one hasn't room for two.
+        for i in 0..2u64 {
+            let half = dial.halves[i]
+            v.canvas("light-$i", whole) { mut c, _ => draw_light(mut c, m, r, half) }
+        }
+        v.canvas("hands", whole) { mut c, _ =>
+            for half in dial.halves { draw_half(mut c, m, r, half) }
+            // Around an icon this small two hands would only be in the way. The ends of the curves say it.
+            if is_small(r) && dial.split > 0.5 { return }
+            for half in dial.halves { draw_hand(mut c, m, r, half) }
         }
         if !is_small(r) { disc(mut v, "hub", r, r * 0.23, pal.shadow(sheen(m.rim_a, m.rim_b), 1.5, 5.0, 0.3, 0.6)) }
         if !bare {
@@ -78,78 +83,73 @@ priv fn gauge(
     v.decorative()
 }
 
-/// The ticks, every second one of a hundred, and the figures at the quarters.
-priv fn gauge_scale(mut v: ui.View<Msg>, m: Metal, r: f32) {
-    v.canvas_static("ticks", ui.Size { w: 2.0 * r, h: 2.0 * r }) { mut c =>
-        for i in 0..51u64 {
-            let turn = needle_angle(i.to_f32() / 50.0)
-            let is_tenth = i % 5 == 0
-            let near: f32 = if is_tenth { 0.835 } else { 0.865 }
-            let width: f32 = if is_tenth { 0.013 } else { 0.007 }
-            let seen: f32 = if is_tenth { 0.85 } else { 0.5 }
-            let st = ui.canvas.StrokeStyle {
-                width: std.num.max(r * width, 0.75), ink: if m.glows { m.ink.scale_alpha(seen) } else { m.ink }
+/// The ticks and the figures. A whole scale has a tick for every second one of a hundred, and a half for every
+/// fifth. When one turns into the other, the old ones go before the new ones come.
+priv fn gauge_scale(mut v: ui.View<Msg>, m: Metal, r: f32, split: f32) {
+    let whole = std.num.clamp(1.0 - 2.2 * split, 0.0, 1.0)
+    let halves = std.num.clamp(2.2 * split - 1.2, 0.0, 1.0)
+    v.canvas("ticks", ui.Size { w: 2.0 * r, h: 2.0 * r }) { mut c, _ =>
+        if whole > 0.01 {
+            for i in 0..51u64 { draw_tick(mut c, m, r, needle_angle(i.to_f32() / 50.0), i % 5 == 0, whole) }
+        }
+        if halves > 0.01 {
+            for is_right in [false, true] {
+                for i in 0..21u64 {
+                    draw_tick(mut c, m, r, half_angle(i.to_f32() / 20.0, is_right), i % 5 == 0, halves)
+                }
             }
-            c.line(on_dial(r, turn, r * 0.893), on_dial(r, turn, r * near), st)
         }
     }
-    let size = std.num.max(r * 0.09, SMALL)
     v.stack("figures", ui.Box { w: .Fixed(2.0 * r), h: .Fixed(2.0 * r) }) { mut v =>
-        for n in [0u64, 25, 50, 75, 100] {
-            let mid = on_dial(r, needle_angle(n.to_f32() / 100.0), r * 0.595)
-            let _ = v.paint_text("$n", ui.PaintText {
-                at: ui.Rect.new(mid.x - 20.0, mid.y - size * 0.62, 40.0, size * 1.25), color: m.mute
-                font: ui.Font.aligned(size, MEDIUM, .Center)
-            })
+        if whole > 0.01 {
+            for n in [0u64, 25, 50, 75, 100] {
+                scale_figure(mut v, m, r, n, on_dial(r, needle_angle(n.to_f32() / 100.0), r * 0.595), whole)
+            }
+        }
+        if halves > 0.01 {
+            for is_right in [false, true] {
+                scale_figure(mut v, m, r, 50, on_dial(r, half_angle(0.5, is_right), r * 0.595), halves)
+                // At the foot of its curve.
+                let aside = if is_right { 0.555f32 } else { -0.555f32 }
+                scale_figure(mut v, m, r, 0, ui.canvas.Pt.new(r * (1.0 + aside), r * 1.665), halves)
+            }
+            // Both halves are full at the top.
+            scale_figure(mut v, m, r, 100, ui.canvas.Pt.new(r, r * 0.36), halves)
         }
     }
 }
 
-/// The groove, and what is left in it, which shines on the face around it.
-priv fn draw_reserve(mut c: ui.canvas.Ctx, m: Metal, r: f32, left: f32, ink: ui.Color) {
-    let (mid, track) = (ui.canvas.Pt.new(r, r), r * 0.755)
-    let thick = r * (if is_small(r) { 0.13 } else { 0.085 })
-    c.arc(mid, track, SCALE_FROM, SCALE_FROM + SCALE_SWEEP, ui.canvas.StrokeStyle {
-        width: thick, ink: m.groove, caps: ui.CAP_ROUND
+priv fn draw_tick(mut c: ui.canvas.Ctx, m: Metal, r: f32, turn: f32, is_long: bool, seen: f32) {
+    let near: f32 = if is_long { 0.835 } else { 0.865 }
+    let width: f32 = if is_long { 0.013 } else { 0.007 }
+    let strong: f32 = if !m.glows { 1.0 } else if is_long { 0.85 } else { 0.5 }
+    c.line(on_dial(r, turn, r * 0.893), on_dial(r, turn, r * near), ui.canvas.StrokeStyle {
+        width: std.num.max(r * width, 0.75), ink: m.ink.scale_alpha(strong * seen)
     })
-    if left < 0.004 { return }
-    let end = needle_angle(left)
-    if m.glows {
-        let (near, none) = (ink.with_alpha(if m.dark { 0.42 } else { 0.24 }), ink.with_alpha(0.0))
-        let n: u64 = 28
-        for i in 0..n {
-            let a = SCALE_FROM + (end - SCALE_FROM) * i.to_f32() / n.to_f32()
-            let b = SCALE_FROM + (end - SCALE_FROM) * (i + 1).to_f32() / n.to_f32()
-            for far in [track - thick * 1.9, track + thick * 1.5] {
-                c.tri(on_dial(r, a, track), on_dial(r, a, far), on_dial(r, b, far), near, none, none, SHARP)
-                c.tri(on_dial(r, a, track), on_dial(r, b, far), on_dial(r, b, track), near, none, near, SHARP)
-            }
-        }
-    }
-    c.arc(mid, track, SCALE_FROM, end, ui.canvas.StrokeStyle { width: thick, ink, caps: ui.CAP_ROUND })
-    if m.glows {
-        let light = rgb_color(0xffffff).with_alpha(0.42)
-        c.arc(mid, track + thick * 0.18, SCALE_FROM, end, ui.canvas.StrokeStyle {
-            width: thick * 0.16, ink: light, caps: ui.CAP_ROUND
-        })
-    }
+}
+
+priv fn scale_figure(mut v: ui.View<Msg>, m: Metal, r: f32, n: u64, mid: ui.canvas.Pt, seen: f32) {
+    let size = std.num.max(r * 0.09, SMALL)
+    let _ = v.paint_text("$n", ui.PaintText {
+        at: ui.Rect.new(mid.x - 20.0, mid.y - size * 0.62, 40.0, size * 1.25), color: m.mute.scale_alpha(seen)
+        font: ui.Font.aligned(size, MEDIUM, .Center)
+    })
 }
 
 /// A small wedge at the edge of the face that points at the scale: an even pace would be here by now.
-priv fn draw_pace_mark(mut c: ui.canvas.Ctx, m: Metal, r: f32, even: f32) {
-    let turn = needle_angle(even)
+priv fn draw_pace_mark(mut c: ui.canvas.Ctx, m: Metal, r: f32, turn: f32, seen: f32) {
     let wide = 0.042
     c.tri_solid(
         on_dial(r, turn, r * 0.825), on_dial(r, turn - wide, r * 0.915), on_dial(r, turn + wide, r * 0.915)
-        m.ink, 0
+        m.ink.scale_alpha(seen), 0
     )
 }
 
-priv fn draw_needle(mut c: ui.canvas.Ctx, m: Metal, r: f32, left: f32, ink: ui.Color) {
-    let turn = needle_angle(left)
+/// A needle that points at `turn`. The one to watch is `bold`, from 0 to 1.
+priv fn draw_needle(mut c: ui.canvas.Ctx, m: Metal, r: f32, turn: f32, bold: f32, ink: ui.Color) {
     let (cos, sin) = (std.f32.cos(turn), std.f32.sin(turn))
-    let base = r * (if is_small(r) { 0.1 } else { 0.046 })
-    let shade = rgb_color(0x000000).with_alpha(if m.dark { 0.5 } else { 0.2 })
+    let base = r * (if is_small(r) { 0.1 } else { between(0.026, 0.046, bold) })
+    let shade = rgb_color(0x000000).with_alpha((if m.dark { 0.5 } else { 0.2 }) * ink.a)
     for (dx, dy, ink) in [(r * 0.012, r * 0.035, shade), (0.0, 0.0, ink)] {
         let x = r + dx
         let y = r + dy
@@ -158,6 +158,6 @@ priv fn draw_needle(mut c: ui.canvas.Ctx, m: Metal, r: f32, left: f32, ink: ui.C
             ui.canvas.Pt.new(x - sin * base, y + cos * base), ui.canvas.Pt.new(x + sin * base, y - cos * base), tip
             ink, 0
         )
-        c.line(ui.canvas.Pt.new(x, y), tip, ui.canvas.StrokeStyle { width: r * 0.018, ink, caps: ui.CAP_ROUND })
+        c.line(ui.canvas.Pt.new(x, y), tip, ui.canvas.StrokeStyle { width: r * between(0.013, 0.018, bold), ink, caps: ui.CAP_ROUND })
     }
 }

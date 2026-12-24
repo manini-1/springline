@@ -55,3 +55,96 @@ test "the large gauge shows the limit that someone opens, and otherwise the one 
     s.open = .Nothing
     assert s.hero_limit(view) == .Some((1, view.plans[1].first ?? 9))
 }
+
+/// A plan whose limits are `(kind, pool, used)`.
+priv fn plan_of(limits: [(str, str, f64)]) -> PlanView {
+    let s = still_state()
+    let plan = a_plan(.Codex)
+    let sample = plan.limits[0].clone()
+    plan.limits = []
+    for (kind, pool, used) in limits {
+        let limit = sample.clone()
+        limit.id = "codex.$pool.$kind"
+        limit.kind = kind.clone()
+        limit.pool = pool.clone()
+        limit.used = used
+        plan.limits.push(move limit)
+    }
+    s.now = .Some(headroom.Now { at: 9_000, plans: [move plan] })
+    s.overview().plans[0].clone()
+}
+
+test "the 5-hour limit goes with the tightest of the longer ones, and they go with it" {
+    let two = plan_of([("five_hour", "", 20.0), ("weekly", "", 60.0)])
+    assert two.mate(0) == .Some(1) && two.mate(1) == .Some(0)
+    let three = plan_of([("five_hour", "", 20.0), ("weekly", "", 30.0), ("monthly", "", 41.0)])
+    assert three.mate(0) == .Some(2) && three.mate(1) == .Some(0) && three.mate(2) == .Some(0)
+    // Two weekly limits say nothing about each other, and a pool only goes with itself.
+    let pools = plan_of([
+        ("five_hour", "gemini", 1.0), ("weekly", "gemini", 2.0), ("five_hour", "3p", 3.0), ("weekly", "3p", 99.0)
+    ])
+    assert pools.mate(0) == .Some(1) && pools.mate(2) == .Some(3) && pools.mate(3) == .Some(2)
+    assert plan_of([("weekly", "", 60.0)]).mate(0).is_none()
+    assert plan_of([("weekly", "", 60.0), ("monthly", "", 10.0)]).mate(0).is_none()
+}
+
+test "VoiceOver hears of both limits, the one to watch first" {
+    let aloud = plan_of([("five_hour", "", 20.0), ("weekly", "", 60.0)]).aloud_both(1)
+    assert aloud.contains("Weekly: 40% left") && aloud.contains("5-hour: 80% left")
+    assert (aloud.find("40% left") ?? 999) < (aloud.find("80% left") ?? 0)
+    let one = plan_of([("weekly", "", 60.0)])
+    assert one.aloud_both(0) == one.limits[0].aloud_left
+}
+
+test "the 5-hour limit is always on the left, and the one to watch is told apart" {
+    let plan = plan_of([("five_hour", "", 20.0), ("weekly", "", 60.0), ("monthly", "", 41.0)])
+    for i in 0..3u64 {
+        let told = plan.halves(i)
+        assert std.f32.abs(told.left.left - 0.8) < 0.001 && told.leads_right == (i > 0)
+    }
+    // The right half shows the longer limit that was chosen.
+    assert plan.both(0) == .Some((0, 1)) && plan.both(1) == .Some((0, 1)) && plan.both(2) == .Some((0, 2))
+    let one = plan_of([("weekly", "", 60.0)]).halves(0)
+    assert one.right.is_none() && !one.leads_right && std.f32.abs(one.left.left - 0.4) < 0.001
+}
+
+test "both halves go from the bottom to the top, and their needles never cross" {
+    let r: f32 = 100.0
+    for i in 0..21u64 {
+        let n = i.to_f32() / 20.0
+        let (a, b) = (on_dial(r, half_angle(n, false), r), on_dial(r, half_angle(n, true), r))
+        // Each is the other's mirror image, on its own side of the middle.
+        assert a.x < r - 20.0 && b.x > r + 20.0
+        assert std.f32.abs(a.x + b.x - 2.0 * r) < 0.1 && std.f32.abs(a.y - b.y) < 0.1
+        if i > 5 { assert a.y < on_dial(r, half_angle(n - 0.05, false), r).y }
+    }
+}
+
+test "a whole scale closes like a fan while the other half opens, and they never overlap" {
+    for i in 0..21u64 {
+        let split = i.to_f32() / 20.0
+        let left = turn_of(1.0, false, between(SCALE_SWEEP, HALF_SWEEP, split))
+        assert left <= turn_of(1.0, true, HALF_SWEEP * split) + 0.001
+    }
+}
+
+test "opening another limit moves for a moment, also from one limit to two and back, and then everything rests" {
+    let s = three_plans([40.0, 82.0, 20.0])
+    s.settings.look = "instrument"
+    s.page_waits = false
+    if move std.mem.replace(mut s.now, .None) is .Some(now) {
+        now.plans[2].limits = [now.plans[2].limits[1].clone()]
+        s.now = .Some(move now)
+    }
+    let t = Stage.open(move s)
+    while t.scene.wants_frame_now() { t.frame() }
+    for id in ["codex..weekly", "codex..five_hour", "go..weekly", "claude..five_hour", "go..weekly"] {
+        t.send(.Open { id: id.clone() })
+        let view = t.s.overview()
+        let (p, i) = t.s.hero_limit(view) ?? (9, 9)
+        assert view.plans[p].limits[i].id == id
+        assert view.plans[p].halves(i).right.is_some() == !id.contains("go.")
+        let frames: u64 = 0
+        while t.scene.wants_frame_now() { t.frame(); frames += 1; assert frames < 120 }
+    }
+}

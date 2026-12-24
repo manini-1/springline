@@ -7,15 +7,32 @@ priv const HERO_R: f32 = 98.0
 priv const HERO_TOP: f32 = 16.0
 /// Where its words begin and end.
 priv const HERO_SAYS: f32 = HERO_TOP + 2.0 * HERO_R + 10.0
-priv const HERO_END: f32 = HERO_SAYS + 62.0
+/// One more line, for the other limit of a plan.
+priv const MATE_H: f32 = 14.0
 priv const SMALL_R: f32 = 25.0
 /// A small gauge with its four short lines, and the row of buttons under everything.
 priv const SMALL_H: f32 = 116.0
 priv const PLATE_FOOT: f32 = 52.0
 
+/// Where the large gauge's words end, and how tall the small gauges are with theirs.
+priv fn hero_end(view: Overview) -> f32 {
+    let has_mate = match view.hero { .Some(p) => first_mate(view.plans[p]).is_some(), .None => false }
+    HERO_SAYS + 62.0 + (if has_mate { MATE_H } else { 0.0 })
+}
+priv fn small_height(view: Overview) -> f32 {
+    for p in 0..view.plans.len() {
+        let plan = view.plans[p]
+        if view.hero == .Some(p) || first_mate(plan).is_none() { continue }
+        if plan.limits[plan.first ?? 0].group != "" { return SMALL_H + MATE_H }
+    }
+    SMALL_H
+}
+priv fn first_mate(plan: PlanView) -> Option<u64> { plan.mate(plan.first ?? return .None) }
+
 priv fn instrument_panel_size(view: Overview) -> ui.app.Size {
     let n = view.plans.filter({ p => p.first.is_some() }).len()
-    let h = if n == 0 { 118.0 } else if n == 1 { HERO_END + PLATE_FOOT } else { HERO_END + SMALL_H + PLATE_FOOT }
+    let end = hero_end(view)
+    let h = if n == 0 { 118.0 } else if n == 1 { end + PLATE_FOOT } else { end + small_height(view) + PLATE_FOOT }
     ui.app.Size { w: PLATE_W, h }
 }
 
@@ -38,7 +55,7 @@ priv fn instrument_panel_icon(view: Overview, agent: headroom.Agent) -> Option<u
         if view.plans[p].id == agent {
             let icon = hub_icon(SMALL_R)
             return .Some(ui.Rect.new(
-                x + (small_column(others) - icon) / 2.0, HERO_END + SMALL_R - icon / 2.0, icon, icon
+                x + (small_column(others) - icon) / 2.0, hero_end(view) + SMALL_R - icon / 2.0, icon, icon
             ))
         }
         x += small_column(others)
@@ -62,11 +79,14 @@ priv fn middle_text(mut v: ui.View<Msg>, key: str, s: str, size: f32, face: u8, 
     v.text_box(key, s, .Fixed(w), .Hug, st)
 }
 
-/// The figure on the lower part of a large gauge's face.
-priv fn gauge_figure(mut v: ui.View<Msg>, m: Metal, limit: LimitView, r: f32) {
+/// The figure on the lower part of a large gauge's face, or both of them.
+priv fn gauge_figure(mut v: ui.View<Msg>, m: Metal, plan: PlanView, i: u64, r: f32, waits: bool) {
+    if plan.both(i) is .Some(pair) { half_figures(mut v, m, plan, pair, i, r, waits); return }
+    let limit = plan.limits[i]
     let h = r * 0.27
+    let comes = v.style(ui.Style { fade_enter: !waits })
     v.col("figure", ui.Box {
-        w: .Fixed(2.0 * r), align: .Center, gap: r * 0.035
+        style: comes, w: .Fixed(2.0 * r), align: .Center, gap: r * 0.035
         pad: ui.Insets { left: 0.0, top: r * 1.56 - h / 2.0, right: 0.0, bottom: 0.0 }
     }) { mut v =>
         drums(mut v, limit, h)
@@ -90,26 +110,28 @@ priv fn instrument_panel(mut v: ui.View<Msg>, s: State, pal: Palette, view: Over
         return
     }
     let plan = view.plans[hero]
-    let limit = plan.limits[plan.first ?? 0]
+    let first = plan.first ?? 0
+    let limit = plan.limits[first]
+    let (end, small_h) = (hero_end(view), small_height(view))
     let tip = ""
     let st = v.style(pal.ringed(ui.Style { radius: 14.0 }))
     v.col("hero", ui.Box {
-        w: .Fixed(PLATE_W), h: .Fixed(HERO_END), pad: ui.Insets.xy(10.0, 8.0)
+        w: .Fixed(PLATE_W), h: .Fixed(end), pad: ui.Insets.xy(10.0, 8.0)
     }) { mut v =>
         v.stack("one", ui.Box { style: st, w: .Fill, h: .Fill }) { mut v =>
             v.on_click(.ShowLimit { id: limit.id.clone() })
             if is_rested(mut v, s) { tip = limit.pace.clone() }
-            spoken(mut v, limit.aloud_left, 300.0, 16.0)
+            spoken(mut v, plan.aloud_both(first), 300.0, 16.0)
             let there = arrival(mut v, s.panel_waits, 0)
             let side = (PLATE_W - 20.0 - 2.0 * HERO_R) / 2.0
             let pad = ui.Insets { left: side, top: HERO_TOP - 8.0, right: 0.0, bottom: 0.0 }
             v.stack("at", ui.Box { pad }) { mut v =>
-                gauge(mut v, s, pal, m, plan.id, limit.reading(), HERO_R, there, s.is_flying(view, plan.id))
-                gauge_figure(mut v, m, limit, HERO_R)
+                gauge(mut v, s, pal, m, plan.id, plan.halves(first), HERO_R, there, s.is_flying(view, plan.id))
+                gauge_figure(mut v, m, plan, first, HERO_R, s.panel_waits)
             }
             v.col("says", ui.Box {
                 align: .Center, pad: ui.Insets { left: 0.0, top: HERO_SAYS - 8.0, right: 0.0, bottom: 0.0 }
-            }) { mut v => hero_words(mut v, m, view, plan, limit, s.panel_waits) }
+            }) { mut v => hero_words(mut v, m, view, plan, first, s.panel_waits) }
         }
     }
     let n = view.plans.filter({ p => p.first.is_some() }).len() - 1
@@ -118,14 +140,14 @@ priv fn instrument_panel(mut v: ui.View<Msg>, s: State, pal: Palette, view: Over
     for p in 0..view.plans.len() {
         let other = view.plans[p]
         if p == hero { continue }
-        let its = other.limits[other.first ?? continue]
+        let its = other.first ?? continue
         let left = small_left(n) + small_column(n) * (place - 1).to_f32()
         v.row("at-${other.id.id()}", ui.Box {
-            pad: ui.Insets { left, top: HERO_END, right: 0.0, bottom: 0.0 }
+            pad: ui.Insets { left, top: end, right: 0.0, bottom: 0.0 }
         }) { mut v =>
             let told = ""
-            small_gauge(mut v, s, pal, m, view, other, its, small_column(n), place, mut told)
-            if told != "" { tip = told; mid = left + small_column(n) / 2.0; below = HERO_END + SMALL_H - 4.0 }
+            small_gauge(mut v, s, pal, m, view, other, its, small_column(n), small_h, place, mut told)
+            if told != "" { tip = told; mid = left + small_column(n) / 2.0; below = end + small_h - 4.0 }
         }
         place += 1
     }
@@ -136,45 +158,87 @@ priv fn instrument_panel(mut v: ui.View<Msg>, s: State, pal: Palette, view: Over
 
 /// The headline in one or two lines, and whose gauge this is.
 priv fn hero_words(
-    mut v: ui.View<Msg>, m: Metal, view: Overview, plan: PlanView, limit: LimitView, waits: bool
+    mut v: ui.View<Msg>, m: Metal, view: Overview, plan: PlanView, i: u64, waits: bool
 ) {
+    let limit = plan.limits[i]
     let w = PLATE_W - 36.0
     let fits = paragraph_height(mut v, view.glance, 14.0, SEMIBOLD, w) <= 2.1 * line_height(14.0)
     let when = if limit.state is .Fine { ". ${limit.when_brief}" } else { "" }
     renewed(mut v, view.glance, waits, 3.0) { mut v =>
         middle_text(mut v, "h", if fits { view.glance } else { view.glance_brief }, 14.0, SEMIBOLD, m.ink, w)
-        middle_text(mut v, "u", "${plan.name}, ${limit.brief}$when", SMALL, SANS, m.mute, w)
+        if plan.mate(i) is .Some(k) {
+            limit_line(mut v, m, "u", "${plan.name} ${limit.brief}", limit, true, w)
+            limit_line(mut v, m, "o", plan.limits[k].kind, plan.limits[k], false, w)
+        } else {
+            middle_text(mut v, "u", "${plan.name}, ${limit.brief}$when", SMALL, SANS, m.mute, w)
+        }
     }
     v.decorative()
 }
 
-/// Another plan: its gauge and four short lines.
+/// Another plan: its gauge and a few short lines.
 priv fn small_gauge(
-    mut v: ui.View<Msg>, s: State, pal: Palette, m: Metal, view: Overview, plan: PlanView, limit: LimitView
-    w: f32, place: u64, mut tip: str
+    mut v: ui.View<Msg>, s: State, pal: Palette, m: Metal, view: Overview, plan: PlanView, i: u64
+    w: f32, h: f32, place: u64, mut tip: str
 ) {
+    let limit = plan.limits[i]
     let st = v.style(pal.ringed(ui.Style { radius: 10.0 }))
-    v.stack("one", ui.Box { style: st, w: .Fixed(w), h: .Fixed(SMALL_H) }) { mut v =>
+    v.stack("one", ui.Box { style: st, w: .Fixed(w), h: .Fixed(h) }) { mut v =>
         v.on_click(.ShowLimit { id: limit.id.clone() })
         if is_rested(mut v, s) { tip = limit.pace.clone() }
-        spoken(mut v, limit.aloud_left, w, 16.0)
+        spoken(mut v, plan.aloud_both(i), w, 16.0)
         let there = arrival(mut v, s.panel_waits, place)
         let pad = ui.Insets { left: w / 2.0 - SMALL_R, top: 0.0, right: 0.0, bottom: 0.0 }
         v.col("g", ui.Box { pad }) { mut v =>
-            gauge(mut v, s, pal, m, plan.id, limit.reading(), SMALL_R, there, s.is_flying(view, plan.id))
+            gauge(mut v, s, pal, m, plan.id, plan.halves(i), SMALL_R, there, s.is_flying(view, plan.id))
         }
         let pad = ui.Insets { left: 0.0, top: 2.0 * SMALL_R + 7.0, right: 0.0, bottom: 0.0 }
         v.col("t", ui.Box { pad }) { mut v =>
-            let known = !(limit.state is .Unknown)
-            let hot = limit.state is .Low | .Out
-            middle_text(mut v, "p", limit.left_text, 13.0, if known { SEMIBOLD } else { SANS }, m.ink, w)
-            for (key, words, face, ink) in [
-                ("n", plan.name.clone(), MEDIUM, m.ink), ("k", limit.brief.clone(), SANS, m.mute)
-                ("w", limit.when_day.clone(), if hot { MEDIUM } else { SANS }, if hot { m.warn } else { m.mute })
-            ] {
-                middle_text(mut v, key, fit_text(mut v, words, SMALL, face, w - 2.0), SMALL, face, ink, w)
+            if plan.both(i) is .Some((short, long)) {
+                middle_text(mut v, "n", fit_text(mut v, plan.name, 12.0, SEMIBOLD, w - 2.0), 12.0, SEMIBOLD, m.ink, w)
+                for k in [short, long] { small_line(mut v, m, plan.limits[k], k == i, w) }
+                small_when(mut v, m, limit, w)
+                if limit.group != "" { middle_text(mut v, "g", limit.group, SMALL, SANS, m.mute, w) }
+            } else {
+                let face = if limit.state is .Unknown { SANS } else { SEMIBOLD }
+                middle_text(mut v, "p", limit.left_text, 13.0, face, m.ink, w)
+                for (key, words, face, ink) in [
+                    ("n", plan.name.clone(), MEDIUM, m.ink), ("k", limit.brief.clone(), SANS, m.mute)
+                ] {
+                    middle_text(mut v, key, fit_text(mut v, words, SMALL, face, w - 2.0), SMALL, face, ink, w)
+                }
+                small_when(mut v, m, limit, w)
             }
         }
         v.decorative()
     }
+}
+
+/// One of two limits, in words under the large gauge. The one to watch comes first and stands out.
+priv fn limit_line(
+    mut v: ui.View<Msg>, m: Metal, key: str, who: str, limit: LimitView, leads: bool, w: f32
+) {
+    let is_hot = limit.state is .Low | .Out
+    let face = if leads || is_hot { MEDIUM } else { SANS }
+    let words = "$who: ${limit.left_text}. ${limit.when_brief}"
+    // Better without the hour than with its end cut off.
+    let is_wide = v.measure_text(words, ui.Font.sized(SMALL, face)) > w
+    if is_wide { words = "$who: ${limit.left_text}. ${limit.when_day}" }
+    let ink = if is_hot { m.warn } else if leads { m.ink } else { m.mute }
+    middle_text(mut v, key, fit_text(mut v, words, SMALL, face, w), SMALL, face, ink, w)
+}
+
+/// The same under a small one, where a line only has room for `Weekly: 39% left`.
+priv fn small_line(mut v: ui.View<Msg>, m: Metal, limit: LimitView, leads: bool, w: f32) {
+    let is_hot = limit.state is .Low | .Out
+    let ink = if is_hot { m.warn } else if leads { m.ink } else { m.mute }
+    let face = if leads { SEMIBOLD } else if is_hot { MEDIUM } else { SANS }
+    middle_text(mut v, limit.kind, "${limit.kind}: ${limit.left_text}", SMALL, face, ink, w)
+}
+
+/// When it resets or runs out, in two or three words.
+priv fn small_when(mut v: ui.View<Msg>, m: Metal, limit: LimitView, w: f32) {
+    let is_hot = limit.state is .Low | .Out
+    let (face, ink) = if is_hot { (MEDIUM, m.warn) } else { (SANS, m.mute) }
+    middle_text(mut v, "w", fit_text(mut v, limit.when_day, SMALL, face, w - 2.0), SMALL, face, ink, w)
 }

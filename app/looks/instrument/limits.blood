@@ -24,13 +24,13 @@ priv fn instrument_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Roo
     v.row("two", ui.Box { gap: LIST_GAP, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
         v.col("hero", ui.Box { w: .Fixed(hero_w) }) { mut v =>
             if s.hero_limit(view) is .Some((p, i)) {
-                hero_gauge(mut v, s, pal, m, view.plans[p], view.plans[p].limits[i], now.plans[p].limits[i], hero_w)
+                hero_gauge(mut v, s, pal, m, view.plans[p], i, now.plans[p].limits[i], hero_w)
             } else {
                 let there = arrival(mut v, s.page_waits, 0)
                 let r = std.num.min(hero_w / 2.0, 150.0)
                 let pad = ui.Insets { left: hero_w / 2.0 - r, top: 0.0, right: 0.0, bottom: 0.0 }
                 v.col("g", ui.Box { pad }) { mut v =>
-                    gauge(mut v, s, pal, m, view.plans[0].id, Reading {}, r, there)
+                    gauge(mut v, s, pal, m, view.plans[0].id, Halves {}, r, there)
                 }
             }
         }
@@ -49,19 +49,21 @@ pub fn State.hero_limit(s: State, view: Overview) -> Option<(u64, u64)> {
 }
 
 priv fn hero_gauge(
-    mut v: ui.View<Msg>, s: State, pal: Palette, m: Metal, plan: PlanView, limit: LimitView
+    mut v: ui.View<Msg>, s: State, pal: Palette, m: Metal, plan: PlanView, i: u64
     told: headroom.NowLimit, w: f32
 ) {
+    let limit = plan.limits[i]
     let r = std.num.min(w / 2.0, 150.0)
     v.stack("g", ui.Box { pad: ui.Insets { left: w / 2.0 - r, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-        spoken(mut v, limit.aloud_left, 2.0 * r, 16.0)
-        gauge(mut v, s, pal, m, plan.id, limit.reading(), r, arrival(mut v, s.page_waits, 0))
-        gauge_figure(mut v, m, limit, r)
+        spoken(mut v, plan.aloud_both(i), 2.0 * r, 16.0)
+        gauge(mut v, s, pal, m, plan.id, plan.halves(i), r, arrival(mut v, s.page_waits, 0))
+        gauge_figure(mut v, m, plan, i, r, s.page_waits)
     }
     v.col("says", ui.Box { pad: ui.Insets { left: 0.0, top: 14.0, right: 0.0, bottom: 12.0 } }) { mut v =>
         renewed(mut v, limit.id, s.page_waits, 3.0) { mut v =>
             middle_text(mut v, "n", "${plan.name}, ${limit.brief}", 15.0, SEMIBOLD, m.ink, w)
             middle_text(mut v, "s", limit.story_left, BODY, SANS, m.mute, w)
+            if plan.mate(i) is .Some(k) { limit_line(mut v, m, "o", plan.limits[k].kind, plan.limits[k], false, w) }
         }
     }
     if window_of(told).is_some() { record(mut v, s, pal, m, plan.id, told, w) }
@@ -82,7 +84,7 @@ priv fn hero_gauge(
 priv fn plan_beside(mut v: ui.View<Msg>, s: State, pal: Palette, m: Metal, plan: PlanView, p: u64, w: f32) {
     v.row(plan.id.id(), ui.Box { gap: PLAN_W - 2.0 * PLAN_R }) { mut v =>
         let there = arrival(mut v, s.page_waits, p + 1)
-        let told = match plan.first { .Some(i) => plan.limits[i].reading(), .None => Reading {} }
+        let told = match plan.first { .Some(i) => plan.halves(i), .None => Halves {} }
         gauge(mut v, s, pal, m, plan.id, told, PLAN_R, there)
         let inner = w - PLAN_W
         v.col("limits", ui.Box { w: .Fixed(inner) }) { mut v =>

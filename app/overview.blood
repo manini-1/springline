@@ -5,6 +5,10 @@ namespace headroom.app
 /// A limit, in words and as parts of a whole from 0 to 1.
 pub struct LimitView {
     pub id: str
+    /// The pool of models it is for, as the server calls it, and whether it is the 5-hour one.
+    pub pool: str = "", pub is_short: bool = false
+    /// `Gemini`, or nothing where a plan has a single pool.
+    pub group: str = ""
     /// `5-hour`, then `5-hour, Gemini` for where there is little room.
     pub kind: str, pub brief: str
     /// `Gemini models`, for the first of a plan's limits that share one. Most plans have no such parts.
@@ -54,6 +58,27 @@ pub struct PlanView {
     pub limits: Vec<LimitView> = []
     /// Which of them to worry about first.
     pub first: Option<u64> = .None
+}
+
+/// The limit that goes with number `i`: the 5-hour one goes with the tightest of the longer ones, and they go
+/// with the 5-hour one. Models that share a pool stay together.
+pub fn PlanView.mate(plan: PlanView, i: u64) -> Option<u64> {
+    let best: Option<u64> = .None
+    for k in 0..plan.limits.len() {
+        let other = plan.limits[k]
+        if other.pool != plan.limits[i].pool || other.is_short == plan.limits[i].is_short { continue }
+        let is_tighter = match best { .Some(b) => other.left < plan.limits[b].left, .None => true }
+        if is_tighter { best = .Some(k) }
+    }
+    best
+}
+
+/// What VoiceOver says about a limit and the one that goes with it.
+pub fn PlanView.aloud_both(plan: PlanView, i: u64) -> str {
+    let first = plan.limits[i].aloud_left.clone()
+    let k = plan.mate(i) ?? return first
+    let other = plan.limits[k]
+    "$first. ${other.kind}: ${other.left_text}. ${other.when}"
 }
 
 pub struct Overview {
@@ -198,7 +223,8 @@ priv fn limit_view(s: State, plan: headroom.NowPlan, i: u64) -> LimitView {
         .None => .None
     }
     LimitView {
-        id: limit.id.clone(), brief: if pool == "" { kind.lower() } else { "${kind.lower()}, $pool" }, kind
+        id: limit.id.clone(), pool: limit.pool.clone(), is_short: limit.is_short(), group: pool.clone()
+        brief: if pool == "" { kind.lower() } else { "${kind.lower()}, $pool" }, kind
         part: if limit.pool != "" && (i == 0 || plan.limits[i - 1].pool != limit.pool) {
             "${headroom.pool_text(limit.pool)} models"
         } else {
