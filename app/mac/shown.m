@@ -24,6 +24,10 @@ static NSString *line_of(HeadroomCommand command) {
 #undef HEADROOM_LINE
 }
 
+BOOL HeadroomCanRefresh(void) {
+    return HeadroomYes(@"up") && !HeadroomYes(@"asking") && !HeadroomYes(@"first");
+}
+
 BOOL HeadroomHolds(HeadroomCommand command) {
     NSArray<NSString *> *words = [line_of(command) componentsSeparatedByString:@" "];
     return HeadroomIs(words[0], words.count > 1 ? words[1] : @"1");

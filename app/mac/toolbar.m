@@ -140,7 +140,7 @@ static NSToolbarItemIdentifier const REFRESH = @"headroom.refresh";
 - (void)refresh:(id)sender { HeadroomDo(HeadroomRefresh); }
 
 - (BOOL)validateToolbarItem:(NSToolbarItem *)i {
-    return ![i.itemIdentifier isEqual:REFRESH] || (HeadroomYes(@"up") && !HeadroomYes(@"asking"));
+    return ![i.itemIdentifier isEqual:REFRESH] || HeadroomCanRefresh();
 }
 
 - (void)update {

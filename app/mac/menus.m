@@ -69,7 +69,7 @@
         return !HeadroomYes(@"first");
     }
     if (i.action == @selector(side:)) i.title = HeadroomSidebarIsHidden() ? @"Show Sidebar" : @"Hide Sidebar";
-    if (i.action == @selector(refresh:)) return HeadroomYes(@"up") && !HeadroomYes(@"asking") && !HeadroomYes(@"first");
+    if (i.action == @selector(refresh:)) return HeadroomCanRefresh();
     return YES;
 }
 

@@ -56,7 +56,7 @@ static BOOL in_session(void) {
     return NO;
 }
 
-@interface HeadroomTarget : NSObject
+@interface HeadroomTarget : NSObject <NSMenuItemValidation>
 @end
 
 static HeadroomTarget *g_target;
@@ -88,6 +88,7 @@ static HeadroomTarget *g_target;
 - (void)quit:(id)sender { HeadroomHappened(HEADROOM_QUIT); }
 - (void)refresh:(id)sender { HeadroomDo(HeadroomRefresh); }
 - (void)settings:(id)sender { HeadroomDo(HeadroomSettingsWindow); }
+- (BOOL)validateMenuItem:(NSMenuItem *)item { return item.action != @selector(refresh:) || HeadroomCanRefresh(); }
 - (void)quitEvent:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply {
     HeadroomHappened(HEADROOM_QUIT);
 }

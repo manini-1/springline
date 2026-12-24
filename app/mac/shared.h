@@ -16,6 +16,8 @@ BOOL HeadroomYes(NSString *key);
 BOOL HeadroomIs(NSString *key, NSString *value);
 // Whether the app says that what a command asks for is so already. `days 7` is, while it shows `days` as 7.
 BOOL HeadroomHolds(HeadroomCommand command);
+// Whether Refresh has something to do: not before the first start, without a server or while it asks.
+BOOL HeadroomCanRefresh(void);
 // Tells the app what someone did.
 void HeadroomDo(HeadroomCommand command);
 void HeadroomDoWith(HeadroomCommand command, NSString *value);
