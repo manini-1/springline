@@ -1,0 +1,90 @@
+/// Takes in what the agents said and what the collector found, and saves it.
+namespace headroom.server
+
+/// Saves what an agent said about its limits. Says whether anything is new.
+priv fn take_limits(source: headroom.Agent, s: headroom.Status) -> bool needs { sql.Db } fails { sql.Error } {
+    let news = false
+    for r in s.readings { if Store.put_reading(r)? { news = true } }
+    Store.set_plan(source, s.plan)?
+    // Any answer about limits settles what was wrong before. A status line can come without one.
+    if !s.is_empty() { Store.set_error(source, if s.odd == 0 { "" } else { ODD_LIMITS })? }
+    news
+}
+
+/// Saves all of a telemetry request or nothing of it, because the sender repeats a whole request.
+pub fn take_logs(logs: headroom.Logs) needs { sql.Db } fails { sql.Error } {
+    sql.tx_write({ mut tx: sql.Tx =>
+        provide { sql.InTx(tx.id()) } {
+            for u in logs.usages {
+                if !Store.enabled(u.source)? { continue }
+                Store.put_reply(u)?
+                Store.touch_tokens(u.source, u.at, u.at)?
+            }
+            if logs.plan != "" { Store.set_plan(.Claude, logs.plan)? }
+        }
+    })?
+}
+
+priv const ODD_LIMITS: str = "Some limit figures from it can't be right, so they're left out."
+
+/// Something that was found and couldn't be saved, with when to try again.
+pub struct Waiting { pub batch: Option<Found> = .None, pub again_at: u64 = 0 }
+
+/// The wait after a failure. Each try may itself wait for a lock, on the thread that also answers
+/// the window.
+priv const AGAIN: u64 = 2_000_000_000
+
+/// Saves what the collector found, in the order it was found, until `until` on the steady clock.
+/// What can't be saved is held and tried again before anything newer. The newer batch of a file
+/// carries a later reading position, and saving that first would lose the replies in between.
+pub fn save_found(found: std.sync.Channel<Found>, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, mut held: Waiting, until: u64) -> bool needs { sql.Db, std.sys.Clock, std.sys.Stdio } {
+    let news = false
+    if held.batch.is_some() && std.sys.Clock.now() < held.again_at { return false }
+    while std.sys.Clock.now() < until {
+        if held.batch is .None { held.batch = .Some(found.try_recv() catch { _ => return news }) }
+        if held.batch is .Some(batch) {
+            if batch is .Asked { std.sync.Shared.with_mutex(wanted, { mut w => w.asking = false }) }
+            if save(batch) catch { e => {
+                if held.again_at == 0 { std.sys.Stdio.eprintln("headroom: a batch couldn't be saved and will be tried again: $e") }
+                held.again_at = std.sys.Clock.now() + AGAIN
+                return news
+            } } { news = true }
+        }
+        held = Waiting {}
+    }
+    news
+}
+
+/// Takes in what the collector found. Each batch and its reading position are saved together, so
+/// a stop in between can neither lose replies nor count them twice.
+pub fn save(f: Found) -> bool needs { sql.Db } fails { sql.Error } {
+    match f {
+        .Limits { source, told } => {
+            if !Store.enabled(source)? { return false }
+            let news = take_limits(source, told)?
+            // With a figure left out, a limit may be missing here that the plan still has.
+            if told.odd == 0 { Store.keep_windows(source, [r.window_id() for r in told.readings])? }
+            news
+        }
+        .Trouble { source, text } => { Store.set_error(source, text)?; true }
+        .TokenTrouble { source, text } => { Store.set_token_error(source, text)?; true }
+        .Past { source, left, sealed } => { Store.set_past(source, left, sealed)?; true }
+        .Asked => true
+        .Replies { source, usages, cursor } => {
+            sql.tx_write({ mut tx: sql.Tx =>
+                provide { sql.InTx(tx.id()) } {
+                    let newest: i64 = 0
+                    let oldest = std.i64.MAX
+                    for u in usages {
+                        Store.put_reply(u)?
+                        newest = std.num.max(newest, u.at)
+                        oldest = std.num.min(oldest, u.at)
+                    }
+                    if newest > 0 { Store.touch_tokens(source, oldest, newest)? }
+                    Store.put_cursor(cursor)?
+                }
+            })?
+            !usages.is_empty()
+        }
+    }
+}

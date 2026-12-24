@@ -1,0 +1,48 @@
+/// Finding the agents' programs on this Mac, and starting them.
+namespace headroom.server
+
+pub struct Places { pub home: str, pub path: str, pub dir: str = "", pub user: str = "", pub temp: str = "" }
+
+priv const SECOND: u64 = 1_000_000_000
+
+/// Folders that agents install themselves into. An app opened from the Dock gets a bare PATH.
+priv fn search_path(p: Places) -> Vec<str> {
+    let dirs = p.path.split(":")
+    for d in [".local/bin", ".vite-plus/bin", ".opencode/bin", ".bun/bin", ".volta/bin", ".cargo/bin", ".npm-global/bin"] { dirs.push("${p.home}/$d") }
+    for d in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"] { dirs.push(d.clone()) }
+    dirs
+}
+
+pub fn find_program(p: Places, name: str) -> Option<str> needs { std.sys.Fs } {
+    for d in search_path(p) {
+        if d == "" { continue }
+        let full = "$d/$name"
+        if std.sys.Fs.exists(full) ?? false { return .Some(full) }
+    }
+    .None
+}
+
+/// Whether an agent is on this Mac at all.
+pub fn is_installed(p: Places, source: headroom.Agent) -> bool needs { std.sys.Fs } {
+    match source {
+        .Claude => (std.sys.Fs.exists("${p.home}/.claude") ?? false)
+        .Codex => find_program(p, "codex").is_some()
+        .OpenCode => (std.sys.Fs.exists(opencode_db(p)) ?? false)
+        .Antigravity => agy_dirs(p).len() > 0
+    }
+}
+
+/// Why a program gave no limits, in words for the screen.
+struct Silent { text: str }
+
+/// A bare environment, with a folder of Headroom's own to work in. What an agent was started with
+/// must not reach another one through this server.
+priv fn bare_command(p: Places, more: Vec<str>) -> std.sys.Command needs { std.sys.Fs } {
+    let here = "${p.dir}/agents"
+    if !(std.sys.Fs.exists(here) ?? false) { let _ = try std.sys.Fs.create_dir_mode(here, 448) }
+    let cmd = std.sys.command("/usr/bin/env")
+    cmd.args = ["-i", "HOME=${p.home}", "USER=${p.user}", "LOGNAME=${p.user}", "TMPDIR=${p.temp}", "LANG=en_US.UTF-8", "PATH=${std.text.join(search_path(p), ":")}"]
+    for m in more { cmd.args.push(m.clone()) }
+    cmd.cwd = here
+    cmd
+}

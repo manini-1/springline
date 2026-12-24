@@ -1,0 +1,107 @@
+/// Limits: the latest reading of each, and the readings that make its curve.
+namespace headroom.server
+
+@derive(sql.Row)
+priv struct Held { used: f64, resets_at: Option<i64>, read_at: i64, last: Option<i64> }
+
+/// Reset times that providers work out afresh each time wander by a second or two.
+priv fn same_reset(a: Option<i64>, b: Option<i64>) -> bool {
+    match a {
+        .None => b is .None
+        .Some(x) => match b { .None => false, .Some(y) => (if x > y { x - y } else { y - x }) < 120 }
+    }
+}
+
+/// Saves a reading. History gains a row only when the figure changed or five minutes passed, so an
+/// agent that redraws its status line every second doesn't fill the file.
+pub fn Store.put_reading(r: headroom.Reading) -> bool needs { sql.Db } fails { sql.Error } {
+    let id = r.window_id()
+    let held = sql"SELECT used, resets_at, read_at, (SELECT max(at) FROM limit_reading WHERE window_id = $id) AS last FROM limit_window WHERE id = $id".query_opt<Held>()?
+    // Claude Code can answer with what it knew some minutes ago, when its status line has told more since.
+    if held is .Some(h) { if h.read_at > r.at && h.read_at - r.at < 3_600 { return false } }
+    let changed = match held { .None => true, .Some(h) => h.used != r.used || !same_reset(h.resets_at, r.resets_at) }
+    let _ = sql"""
+        INSERT INTO limit_window (id, source_id, kind, pool, minutes, used, resets_at, read_at, origin)
+        VALUES ($id, ${r.source.id()}, ${r.kind}, ${r.pool}, ${r.minutes}, ${r.used}, ${r.resets_at}, ${r.at}, ${r.origin})
+        ON CONFLICT (id) DO UPDATE SET minutes = excluded.minutes, used = excluded.used, resets_at = excluded.resets_at,
+          read_at = excluded.read_at, origin = excluded.origin
+        """.exec()?
+    let last: Option<i64> = match held { .None => .None, .Some(h) => h.last }
+    if changed || last is .None || r.at - (last ?? 0) >= 300 {
+        let _ = sql"INSERT OR REPLACE INTO limit_reading (window_id, at, used, resets_at) VALUES ($id, ${r.at}, ${r.used}, ${r.resets_at})".exec()?
+    }
+    let _ = sql"UPDATE source SET last_limits = ${r.at} WHERE id = ${r.source.id()}".exec()?
+    changed
+}
+
+/// Drops a source's limits that the provider no longer reports, as when a plan changes.
+pub fn Store.keep_windows(source: headroom.Agent, ids: Vec<str>) needs { sql.Db } fails { sql.Error } {
+    for old in sql"SELECT id FROM limit_window WHERE source_id = ${source.id()}".query_as<IdRow>()? {
+        if ids.contains(old.id) { continue }
+        let _ = sql"DELETE FROM limit_reading WHERE window_id = ${old.id}".exec()?
+        let _ = sql"DELETE FROM limit_window WHERE id = ${old.id}".exec()?
+    }
+}
+
+@derive(sql.Row)
+priv struct IdRow { id: str }
+
+@derive(sql.Row)
+priv struct WindowRow {
+    id: str
+    source_id: str
+    kind: str
+    pool: str
+    minutes: Option<i64>
+    used: f64
+    resets_at: Option<i64>
+    read_at: i64
+    origin: str
+}
+
+@derive(sql.Row)
+priv struct PointRow { at: i64, used: f64 }
+
+/// At most this many points are sent for one curve.
+priv const CURVE_POINTS: u64 = 120
+
+priv fn curve(id: str, from: i64) -> Vec<headroom.Point> needs { sql.Db } fails { sql.Error } {
+    let rows = sql"SELECT at, used FROM limit_reading WHERE window_id = $id AND at >= $from ORDER BY at".query_as<PointRow>()?
+    let step = rows.len() / CURVE_POINTS + 1
+    let out: Vec<headroom.Point> = []
+    for i in 0..rows.len() {
+        if i % step == 0 || i + 1 == rows.len() { out.push(headroom.Point { at: rows[i].at, used: rows[i].used }) }
+    }
+    out
+}
+
+/// The order limits are listed in: by pool, then shortest window first.
+priv fn window_rank(w: WindowRow) -> i64 {
+    let pool: i64 = if w.pool == "" || w.pool == "gemini" { 0 } else { 1_000_000 }
+    pool + (w.minutes ?? 44_640)
+}
+
+pub fn Store.now(at: i64) -> headroom.Now needs { sql.Db } fails { sql.Error } {
+    let rows = sql"SELECT id, source_id, kind, pool, minutes, used, resets_at, read_at, origin FROM limit_window".query_as<WindowRow>()?
+    rows.sort_by { a, b => window_rank(a).cmp(window_rank(b)) }
+    let out = headroom.Now { at, setup: Store.settings()?.setup }
+    if Store.settings_damaged()? { out.notice = DAMAGED.clone() }
+    for s in Store.sources()? {
+        if !s.enabled { continue }
+        let p = headroom.NowPlan { id: s.agent()?, name: s.name.clone(), plan: headroom.plan_text(s.agent()?, s.plan), error: s.error.clone() }
+        for w in rows {
+            if w.source_id != s.id { continue }
+            let f = headroom.forecast(w.used, w.resets_at, w.minutes, at)
+            let starts: Option<i64> = match w.resets_at { .Some(e) => .Some(headroom.window_start(e, w.minutes)), .None => .None }
+            p.origin = w.origin.clone()
+            p.read_at = .Some(std.num.max(p.read_at ?? 0, w.read_at))
+            p.limits.push(headroom.NowLimit {
+                id: w.id.clone(), kind: w.kind.clone(), pool: w.pool.clone(), used: w.used, state: f.state
+                read_at: w.read_at, starts_at: starts, resets_at: w.resets_at, dry_at: f.dry_at
+                at_reset: f.at_reset, elapsed: f.elapsed, points: curve(w.id, starts ?? at - 604_800)?
+            })
+        }
+        out.plans.push(p)
+    }
+    out
+}

@@ -1,0 +1,139 @@
+/// Two loops that decide when each agent is asked and when its files are read.
+namespace headroom.server
+
+priv const CODEX_EVERY: i64 = 120
+priv const GO_EVERY: i64 = 120
+priv const CLAUDE_EVERY: i64 = 600
+/// The longest wait after Claude Code gave no limits several times.
+priv const CLAUDE_REST: i64 = 3_600
+/// `agy` runs at most this often, however often someone presses.
+priv const AGY_REST: i64 = 60
+priv const FILES_EVERY: i64 = 10
+
+/// What was last passed on about each source, so that only a change is.
+struct Told {
+    /// How many files are left to read, and how many are encrypted.
+    past: Map<headroom.Agent, (i64, i64)>
+    gaps: Map<headroom.Agent, str>
+}
+
+priv fn Told.nothing() -> Told { Told { past: Map.new(), gaps: Map.new() } }
+
+/// Passes on how much of a source's past is still to be read, when that has changed.
+priv fn tell_past(mut told: Told, source: headroom.Agent, left: i64, sealed: i64, out: std.sync.Channel<Found>) {
+    if told.past.lookup(source) == .Some((left, sealed)) { return }
+    told.past.insert(source, (left, sealed))
+    let _ = out.send(.Past { source, left, sealed })
+}
+
+/// Passes on what is wrong with a source's tokens, when that has changed.
+priv fn tell_gap(mut told: Told, source: headroom.Agent, text: str, out: std.sync.Channel<Found>) {
+    if told.gaps.lookup(source) == .Some(text.clone()) { return }
+    told.gaps.insert(source, text.clone())
+    let _ = out.send(.TokenTrouble { source, text: text.clone() })
+}
+
+/// Asks each provider for its limits, until the server stops.
+pub fn watch_limits(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, out: std.sync.Channel<Found>) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
+    let codex_at: i64 = 0
+    let go_at: i64 = 0
+    let claude_at: i64 = 0
+    let claude_wait = CLAUDE_EVERY
+    let agy_at: i64 = 0
+    let refreshes: u64 = 0
+    let presses: u64 = 0
+    while !out.is_closed() {
+        let w = current_wishes(wanted)
+        let pressed = w.presses != presses
+        presses = w.presses
+        if w.refreshes != refreshes { refreshes = w.refreshes; codex_at = 0; go_at = 0 }
+        if pressed || !w.claude { claude_at = 0; claude_wait = CLAUDE_EVERY }
+        if !w.codex { codex_at = 0 }
+        if !w.go || w.go_key == "" { go_at = 0 }
+        let now = now_s()
+        if w.codex && now - codex_at >= CODEX_EVERY {
+            codex_at = now
+            try {
+                let l = ask_codex(p, now)?
+                let _ = out.send(.Limits { source: .Codex, told: l })
+            } catch { Silent { text } => { let _ = out.send(.Trouble { source: .Codex, text }) } }
+        }
+        if w.go && w.go_key != "" && now - go_at >= GO_EVERY {
+            go_at = now
+            match ask_go(w.go_key, now) {
+                .Ok(r) => { let _ = out.send(.Limits { source: .OpenCode, told: r.clone() }) }
+                .Err(text) => { let _ = out.send(.Trouble { source: .OpenCode, text: text.clone() }) }
+            }
+        }
+        if w.claude && now - claude_at >= claude_wait {
+            claude_at = now
+            try {
+                let s = ask_claude(p, now)?
+                claude_wait = CLAUDE_EVERY
+                let _ = out.send(.Limits { source: .Claude, told: s })
+            } catch { Silent { text } => {
+                // It may have asked too often. Each time without an answer doubles the wait.
+                claude_wait = std.num.min(claude_wait * 2, CLAUDE_REST)
+                let _ = out.send(.Trouble { source: .Claude, text })
+            } }
+        }
+        if pressed && w.agy && now - agy_at >= AGY_REST {
+            agy_at = now
+            try {
+                let r = ask_agy(p, now)?
+                let _ = out.send(.Limits { source: .Antigravity, told: r })
+            } catch { Silent { text } => { let _ = out.send(.Trouble { source: .Antigravity, text }) } }
+        }
+        if pressed { let _ = out.send(.Asked) }
+        std.tasks.sleep(std.time.millis(500)) catch { _ => return }
+    }
+}
+
+/// Reads replies from the agents' own files, until the server stops. Each source gets a short turn,
+/// so that one with gigabytes of history never keeps the others waiting.
+pub fn watch_files(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, known: Vec<CursorRow>, out: std.sync.Channel<Found>) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
+    let cursors: Map<str, CursorRow> = Map.new()
+    for c in known { cursors.insert(c.path.clone(), c.clone()) }
+    let at: i64 = 0
+    let refreshes: u64 = 0
+    let told = Told.nothing()
+    let notes = AgyNotes { strange: Map.new(), sealed: 0, models: Map.new() }
+    let claude_dirs = ["${p.home}/.claude/projects"].to_vec()
+    let codex_dirs = ["${p.home}/.codex/sessions", "${p.home}/.codex/archived_sessions"].to_vec()
+    let claude_gaps = Gaps.none()
+    let codex_gaps = Gaps.none()
+    while !out.is_closed() {
+        let w = current_wishes(wanted)
+        // Switching a source counts as a refresh too, and clears what was told about it.
+        if w.refreshes != refreshes { at = 0; refreshes = w.refreshes; told = Told.nothing() }
+        if now_s() - at >= FILES_EVERY {
+            at = now_s()
+            let more = false
+            if w.go {
+                let left = read_new_opencode(p, mut cursors, mut told, out)
+                if left > 0 { more = true }
+                tell_past(mut told, .OpenCode, left, 0, out)
+            }
+            if w.codex {
+                let left = read_new(.Codex, codex_dirs, mut cursors, mut codex_gaps, out)
+                if left > 0 { more = true }
+                tell_past(mut told, .Codex, left, 0, out)
+                tell_gap(mut told, .Codex, gap_text(codex_gaps, cursors, codex_dirs, "Codex"), out)
+            }
+            if w.claude {
+                let left = read_new(.Claude, claude_dirs, mut cursors, mut claude_gaps, out)
+                if left > 0 { more = true }
+                tell_past(mut told, .Claude, left, 0, out)
+                tell_gap(mut told, .Claude, gap_text(claude_gaps, cursors, claude_dirs, "Claude Code"), out)
+            }
+            if w.agy {
+                let left = read_agy(p, mut cursors, mut notes, out)
+                if left > 0 { more = true }
+                tell_past(mut told, .Antigravity, left, notes.sealed, out)
+                tell_gap(mut told, .Antigravity, trouble(notes.strange.len(), "Antigravity conversation", "Antigravity conversations"), out)
+            }
+            if more { at = 0; continue }
+        }
+        std.tasks.sleep(std.time.millis(500)) catch { _ => return }
+    }
+}

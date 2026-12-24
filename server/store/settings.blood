@@ -1,0 +1,41 @@
+/// Settings, the alerts that were sent, and clearing out what nothing needs.
+namespace headroom.server
+
+priv fn setting(key: str) -> Option<str> needs { sql.Db } fails { sql.Error } {
+    sql"SELECT value FROM setting WHERE key = $key".scalar_opt<str>()?
+}
+
+/// The settings. Ones that can't be read are put aside, never thrown away, and the defaults hold
+/// until something is changed. `setup` is on then, because the first start is long past.
+pub fn Store.settings() -> headroom.Settings needs { sql.Db } fails { sql.Error } {
+    let text = setting("settings")? ?? return headroom.Settings { setup: Store.settings_damaged()? }
+    std.json.decode<headroom.Settings>(text) catch { _ => {
+        let _ = sql"INSERT INTO setting (key, value) SELECT 'damaged settings ' || (count(*) + 1), $text FROM setting WHERE key LIKE 'damaged settings %'".exec()?
+        let _ = sql"DELETE FROM setting WHERE key = 'settings'".exec()?
+        headroom.Settings { setup: true }
+    } }
+}
+
+/// The settings were put aside, and nobody has changed one since.
+pub fn Store.settings_damaged() -> bool needs { sql.Db } fails { sql.Error } {
+    sql"SELECT count(*) FROM setting WHERE key = 'settings'".scalar<i64>()? == 0 && sql"SELECT count(*) FROM setting WHERE key LIKE 'damaged settings %'".scalar<i64>()? > 0
+}
+
+priv const DAMAGED: str = "Your settings couldn't be read, so the standard ones hold until you change one. The old text is kept in the data file."
+
+pub fn Store.put_settings(s: headroom.Settings) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"INSERT OR REPLACE INTO setting (key, value) VALUES ('settings', ${std.json.encode(s)})".exec()?
+}
+
+/// Records an alert and says whether it is the first of its kind for this window.
+pub fn Store.first_alert(window: str, resets_at: i64, rule: str) -> bool needs { sql.Db } fails { sql.Error } {
+    let slot = (resets_at + 300) / 600
+    sql"INSERT OR IGNORE INTO alert_sent (window_id, resets_at, rule) VALUES ($window, $slot, $rule)".exec()? > 0
+}
+
+/// Curves need the current window only, so older readings than 40 days go. Replies stay for good:
+/// the agents' files they came from can be gone by now.
+pub fn Store.prune(now: i64) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"DELETE FROM limit_reading WHERE at < ${now - 40 * 86_400}".exec()?
+    let _ = sql"DELETE FROM alert_sent WHERE resets_at < ${(now - 40 * 86_400) / 600}".exec()?
+}

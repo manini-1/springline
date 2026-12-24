@@ -1,0 +1,37 @@
+/// The two secrets that open the server, and the check of the one a request brings.
+namespace headroom.server
+
+/// `client` opens everything. `ingest` sits in agents' settings files and can only add events.
+pub struct AccessTokens { pub client: str, pub ingest: str, pub port: u16 = 4777 }
+
+/// Compares without stopping at the first difference, so timing gives nothing away.
+priv fn same_token(a: str, b: str) -> bool { b != "" && a.len() == b.len() && std.crypto.ct_eq(a, b) }
+
+fn new_token() -> str needs { std.sys.Random } fails { std.os.Errno } {
+    let raw = std.sys.Random.bytes(32)?
+    let digits = "0123456789abcdef"
+    let out = ""
+    for b in raw { out.push(digits[(b >> 4).to_u64()..(b >> 4).to_u64() + 1]); out.push(digits[(b & 15).to_u64()..(b & 15).to_u64() + 1]) }
+    out
+}
+
+/// Reads a token file, making it on first use. Only this user can open it.
+fn token(s: headroom.client.Site, name: str) -> str needs { std.sys.Fs, std.sys.Random } fails { Stop } {
+    let path = "${s.dir}/$name"
+    let held = std.sys.Fs.read_text(path) ?? ""
+    if held.trim() != "" { return held.trim() }
+    try {
+        let t = new_token()?
+        let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path), std.sys.OpenHow.Truncate, 384)?
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.write_all(fd, t)?
+        t
+    } catch { _ => fail Stop { text: "couldn't write $path" } }
+}
+
+fn tokens(s: headroom.client.Site) -> AccessTokens needs { std.sys.Fs, std.sys.Random } fails { Stop } {
+    if !(std.sys.Fs.exists(s.dir) ?? false) {
+        std.sys.Fs.create_dir_mode(s.dir, 448) catch { _ => fail Stop { text: "couldn't make ${s.dir}" } }
+    }
+    AccessTokens { client: token(s, "client-token")?, ingest: token(s, "ingest-token")?, port: s.port }
+}

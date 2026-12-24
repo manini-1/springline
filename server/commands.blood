@@ -1,0 +1,100 @@
+/// The commands that ask the running server and print its answer.
+namespace headroom.server
+
+fn ask(s: headroom.client.Site, token: str, method: http.Method, path: str, body: Option<str>, ms: u64) -> str needs { http.Client } fails { Stop } {
+    headroom.client.call(s, token, method, path, body, ms) catch { headroom.client.Failed { text, .. } => fail Stop { text } }
+}
+
+fn bar(used: f64) -> str {
+    let out = ""
+    let full = (used / 5.0 + 0.5).to_u64()
+    for i in 0..20u64 { out.push(if i < full { "█" } else { "░" }) }
+    out
+}
+
+fn pad(s: str, n: u64) -> str {
+    let out = s.clone()
+    let width: u64 = 0
+    for _ in s.chars() { width += 1 }
+    while width < n { out.push(" "); width += 1 }
+    out
+}
+
+fn show_now(s: headroom.client.Site, json: bool) -> str needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Clock } fails { Stop } {
+    let text = ask(s, tokens(s)?.client, .Get, "/v1/now", .None, 3_000)?
+    if json { return "$text\n" }
+    let n = std.json.decode<headroom.Now>(text) catch { _ => fail Stop { text: "the server's answer wasn't understood" } }
+    let z = local_zone(n.at)
+    let (a, b) = n.say(z)
+    let out = "$a\n$b\n"
+    for p in n.plans {
+        out.push("\n${p.name}${if p.plan == "" { "" } else { "  ${p.plan}" }}")
+        if p.read_at is .Some(at) { out.push("  (${if p.origin == "pushed" { "from its last reply" } else { "asked" }} ${headroom.ago_text(n.at - at)})") }
+        out.push("\n")
+        if p.error != "" { out.push("  ${p.error}\n") }
+        if p.limits.is_empty() && p.error == "" { out.push("  No limits read yet\n") }
+        for l in p.limits {
+            let pool = headroom.pool_text(l.pool)
+            let name = if pool == "" { headroom.kind_text(l.kind) } else { "$pool ${headroom.kind_text(l.kind).lower()}" }
+            out.push("  ${pad(name, 24)}${bar(l.used)} ${pad(headroom.percent_text(l.used), 5)} ${l.when(z, n.at)}\n")
+        }
+    }
+    out
+}
+
+fn show_usage(s: headroom.client.Site, days: i64, by: str) -> str needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Clock } fails { Stop } {
+    let now = std.time.wall_ns() / 1_000_000_000
+    let z = local_zone(now)
+    let from = if days == 0 { 0 } else { z.day_start(z.day(now) - days + 1) }
+    let text = ask(s, tokens(s)?.client, .Get, "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=auto", .None, 10_000)?
+    let u = std.json.decode<headroom.UsageReply>(text) catch { _ => fail Stop { text: "the server's answer wasn't understood" } }
+    let since = headroom.full_date_text(z, u.from)
+    let r = u.top(12, false)
+    let out = if days == 0 { "Since $since\n" } else { "" }
+    out.push("${pad("", 34)}${pad("fresh", 9)}${pad("written", 9)}${pad("output", 9)}cache reads\n")
+    for g in r.groups {
+        let name = if g.key == "" { "unknown" } else { g.key.clone() }
+        out.push("${pad(name, 34)}${pad(headroom.num_text(g.sum.fresh), 9)}${pad(headroom.num_text(g.sum.cache_write), 9)}${pad(headroom.num_text(g.sum.output), 9)}${headroom.num_text(g.sum.cache_read)}\n")
+    }
+    out
+}
+
+fn show_sources(s: headroom.client.Site) -> str needs { http.Client, std.sys.Fs, std.sys.Random } fails { Stop } {
+    let list = std.json.decode<Vec<headroom.SourceInfo>>(ask(s, tokens(s)?.client, .Get, "/v1/sources", .None, 3_000)?) catch { _ => fail Stop { text: "the server's answer wasn't understood" } }
+    let out = ""
+    for x in list {
+        let state = if !x.found { "not on this Mac" } else if x.enabled { "on" } else { "off" }
+        out.push("${pad(x.id.id(), 8)}${pad(x.name, 14)}${pad(state, 17)}${x.error}\n")
+    }
+    out
+}
+
+/// The status line command: hands the agent's numbers over, then prints what your own status line
+/// would have printed. It must never slow the agent down or show an error in it.
+fn statusline(s: headroom.client.Site, args: Vec<str>) needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Stdio } fails { Stop } {
+    let agy = false
+    let own: Vec<str> = []
+    let rest = false
+    for i in 0..args.len() {
+        if rest { own.push(args[i].clone()) }
+        else if args[i] == "--" { rest = true }
+        else if args[i] == "antigravity" { agy = true }
+        else if args[i] != "--from" && args[i] != "claude" { fail Stop { text: "statusline doesn't know ${args[i]}" } }
+    }
+    let input = std.bytes.Bytes.new()
+    while (std.sys.Stdio.read_in(mut input) ?? 0) > 0 {}
+    let ingest = std.sys.Fs.read_text("${s.dir}/ingest-token") ?? ""
+    let body = std.text.from_utf8_lossy(input.view_of())
+    if ingest != "" {
+        let _ = try ask(s, ingest.trim(), .Post, "/v1/statusline?from=${if agy { "antigravity" } else { "claude" }}", .Some(body), 400)
+    }
+    if own.is_empty() { return }
+    let cmd = std.sys.command(own[0])
+    for a in own[1..] { cmd.args.push(a.clone()) }
+    cmd.timeout_ns = 4_000_000_000
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch { _ => return }
+    let _ = try child.write_all(input.view_of())
+    child.close_stdin()
+    let out = std.sys.IoChild.close(move child) catch { _ => return }
+    let _ = try std.sys.Stdio.write_out(out.stdout)
+}

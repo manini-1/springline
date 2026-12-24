@@ -1,0 +1,87 @@
+/// Replies and their tokens, and how far each of the agents' files has been read.
+namespace headroom.server
+
+/// Stores one reply once. The same reply can come from telemetry and from the agent's own file:
+/// both use the same id, so the second only fills in what the first didn't know. A fork's copy of a
+/// reply can come first, and the original then brings the right time.
+pub fn Store.put_reply(u: headroom.Usage) needs { sql.Db } fails { sql.Error } {
+    // A lookup of its own: Blood's SQLite engine refuses a subquery inside VALUES.
+    let project = if u.project != "" || u.session == "" { u.project.clone() } else {
+        sql"SELECT project FROM session_project WHERE session = ${u.session}".scalar_opt<str>()? ?? ""
+    }
+    let _ = sql"""
+        INSERT INTO usage_event (id, source_id, at, session, model, project, input_fresh, cache_read, cache_write, output, reasoning)
+        VALUES (${u.id}, ${u.source.id()}, ${u.at}, ${u.session}, ${u.model}, $project,
+          ${u.fresh}, ${u.cache_read}, ${u.cache_write}, ${u.output}, ${u.reasoning})
+        ON CONFLICT (id) DO UPDATE SET
+          at = min(at, excluded.at), output = max(output, excluded.output), reasoning = max(reasoning, excluded.reasoning),
+          input_fresh = max(input_fresh, excluded.input_fresh), cache_read = max(cache_read, excluded.cache_read),
+          cache_write = max(cache_write, excluded.cache_write),
+          project = CASE WHEN project = '' THEN excluded.project ELSE project END,
+          model = CASE WHEN model = '' THEN excluded.model ELSE model END
+        """.exec()?
+}
+
+/// Claude Code's telemetry doesn't say which folder a session is in, but its status line does.
+pub fn Store.put_session(session: str, project: str) needs { sql.Db } fails { sql.Error } {
+    if session == "" || project == "" { return }
+    let known = sql"SELECT project FROM session_project WHERE session = $session".scalar_opt<str>()?
+    if known == .Some(project.clone()) { return }
+    let _ = sql"INSERT OR REPLACE INTO session_project (session, project) VALUES ($session, $project)".exec()?
+    let _ = sql"UPDATE usage_event SET project = $project WHERE session = $session AND project = ''".exec()?
+}
+
+@derive(sql.Row)
+pub struct CursorRow { pub path: str, pub offset: i64 = 0, pub note: str = "", pub strange: i64 = 0 }
+
+pub fn Store.cursors() -> Vec<CursorRow> needs { sql.Db } fails { sql.Error } {
+    sql"SELECT path, offset, note, strange FROM file_cursor".query_as<CursorRow>()?
+}
+
+pub fn Store.put_cursor(c: CursorRow) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"INSERT OR REPLACE INTO file_cursor (path, offset, note, strange) VALUES (${c.path}, ${c.offset}, ${c.note}, ${c.strange})".exec()?
+}
+
+@derive(sql.Row)
+priv struct SumRow { b: i64, k: str, fresh: i64, cache_write: i64, output: i64, cache_read: i64 }
+
+/// Quarter hours are the finest step that lines up with every time zone's midnight.
+priv const SLOT: i64 = 900
+
+pub fn Store.usage(from: i64, to: i64, by: headroom.GroupBy, bucket: headroom.Period, z: headroom.Zone) -> headroom.UsageReply needs { sql.Db } fails { sql.Error } {
+    let col = match by { .Model => sql.frag("model"), .Project => sql.frag("project"), .Agent => sql.frag("source_id") }
+    let rows = sql"""
+        SELECT at / $SLOT AS b, $col AS k, sum(input_fresh) AS fresh, sum(cache_write) AS cache_write,
+          sum(output) AS output, sum(cache_read) AS cache_read
+        FROM usage_event WHERE at >= $from AND at < $to GROUP BY 1, 2 ORDER BY 1
+        """.query_as<SumRow>()?
+    let out = headroom.UsageReply { from, to, by, bucket }
+    if bucket == .Hour {
+        let h = from - (from + z.offset(from)) % 3_600
+        while h < to { out.buckets.push(h); h += 3_600 }
+    } else {
+        let d = headroom.first_day(z.day(from), bucket)
+        while d <= z.day(to - 1) { out.buckets.push(z.day_start(d)); d = headroom.next_day(d, bucket) }
+    }
+    let n = out.buckets.len()
+    let index: Map<str, u64> = Map.new()
+    let b: u64 = 0
+    for r in rows {
+        let at = r.b * SLOT
+        while b + 1 < n && out.buckets[b + 1] <= at { b += 1 }
+        let g = match index.lookup(r.k) {
+            .Some(g) => g
+            .None => {
+                let g = out.groups.len()
+                index.insert(r.k.clone(), g)
+                out.groups.push(headroom.UsageGroup { key: r.k.clone() })
+                out.cells.push([headroom.Tokens {} for _ in 0..n])
+                g
+            }
+        }
+        let t = headroom.Tokens { fresh: r.fresh, cache_write: r.cache_write, output: r.output, cache_read: r.cache_read }
+        out.groups[g].sum.add(t)
+        out.cells[g][b].add(t)
+    }
+    out
+}

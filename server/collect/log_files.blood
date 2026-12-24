@@ -1,0 +1,184 @@
+/// Reading the session files of Claude Code and Codex, which hold one JSON value on each line.
+namespace headroom.server
+
+/// More replies than this are handed over in parts, so that saving them never holds up a window.
+priv const PART: u64 = 400
+/// The longest one source reads files before the next one gets its turn.
+priv const TURN: u64 = 2 * SECOND
+
+@derive(Eq) pub struct Log { pub path: str, pub len: i64, pub modified: i64 }
+
+/// What of one agent's files can't be read. Sources tells how much it is.
+struct Gaps {
+    /// Damaged packed files with their length. One is tried again when that changes.
+    damaged: Map<str, i64>
+    /// Files and folders that couldn't be opened. They are tried again at every look.
+    closed: Set<str>
+}
+
+pub fn Gaps.none() -> Gaps { Gaps { damaged: Map.new(), closed: Set.new() } }
+
+/// Notes something that couldn't be opened, unless it is simply gone.
+priv fn Gaps.couldnt_open(mut g: Gaps, path: str) needs { std.sys.Fs } {
+    if std.sys.Fs.exists(path) ?? true { let _ = g.closed.insert(path.clone()) }
+}
+
+/// Every session file under a folder. Codex packs the ones it is done with.
+priv fn list_logs(dir: str, depth: u64, mut out: Vec<Log>, mut gaps: Gaps) needs { std.sys.Fs } {
+    let entries = std.sys.Fs.list(dir) catch { _ => { gaps.couldnt_open(dir); return } }
+    let _ = gaps.closed.remove(dir)
+    for e in entries {
+        let path = "$dir/${e.name}"
+        if e.kind is .Dir {
+            if depth > 0 { list_logs(path, depth - 1, mut out, mut gaps) }
+        } else if e.name.ends_with(".jsonl") || e.name.ends_with(".jsonl.zst") {
+            let s = std.sys.Fs.stat(path) catch { _ => { gaps.couldnt_open(path); continue } }
+            out.push(Log { path, len: s.len.to_i64(), modified: s.modified.ns / 1_000_000_000 })
+        }
+    }
+}
+
+priv const CHUNK: u64 = 4 * 1024 * 1024
+priv const PACKED_CHUNK: u64 = 256 * 1024
+/// Longer lines than this are skipped. They hold pasted files, not token counts.
+priv const LINE_MAX: u64 = 64 * 1024 * 1024
+
+/// Hands over replies with how far the reading got. Only the last part moves the position on, so a
+/// stop in between reads the same replies again, and the same reply is never stored twice.
+priv fn hand_over(source: headroom.Agent, usages: Vec<headroom.Usage>, before: CursorRow, after: CursorRow, out: std.sync.Channel<Found>) {
+    let i: u64 = 0
+    while usages.len() - i > PART {
+        let _ = out.send(.Replies { source, usages: usages[i..i + PART].to_vec(), cursor: before.clone() })
+        i += PART
+    }
+    let _ = out.send(.Replies { source, usages: usages[i..].to_vec(), cursor: after.clone() })
+}
+
+/// Takes the replies out of the whole lines in `buf`, from where the last look for a line's end
+/// stopped, and counts the ones that can't be read. Returns how much of it is done with. What
+/// follows the last line's end is a line that is still being written.
+priv fn take_lines(source: headroom.Agent, mut codex: headroom.CodexFile, buf: [u8], from: u64, mut usages: Vec<headroom.Usage>, mut strange: i64) -> u64 {
+    let start: u64 = 0
+    let seen = from
+    while seen < buf.len() {
+        let end = std.bytes.find_byte(buf, seen, buf.len(), '\n')
+        if end == buf.len() { break }
+        let line = buf[start..end]
+        match if source == .Claude { claude_line(line) } else { codex_line(mut codex, line) } {
+            .Reply { usage } => usages.push(usage.clone())
+            .Strange => strange += 1
+            .Other => {}
+        }
+        start = end + 1
+        seen = start
+    }
+    if start == 0 && buf.len() > LINE_MAX { buf.len() } else { start }
+}
+
+/// Reads the new whole lines of one file and hands over the replies in it. It stops at `until`, on
+/// the steady clock, once it has got somewhere.
+pub fn read_log(source: headroom.Agent, log: Log, from: CursorRow, until: u64, out: std.sync.Channel<Found>) -> CursorRow needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let cur = CursorRow { path: log.path.clone(), offset: from.offset, note: from.note.clone(), strange: from.strange }
+    if log.len < cur.offset { cur = CursorRow { path: log.path.clone() } }
+    let codex = headroom.CodexFile.resume(cur.note)
+    let fd = std.sys.Fs.open(log.path, std.sys.OpenHow.Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let buf = std.bytes.Bytes.new()
+    while cur.offset + buf.len().to_i64() < log.len {
+        let had = buf.len()
+        let got = std.sys.Fs.read_at(fd, cur.offset.to_u64() + had, CHUNK, mut buf)?
+        if got == 0 { break }
+        let usages: Vec<headroom.Usage> = []
+        let before = cur.clone()
+        let done = take_lines(source, mut codex, buf.view_of(), had, mut usages, mut cur.strange)
+        cur.offset += done.to_i64()
+        cur.note = codex.note()
+        buf.consume(done)
+        if !usages.is_empty() || cur.offset >= log.len { hand_over(source, usages, before, cur, out) }
+        if done > 0 && std.sys.Clock.now() >= until { break }
+    }
+    cur
+}
+
+/// Reads a packed file, which never grows, in one go. Nothing when it is damaged.
+priv fn read_packed(source: headroom.Agent, log: Log, out: std.sync.Channel<Found>) -> Option<CursorRow> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let start = CursorRow { path: log.path.clone() }
+    let codex = headroom.CodexFile {}
+    let fd = std.sys.Fs.open(log.path, std.sys.OpenHow.Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let unpacker = std.compress.zstd.Decoder.with_options(std.compress.zstd.DecodeOptions { max_out: 16 * 1024 * 1024 * 1024, max_window: 128 * 1024 * 1024 })
+    let at: u64 = 0
+    let buf = std.bytes.Bytes.new()
+    let usages: Vec<headroom.Usage> = []
+    let strange: i64 = 0
+    loop {
+        let packed = std.bytes.Bytes.new()
+        let got = std.sys.Fs.read_at(fd, at, PACKED_CHUNK, mut packed)?
+        at += got
+        let plain: Vec<u8> = []
+        if got == 0 {
+            let _ = unpacker.finish_reuse(mut plain) catch { _ => return .None }
+        } else {
+            unpacker.push(packed.view_of(), mut plain) catch { _ => return .None }
+        }
+        let had = buf.len()
+        buf.push_bytes(plain)
+        let done = take_lines(source, mut codex, buf.view_of(), had, mut usages, mut strange)
+        buf.consume(done)
+        if got == 0 || out.is_closed() { break }
+    }
+    if out.is_closed() { return .Some(start) }
+    let end = CursorRow { path: log.path.clone(), offset: log.len, strange }
+    hand_over(source, usages, start, end, out)
+    .Some(end)
+}
+
+priv fn has(line: [u8], word: [u8]) -> bool { std.bytes.find(line, 0, line.len(), word) < line.len() }
+
+/// What a line of a session file is. Most hold no reply, which is normal. `Strange` is one that
+/// should hold a reply and can't be read.
+enum Line { Reply { usage: headroom.Usage }, Other, Strange }
+
+/// Reads what is new in some folders, newest first, and says how many files its turn left over.
+priv fn read_new(source: headroom.Agent, dirs: Vec<str>, mut cursors: Map<str, CursorRow>, mut gaps: Gaps, out: std.sync.Channel<Found>) -> i64 needs { std.sys.Fs, std.sys.Clock } {
+    let logs: Vec<Log> = []
+    for d in dirs { list_logs(d, 5, mut logs, mut gaps) }
+    let fresh: Vec<Log> = []
+    for log in logs {
+        let done = match cursors.lookup(log.path) { .Some(c) => c.offset, .None => -1 }
+        if done != log.len && gaps.damaged.lookup(log.path) != .Some(log.len) { fresh.push(log.clone()) }
+    }
+    for path in [k.clone() for k in gaps.damaged.keys_view()] { if !logs.any({ l => l.path == path }) { let _ = gaps.damaged.remove(path) } }
+    for path in [p.clone() for p in gaps.closed.items_view()] { if !(std.sys.Fs.exists(path) ?? true) { let _ = gaps.closed.remove(path) } }
+    fresh.sort_by { a, b => b.modified.cmp(a.modified) }
+    let until = std.sys.Clock.now() + TURN
+    for i in 0..fresh.len() {
+        let log = fresh[i]
+        if std.sys.Clock.now() >= until || out.is_closed() { return (fresh.len() - i).to_i64() }
+        if log.path.ends_with(".zst") {
+            match read_packed(source, log, out) catch { _ => { gaps.couldnt_open(log.path); continue } } {
+                .Some(next) => { cursors.insert(log.path.clone(), next.clone()) }
+                .None => { gaps.damaged.insert(log.path.clone(), log.len) }
+            }
+            let _ = gaps.closed.remove(log.path)
+            continue
+        }
+        let from = cursors.lookup(log.path) ?? CursorRow { path: log.path.clone() }
+        let next = read_log(source, log, from, until, out) catch { _ => { gaps.couldnt_open(log.path); continue } }
+        let _ = gaps.closed.remove(log.path)
+        cursors.insert(log.path.clone(), next)
+    }
+    0
+}
+
+/// What is missing from an agent's session files, in words.
+priv fn gap_text(gaps: Gaps, cursors: Map<str, CursorRow>, dirs: Vec<str>, agent: str) -> str {
+    let strange: i64 = 0
+    for c in cursors.values_view() { if c.strange > 0 && dirs.any({ d => c.path.starts_with(d) }) { strange += c.strange } }
+    let files = trouble(gaps.damaged.len() + gaps.closed.len(), "$agent session file", "$agent session files")
+    "$files ${trouble(strange.to_u64(), "line in $agent's session files", "lines in $agent's session files")}".trim().clone()
+}
+
+priv fn trouble(n: u64, one: str, many: str) -> str {
+    if n == 0 { "" } else if n == 1 { "One $one couldn't be read, so its tokens are missing." } else { "$n $many couldn't be read, so their tokens are missing." }
+}

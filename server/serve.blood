@@ -1,0 +1,89 @@
+/// The running server: its two threads, its port and what it does four times a second.
+namespace headroom.server
+
+priv const TICK_MS: u64 = 250
+
+/// Takes in what the collector found, then looks for alerts about twice a minute.
+priv layer Ticks(found: view std.sync.Channel<Found>, held: view std.sync.Shared<std.sync.Mutex<Waiting>>, wanted: view std.sync.Shared<std.sync.Mutex<Wanted>>): http.Ticker needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Stdio } {
+    let last: std.cell.Cell<u64> = std.cell.Cell.new(0u64)
+    let day: std.cell.Cell<u64> = std.cell.Cell.new(0u64)
+    fn on_tick(now_ms: u64) -> http.TickAction {
+        // For a moment only, so that a long first import never holds up a window's question.
+        let until = std.sys.Clock.now() + 60_000_000
+        let now = std.sync.Shared.with_mutex(held, { mut h => std.mem.replace(mut h, Waiting {}) })
+        let news = save_found(found, wanted, mut now, until)
+        let waits = now.batch.is_some()
+        std.sync.Shared.with_mutex(held, { mut h => { h = now.clone() } })
+        let turned = std.sync.Shared.with_mutex(wanted, { mut w => std.mem.replace(mut w.unsaved, waits) != waits })
+        if news || turned { tell_windows() }
+        if now_ms - last.get() >= 25_000 {
+            last.set(now_ms)
+            alert_now() catch { e => std.sys.Stdio.eprintln("headroom: alerts weren't checked: $e") }
+        }
+        if day.get() == 0 || now_ms - day.get() >= 86_400_000 {
+            day.set(now_ms)
+            Store.prune(std.time.wall_ns() / 1_000_000_000) catch { e => std.sys.Stdio.eprintln("headroom: old events weren't cleared: $e") }
+        }
+        let stop = false
+        std.sync.Shared.with_mutex(wanted, { mut w => stop = w.stop })
+        if stop { .Stop } else { .Continue }
+    }
+}
+
+fn alert_now() needs { sql.Db, http.SseHub, std.sys.Clock } fails { sql.Error } {
+    if http.SseHub.subscriber_count("live") == 0 { return }
+    let now = std.time.wall_ns() / 1_000_000_000
+    let n = Store.now(now)?
+    for a in due_alerts(n, Store.settings()?, local_zone(now))? {
+        let _ = http.SseHub.publish("live", http.SseFrame { event: "alert", data: std.json.encode(a) })
+    }
+}
+
+fn places_of(s: headroom.client.Site) -> Places {
+    Places { home: s.home.clone(), path: s.path.clone(), dir: s.dir.clone(), user: s.user.clone(), temp: s.temp.clone() }
+}
+
+fn serve(s: headroom.client.Site) needs { std.sys.Host, std.tasks.Tasks } fails { Stop } {
+    let t = tokens(s)?
+    let places = places_of(s)
+    let listener = http.listen(s.port) catch { _ => fail Stop { text: "port ${s.port} is taken. Is Headroom already running?" } }
+    defer std.sys.Net.close_quiet(move listener)
+    let wanted = std.sync.Shared.new_mutex<Wanted>(Wanted { go_key: Keychain.go_key() })
+    defer std.sync.Shared.release_mutex(move wanted)
+    let found = std.sync.Channel.new<Found>(64)
+    defer std.sync.Channel.release(move found)
+    let held = std.sync.Shared.new_mutex<Waiting>(Waiting {})
+    defer std.sync.Shared.release_mutex(move held)
+    try {
+        provide { sql.sqlite.Open("${s.dir}/headroom.db", .{}), http.SseHub.Memory(http.SseHubConfig {}) } {
+            let known = prepare(wanted)?
+            std.sys.Stdio.eprintln("headroom: listening on 127.0.0.1:${s.port}")
+            scope {
+                let limits = fork { watch_limits(places, wanted, found) }
+                let history = fork { watch_files(places, wanted, known, found) }
+                defer {
+                    found.close()
+                    std.tasks.Task.cancel(move limits)
+                    std.tasks.Task.cancel(move history)
+                }
+                provide { Api(t, places, wanted), Ticks(found, held, wanted), http.WorkerLane.None, http.PipeLane.None } {
+                    http.serve_exchange_on(listener, http.ServeOptions {
+                        tick_ms: .Some(TICK_MS), config: http.Config { max_body: 16 * 1024 * 1024 }
+                    })?
+                }
+            }
+        }
+    } catch {
+        Stop { text } => fail Stop { text }
+        _ => fail Stop { text: "the server couldn't go on: is ${s.dir}/headroom.db readable?" }
+    }
+}
+
+fn prepare(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> Vec<CursorRow> needs { sql.Db } fails { Stop } {
+    try {
+        let _ = sql.migrate(Store.migrations())?
+        Store.set_aside()?
+        read_switches(wanted)?
+        Store.cursors()?
+    } catch { e => fail Stop { text: "the data file couldn't be prepared: $e" } }
+}

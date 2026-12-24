@@ -1,0 +1,98 @@
+/// The only place anything is kept. Nothing here holds prompt text, an email address or an
+/// account id: the parsers never hand them over.
+namespace headroom.server
+
+/// The data file. Everything it can do hangs on this name, and `sql.Db` is the open file itself.
+pub struct Store {}
+
+pub fn Store.migrations() -> Vec<sql.Migration> {
+    [sql.Migration { version: 1, name: "first", up: """
+        CREATE TABLE source (
+          id TEXT PRIMARY KEY, name TEXT NOT NULL,
+          position INTEGER NOT NULL,
+          enabled INTEGER NOT NULL DEFAULT 0,
+          plan TEXT NOT NULL DEFAULT '',
+          last_limits INTEGER, last_tokens INTEGER,
+          error TEXT NOT NULL DEFAULT '');
+        INSERT INTO source (id, name, position) VALUES
+          ('claude', 'Claude', 1), ('codex', 'Codex', 2),
+          ('go', 'OpenCode', 3), ('agy', 'Antigravity', 4);
+
+        CREATE TABLE limit_window (
+          id TEXT PRIMARY KEY,
+          source_id TEXT NOT NULL REFERENCES source,
+          kind TEXT NOT NULL, pool TEXT NOT NULL DEFAULT '',
+          minutes INTEGER,
+          used REAL NOT NULL, resets_at INTEGER,
+          read_at INTEGER NOT NULL, origin TEXT NOT NULL);
+
+        CREATE TABLE limit_reading (
+          window_id TEXT NOT NULL REFERENCES limit_window,
+          at INTEGER NOT NULL, used REAL NOT NULL, resets_at INTEGER,
+          PRIMARY KEY (window_id, at));
+
+        CREATE TABLE usage_event (
+          id TEXT PRIMARY KEY,
+          source_id TEXT NOT NULL REFERENCES source,
+          at INTEGER NOT NULL,
+          session TEXT NOT NULL, model TEXT NOT NULL, project TEXT NOT NULL,
+          input_fresh INTEGER NOT NULL, cache_read INTEGER NOT NULL,
+          cache_write INTEGER NOT NULL, output INTEGER NOT NULL,
+          reasoning INTEGER NOT NULL);
+        CREATE INDEX usage_at ON usage_event (at);
+
+        CREATE TABLE session_project (session TEXT PRIMARY KEY, project TEXT NOT NULL);
+        CREATE TABLE file_cursor (path TEXT PRIMARY KEY, offset INTEGER NOT NULL, note TEXT NOT NULL DEFAULT '');
+        CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE alert_sent (
+          window_id TEXT NOT NULL, resets_at INTEGER NOT NULL, rule TEXT NOT NULL,
+          PRIMARY KEY (window_id, resets_at, rule));
+        """ }, sql.Migration { version: 2, name: "token errors", up: """
+        ALTER TABLE source ADD COLUMN token_error TEXT NOT NULL DEFAULT '';
+        """ }, sql.Migration { version: 3, name: "whole history", up: """
+        ALTER TABLE source ADD COLUMN first_tokens INTEGER;
+        ALTER TABLE source ADD COLUMN files_left INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE source ADD COLUMN sealed INTEGER NOT NULL DEFAULT 0;
+        UPDATE source SET first_tokens = (SELECT min(at) FROM usage_event WHERE source_id = source.id);
+        -- These two were read without what is older than 40 days or in Codex's earlier form.
+        DELETE FROM file_cursor WHERE path = 'opencode' OR path LIKE '%/.codex/%';
+        """ }, sql.Migration { version: 4, name: "figures that can't be right", up: """
+        CREATE TABLE odd_reply (
+          id TEXT PRIMARY KEY, source_id TEXT NOT NULL, at INTEGER NOT NULL,
+          session TEXT NOT NULL, model TEXT NOT NULL, project TEXT NOT NULL,
+          input_fresh INTEGER NOT NULL, cache_read INTEGER NOT NULL,
+          cache_write INTEGER NOT NULL, output INTEGER NOT NULL,
+          reasoning INTEGER NOT NULL);
+        -- Lines of a file, or rows of OpenCode's, that should be a reply and can't be read. Once
+        -- a new form is known here, a migration that drops these positions reads them again.
+        ALTER TABLE file_cursor ADD COLUMN strange INTEGER NOT NULL DEFAULT 0;
+        """ }]
+}
+
+/// Takes stored figures that can't be right out of the way, before anything adds them up. Headroom
+/// didn't check them at first, and an older one may have run since. The replies are kept, apart
+/// from the others, so that Sources can say that they are missing.
+pub fn Store.set_aside() needs { sql.Db } fails { sql.Error } {
+    sql.tx_write({ mut tx: sql.Tx =>
+        provide { sql.InTx(tx.id()) } {
+            let (first, last, most) = (headroom.EARLIEST, headroom.LATEST, headroom.MOST_TOKENS)
+            let odd = sql"""
+                at NOT BETWEEN $first AND $last OR input_fresh NOT BETWEEN 0 AND $most OR cache_read NOT BETWEEN 0 AND $most
+                OR cache_write NOT BETWEEN 0 AND $most OR output NOT BETWEEN 0 AND $most OR reasoning NOT BETWEEN 0 AND $most
+                """
+            let moved = sql"INSERT OR REPLACE INTO odd_reply SELECT * FROM usage_event WHERE $odd".exec()?
+            if moved > 0 {
+                let _ = sql"DELETE FROM usage_event WHERE id IN (SELECT id FROM odd_reply)".exec()?
+                let _ = sql"""
+                    UPDATE source SET first_tokens = (SELECT min(at) FROM usage_event WHERE source_id = source.id),
+                      last_tokens = (SELECT max(at) FROM usage_event WHERE source_id = source.id)
+                    """.exec()?
+            }
+            // A limit without a reset time is one whose reset isn't known.
+            let _ = sql"UPDATE limit_window SET resets_at = NULL WHERE resets_at NOT BETWEEN $first AND $last".exec()?
+            let _ = sql"UPDATE limit_reading SET resets_at = NULL WHERE resets_at NOT BETWEEN $first AND $last".exec()?
+            let _ = sql"DELETE FROM limit_reading WHERE window_id IN (SELECT id FROM limit_window WHERE minutes NOT BETWEEN 1 AND ${headroom.LONGEST_WINDOW})".exec()?
+            let _ = sql"DELETE FROM limit_window WHERE minutes NOT BETWEEN 1 AND ${headroom.LONGEST_WINDOW}".exec()?
+        }
+    })?
+}

@@ -1,0 +1,64 @@
+/// The agents as rows: which are on, what is wrong with them and how far back they go.
+namespace headroom.server
+
+@derive(sql.Row)
+pub struct SourceRow {
+    pub id: str
+    pub name: str
+    pub enabled: bool
+    pub plan: str
+    pub last_limits: Option<i64>
+    pub last_tokens: Option<i64>
+    /// Why the limits couldn't be read.
+    pub error: str
+    /// Why some tokens couldn't be read.
+    pub token_error: str
+    /// When the oldest stored reply was.
+    pub first_tokens: Option<i64>
+    pub files_left: i64
+    pub sealed: i64
+    /// Stored replies that were set aside, because their figures can't be right.
+    pub odd: i64
+}
+
+/// The agent a row is about.
+pub fn SourceRow.agent(s: SourceRow) -> headroom.Agent fails { sql.Error } { headroom.Agent.from_id(s.id) ?? fail sql.Error.Decode }
+
+pub fn Store.sources() -> Vec<SourceRow> needs { sql.Db } fails { sql.Error } {
+    sql"SELECT id, name, enabled, plan, last_limits, last_tokens, error, token_error, first_tokens, files_left, sealed, (SELECT count(*) FROM odd_reply o WHERE o.source_id = source.id) AS odd FROM source ORDER BY position".query_as<SourceRow>()?
+}
+
+pub fn Store.enabled(source: headroom.Agent) -> bool needs { sql.Db } fails { sql.Error } {
+    (sql"SELECT enabled FROM source WHERE id = ${source.id()}".scalar_opt<i64>()? ?? 0) != 0
+}
+
+pub fn Store.set_enabled(source: headroom.Agent, on: bool) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"UPDATE source SET enabled = $on, error = '', token_error = '', files_left = 0 WHERE id = ${source.id()}".exec()?
+}
+
+pub fn Store.set_error(source: headroom.Agent, text: str) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"UPDATE source SET error = $text WHERE id = ${source.id()}".exec()?
+}
+
+pub fn Store.set_token_error(source: headroom.Agent, text: str) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"UPDATE source SET token_error = $text WHERE id = ${source.id()}".exec()?
+}
+
+pub fn Store.set_past(source: headroom.Agent, left: i64, sealed: i64) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"UPDATE source SET files_left = $left, sealed = $sealed WHERE id = ${source.id()}".exec()?
+}
+
+pub fn Store.set_plan(source: headroom.Agent, plan: str) needs { sql.Db } fails { sql.Error } {
+    if plan != "" { let _ = sql"UPDATE source SET plan = $plan WHERE id = ${source.id()}".exec()? }
+}
+
+pub fn Store.touch_tokens(source: headroom.Agent, first: i64, last: i64) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"UPDATE source SET last_tokens = max(coalesce(last_tokens, 0), $last), first_tokens = min(coalesce(first_tokens, $first), $first) WHERE id = ${source.id()}".exec()?
+}
+
+/// The time of the oldest reply of all.
+pub fn Store.first_reply() -> Option<i64> needs { sql.Db } fails { sql.Error } {
+    let first: Option<i64> = .None
+    for s in Store.sources()? { if s.first_tokens is .Some(at) { first = .Some(std.num.min(first ?? at, at)) } }
+    first
+}
