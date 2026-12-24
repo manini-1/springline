@@ -1,0 +1,290 @@
+namespace headroom
+
+pub const PORT: u16 = 4777
+
+const HELP: str = """
+    headroom now [--json]             what's left on every plan
+    headroom usage [DAYS] [BY]        tokens by agent, model or project
+    headroom sources [ID on|off]      what is being read
+    headroom key                      save an OpenCode Go key, read from standard input
+    headroom connect ID               the lines an agent's settings need
+    headroom serve                    run the server
+    headroom statusline [--from antigravity] [-- YOUR COMMAND]
+                                      for an agent's status line setting
+    """
+
+struct Stop { text: str }
+
+/// Where everything lives. `HEADROOM_HOME` moves it, and `HEADROOM_PORT` moves the address.
+struct Site { home: str, dir: str, port: u16, path: str }
+
+fn site() -> Site needs { std.sys.Env } {
+    let home = std.sys.Env.var("HOME") ?? "/"
+    let port = try { std.num.parse_u64(std.sys.Env.var("HEADROOM_PORT") ?? "4777")? } catch { _ => 4777 }
+    Site {
+        dir: std.sys.Env.var("HEADROOM_HOME") ?? "$home/.headroom"
+        port: port.to_u16(), path: std.sys.Env.var("PATH") ?? "", home
+    }
+}
+
+fn new_token() -> str needs { std.sys.Random } fails { std.os.Errno } {
+    let raw = std.sys.Random.bytes(32)?
+    let digits = "0123456789abcdef"
+    let out = ""
+    for b in raw { out.push(digits[(b >> 4).to_u64()..(b >> 4).to_u64() + 1]); out.push(digits[(b & 15).to_u64()..(b & 15).to_u64() + 1]) }
+    out
+}
+
+/// Reads a token file, making it on first use. Only this user can open it.
+fn token(s: Site, name: str) -> str needs { std.sys.Fs, std.sys.Random } fails { Stop } {
+    let path = "${s.dir}/$name"
+    let held = std.sys.Fs.read_text(path) ?? ""
+    if held.trim() != "" { return held.trim() }
+    try {
+        let t = new_token()?
+        let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path), std.sys.OpenHow.Truncate, 384)?
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.write_all(fd, t)?
+        t
+    } catch { _ => fail Stop { text: "couldn't write $path" } }
+}
+
+fn tokens(s: Site) -> api.Tokens needs { std.sys.Fs, std.sys.Random } fails { Stop } {
+    if !(std.sys.Fs.exists(s.dir) ?? false) {
+        std.sys.Fs.create_dir_mode(s.dir, 448) catch { _ => fail Stop { text: "couldn't make ${s.dir}" } }
+    }
+    api.Tokens { client: token(s, "client-token")?, ingest: token(s, "ingest-token")? }
+}
+
+// Server -----------------------------------------------------------------------------------
+
+priv const TICK_MS: u64 = 250
+
+/// Takes in what the collector found, then looks for alerts about twice a minute.
+priv layer Ticks(found: view std.sync.Channel<collect.Found>): http.Ticker needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Stdio } {
+    let last: std.cell.Cell<u64> = std.cell.Cell.new(0u64)
+    let day: std.cell.Cell<u64> = std.cell.Cell.new(0u64)
+    fn on_tick(now_ms: u64) -> http.TickAction {
+        let news = false
+        // For a moment only, so that a long first import never holds up a window's question.
+        let until = std.sys.Clock.now() + 60_000_000
+        while std.sys.Clock.now() < until {
+            match found.try_recv() {
+                .Ok(f) => { if api.absorb(f) catch { e => { std.sys.Stdio.eprintln("headroom: a batch wasn't saved: $e"); false } } { news = true } }
+                .Err(_) => break
+            }
+        }
+        if news { api.changed() }
+        if now_ms - last.get() >= 25_000 {
+            last.set(now_ms)
+            let _ = try alert_now()
+        }
+        if day.get() == 0 || now_ms - day.get() >= 86_400_000 {
+            day.set(now_ms)
+            let _ = try store.prune(std.time.wall_ns() / 1_000_000_000)
+        }
+        .Continue
+    }
+}
+
+fn alert_now() needs { sql.Db, http.SseHub, std.sys.Clock } fails { sql.Error } {
+    if http.SseHub.subscriber_count("live") == 0 { return }
+    let now = std.time.wall_ns() / 1_000_000_000
+    let n = store.now(now)?
+    for a in alerts.due(n, store.settings()?, api.zone(now))? {
+        let _ = http.SseHub.publish("live", http.SseFrame { event: "alert", data: std.json.encode(a) })
+    }
+}
+
+fn serve(s: Site) needs { std.sys.Host, std.tasks.Tasks } fails { Stop } {
+    let t = tokens(s)?
+    let places = collect.Places { home: s.home.clone(), path: s.path.clone() }
+    let listener = http.listen(s.port) catch { _ => fail Stop { text: "port ${s.port} is taken. Is Headroom already running?" } }
+    defer std.sys.Net.close_quiet(move listener)
+    let wanted = std.sync.Shared.new_mutex<collect.Wanted>(collect.Wanted { go_key: secret.go_key() })
+    defer std.sync.Shared.release_mutex(move wanted)
+    let found = std.sync.Channel.new<collect.Found>(64)
+    defer std.sync.Channel.release(move found)
+    try {
+        provide { sql.sqlite.Open("${s.dir}/headroom.db", .{}), http.SseHub.Memory(http.SseHubConfig {}) } {
+            let known = prepare(wanted)?
+            std.sys.Stdio.eprintln("headroom: listening on 127.0.0.1:${s.port}")
+            scope {
+                let limits = fork { collect.limits(places, wanted, found) }
+                let history = fork { collect.history(places, wanted, known, found) }
+                defer {
+                    found.close()
+                    std.tasks.Task.cancel(move limits)
+                    std.tasks.Task.cancel(move history)
+                }
+                provide { api.Api(t, places, wanted), Ticks(found), http.WorkerLane.None, http.PipeLane.None } {
+                    http.serve_exchange_on(listener, http.ServeOptions {
+                        tick_ms: .Some(TICK_MS), config: http.Config { max_body: 16 * 1024 * 1024 }
+                    })?
+                }
+            }
+        }
+    } catch {
+        Stop { text } => fail Stop { text }
+        _ => fail Stop { text: "the server couldn't go on: is ${s.dir}/headroom.db readable?" }
+    }
+}
+
+fn prepare(wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>) -> Vec<store.CursorRow> needs { sql.Db } fails { Stop } {
+    try {
+        let _ = sql.migrate(store.migrations())?
+        api.want(wanted)?
+        store.cursors()?
+    } catch { e => fail Stop { text: "the data file couldn't be prepared: $e" } }
+}
+
+// Clients ----------------------------------------------------------------------------------
+
+/// Asks the server. The answer is the body, or a reason in words.
+fn call(s: Site, token: str, method: http.Method, path: str, body: Option<str>, ms: u64) -> str needs { http.Client } fails { Stop } {
+    let down = "the server isn't running. Open the Headroom app, or run: headroom serve"
+    let r = http.ClientRequest.new(method, "http://127.0.0.1:${s.port}$path").with_timeout(http.ClientTimeout { connect_ms: ms, headers_ms: ms, total_ms: ms })
+    let req = r.with_bearer(token) catch { _ => fail Stop { text: "the token file is damaged" } }
+    if body is .Some(b) { req = req.with_json_body(b) }
+    let res = http.Client.execute(req) catch { _ => fail Stop { text: down.clone() } }
+    let text = std.text.from_utf8_lossy(res.body)
+    if res.status >= 300 { fail Stop { text: "the server answered ${res.status}: $text" } }
+    text
+}
+
+fn bar(used: f64) -> str {
+    let out = ""
+    let full = (used / 5.0 + 0.5).to_u64()
+    for i in 0..20u64 { out.push(if i < full { "█" } else { "░" }) }
+    out
+}
+
+fn pad(s: str, n: u64) -> str {
+    let out = s.clone()
+    let width: u64 = 0
+    for _ in s.chars() { width += 1 }
+    while width < n { out.push(" "); width += 1 }
+    out
+}
+
+fn show_now(s: Site, json: bool) -> str needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Clock } fails { Stop } {
+    let text = call(s, tokens(s)?.client, .Get, "/v1/now", .None, 3_000)?
+    if json { return "$text\n" }
+    let n = std.json.decode<hr.Now>(text) catch { _ => fail Stop { text: "the server's answer wasn't understood" } }
+    let z = api.zone(n.at)
+    let (a, b) = n.say(z)
+    let out = "$a\n$b\n"
+    for p in n.plans {
+        out.push("\n${p.name}${if p.plan == "" { "" } else { "  ${p.plan}" }}")
+        if p.read_at is .Some(at) { out.push("  (${if p.origin == "pushed" { "from its last reply" } else { "asked" }} ${hr.ago_text(n.at - at)})") }
+        out.push("\n")
+        if p.error != "" { out.push("  ${p.error}\n") }
+        if p.limits.is_empty() && p.error == "" { out.push("  No limits read yet\n") }
+        for l in p.limits {
+            let pool = hr.pool_text(l.pool)
+            let name = if pool == "" { hr.kind_text(l.kind) } else { "$pool ${hr.kind_text(l.kind).lower()}" }
+            out.push("  ${pad(name, 24)}${bar(l.used)} ${pad(hr.percent_text(l.used), 5)} ${l.when(z, n.at)}\n")
+        }
+    }
+    out
+}
+
+fn show_usage(s: Site, days: i64, by: str) -> str needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Clock } fails { Stop } {
+    let now = std.time.wall_ns() / 1_000_000_000
+    let z = api.zone(now)
+    let from = z.day_start(z.day(now) - days + 1)
+    let text = call(s, tokens(s)?.client, .Get, "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=day", .None, 10_000)?
+    let u = std.json.decode<hr.UsageReply>(text) catch { _ => fail Stop { text: "the server's answer wasn't understood" } }
+    let r = u.top(12, false)
+    let out = "${pad("", 34)}${pad("fresh", 9)}${pad("written", 9)}${pad("output", 9)}cache reads\n"
+    for g in r.groups {
+        let name = if g.key == "" { "unknown" } else { g.key.clone() }
+        out.push("${pad(name, 34)}${pad(hr.num_text(g.sum.fresh), 9)}${pad(hr.num_text(g.sum.cache_write), 9)}${pad(hr.num_text(g.sum.output), 9)}${hr.num_text(g.sum.cache_read)}\n")
+    }
+    out
+}
+
+fn show_sources(s: Site) -> str needs { http.Client, std.sys.Fs, std.sys.Random } fails { Stop } {
+    let list = std.json.decode<Vec<hr.SourceInfo>>(call(s, tokens(s)?.client, .Get, "/v1/sources", .None, 3_000)?) catch { _ => fail Stop { text: "the server's answer wasn't understood" } }
+    let out = ""
+    for x in list {
+        let state = if !x.found { "not on this Mac" } else if x.enabled { "on" } else { "off" }
+        out.push("${pad(x.id, 8)}${pad(x.name, 14)}${pad(state, 17)}${x.error}\n")
+    }
+    out
+}
+
+/// The status line command: hands the agent's numbers over, then prints what your own status line
+/// would have printed. It must never slow the agent down or show an error in it.
+fn statusline(s: Site, args: Vec<str>) needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Stdio } fails { Stop } {
+    let agy = false
+    let own: Vec<str> = []
+    let rest = false
+    for i in 0..args.len() {
+        if rest { own.push(args[i].clone()) }
+        else if args[i] == "--" { rest = true }
+        else if args[i] == "antigravity" { agy = true }
+        else if args[i] != "--from" && args[i] != "claude" { fail Stop { text: "statusline doesn't know ${args[i]}" } }
+    }
+    let input = std.bytes.Bytes.new()
+    while (std.sys.Stdio.read_in(mut input) ?? 0) > 0 {}
+    let ingest = std.sys.Fs.read_text("${s.dir}/ingest-token") ?? ""
+    let body = std.text.from_utf8_lossy(input.view_of())
+    if ingest != "" {
+        let _ = try call(s, ingest.trim(), .Post, "/v1/statusline?from=${if agy { "antigravity" } else { "claude" }}", .Some(body), 400)
+    }
+    if own.is_empty() { return }
+    let cmd = std.sys.command(own[0])
+    for a in own[1..] { cmd.args.push(a.clone()) }
+    cmd.timeout_ns = 4_000_000_000
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch { _ => return }
+    let _ = try child.write_all(input.view_of())
+    child.close_stdin()
+    let out = std.sys.IoChild.close(move child) catch { _ => return }
+    let _ = try std.sys.Stdio.write_out(out.stdout)
+}
+
+fn run(s: Site, args: Vec<str>) -> str needs { std.sys.Host, http.Client, std.tasks.Tasks } fails { Stop } {
+    let verb = if args.is_empty() { "now" } else { args[0].clone() }
+    match verb {
+        "now" => show_now(s, args.contains("--json"))?
+        "usage" => {
+            let days = if args.len() > 1 { std.num.parse_i64(args[1]) catch { _ => fail Stop { text: "how many days? For example: headroom usage 7 model" } } } else { 7 }
+            show_usage(s, std.num.clamp(days, 1, 365), if args.len() > 2 { args[2].clone() } else { "agent" })?
+        }
+        "sources" => {
+            if args.len() > 2 {
+                let _ = call(s, tokens(s)?.client, .Patch, "/v1/sources/${args[1]}", .Some("{\"enabled\":${args[2] == "on"}}"), 5_000)?
+            }
+            show_sources(s)?
+        }
+        "key" => {
+            let b = std.bytes.Bytes.new()
+            while (std.sys.Stdio.read_in(mut b) ?? 0) > 0 {}
+            let key = std.text.from_utf8_lossy(b.view_of())
+            let _ = call(s, tokens(s)?.client, .Patch, "/v1/sources/go", .Some(std.json.encode(hr.SourcePatch { key: .Some(key.trim()) })), 15_000)?
+            "Saved in Keychain.\n"
+        }
+        "connect" => {
+            let id = if args.len() > 1 { args[1].clone() } else { "" }
+            let file = hr.settings_file(id)
+            let own = hr.own_status_line(std.sys.Fs.read_text("${s.home}${if file == "" { "" } else { file[1..] }}") ?? "")
+            let program = std.sys.Process.self_path() ?? "headroom"
+            let lines = hr.connect_text(id, hr.status_command(program, id, own), tokens(s)?.ingest, s.port.to_i64()) ?? fail Stop { text: "connect which agent? claude, codex or agy" }
+            std.sys.Stdio.eprintln("Add this to $file:")
+            lines
+        }
+        "serve" => { serve(s)?; "" }
+        "statusline" => { statusline(s, args[1..].to_vec())?; "" }
+        _ => HELP.clone()
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    provide { std.tasks.PoolTasks, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }) } {
+        try { std.sys.Stdio.write_out(run(site(), std.os.args())?)?; 0 } catch {
+            Stop { text } => { std.sys.Stdio.eprintln("headroom: $text"); 1 }
+            _ => 1
+        }
+    }
+}

@@ -1,0 +1,71 @@
+namespace store
+
+const T: i64 = 1_798_024_800
+
+priv fn reading(used: f64, at: i64) -> hr.Reading {
+    hr.Reading { source: "codex", kind: "five_hour", minutes: .Some(300), used, resets_at: .Some(T + 9_600), at, origin: "asked" }
+}
+
+priv fn reply(id: str, at: i64, project: str = "") -> hr.Usage {
+    hr.Usage { id: id.clone(), source: "claude", at, session: "s1", model: "opus", project: project.clone(), fresh: 10, cache_write: 20, output: 5, cache_read: 100 }
+}
+
+test "a repeated reading refreshes its age without growing the history" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
+        assert store.put_reading(reading(40.0, T))?
+        assert !store.put_reading(reading(40.0, T + 60))?
+        assert store.put_reading(reading(41.0, T + 90))?
+        assert sql"SELECT count(*) FROM limit_reading".scalar<i64>()? == 2
+        store.set_enabled("codex", true)?
+        let n = store.now(T + 100)?
+        assert n.plans.len() == 1 && n.plans[0].read_at == .Some(T + 90)
+        assert n.plans[0].limits[0].points.len() == 2 && n.plans[0].limits[0].used == 41.0
+    }
+}
+
+test "one reply seen twice is counted once and gains its project" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
+        store.put_usage(reply("claude:req_1", T))?
+        store.put_usage(reply("claude:req_1", T, "storefront"))?
+        let u = store.usage(T - 86_400, T + 1, "project", "day", hr.Zone.fixed(0))?
+        assert u.groups.len() == 1 && u.groups[0].key == "storefront"
+        assert u.groups[0].sum.new_total() == 35 && u.groups[0].sum.cache_read == 100
+    }
+}
+
+test "a session's folder reaches replies stored before it was known" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
+        store.put_usage(reply("claude:req_1", T))?
+        store.put_session("s1", "billing-api")?
+        store.put_usage(reply("claude:req_2", T + 5))?
+        assert sql"SELECT count(*) FROM usage_event WHERE project = 'billing-api'".scalar<i64>()? == 2
+    }
+}
+
+test "usage falls in the reader's own day" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
+        // 23:30 UTC on 23 December is already 24 December at UTC+3.
+        let late = T - T % 86_400 + 84_600
+        store.put_usage(reply("a", late))?
+        let there = store.usage(late - 86_400, late + 86_400, "agent", "day", hr.Zone.fixed(10_800))?
+        let day: u64 = 0
+        for b in 0..there.buckets.len() { if there.cells[0][b].output == 5 { assert there.buckets[b] == late + 1_800 - 10_800; day += 1 } }
+        assert day == 1
+    }
+}
+
+test "an alert is sent once until the limit resets, even when the reset time wanders" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
+        assert store.first_alert("codex/five_hour", T, "dry")?
+        assert !store.first_alert("codex/five_hour", T + 2, "dry")?
+        assert store.first_alert("codex/five_hour", T + 18_000, "dry")?
+    }
+}
+
+test "limits a plan no longer has are dropped" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
+        let _ = store.put_reading(reading(40.0, T))?
+        store.keep_windows("codex", ["codex/monthly"])?
+        assert sql"SELECT count(*) FROM limit_window".scalar<i64>()? == 0
+    }
+}

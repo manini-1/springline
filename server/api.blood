@@ -1,0 +1,230 @@
+/// The HTTP side. One thread runs this and owns the database.
+namespace api
+
+priv const R_NOW: u32 = 1
+priv const R_USAGE: u32 = 2
+priv const R_STREAM: u32 = 3
+priv const R_SOURCES: u32 = 4
+priv const R_SOURCE: u32 = 5
+priv const R_LOGS: u32 = 6
+priv const R_STATUS: u32 = 7
+priv const R_SETTINGS: u32 = 8
+priv const R_PUT_SETTINGS: u32 = 9
+priv const R_REFRESH: u32 = 10
+
+/// `client` opens everything. `ingest` sits in agents' settings files and can only add events.
+pub struct Tokens { pub client: str, pub ingest: str }
+
+pub struct Shared {
+    pub wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>
+}
+
+priv fn now_s() -> i64 needs { std.sys.Clock } { std.time.wall_ns() / 1_000_000_000 }
+
+/// The Mac's own offset from UTC at a moment.
+priv fn offset_at(at: i64) -> i64 needs { std.sys.Clock } {
+    let t = std.time.Timestamp { ns: at * 1_000_000_000 }
+    let d = std.time.local(t) ?? return 0
+    let days = std.time.days_from_civil(d.date)
+    let secs = d.time.hour.to_i64() * 3_600 + d.time.minute.to_i64() * 60 + d.time.second.to_i64()
+    days * 86_400 + secs - at
+}
+
+pub fn zone(now: i64) -> hr.Zone needs { std.sys.Clock } { hr.Zone.scan(now, { at => offset_at(at) }) }
+
+priv fn oops() -> http.Response { http.Response.error_json(500, "store", "The data file couldn't be read") }
+
+priv fn query(req: http.Request, key: str) -> Option<str> {
+    let q = std.text.from_utf8_slice(req.query()) ?? return .None
+    for pair in q.split("&") {
+        let eq = pair.find("=") ?? continue
+        if pair[0..eq] == key { return .Some(pair[eq + 1..].clone()) }
+    }
+    .None
+}
+
+priv fn int(s: Option<str>, or: i64) -> i64 {
+    let t = s ?? return or
+    std.num.parse_i64(t) catch { _ => or }
+}
+
+pub layer Api(tokens: view Tokens, places: view collect.Places, wanted: view std.sync.Shared<std.sync.Mutex<collect.Wanted>>): http.Exchange
+    needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Fs, std.sys.Process } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/v1/now", R_NOW)?
+        b.add(.Get, "/v1/usage", R_USAGE)?
+        b.add_stream(.Get, "/v1/stream", R_STREAM)?
+        b.add(.Get, "/v1/sources", R_SOURCES)?
+        b.add(.Patch, "/v1/sources/{id}", R_SOURCE)?
+        b.add(.Get, "/v1/settings", R_SETTINGS)?
+        b.add(.Put, "/v1/settings", R_PUT_SETTINGS)?
+        b.add(.Post, "/v1/refresh", R_REFRESH)?
+        b.add(.Post, "/v1/logs", R_LOGS)?
+        b.add(.Post, "/v1/statusline", R_STATUS)?
+    }
+
+    fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        if http.unmatched_response(req) is .Some(answer) { return .Reply(answer) }
+        let given = req.bearer() ?? ""
+        let route = req.route_id()
+        let adds = route == R_LOGS || route == R_STATUS
+        let allowed = same(given, tokens.client) || (adds && same(given, tokens.ingest))
+        if !allowed { return .Reply(http.Response.error_json(401, "token", "This needs Headroom's token")) }
+        if route == R_STREAM {
+            let _ = http.SseHub.subscribe(meta.conn_id, "live")
+            return .Sse { head: http.ResponseHead.sse(), config: http.SseConfig { heartbeat_ms: 20_000 } }
+        }
+        .Reply(answer(route, req, places, wanted) catch { _ => oops() })
+    }
+}
+
+/// Compares without stopping at the first difference, so timing gives nothing away.
+priv fn same(a: str, b: str) -> bool { b != "" && a.len() == b.len() && std.crypto.ct_eq(a, b) }
+
+priv fn answer(route: u32, req: http.Request, places: collect.Places, wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>) -> http.Response
+    needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Fs, std.sys.Process } fails { sql.Error } {
+    let now = now_s()
+    match route {
+        R_NOW => http.Response.json(200, store.now(now)?)
+        R_USAGE => {
+            let from = int(query(req, "from"), now - 7 * 86_400)
+            let to = std.num.min(int(query(req, "to"), now + 1), now + 86_400)
+            if from >= to || to - from > 400 * 86_400 { return http.Response.error_json(400, "range", "from must be before to, and at most 400 days back") }
+            let by = query(req, "by") ?? "agent"
+            let bucket = query(req, "bucket") ?? (if to - from <= 90_000 { "hour" } else { "day" })
+            if bucket == "hour" && to - from > 40 * 86_400 { return http.Response.error_json(400, "range", "Hours go back 40 days at most") }
+            http.Response.json(200, store.usage(from, to, by, bucket, api.zone(now))?)
+        }
+        R_SOURCES => http.Response.json(200, api.sources(places)?)
+        R_SOURCE => patch_source(req, places, wanted)?
+        R_SETTINGS => http.Response.json(200, store.settings()?)
+        R_PUT_SETTINGS => {
+            let s = std.json.decode_bytes<hr.Settings>(req.body_bytes()) catch { _ => return bad_json() }
+            store.put_settings(s)?
+            api.changed()
+            http.Response.json(200, s)
+        }
+        R_REFRESH => {
+            std.sync.Shared.with_mutex(wanted, { mut w => w.refreshes += 1 })
+            http.Response.no_content()
+        }
+        R_LOGS => {
+            let logs = hr.parse_logs(req.body_bytes()) catch { _ => return bad_json() }
+            for u in logs.usages {
+                if !store.enabled(u.source)? { continue }
+                store.put_usage(u)?
+                store.touch_tokens(u.source, u.at)?
+            }
+            if logs.plan != "" { store.set_plan("claude", logs.plan)? }
+            if !logs.usages.is_empty() { api.changed() }
+            http.Response.ok("{}").with_content_type("application/json")
+        }
+        R_STATUS => {
+            let agy = (query(req, "from") ?? "claude") == "antigravity"
+            let source = if agy { "agy" } else { "claude" }
+            let s = try {
+                if agy { hr.parse_antigravity_status(req.body_bytes(), now)? } else { hr.parse_claude_status(req.body_bytes(), now)? }
+            } catch { _ => return bad_json() }
+            if !store.enabled(source)? { return http.Response.no_content() }
+            take_status(source, s, now)?
+            http.Response.no_content()
+        }
+        _ => http.Response.status_json(404)
+    }
+}
+
+priv fn bad_json() -> http.Response { http.Response.error_json(400, "json", "The body isn't the expected JSON") }
+
+priv fn take_status(source: str, s: hr.Status, now: i64) needs { sql.Db, http.SseHub } fails { sql.Error } {
+    let news = false
+    for r in s.readings { if store.put_reading(r)? { news = true } }
+    store.set_plan(source, s.plan)?
+    store.put_session(s.session, s.project)?
+    if s.usage is .Some(u) {
+        store.put_usage(u)?
+        store.touch_tokens(source, now)?
+        news = true
+    }
+    if news { api.changed() }
+}
+
+/// Tells every open window that something is new. They ask for what they show.
+pub fn changed() needs { http.SseHub } { let _ = http.SseHub.publish("live", http.SseFrame { event: "changed", data: "{}" }) }
+
+priv fn patch_source(req: http.Request, places: collect.Places, wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>) -> http.Response
+    needs { sql.Db, http.SseHub, std.sys.Fs, std.sys.Process, std.sys.Clock } fails { sql.Error } {
+    let id = req.param(0) ?? ""
+    if id != "claude" && id != "codex" && id != "go" && id != "agy" { return http.Response.status_json(404) }
+    let p = std.json.decode_bytes<hr.SourcePatch>(req.body_bytes()) catch { _ => return bad_json() }
+    if p.enabled.is_none() && p.key.is_none() { return http.Response.error_json(400, "empty", "Send enabled, key or both") }
+    if p.enabled is .Some(on) { store.set_enabled(id, on)? }
+    if p.key is .Some(key) {
+        if id != "go" { return http.Response.error_json(400, "key", "Only OpenCode Go takes a key") }
+        if !secret.put_go_key(key.trim()) { return http.Response.error_json(500, "keychain", "Keychain didn't take the key") }
+        std.sync.Shared.with_mutex(wanted, { mut w => w.go_key = key.trim() })
+    }
+    api.want(wanted)?
+    api.changed()
+    http.Response.json(200, api.sources(places)?)
+}
+
+/// Copies the switches to the collector's side and asks it to look again.
+pub fn want(wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>) needs { sql.Db } fails { sql.Error } {
+    let claude = store.enabled("claude")?
+    let codex = store.enabled("codex")?
+    let go = store.enabled("go")?
+    std.sync.Shared.with_mutex(wanted, { mut w =>
+        w.claude = claude
+        w.codex = codex
+        w.go = go
+        w.refreshes += 1
+    })
+}
+
+pub fn sources(places: collect.Places) -> Vec<hr.SourceInfo> needs { sql.Db, std.sys.Fs, std.sys.Process } fails { sql.Error } {
+    let out: Vec<hr.SourceInfo> = []
+    for s in store.sources()? {
+        let (limits, tokens) = match s.id {
+            "go" => ("official", "local")
+            "agy" => ("official", "partial")
+            _ => ("official", "official")
+        }
+        let last: Option<i64> = if s.last_limits is .None { s.last_tokens } else { .Some(std.num.max(s.last_limits ?? 0, s.last_tokens ?? 0)) }
+        out.push(hr.SourceInfo {
+            id: s.id.clone(), name: s.name.clone(), enabled: s.enabled, found: collect.found(places, s.id)
+            last_seen: last, last_limits: s.last_limits, last_tokens: s.last_tokens, limits, tokens
+            error: s.error.clone(), has_key: s.id == "go" && secret.has_go_key()
+        })
+    }
+    out
+}
+
+/// Takes in what the collector found. Each batch and its reading position are saved together, so
+/// a stop in between can neither lose replies nor count them twice.
+pub fn absorb(f: collect.Found) -> bool needs { sql.Db } fails { sql.Error } {
+    match f {
+        .Limits { source, plan, readings } => {
+            if !store.enabled(source)? { return false }
+            let news = false
+            for r in readings { if store.put_reading(r)? { news = true } }
+            store.set_plan(source, plan)?
+            store.keep_windows(source, [r.window_id() for r in readings])?
+            news
+        }
+        .Trouble { source, text } => { store.set_error(source, text)?; true }
+        .Replies { source, usages, cursor } => {
+            sql.tx_write({ mut tx: sql.Tx =>
+                provide { sql.InTx(tx.id()) } {
+                    let newest: i64 = 0
+                    for u in usages {
+                        store.put_usage(u)?
+                        newest = std.num.max(newest, u.at)
+                    }
+                    if newest > 0 { store.touch_tokens(source, newest)? }
+                    store.put_cursor(cursor)?
+                }
+            })?
+            !usages.is_empty()
+        }
+    }
+}

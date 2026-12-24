@@ -1,0 +1,293 @@
+namespace store
+
+/// The only place anything is kept. Nothing here holds prompt text, an email address or an
+/// account id: the parsers never hand them over.
+pub fn migrations() -> Vec<sql.Migration> {
+    [sql.Migration { version: 1, name: "first", up: """
+        CREATE TABLE source (
+          id TEXT PRIMARY KEY, name TEXT NOT NULL,
+          position INTEGER NOT NULL,
+          enabled INTEGER NOT NULL DEFAULT 0,
+          plan TEXT NOT NULL DEFAULT '',
+          last_limits INTEGER, last_tokens INTEGER,
+          error TEXT NOT NULL DEFAULT '');
+        INSERT INTO source (id, name, position) VALUES
+          ('claude', 'Claude', 1), ('codex', 'Codex', 2),
+          ('go', 'OpenCode', 3), ('agy', 'Antigravity', 4);
+
+        CREATE TABLE limit_window (
+          id TEXT PRIMARY KEY,
+          source_id TEXT NOT NULL REFERENCES source,
+          kind TEXT NOT NULL, pool TEXT NOT NULL DEFAULT '',
+          minutes INTEGER,
+          used REAL NOT NULL, resets_at INTEGER,
+          read_at INTEGER NOT NULL, origin TEXT NOT NULL);
+
+        CREATE TABLE limit_reading (
+          window_id TEXT NOT NULL REFERENCES limit_window,
+          at INTEGER NOT NULL, used REAL NOT NULL, resets_at INTEGER,
+          PRIMARY KEY (window_id, at));
+
+        CREATE TABLE usage_event (
+          id TEXT PRIMARY KEY,
+          source_id TEXT NOT NULL REFERENCES source,
+          at INTEGER NOT NULL,
+          session TEXT NOT NULL, model TEXT NOT NULL, project TEXT NOT NULL,
+          input_fresh INTEGER NOT NULL, cache_read INTEGER NOT NULL,
+          cache_write INTEGER NOT NULL, output INTEGER NOT NULL,
+          reasoning INTEGER NOT NULL);
+        CREATE INDEX usage_at ON usage_event (at);
+
+        CREATE TABLE session_project (session TEXT PRIMARY KEY, project TEXT NOT NULL);
+        CREATE TABLE file_cursor (path TEXT PRIMARY KEY, offset INTEGER NOT NULL, note TEXT NOT NULL DEFAULT '');
+        CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE alert_sent (
+          window_id TEXT NOT NULL, resets_at INTEGER NOT NULL, rule TEXT NOT NULL,
+          PRIMARY KEY (window_id, resets_at, rule));
+        """ }]
+}
+
+@derive(sql.Row)
+pub struct SourceRow {
+    pub id: str
+    pub name: str
+    pub enabled: bool
+    pub plan: str
+    pub last_limits: Option<i64>
+    pub last_tokens: Option<i64>
+    pub error: str
+}
+
+pub fn sources() -> Vec<SourceRow> needs { sql.Db } fails { sql.Error } {
+    sql"SELECT id, name, enabled, plan, last_limits, last_tokens, error FROM source ORDER BY position".query_as<SourceRow>()?
+}
+
+pub fn enabled(id: str) -> bool needs { sql.Db } fails { sql.Error } {
+    (sql"SELECT enabled FROM source WHERE id = $id".scalar_opt<i64>()? ?? 0) != 0
+}
+
+pub fn set_enabled(id: str, on: bool) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"UPDATE source SET enabled = $on, error = '' WHERE id = $id".exec()?
+}
+
+pub fn set_error(id: str, text: str) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"UPDATE source SET error = $text WHERE id = $id".exec()?
+}
+
+pub fn set_plan(id: str, plan: str) needs { sql.Db } fails { sql.Error } {
+    if plan != "" { let _ = sql"UPDATE source SET plan = $plan WHERE id = $id".exec()? }
+}
+
+@derive(sql.Row)
+priv struct Held { used: f64, resets_at: Option<i64>, last: Option<i64> }
+
+/// Reset times that providers work out afresh each time wander by a second or two.
+priv fn same_reset(a: Option<i64>, b: Option<i64>) -> bool {
+    match a {
+        .None => b is .None
+        .Some(x) => match b { .None => false, .Some(y) => (if x > y { x - y } else { y - x }) < 120 }
+    }
+}
+
+/// Saves a reading. History gains a row only when the figure changed or five minutes passed, so an
+/// agent that redraws its status line every second doesn't fill the file.
+pub fn put_reading(r: hr.Reading) -> bool needs { sql.Db } fails { sql.Error } {
+    let id = r.window_id()
+    let held = sql"SELECT used, resets_at, (SELECT max(at) FROM limit_reading WHERE window_id = $id) AS last FROM limit_window WHERE id = $id".query_opt<Held>()?
+    let changed = match held { .None => true, .Some(h) => h.used != r.used || !same_reset(h.resets_at, r.resets_at) }
+    let _ = sql"""
+        INSERT INTO limit_window (id, source_id, kind, pool, minutes, used, resets_at, read_at, origin)
+        VALUES ($id, ${r.source}, ${r.kind}, ${r.pool}, ${r.minutes}, ${r.used}, ${r.resets_at}, ${r.at}, ${r.origin})
+        ON CONFLICT (id) DO UPDATE SET minutes = excluded.minutes, used = excluded.used, resets_at = excluded.resets_at,
+          read_at = excluded.read_at, origin = excluded.origin
+        """.exec()?
+    let last: Option<i64> = match held { .None => .None, .Some(h) => h.last }
+    if changed || last is .None || r.at - (last ?? 0) >= 300 {
+        let _ = sql"INSERT OR REPLACE INTO limit_reading (window_id, at, used, resets_at) VALUES ($id, ${r.at}, ${r.used}, ${r.resets_at})".exec()?
+    }
+    let _ = sql"UPDATE source SET last_limits = ${r.at}, error = '' WHERE id = ${r.source}".exec()?
+    changed
+}
+
+/// Drops a source's limits that the provider no longer reports, as when a plan changes.
+pub fn keep_windows(source: str, ids: Vec<str>) needs { sql.Db } fails { sql.Error } {
+    for old in sql"SELECT id FROM limit_window WHERE source_id = $source".query_as<IdRow>()? {
+        if ids.contains(old.id) { continue }
+        let _ = sql"DELETE FROM limit_reading WHERE window_id = ${old.id}".exec()?
+        let _ = sql"DELETE FROM limit_window WHERE id = ${old.id}".exec()?
+    }
+}
+
+@derive(sql.Row)
+priv struct IdRow { id: str }
+
+/// Stores one reply once. The same reply can come from telemetry and from the agent's own file:
+/// both use the same id, so the second only fills in what the first didn't know.
+pub fn put_usage(u: hr.Usage) needs { sql.Db } fails { sql.Error } {
+    // A lookup of its own: Blood's SQLite engine refuses a subquery inside VALUES.
+    let project = if u.project != "" || u.session == "" { u.project.clone() } else {
+        sql"SELECT project FROM session_project WHERE session = ${u.session}".scalar_opt<str>()? ?? ""
+    }
+    let _ = sql"""
+        INSERT INTO usage_event (id, source_id, at, session, model, project, input_fresh, cache_read, cache_write, output, reasoning)
+        VALUES (${u.id}, ${u.source}, ${u.at}, ${u.session}, ${u.model}, $project,
+          ${u.fresh}, ${u.cache_read}, ${u.cache_write}, ${u.output}, ${u.reasoning})
+        ON CONFLICT (id) DO UPDATE SET
+          output = max(output, excluded.output), reasoning = max(reasoning, excluded.reasoning),
+          input_fresh = max(input_fresh, excluded.input_fresh), cache_read = max(cache_read, excluded.cache_read),
+          cache_write = max(cache_write, excluded.cache_write),
+          project = CASE WHEN project = '' THEN excluded.project ELSE project END,
+          model = CASE WHEN model = '' THEN excluded.model ELSE model END
+        """.exec()?
+}
+
+pub fn touch_tokens(source: str, at: i64) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"UPDATE source SET last_tokens = max(coalesce(last_tokens, 0), $at), error = '' WHERE id = $source".exec()?
+}
+
+/// Claude Code's telemetry doesn't say which folder a session is in, but its status line does.
+pub fn put_session(session: str, project: str) needs { sql.Db } fails { sql.Error } {
+    if session == "" || project == "" { return }
+    let known = sql"SELECT project FROM session_project WHERE session = $session".scalar_opt<str>()?
+    if known == .Some(project.clone()) { return }
+    let _ = sql"INSERT OR REPLACE INTO session_project (session, project) VALUES ($session, $project)".exec()?
+    let _ = sql"UPDATE usage_event SET project = $project WHERE session = $session AND project = ''".exec()?
+}
+
+@derive(sql.Row)
+pub struct CursorRow { pub path: str, pub offset: i64, pub note: str }
+
+pub fn cursors() -> Vec<CursorRow> needs { sql.Db } fails { sql.Error } {
+    sql"SELECT path, offset, note FROM file_cursor".query_as<CursorRow>()?
+}
+
+pub fn put_cursor(c: CursorRow) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"INSERT OR REPLACE INTO file_cursor (path, offset, note) VALUES (${c.path}, ${c.offset}, ${c.note})".exec()?
+}
+
+@derive(sql.Row)
+priv struct WindowRow {
+    id: str
+    source_id: str
+    kind: str
+    pool: str
+    minutes: Option<i64>
+    used: f64
+    resets_at: Option<i64>
+    read_at: i64
+    origin: str
+}
+
+@derive(sql.Row)
+priv struct PointRow { at: i64, used: f64 }
+
+/// At most this many points are sent for one curve.
+priv const CURVE: u64 = 120
+
+priv fn curve(id: str, from: i64) -> Vec<hr.Point> needs { sql.Db } fails { sql.Error } {
+    let rows = sql"SELECT at, used FROM limit_reading WHERE window_id = $id AND at >= $from ORDER BY at".query_as<PointRow>()?
+    let step = rows.len() / CURVE + 1
+    let out: Vec<hr.Point> = []
+    for i in 0..rows.len() {
+        if i % step == 0 || i + 1 == rows.len() { out.push(hr.Point { at: rows[i].at, used: rows[i].used }) }
+    }
+    out
+}
+
+/// The order limits are listed in: by pool, then shortest window first.
+priv fn window_rank(w: WindowRow) -> i64 {
+    let pool: i64 = if w.pool == "" || w.pool == "gemini" { 0 } else { 1_000_000 }
+    pool + (w.minutes ?? 44_640)
+}
+
+pub fn now(at: i64) -> hr.Now needs { sql.Db } fails { sql.Error } {
+    let rows = sql"SELECT id, source_id, kind, pool, minutes, used, resets_at, read_at, origin FROM limit_window".query_as<WindowRow>()?
+    rows.sort_by { a, b => window_rank(a).cmp(window_rank(b)) }
+    let out = hr.Now { at, setup: settings()?.setup }
+    for s in sources()? {
+        if !s.enabled { continue }
+        let p = hr.NowPlan { id: s.id.clone(), name: s.name.clone(), plan: hr.plan_text(s.id, s.plan), error: s.error.clone() }
+        for w in rows {
+            if w.source_id != s.id { continue }
+            let f = hr.forecast(w.used, w.resets_at, w.minutes, at)
+            let starts: Option<i64> = match w.resets_at { .Some(e) => .Some(hr.window_start(e, w.minutes)), .None => .None }
+            p.origin = w.origin.clone()
+            p.read_at = .Some(std.num.max(p.read_at ?? 0, w.read_at))
+            p.limits.push(hr.NowLimit {
+                id: w.id.clone(), kind: w.kind.clone(), pool: w.pool.clone(), used: w.used, state: f.state
+                read_at: w.read_at, starts_at: starts, resets_at: w.resets_at, dry_at: f.dry_at
+                at_reset: f.at_reset, elapsed: f.elapsed, points: curve(w.id, starts ?? at - 604_800)?
+            })
+        }
+        out.plans.push(p)
+    }
+    out
+}
+
+@derive(sql.Row)
+priv struct SumRow { b: i64, k: str, fresh: i64, cache_write: i64, output: i64, cache_read: i64 }
+
+/// Quarter hours are the finest step that lines up with every time zone's midnight.
+priv const SLOT: i64 = 900
+
+pub fn usage(from: i64, to: i64, by: str, bucket: str, z: hr.Zone) -> hr.UsageReply needs { sql.Db } fails { sql.Error } {
+    let col = match by { "model" => sql.frag("model"), "project" => sql.frag("project"), _ => sql.frag("source_id") }
+    let rows = sql"""
+        SELECT at / $SLOT AS b, $col AS k, sum(input_fresh) AS fresh, sum(cache_write) AS cache_write,
+          sum(output) AS output, sum(cache_read) AS cache_read
+        FROM usage_event WHERE at >= $from AND at < $to GROUP BY 1, 2 ORDER BY 1
+        """.query_as<SumRow>()?
+    let out = hr.UsageReply { from, to, by: by.clone(), bucket: bucket.clone() }
+    if bucket == "hour" {
+        let h = from - (from + z.offset(from)) % 3_600
+        while h < to { out.buckets.push(h); h += 3_600 }
+    } else {
+        for d in z.day(from)..(z.day(to - 1) + 1) { out.buckets.push(z.day_start(d)) }
+    }
+    let n = out.buckets.len()
+    let index: Map<str, u64> = Map.new()
+    let b: u64 = 0
+    for r in rows {
+        let at = r.b * SLOT
+        while b + 1 < n && out.buckets[b + 1] <= at { b += 1 }
+        let g = match index.lookup(r.k) {
+            .Some(g) => g
+            .None => {
+                let g = out.groups.len()
+                index.insert(r.k.clone(), g)
+                out.groups.push(hr.UsageGroup { key: r.k.clone() })
+                out.cells.push([hr.Tokens {} for _ in 0..n])
+                g
+            }
+        }
+        let t = hr.Tokens { fresh: r.fresh, cache_write: r.cache_write, output: r.output, cache_read: r.cache_read }
+        out.groups[g].sum.add(t)
+        out.cells[g][b].add(t)
+    }
+    out
+}
+
+priv fn setting(key: str) -> Option<str> needs { sql.Db } fails { sql.Error } {
+    sql"SELECT value FROM setting WHERE key = $key".scalar_opt<str>()?
+}
+
+pub fn settings() -> hr.Settings needs { sql.Db } fails { sql.Error } {
+    let text = setting("settings")? ?? return hr.Settings {}
+    std.json.decode<hr.Settings>(text) catch { _ => hr.Settings {} }
+}
+
+pub fn put_settings(s: hr.Settings) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"INSERT OR REPLACE INTO setting (key, value) VALUES ('settings', ${std.json.encode(s)})".exec()?
+}
+
+/// Records an alert and says whether it is the first of its kind for this window.
+pub fn first_alert(window: str, resets_at: i64, rule: str) -> bool needs { sql.Db } fails { sql.Error } {
+    let slot = (resets_at + 300) / 600
+    sql"INSERT OR IGNORE INTO alert_sent (window_id, resets_at, rule) VALUES ($window, $slot, $rule)".exec()? > 0
+}
+
+/// Curves need the current window only, so older readings than 40 days go.
+pub fn prune(now: i64) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"DELETE FROM limit_reading WHERE at < ${now - 40 * 86_400}".exec()?
+    let _ = sql"DELETE FROM alert_sent WHERE resets_at < ${(now - 40 * 86_400) / 600}".exec()?
+}

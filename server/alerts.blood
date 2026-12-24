@@ -1,0 +1,34 @@
+/// Decides what is worth interrupting for. The Mac app shows it, since only a packaged app may.
+namespace alerts
+
+/// Alerts that are due now, each recorded so that it comes once per window.
+pub fn due(n: hr.Now, s: hr.Settings, z: hr.Zone) -> Vec<hr.Alert> needs { sql.Db } fails { sql.Error } {
+    let out: Vec<hr.Alert> = []
+    for p in 0..n.plans.len() {
+        for i in 0..n.plans[p].limits.len() {
+            let l = n.plans[p].limits[i]
+            let end = l.resets_at ?? continue
+            let name = "${n.name(hr.Spot { plan: p, limit: i })} ${hr.kind_text(l.kind).lower()}"
+            if l.used >= 100.0 && end <= n.at {
+                if s.alert_back && n.at - end < 6 * 3_600 && store.first_alert(l.id, end, "back")? {
+                    out.push(hr.Alert { title: "$name limit is open again", body: "It reset at ${hr.when_text(z, end, n.at)}." })
+                }
+                continue
+            }
+            if l.state is .Unknown | .Out { continue }
+            if l.dry_at is .Some(d) {
+                if s.alert_dry && store.first_alert(l.id, end, "dry")? {
+                    out.push(hr.Alert {
+                        title: "$name limit runs out around ${hr.when_text(z, d, n.at)}"
+                        body: "That's ${hr.gap_text(end - d)} before it resets, at today's pace."
+                    })
+                    continue
+                }
+            }
+            if s.alert_near && l.used >= s.level.to_f64() && store.first_alert(l.id, end, "near")? {
+                out.push(hr.Alert { title: "$name limit is ${hr.percent_text(l.used)} used", body: "It resets ${hr.when_text(z, end, n.at)}." })
+            }
+        }
+    }
+    out
+}

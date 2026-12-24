@@ -1,0 +1,334 @@
+/// Runs beside the server on two threads, because asking Codex takes seconds and a first look
+/// through a month of session files takes minutes. Neither touches the database: everything they
+/// find goes through a channel to the thread that does.
+namespace collect
+
+pub enum Found {
+    Limits { source: str, plan: str, readings: Vec<hr.Reading> }
+    /// Replies read from an agent's own files, with how far the reading got.
+    Replies { source: str, usages: Vec<hr.Usage>, cursor: store.CursorRow }
+    Trouble { source: str, text: str }
+}
+
+/// What the server wants collected. The server changes it when a source is switched.
+@derive(Eq) pub struct Wanted {
+    pub claude: bool = false
+    pub codex: bool = false
+    pub go: bool = false
+    pub go_key: str = ""
+    /// Counts the times someone asked for fresh figures.
+    pub refreshes: u64 = 0
+}
+
+pub struct Places { pub home: str, pub path: str }
+
+priv const SECOND: u64 = 1_000_000_000
+priv const CODEX_EVERY: i64 = 120
+priv const GO_EVERY: i64 = 120
+priv const FILES_EVERY: i64 = 10
+priv const HISTORY_DAYS: i64 = 40
+/// The longest one source reads files before the next one gets its turn.
+priv const TURN: u64 = 2 * SECOND
+
+priv fn now_s() -> i64 needs { std.sys.Clock } { std.time.wall_ns() / 1_000_000_000 }
+
+/// Folders that agents install themselves into. An app opened from the Dock gets a bare PATH.
+priv fn search_path(p: Places) -> Vec<str> {
+    let dirs = p.path.split(":")
+    for d in [".local/bin", ".vite-plus/bin", ".opencode/bin", ".bun/bin", ".volta/bin", ".cargo/bin", ".npm-global/bin"] { dirs.push("${p.home}/$d") }
+    for d in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"] { dirs.push(d.clone()) }
+    dirs
+}
+
+pub fn find_program(p: Places, name: str) -> Option<str> needs { std.sys.Fs } {
+    for d in search_path(p) {
+        if d == "" { continue }
+        let full = "$d/$name"
+        if std.sys.Fs.exists(full) ?? false { return .Some(full) }
+    }
+    .None
+}
+
+/// Whether an agent is on this Mac at all.
+pub fn found(p: Places, id: str) -> bool needs { std.sys.Fs } {
+    match id {
+        "claude" => (std.sys.Fs.exists("${p.home}/.claude") ?? false)
+        "codex" => find_program(p, "codex").is_some()
+        "go" => (std.sys.Fs.exists(opencode_db(p)) ?? false)
+        "agy" => (std.sys.Fs.exists("${p.home}/.gemini/antigravity-cli") ?? false)
+        _ => false
+    }
+}
+
+priv fn opencode_db(p: Places) -> str { "${p.home}/.local/share/opencode/opencode.db" }
+
+// Codex ------------------------------------------------------------------------------------
+
+struct CodexSilent { text: str }
+
+/// Starts Codex's own server, asks for the limits and stops it. Codex uses its own login, so no
+/// token passes through here.
+pub fn ask_codex(p: Places, now: i64) -> hr.CodexLimits needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { CodexSilent } {
+    let program = find_program(p, "codex") ?? fail CodexSilent { text: "Codex isn't installed" }
+    let cmd = std.sys.command("/usr/bin/env")
+    cmd.args = ["PATH=${std.text.join(search_path(p), ":")}", program, "app-server"]
+    cmd.cwd = p.home.clone()
+    cmd.timeout_ns = 25 * SECOND
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch { _ => fail CodexSilent { text: "Codex didn't start" } }
+    defer std.sys.IoChild.abort(move child)
+    let hello = """
+        {"id":1,"method":"initialize","params":{"clientInfo":{"name":"headroom","title":"Headroom","version":"0.1.0"}}}
+        {"method":"initialized"}
+        {"id":2,"method":"account/rateLimits/read"}
+
+        """
+    child.write_all(hello) catch { _ => fail CodexSilent { text: "Codex stopped early" } }
+    let buf = std.bytes.Bytes.new()
+    let start: u64 = 0
+    loop {
+        let got = child.read_stdout_within(mut buf, 25 * SECOND) catch { _ => fail CodexSilent { text: "Codex didn't answer in time" } }
+        if got == 0 { fail CodexSilent { text: "Codex stopped before answering" } }
+        while start < buf.len() {
+            let end = std.bytes.find_byte(buf.view_of(), start, buf.len(), '\n')
+            if end == buf.len() { break }
+            let line = buf.view_of()[start..end]
+            start = end + 1
+            let answer = codex_answer(line, now) catch { _ => .None }
+            if answer is .Some(a) { return a.clone()? }
+        }
+    }
+}
+
+priv fn codex_answer(line: [u8], now: i64) -> Option<Result<hr.CodexLimits, CodexSilent>> fails { std.json.Bad } {
+    let c = std.json.Cursor.new(line)
+    let id = c.opt_field("id")? ?? return .None
+    if !(id.kind()? is .Number) || id.as_i64()? != 2 { return .None }
+    if c.opt_field("error")? is .Some(e) {
+        return .Some(.Err(CodexSilent { text: "Codex says: ${e.str_or("message", "no reason given")?}" }))
+    }
+    let result = c.opt_field("result")? ?? return .None
+    .Some(.Ok(hr.parse_codex_limits(result, now)?))
+}
+
+// OpenCode Go ------------------------------------------------------------------------------
+
+/// The one call that leaves this Mac with a key. macOS's own curl makes it, because Blood's TLS is
+/// unaudited, and the key goes in through standard input so that it never shows in `ps`.
+pub fn ask_go(key: str, now: i64) -> Result<Vec<hr.Reading>, str> needs { std.sys.Process } {
+    for c in key.chars() { if c <= ' ' || c == '"' || c == '\\' { return .Err("That doesn't look like an OpenCode Go key") } }
+    let cmd = std.sys.command("/usr/bin/curl")
+    cmd.args = ["--silent", "--max-time", "15", "--proto", "=https", "--write-out", "\n%{http_code}", "--config", "-"]
+    cmd.timeout_ns = 20 * SECOND
+    let config = "url = \"https://opencode.ai/inference/go/v1/usage\"\nheader = \"Authorization: Bearer $key\"\n"
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch { _ => return .Err("curl didn't start") }
+    let _ = try child.write_all(config)
+    child.close_stdin()
+    let out = std.sys.IoChild.close(move child) catch { _ => return .Err("OpenCode couldn't be reached") }
+    let lines = out.stdout.lines()
+    let code = if lines.is_empty() { "" } else { lines[lines.len() - 1].clone() }
+    if code == "401" { return .Err("OpenCode refused the key") }
+    if code == "403" { return .Err("That key isn't on an OpenCode Go plan") }
+    if code != "200" { return .Err("OpenCode couldn't be reached") }
+    let body = out.stdout[0..out.stdout.len() - code.len() - 1]
+    try { Result<Vec<hr.Reading>, str>.Ok(hr.parse_go_usage(body, now)?) } catch { _ => .Err("OpenCode's answer wasn't understood") }
+}
+
+// OpenCode's database ----------------------------------------------------------------------
+
+/// Reads finished replies through macOS's own sqlite3 in read-only mode. OpenCode may be writing
+/// to the file, and only the real SQLite is trusted beside it.
+pub fn read_opencode(p: Places, after: i64) -> Result<Vec<hr.OpenCodeRow>, str> needs { std.sys.Process } {
+    let query = """
+        SELECT m.id AS id, m.session_id AS session, m.time_created / 1000 AS at,
+          coalesce(json_extract(m.data, '$$.model.id'), '') AS model, coalesce(s.directory, '') AS dir,
+          coalesce(json_extract(m.data, '$$.tokens.input'), 0) AS input,
+          coalesce(json_extract(m.data, '$$.tokens.output'), 0) AS output,
+          coalesce(json_extract(m.data, '$$.tokens.reasoning'), 0) AS reasoning,
+          coalesce(json_extract(m.data, '$$.tokens.cache.read'), 0) AS cache_read,
+          coalesce(json_extract(m.data, '$$.tokens.cache.write'), 0) AS cache_write
+        FROM session_message m LEFT JOIN session_v2 s ON s.id = m.session_id
+        WHERE m.type = 'assistant' AND m.time_created >= ${after * 1000} AND json_extract(m.data, '$$.time.completed') IS NOT NULL
+        ORDER BY m.time_created LIMIT 4000;
+        """
+    let cmd = std.sys.command("/usr/bin/sqlite3")
+    cmd.args = ["-readonly", "-json", "-cmd", ".timeout 3000", "file:${opencode_db(p)}?mode=ro", query]
+    cmd.timeout_ns = 60 * SECOND
+    let out = std.sys.Process.run_status(cmd) catch { _ => return .Err("OpenCode's database couldn't be read") }
+    if out.stderr.contains("no such table") { return .Err("This OpenCode version keeps its data in another form") }
+    if !(out.status is .Code(0)) { return .Err("OpenCode's database couldn't be read") }
+    if out.stdout.trim() == "" { return .Ok([]) }
+    try { Result<Vec<hr.OpenCodeRow>, str>.Ok(std.json.decode<Vec<hr.OpenCodeRow>>(out.stdout)?) } catch { _ => .Err("OpenCode's database gave rows of an unknown shape") }
+}
+
+// Session files ----------------------------------------------------------------------------
+
+@derive(Eq) pub struct Log { pub path: str, pub len: i64, pub modified: i64 }
+
+/// Every `.jsonl` file under a folder, newest first.
+pub fn list_logs(dir: str, depth: u64, mut out: Vec<Log>) needs { std.sys.Fs } {
+    let entries = std.sys.Fs.list(dir) ?? return
+    for e in entries {
+        let path = "$dir/${e.name}"
+        if e.kind is .Dir {
+            if depth > 0 { collect.list_logs(path, depth - 1, mut out) }
+        } else if e.name.ends_with(".jsonl") {
+            let s = std.sys.Fs.stat(path) ?? continue
+            out.push(Log { path, len: s.len.to_i64(), modified: s.modified.ns / 1_000_000_000 })
+        }
+    }
+}
+
+priv const CHUNK: u64 = 4 * 1024 * 1024
+/// Longer lines than this are skipped. They hold pasted files, not token counts.
+priv const LINE_MAX: u64 = 64 * 1024 * 1024
+
+/// Reads the new whole lines of one file and hands over the replies in it. It stops at `until`, on
+/// the steady clock, once it has got somewhere.
+pub fn read_log(source: str, log: Log, from: store.CursorRow, until: u64, out: std.sync.Channel<Found>) -> store.CursorRow needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let cur = store.CursorRow { path: log.path.clone(), offset: from.offset, note: from.note.clone() }
+    if log.len < cur.offset { cur.offset = 0 }
+    let codex = hr.CodexFile { project: cur.note.clone() }
+    let fd = std.sys.Fs.open(log.path, std.sys.OpenHow.Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let buf = std.bytes.Bytes.new()
+    while cur.offset + buf.len().to_i64() < log.len {
+        let had = buf.len()
+        let got = std.sys.Fs.read_at(fd, cur.offset.to_u64() + had, CHUNK, mut buf)?
+        if got == 0 { break }
+        let usages: Vec<hr.Usage> = []
+        let start: u64 = 0
+        let seen = had
+        while seen < buf.len() {
+            let end = std.bytes.find_byte(buf.view_of(), seen, buf.len(), '\n')
+            if end == buf.len() { break }
+            let line = buf.view_of()[start..end]
+            let hit = if source == hr.CLAUDE { claude_line(line) } else { codex_line(mut codex, line) }
+            if hit is .Some(u) { usages.push(u.clone()) }
+            start = end + 1
+            seen = start
+        }
+        if start == 0 && buf.len() > LINE_MAX { start = buf.len() }
+        cur.offset += start.to_i64()
+        cur.note = codex.project.clone()
+        buf.consume(start)
+        if !usages.is_empty() || cur.offset >= log.len {
+            let _ = out.send(.Replies { source: source.clone(), usages: move usages, cursor: cur.clone() })
+        }
+        if start > 0 && std.sys.Clock.now() >= until { break }
+    }
+    cur
+}
+
+priv fn has(line: [u8], word: [u8]) -> bool { std.bytes.find(line, 0, line.len(), word) < line.len() }
+
+/// The word search first: parsing every tool result in gigabytes of history would take minutes.
+priv fn claude_line(line: [u8]) -> Option<hr.Usage> {
+    if !has(line, "\"usage\"") || !has(line, "\"assistant\"") { return .None }
+    hr.parse_claude_line(line) catch { _ => .None }
+}
+
+priv fn codex_line(mut f: hr.CodexFile, line: [u8]) -> Option<hr.Usage> {
+    let head = line[0..std.num.min(line.len(), 200)]
+    if !has(head, "token_usage_record") && !has(head, "session_meta") && !has(head, "turn_context") { return .None }
+    f.line(line) catch { _ => .None }
+}
+
+/// Reads what is new in some folders. True when its turn ended before the files did.
+priv fn read_new(source: str, dirs: Vec<str>, mut cursors: Map<str, store.CursorRow>, out: std.sync.Channel<Found>) -> bool needs { std.sys.Fs, std.sys.Clock } {
+    let logs: Vec<Log> = []
+    for d in dirs { collect.list_logs(d, 5, mut logs) }
+    logs.sort_by { a, b => b.modified.cmp(a.modified) }
+    let oldest = now_s() - HISTORY_DAYS * 86_400
+    let until = std.sys.Clock.now() + TURN
+    for log in logs {
+        if log.modified < oldest { break }
+        let from = cursors.lookup(log.path) ?? store.CursorRow { path: log.path.clone(), offset: 0, note: "" }
+        if from.offset == log.len { continue }
+        if std.sys.Clock.now() >= until || out.is_closed() { return true }
+        let next = collect.read_log(source, log, from, until, out) ?? continue
+        cursors.insert(log.path.clone(), next)
+    }
+    false
+}
+
+/// A copy of what is wanted right now.
+priv fn look(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> Wanted {
+    std.sync.Shared.with_mutex(wanted, { mut w => w.clone() })
+}
+
+/// Asks each provider for its limits, until the server stops.
+pub fn limits(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, out: std.sync.Channel<Found>) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
+    let codex_at: i64 = 0
+    let go_at: i64 = 0
+    let refreshes: u64 = 0
+    while !out.is_closed() {
+        let w = look(wanted)
+        if w.refreshes != refreshes { refreshes = w.refreshes; codex_at = 0; go_at = 0 }
+        if !w.codex { codex_at = 0 }
+        if !w.go || w.go_key == "" { go_at = 0 }
+        let now = now_s()
+        if w.codex && now - codex_at >= CODEX_EVERY {
+            codex_at = now
+            try {
+                let l = ask_codex(p, now)?
+                let _ = out.send(.Limits { source: "codex", plan: l.plan.clone(), readings: l.readings.clone() })
+            } catch { CodexSilent { text } => { let _ = out.send(.Trouble { source: "codex", text }) } }
+        }
+        if w.go && w.go_key != "" && now - go_at >= GO_EVERY {
+            go_at = now
+            match ask_go(w.go_key, now) {
+                .Ok(r) => { let _ = out.send(.Limits { source: "go", plan: "Go", readings: r.clone() }) }
+                .Err(text) => { let _ = out.send(.Trouble { source: "go", text: text.clone() }) }
+            }
+        }
+        std.tasks.sleep(std.time.millis(500)) catch { _ => return }
+    }
+}
+
+/// Reads replies from the agents' own files, until the server stops. Each source gets a short turn,
+/// so that one with gigabytes of history never keeps the others waiting.
+pub fn history(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, known: Vec<store.CursorRow>, out: std.sync.Channel<Found>) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
+    let cursors: Map<str, store.CursorRow> = Map.new()
+    for c in known { cursors.insert(c.path.clone(), c.clone()) }
+    let at: i64 = 0
+    let last = Wanted {}
+    while !out.is_closed() {
+        let w = look(wanted)
+        if w != last { at = 0; last = w.clone() }
+        if now_s() - at >= FILES_EVERY {
+            at = now_s()
+            if w.go { opencode(p, mut cursors, out) }
+            let more = false
+            if w.codex {
+                if read_new("codex", ["${p.home}/.codex/sessions", "${p.home}/.codex/archived_sessions"], mut cursors, out) { more = true }
+            }
+            if w.claude && read_new("claude", ["${p.home}/.claude/projects"], mut cursors, out) { more = true }
+            if more { at = 0; continue }
+        }
+        std.tasks.sleep(std.time.millis(500)) catch { _ => return }
+    }
+}
+
+/// Replies are read again for two hours, because a long one is saved when it starts.
+priv fn opencode(p: Places, mut cursors: Map<str, store.CursorRow>, out: std.sync.Channel<Found>) needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    if !found(p, "go") { return }
+    let key = "opencode"
+    let last = match cursors.lookup(key) { .Some(c) => c.offset, .None => now_s() - HISTORY_DAYS * 86_400 }
+    let from = last
+    loop {
+        match read_opencode(p, from) {
+            .Err(text) => { let _ = out.send(.Trouble { source: "go", text: text.clone() }); return }
+            .Ok(rows) => {
+                let newest = from
+                for r in rows { newest = std.num.max(newest, r.at) }
+                let next = store.CursorRow { path: key.clone(), offset: std.num.max(last, newest - 7_200), note: "" }
+                if !rows.is_empty() {
+                    let _ = out.send(.Replies { source: "go", usages: [r.usage() for r in rows], cursor: next.clone() })
+                }
+                cursors.insert(key.clone(), next)
+                if rows.len() < 4000 || newest == from { return }
+                from = newest
+            }
+        }
+    }
+}
