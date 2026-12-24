@@ -26,3 +26,4 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - `Style.animate` slides things to a new place but never grows a box. What a row opens onto goes in a `drawer`.
 - Never time anything with an animation: `v.spring` draws 120 times a second until it settles. Use `sh.every`.
 - What fills or rises when the panel or the window opens goes through `app/arrive.blood`, in every look.
+- One canvas takes a few hundred lines and triangles and silently drops the rest: give each larger drawing its own.
