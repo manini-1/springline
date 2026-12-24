@@ -4,26 +4,11 @@ namespace headroom.app
 pub const PANEL_W: f32 = 320.0
 priv const PANEL_ROW: f32 = 50.0
 
-priv fn panel_rank(n: headroom.NowLimit) -> f64 {
-    let ahead = n.used / std.num.max(n.elapsed ?? 1.0, 0.02)
-    match n.state { .Out => 1.0e9, .Low => 1.0e6 + ahead, .Fine => ahead, .Unknown => -1.0 }
-}
-
-/// Each plan's limit to worry about first: used up, then running out, then furthest ahead of pace.
-pub fn panel_limit(p: headroom.NowPlan) -> Option<u64> {
-    let best: Option<u64> = .None
-    for i in 0..p.limits.len() {
-        let more = match best { .None => true, .Some(b) => panel_rank(p.limits[i]) > panel_rank(p.limits[b]) }
-        if more { best = .Some(i) }
-    }
-    best
-}
-
 pub fn panel_height(s: State) -> f32 {
     let rows: f32 = 0.0
     if s.now is .Some(now) {
         for p in now.plans {
-            if panel_limit(p) is .Some(_) { rows += PANEL_ROW }
+            if p.most_pressing() is .Some(_) { rows += PANEL_ROW }
         }
     }
     28.0 + 46.0 + rows + 30.0
@@ -39,7 +24,7 @@ pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
         v.col("head", ui.Box { h: .Fixed(38.0), justify: .Center }) { mut v => paragraph(mut v, "h", if s.first() { "Nothing is being read yet." } else { head }, 14.0, SEMIBOLD, l.ink) }
         v.spacer("s", .Fill, .Fixed(8.0))
         for p in now.plans {
-            let i = panel_limit(p) ?? continue
+            let i = p.most_pressing() ?? continue
             let n = p.limits[i]
             let pool = headroom.pool_short(n.pool)
             let st = v.style(l.ringed(ui.Style { radius: 6.0 }))

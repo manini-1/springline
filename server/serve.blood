@@ -22,7 +22,7 @@ priv layer Ticks(found: view std.sync.Channel<Found>, held: view std.sync.Shared
         }
         if day.get() == 0 || now_ms - day.get() >= 86_400_000 {
             day.set(now_ms)
-            Store.prune(std.time.wall_ns() / 1_000_000_000) catch { e => std.sys.Stdio.eprintln("headroom: old events weren't cleared: $e") }
+            Store.prune(std.time.wall_ns() / 1_000_000_000) catch { e => std.sys.Stdio.eprintln("headroom: old readings weren't cleared: $e") }
         }
         let stop = false
         std.sync.Shared.with_mutex(wanted, { mut w => stop = w.stop })

@@ -65,7 +65,7 @@ priv fn next_line(mut child: std.sys.IoChild, mut printed: Printed, name: str) -
 /// must not reach another one through this server.
 priv fn bare_command(p: Places, more: Vec<str>) -> std.sys.Command needs { std.sys.Fs } {
     let here = "${p.dir}/agents"
-    if !(std.sys.Fs.exists(here) ?? false) { let _ = try std.sys.Fs.create_dir_mode(here, 448) }
+    if !(std.sys.Fs.exists(here) ?? false) { let _ = try std.sys.Fs.create_dir_mode(here, headroom.client.OWN_FOLDER) }
     let cmd = std.sys.command("/usr/bin/env")
     cmd.args = ["-i", "HOME=${p.home}", "USER=${p.user}", "LOGNAME=${p.user}", "TMPDIR=${p.temp}", "LANG=en_US.UTF-8", "PATH=${std.text.join(search_path(p), ":")}"]
     for m in more { cmd.args.push(m.clone()) }

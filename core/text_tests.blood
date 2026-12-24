@@ -81,3 +81,20 @@ test "a time in a sentence takes the word its day needs" {
     assert around_text(z, T + 2 * 86_400, T).ends_with(" around 2:20 PM")
     assert around_text(z, T + 20 * 86_400, T).starts_with("around Jan")
 }
+
+priv fn pressing(limits: Vec<NowLimit>) -> Option<u64> { NowPlan { id: .Claude, name: "Claude", limits: limits.clone() }.most_pressing() }
+
+test "a plan's most pressing limit is used up, then running out, then the furthest ahead of its pace" {
+    // A week that is nearly over is fuller, but the five hours go faster.
+    let week = NowLimit { id: "w", kind: "weekly", used: 80.0, read_at: 0, elapsed: .Some(0.95), state: .Fine }
+    let short = NowLimit { id: "s", kind: "five_hour", used: 40.0, read_at: 0, elapsed: .Some(0.2), state: .Fine }
+    assert pressing([week.clone(), short.clone()]) == .Some(1)
+    let low = NowLimit { state: .Low, ..week.clone() }
+    assert pressing([short.clone(), low.clone()]) == .Some(1)
+    let out = NowLimit { state: .Out, used: 100.0, ..week.clone() }
+    assert pressing([low.clone(), out.clone()]) == .Some(1) && pressing([out.clone(), low.clone()]) == .Some(0)
+    // One without a reading since its reset only shows when there is nothing else.
+    let unknown = NowLimit { state: .Unknown, ..week.clone() }
+    assert pressing([unknown.clone(), short.clone()]) == .Some(1) && pressing([unknown.clone(), unknown.clone()]) == .Some(0)
+    assert pressing([]) == .None
+}

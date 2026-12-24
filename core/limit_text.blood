@@ -124,6 +124,30 @@ pub fn Now.tightest(n: Now) -> Option<Spot> {
     best
 }
 
+/// How far ahead of an even pace a limit is: 2 when it goes twice as fast. A used-up one has no pace.
+priv fn NowLimit.ahead(l: NowLimit) -> f64 {
+    if l.state is .Out { 0.0 } else { l.used / std.num.max(l.elapsed ?? 1.0, 0.02) }
+}
+
+/// A plan's limit to worry about first, for the panel: used up, then running out, then the furthest
+/// ahead of its pace. `tightest` compares plans by what is left instead, because the menu bar shows
+/// that number. Within one plan, the fullest limit is often a week that is nearly over.
+pub fn NowPlan.most_pressing(p: NowPlan) -> Option<u64> {
+    let best: Option<u64> = .None
+    for i in 0..p.limits.len() {
+        let l = p.limits[i]
+        let more = match best {
+            .None => true
+            .Some(b) => {
+                let o = p.limits[b]
+                rank(l.state) > rank(o.state) || (rank(l.state) == rank(o.state) && l.ahead() > o.ahead())
+            }
+        }
+        if more { best = .Some(i) }
+    }
+    best
+}
+
 pub fn Now.name(n: Now, s: Spot) -> str {
     let p = n.plans[s.plan]
     let pool = pool_text(p.limits[s.limit].pool)

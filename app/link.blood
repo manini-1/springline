@@ -22,7 +22,7 @@ pub fn folder_of(path: str) -> str {
 priv fn start_server(s: headroom.client.Site) needs { std.sys.Fs, std.sys.Process } {
     let me = std.sys.Process.self_path() ?? return
     let program = "${folder_of(me)}/headroom"
-    if !(std.sys.Fs.exists(s.dir) ?? false) { let _ = try std.sys.Fs.create_dir_mode(s.dir, 448) }
+    if !(std.sys.Fs.exists(s.dir) ?? false) { let _ = try std.sys.Fs.create_dir_mode(s.dir, headroom.client.OWN_FOLDER) }
     let cmd = std.sys.command("/bin/sh")
     cmd.args = ["-c", "umask 077; nohup \"$$0\" serve >\"$$1\" 2>&1 </dev/null &", program, "${s.dir}/server.log"]
     let _ran: Option<std.sys.Output> = try std.sys.Process.run(cmd)

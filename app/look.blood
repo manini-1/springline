@@ -6,7 +6,6 @@ namespace headroom.app
 pub const SANS: u8 = 0
 pub const MEDIUM: u8 = 1
 pub const SEMIBOLD: u8 = 2
-pub const BOLD: u8 = 3
 pub const MONO: u8 = 4
 /// Figures of one width, so that columns of numbers line up.
 pub const FIGURES: u8 = 6

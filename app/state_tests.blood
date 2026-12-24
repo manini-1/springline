@@ -202,3 +202,29 @@ test "what the Mac should do waits in one list, in order" {
     s.hear(.Alert { alert: headroom.Alert { title: "a", body: "b" } })
     assert s.errands.len() == 3 && s.errands[0] == .Copy { text: "the lines" } && s.errands[1] is .PasteKey && s.errands[2] is .Notify { .. }
 }
+
+test "the chart's scale ends at a round number that holds the highest column" {
+    for (most, top) in [(1i64, 1i64), (9, 10), (10, 10), (11, 15), (16, 20), (81, 100), (1_234, 1_500), (4_000_001, 5_000_000)] {
+        assert scale_top(most) == top
+    }
+}
+
+test "the toolbar and the menus are told what the window shows" {
+    let s = State { at: 1_000, server: .Up }
+    s.settings.setup = true
+    s.sources = [headroom.SourceInfo { id: .Codex, name: "Codex", enabled: true, limits: .None, tokens: .None }]
+    let c = s.chrome()
+    assert !c.first && c.up && c.screen == "limits" && c.title == "Limits" && c.mode == "used"
+    assert c.status == "Reading 1 source" && c.light == "up"
+    assert c.trays.len() == TRAY_CHOICES.len()
+    s.screen = .Tokens
+    s.range = .All
+    s.by = .Project
+    s.table = true
+    let t = s.chrome()
+    assert t.title == "Tokens" && t.subtitle == "All of the history" && t.days == "0" && t.by == "project" && t.view == "table"
+    s.server = .Down { text: "", since: 0 }
+    assert s.chrome().subtitle == "Server stopped" && s.chrome().light == "down"
+    // Every line that the app hands out is one that it understands.
+    for choice in TRAY_CHOICES { assert s.read("tray ${choice.0}") is .Some(_) }
+}

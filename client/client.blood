@@ -1,5 +1,12 @@
 namespace headroom.client
 
+/// Where the server listens unless `HEADROOM_PORT` says otherwise.
+pub const PORT: u16 = 4777
+
+/// File modes that let this user in and nobody else: 0700 for a folder, 0600 for a file.
+pub const OWN_FOLDER: u32 = 448
+pub const OWN_FILE: u32 = 384
+
 /// Where everything lives. `HEADROOM_HOME` moves it, and `HEADROOM_PORT` moves the address.
 pub struct Site { pub home: str, pub dir: str, pub port: u16, pub path: str, pub user: str, pub temp: str }
 
@@ -8,10 +15,10 @@ pub struct Failed { pub text: str, pub down: bool = false }
 
 pub fn Site.find() -> Site needs { std.sys.Env } {
     let home = std.sys.Env.var("HOME") ?? "/"
-    let port = try { std.num.parse_u64(std.sys.Env.var("HEADROOM_PORT") ?? "4777")? } catch { _ => 4777 }
+    let port = try { std.num.parse_u64(std.sys.Env.var("HEADROOM_PORT") ?? "")?.to_u16() } catch { _ => PORT }
     Site {
         dir: std.sys.Env.var("HEADROOM_HOME") ?? "$home/.headroom"
-        port: port.to_u16(), path: std.sys.Env.var("PATH") ?? "", home
+        port, path: std.sys.Env.var("PATH") ?? "", home
         user: std.sys.Env.var("USER") ?? "", temp: std.sys.Env.var("TMPDIR") ?? "/tmp"
     }
 }

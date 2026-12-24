@@ -1,7 +1,5 @@
 namespace headroom.server
 
-pub const PORT: u16 = 4777
-
 const HELP: str = """
     headroom now [--json]             what's left on every plan
     headroom usage [DAYS|all] [BY]    tokens by agent, model or project

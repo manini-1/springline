@@ -82,32 +82,11 @@ priv fn answer(route: u32, req: http.Request, tokens: AccessTokens, places: Plac
             std.sync.Shared.with_mutex(wanted, { mut w => n.asking = w.asking })
             http.Response.json(200, n)
         }
-        R_USAGE => {
-            let from = query_number(req, "from", now - 7 * 86_400)?
-            let to = std.num.min(query_number(req, "to", now + 1)?, now + 86_400)
-            let z = headroom.client.local_zone(now)
-            // From 0 means everything there is.
-            if from <= 0 { from = z.day_start(z.day(std.num.min(Store.first_reply()? ?? to - 1, to - 1))) }
-            if from >= to { fail Refused { why: "from must be before to" } }
-            let by = headroom.GroupBy.from_id(query_text(req, "by") ?? "agent") ?? fail Refused { why: "by is agent, model or project" }
-            let asked = query_text(req, "bucket") ?? (if to - from <= 90_000 { "hour" } else { "auto" })
-            let bucket = if asked == "auto" { headroom.period_for(z.day(to - 1) - z.day(from) + 1) } else {
-                headroom.Period.from_id(asked) ?? fail Refused { why: "bucket is hour, day, week, month or auto" }
-            }
-            if bucket == .Day && to - from > 400 * 86_400 { fail Refused { why: "Days go back 400 days at most" } }
-            if bucket == .Hour && to - from > 40 * 86_400 { fail Refused { why: "Hours go back 40 days at most" } }
-            http.Response.json(200, Store.usage(from, to, by, bucket, z)?)
-        }
+        R_USAGE => usage_answer(req, now)?
         R_SOURCES => http.Response.json(200, source_infos(places, wanted)?)
         R_SOURCE => patch_source(req, places, wanted)?
         R_SETTINGS => http.Response.json(200, Store.settings()?)
-        R_PUT_SETTINGS => {
-            let s = std.json.decode_bytes<headroom.Settings>(req.body_bytes()) catch { _ => return bad_json() }
-            if s.problem() != "" { fail Refused { why: s.problem() } }
-            Store.put_settings(s)?
-            tell_windows()
-            http.Response.json(200, s)
-        }
+        R_PUT_SETTINGS => change_settings(req)?
         R_REFRESH => {
             // One round at a time. A press during one is part of it.
             std.sync.Shared.with_mutex(wanted, { mut w => if !w.asking { w.asking = true; w.refreshes += 1; w.presses += 1 } })
@@ -118,29 +97,61 @@ priv fn answer(route: u32, req: http.Request, tokens: AccessTokens, places: Plac
             std.sync.Shared.with_mutex(wanted, { mut w => w.stop = true })
             http.Response.no_content()
         }
-        R_CONNECT => match connect_lines(headroom.Agent.from_id(req.param(0) ?? "") ?? return http.Response.status_json(404), places, tokens) {
-            .Some(l) => http.Response.json(200, l)
-            .None => http.Response.status_json(404)
+        R_CONNECT => {
+            let id = headroom.Agent.from_id(req.param(0) ?? "") ?? return http.Response.status_json(404)
+            let lines = connect_lines(id, places, tokens) ?? return http.Response.status_json(404)
+            http.Response.json(200, lines)
         }
-        R_LOGS => {
-            let logs = headroom.parse_logs(req.body_bytes()) catch { _ => return bad_json() }
-            take_logs(logs)?
-            if !logs.usages.is_empty() { tell_windows() }
-            // The way OpenTelemetry says that some of it wasn't taken, and needn't be sent again.
-            let left = if logs.refused == 0 { "{}" } else { "{\"partialSuccess\":{\"rejectedLogRecords\":\"${logs.refused}\",\"errorMessage\":\"figures that can't be right\"}}" }
-            http.Response.ok(left).with_content_type("application/json")
-        }
-        R_STATUS => {
-            let source: headroom.Agent = if query_text(req, "from") == .Some("antigravity") { .Antigravity } else { .Claude }
-            let s = try {
-                if source == .Antigravity { headroom.parse_antigravity_status(req.body_bytes(), now)? } else { headroom.parse_claude_status(req.body_bytes(), now)? }
-            } catch { _ => return bad_json() }
-            if !Store.enabled(source)? { return http.Response.no_content() }
-            take_status(source, s, now)?
-            http.Response.no_content()
-        }
+        R_LOGS => log_answer(req)?
+        R_STATUS => status_answer(req, now)?
         _ => http.Response.status_json(404)
     }
+}
+
+priv fn usage_answer(req: http.Request, now: i64) -> http.Response needs { sql.Db, std.sys.Clock } fails { sql.Error, Refused } {
+    let from = query_number(req, "from", now - 7 * 86_400)?
+    let to = std.num.min(query_number(req, "to", now + 1)?, now + 86_400)
+    let z = headroom.client.local_zone(now)
+    // From 0 means everything there is.
+    if from <= 0 { from = z.day_start(z.day(std.num.min(Store.first_reply()? ?? to - 1, to - 1))) }
+    if from >= to { fail Refused { why: "from must be before to" } }
+    let by = headroom.GroupBy.from_id(query_text(req, "by") ?? "agent") ?? fail Refused { why: "by is agent, model or project" }
+    let asked = query_text(req, "bucket") ?? (if to - from <= 90_000 { "hour" } else { "auto" })
+    let bucket = if asked == "auto" { headroom.period_for(z.day(to - 1) - z.day(from) + 1) } else {
+        headroom.Period.from_id(asked) ?? fail Refused { why: "bucket is hour, day, week, month or auto" }
+    }
+    if bucket == .Day && to - from > 400 * 86_400 { fail Refused { why: "Days go back 400 days at most" } }
+    if bucket == .Hour && to - from > 40 * 86_400 { fail Refused { why: "Hours go back 40 days at most" } }
+    http.Response.json(200, Store.usage(from, to, by, bucket, z)?)
+}
+
+priv fn change_settings(req: http.Request) -> http.Response needs { sql.Db, http.SseHub } fails { sql.Error, Refused } {
+    let s = std.json.decode_bytes<headroom.Settings>(req.body_bytes()) catch { _ => return bad_json() }
+    if s.problem() != "" { fail Refused { why: s.problem() } }
+    Store.put_settings(s)?
+    tell_windows()
+    http.Response.json(200, s)
+}
+
+/// An agent's telemetry.
+priv fn log_answer(req: http.Request) -> http.Response needs { sql.Db, http.SseHub } fails { sql.Error } {
+    let logs = headroom.parse_logs(req.body_bytes()) catch { _ => return bad_json() }
+    take_logs(logs)?
+    if !logs.usages.is_empty() { tell_windows() }
+    // The way OpenTelemetry says that some of it wasn't taken, and needn't be sent again.
+    let left = if logs.refused == 0 { "{}" } else { "{\"partialSuccess\":{\"rejectedLogRecords\":\"${logs.refused}\",\"errorMessage\":\"figures that can't be right\"}}" }
+    http.Response.ok(left).with_content_type("application/json")
+}
+
+/// What an agent hands to its status line.
+priv fn status_answer(req: http.Request, now: i64) -> http.Response needs { sql.Db, http.SseHub } fails { sql.Error, Refused } {
+    let source: headroom.Agent = if query_text(req, "from") == .Some("antigravity") { .Antigravity } else { .Claude }
+    let s = try {
+        if source == .Antigravity { headroom.parse_antigravity_status(req.body_bytes(), now)? } else { headroom.parse_claude_status(req.body_bytes(), now)? }
+    } catch { _ => return bad_json() }
+    if !Store.enabled(source)? { return http.Response.no_content() }
+    take_status(source, s)?
+    http.Response.no_content()
 }
 
 /// The lines an agent needs, with a status line of the user's own kept working inside.
@@ -154,7 +165,7 @@ pub fn connect_lines(id: headroom.Agent, places: Places, t: AccessTokens) -> Opt
 
 priv fn bad_json() -> http.Response { http.Response.error_json(400, "json", "The body isn't the expected JSON") }
 
-priv fn take_status(source: headroom.Agent, s: headroom.Status, now: i64) needs { sql.Db, http.SseHub } fails { sql.Error } {
+priv fn take_status(source: headroom.Agent, s: headroom.Status) needs { sql.Db, http.SseHub } fails { sql.Error } {
     let news = take_limits(source, s)?
     Store.put_session(s.session, s.project)?
     if news { tell_windows() }
