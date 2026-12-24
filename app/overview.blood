@@ -61,6 +61,9 @@ pub struct Overview {
     pub head: str, pub under: str
     /// The one sentence that the panel has room for, and a shorter one for when it doesn't fit.
     pub glance: str, pub glance_brief: str
+    /// A warm word before the sentence, for a look that talks like a friend. Empty when only the plain sentence
+    /// will do, which always follows.
+    pub warm: str = ""
     /// A friendly word after it. Empty when there is nothing good to say.
     pub cheer: str = ""
     /// Something about Headroom's own data that a person should know.
@@ -88,8 +91,8 @@ pub fn State.overview(s: State) -> Overview {
     let (head, under) = now.say(s.zone)
     let (glance, glance_brief) = glances(s, now)
     Overview {
-        head, under, glance, glance_brief, cheer: cheer(s, now), notice: now.notice.clone(), is_asking: now.asking
-        has_pace: now.has_pace(), hero: hero(now)
+        head, under, glance, glance_brief, cheer: cheer(s, now), warm: warm(s, now)
+        notice: now.notice.clone(), is_asking: now.asking, has_pace: now.has_pace(), hero: hero(now)
         plans: [plan_view(s, plan) for plan in now.plans]
     }
 }
@@ -142,6 +145,20 @@ priv fn cheer(s: State, now: headroom.Now) -> str {
             "The others last until they reset."
         }
         .Out => if others { "The others still have room." } else { "Time for a break." }
+        .Unknown => ""
+    }
+}
+
+/// How the agent that the headline is about is doing.
+priv fn warm(s: State, now: headroom.Now) -> str {
+    if s.is_first_start() || !s.is_up() { return "" }
+    let spot = now.tightest() ?? return ""
+    let name = now.plans[spot.plan].name
+    match now.at_spot(spot).state {
+        .Fine if cheer(s, now) == "" => ""
+        .Fine => if now.plans.len() == 1 { "$name is doing well." } else { "Everyone is doing well." }
+        .Low => "$name could use a break."
+        .Out => "$name is taking a break."
         .Unknown => ""
     }
 }

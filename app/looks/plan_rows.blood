@@ -2,15 +2,22 @@
 namespace headroom.app
 
 /// The colours of the page that the rows are on.
-@derive(Copy) pub struct RowInks { pub ink: ui.Color, pub mute: ui.Color, pub warn: ui.Color, pub dark: bool }
+@derive(Copy)
+pub struct RowInks {
+    pub ink: ui.Color, pub mute: ui.Color, pub warn: ui.Color, pub dark: bool
+    /// The face of the plan's name.
+    pub face: u8 = SEMIBOLD
+    /// The colour of ten beads that show what is left, where there is room for them.
+    pub beads: Option<ui.Color> = .None
+}
 
 /// A plan's name, all of its limits, and how old its figures are. A click on a limit opens it.
 priv fn plan_rows(mut v: ui.View<Msg>, s: State, pal: Palette, m: RowInks, plan: PlanView, w: f32) {
     let pad = ui.Insets { left: 8.0, top: 0.0, right: 8.0, bottom: 3.0 }
     v.row("name", ui.Box { gap: 6.0, align: .Baseline, pad }) { mut v =>
-        let name = fit_text(mut v, plan.name, 15.0, SEMIBOLD, w - 16.0)
-        label(mut v, "n", name, 15.0, SEMIBOLD, m.ink)
-        let free = w - 22.0 - v.measure_text(name, ui.Font.sized(15.0, SEMIBOLD))
+        let name = fit_text(mut v, plan.name, 15.0, m.face, w - 16.0)
+        label(mut v, "n", name, 15.0, m.face, m.ink)
+        let free = w - 22.0 - v.measure_text(name, ui.Font.sized(15.0, m.face))
         label(mut v, "p", fit_text(mut v, plan.plan, SMALL, SANS, free), SMALL, SANS, m.mute)
     }
     for i in 0..plan.limits.len() {
@@ -50,26 +57,56 @@ priv fn list_row(mut v: ui.View<Msg>, s: State, pal: Palette, m: RowInks, limit:
     let hot = limit.state is .Low | .Out
     let face = if hot { MEDIUM } else { SANS }
     let ink = if hot { m.warn } else { m.mute }
-    let fits = v.measure_text(limit.when_brief, ui.Font.sized(BODY, face)) <= w - 152.0
+    // Beside beads the time is short in every row, so that the beads stand under each other.
+    let has_beads = m.beads.is_some() && w >= KIND_W + LEFT_W + BEADS_W + 100.0
+    let when = limit.when_brief.clone()
+    if has_beads { when = short_when(mut v, limit.when_day, BODY, face, w - 2.0 * 8.0 - KIND_W - LEFT_W - BEADS_W) }
+    let fits = has_beads || v.measure_text(when, ui.Font.sized(BODY, face)) <= w - 152.0
     let h = if fits { 26.0 } else { 40.0 }
     v.stack("row", ui.Box { style: st, w: .Fixed(w), h: .Fixed(h) }) { mut v =>
         v.on_click(.Open { id: limit.id.clone() })
         v.describe(if open { ui.EXPANDED } else { 0 }, "")
         spoken(mut v, limit.aloud_left, w, 16.0)
         v.row("t", ui.Box { h: .Fixed(26.0), pad: ui.Insets.xy(8.0, 5.0), align: .Baseline }) { mut v =>
-            v.row("k", ui.Box { w: .Fixed(58.0) }) { mut v => label(mut v, "t", limit.kind, BODY, SANS, m.ink) }
-            v.row("p", ui.Box { w: .Fixed(74.0) }) { mut v =>
+            v.row("k", ui.Box { w: .Fixed(KIND_W) }) { mut v => label(mut v, "t", limit.kind, BODY, SANS, m.ink) }
+            v.row("p", ui.Box { w: .Fixed(LEFT_W) }) { mut v =>
                 let face = if known { SEMIBOLD } else { SANS }
                 label(mut v, "t", limit.left_text, BODY, face, if known { m.ink } else { m.mute })
             }
+            if has_beads && m.beads is .Some(ink) { bead_row(mut v, m, limit, ink) }
             v.space()
-            if fits { label(mut v, "w", limit.when_brief, BODY, face, ink) }
+            if fits { label(mut v, "w", when, BODY, face, ink) }
         }
         if !fits {
             v.col("w", ui.Box { pad: ui.Insets { left: 8.0, top: 21.0, right: 8.0, bottom: 0.0 } }) { mut v =>
-                label(mut v, "t", limit.when_brief, SMALL, face, ink)
+                label(mut v, "t", when, SMALL, face, ink)
             }
         }
         v.decorative()
+    }
+}
+
+/// `Runs out tomorrow`, or `Out tomorrow` where that is too long.
+priv fn short_when(mut v: ui.View<Msg>, when: str, size: f32, face: u8, w: f32) -> str {
+    if v.measure_text(when, ui.Font.sized(size, face)) <= w { return when.clone() }
+    when.replace("Runs out ", "Out ")
+}
+
+/// The columns of a row: which limit, what is left, and the beads.
+priv const KIND_W: f32 = 58.0
+priv const LEFT_W: f32 = 74.0
+priv const BEADS_W: f32 = 100.0
+
+/// A bead for every tenth: large while it is left, small once it is used.
+priv fn bead_row(mut v: ui.View<Msg>, m: RowInks, limit: LimitView, ink: ui.Color) {
+    let left = limit.height()
+    v.canvas_static("beads", ui.Size { w: BEADS_W, h: 12.0 }) { mut g =>
+        for i in 0..10u64 {
+            let on = (i.to_f32() + 0.5) / 10.0 <= left
+            let r: f32 = if on { 3.8 } else { 1.7 }
+            let at = ui.canvas.Pt.new(5.0 + i.to_f32() * 10.0, 7.0)
+            let own = if on { ink } else { m.mute.with_alpha(0.45) }
+            g.arc(at, r / 2.0, 0.0, 6.2832, ui.canvas.StrokeStyle { width: r, ink: own })
+        }
     }
 }

@@ -1,0 +1,118 @@
+namespace headroom.app
+
+priv fn lies_on(a: Pebble, b: Pebble) -> bool {
+    let (dx, dy) = (a.x - b.x, a.y - b.y)
+    std.f32.sqrt(dx * dx + dy * dy) < (a.r + b.r) * 0.999
+}
+
+test "no pebble covers another or is cut off, whatever is left" {
+    for n in 1..5u64 {
+        for a in 0..5u64 {
+            for b in 0..5u64 {
+                let sizes = [pebble_r((if i % 2 == 0 { a } else { b }).to_f32() / 4.0) for i in 0..n]
+                let pile = pile_of(sizes)
+                for i in 0..n {
+                    let p = pile[i]
+                    assert p.x >= p.r && p.x <= PILE_W - p.r
+                    assert p.y >= p.r && p.y <= pile_h(n) - p.r
+                    for j in i + 1..n { assert !lies_on(p, pile[j]) }
+                }
+            }
+        }
+    }
+}
+
+test "when a pebble grows the others roll aside, a little at a time" {
+    let before = pile_of([pebble_r(0.1), pebble_r(1.0), pebble_r(1.0), pebble_r(1.0)])
+    let after = pile_of([pebble_r(1.0), pebble_r(1.0), pebble_r(1.0), pebble_r(1.0)])
+    assert after[1].x > before[1].x || after[3].y > before[3].y
+    // No jump on the way there, or they would seem to blink.
+    let last = before.clone()
+    for step in 1..101u64 {
+        let r = pebble_r(0.1) + (pebble_r(1.0) - pebble_r(0.1)) * step.to_f32() / 100.0
+        let pile = pile_of([r, pebble_r(1.0), pebble_r(1.0), pebble_r(1.0)])
+        for i in 0..4u64 {
+            assert std.f32.abs(pile[i].x - last[i].x) < 1.5
+            assert std.f32.abs(pile[i].y - last[i].y) < 1.5
+        }
+        last = move pile
+    }
+}
+
+test "more left is always a larger pebble, by area" {
+    let (none, half, full) = (pebble_r(0.0), pebble_r(0.5), pebble_r(1.0))
+    assert none == LEAST_R && full == MOST_R
+    assert half > (none + full) / 2.0
+    for i in 0..100u64 { assert pebble_r(i.to_f32() / 100.0) < pebble_r((i + 1).to_f32() / 100.0) }
+}
+
+test "words on the paper and on the pebbles can be read" {
+    for dark in [false, true] {
+        for strong in [false, true] {
+            let c = Cosy.make(dark, strong)
+            for ink in [c.ink, c.mute, c.warn] { assert contrast(ink, c.paper) >= 4.5 }
+            for agent in headroom.AGENTS {
+                let (pale, deep) = pebble_colours(agent, strong)
+                assert contrast(deep, pale) >= 4.5
+                let (faint, words) = faint_colours(agent, c)
+                assert contrast(words, faint) >= 4.5
+            }
+        }
+    }
+}
+
+test "a trail begins full, shrinks as the limit is used, and goes on at today's pace" {
+    let told = a_plan(.Codex).limits[0].clone()
+    told.starts_at = .Some(0)
+    told.resets_at = .Some(1_400)
+    told.used = 50.0
+    told.points = [headroom.Point { at: 350, used: 25.0 }]
+    told.state = .Low
+    told.dry_at = .Some(1_050)
+    told.at_reset = .None
+    let beads = trail_of(told, 0, 1_400, 700)
+    assert beads.len() == TRAIL_BEADS
+    assert beads[0] == (1.0, true)
+    assert beads[7] == (0.5, true)
+    assert !beads[8].1
+    for i in 1..beads.len() { assert beads[i].0 <= beads[i - 1].0 }
+    assert beads[14].0 == 0.0
+    // Nobody knows where it leads once it can't be told.
+    told.dry_at = .None
+    assert trail_of(told, 0, 1_400, 700).len() == 8
+}
+
+test "the warm word never says more than the plain sentence" {
+    let s = three_plans([40.0, 82.0, 20.0])
+    for (state, word) in [
+        (headroom.State.Low, "Codex could use a break."), (.Out, "Codex is taking a break."), (.Fine, "")
+    ] {
+        let now = s.now ?? { assert false; return }
+        now.plans[1].limits[0].state = state
+        now.plans[1].limits[0].used = if state is .Out { 100.0 } else { 90.0 }
+        s.now = .Some(move now)
+        assert s.overview().warm == word
+    }
+    s.server = .Down { since: 8_000, why: .None }
+    assert s.overview().warm == ""
+}
+
+test "everyone is more than one" {
+    let s = three_plans([40.0, 40.0, 40.0])
+    let now = s.now ?? { assert false; return }
+    for p in 0..3u64 {
+        for i in 0..now.plans[p].limits.len() {
+            let l = now.plans[p].limits[i].clone()
+            l.state = .Fine
+            l.dry_at = .None
+            l.at_reset = .Some(60.0)
+            l.resets_at = .Some(now.at + 3_600)
+            now.plans[p].limits[i] = move l
+        }
+    }
+    s.now = .Some(now.clone())
+    assert s.overview().warm == "Everyone is doing well."
+    now.plans = [now.plans[0].clone()]
+    s.now = .Some(move now)
+    assert s.overview().warm == "Claude Code is doing well."
+}

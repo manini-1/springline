@@ -1,0 +1,211 @@
+/// A pebble is an agent's limit: as large as what is left, with the agent's icon, the figure and the time on it.
+namespace headroom.app
+
+priv const ROUND: u8 = 17
+priv const ROUND_BOLD: u8 = 18
+
+/// Soft as it is, it grows a little too far and comes back.
+priv const PLUMP: ui.motion.Token = ui.motion.Token {
+    enter: ui.motion.Spring { duration: 0.5, bounce: 0.5 }, exit: ui.motion.Spring { duration: 0.5, bounce: 0.5 }
+}
+
+/// What a pebble shows.
+pub struct Stone {
+    pub agent: headroom.Agent, pub limit: LimitView
+    /// Without its icon, while that is still flying here from the menu bar.
+    pub bare: bool = false
+    /// With a line around it: its limit is the opened one.
+    pub picked: bool = false
+}
+
+/// The pebble's colour, and that of the words on it.
+priv fn Stone.colours(stone: Stone, c: Cosy) -> (ui.Color, ui.Color) {
+    if stone.limit.state is .Unknown { faint_colours(stone.agent, c) } else { pebble_colours(stone.agent, c.strong) }
+}
+
+/// An icon's place on its pebble.
+priv fn on_pebble(p: Pebble) -> ui.Rect {
+    let side = p.r * 0.46
+    ui.Rect.new(p.x - side / 2.0, p.y - p.r * 0.52 - side / 2.0, side, side)
+}
+
+/// Draws the pile, `k` times as large as in the panel, and says for which pebble the pointer waits for a tooltip:
+/// its words, and the middle and the lower edge of the pebble. A press sends what `press` makes of a limit's id.
+priv fn pebbles(
+    mut v: ui.View<Msg>, s: State, pal: Palette, c: Cosy, stones: [Stone], k: f32, waits: bool, press: |str| -> Msg
+) -> Option<(str, f32, f32)> {
+    let sizes: Vec<f32> = []
+    let quivers: Vec<f32> = []
+    let full: Vec<f32> = []
+    for i in 0..stones.len() {
+        let id = stones[i].agent.id()
+        let there = arrival(mut v, waits, i)
+        let r = pebble_r(stones[i].limit.height())
+        full.push(r)
+        let size = v.spring("size-$id", r, PLUMP)
+        let calm = v.spring("calm-$id", r, FILLING)
+        // It begins small, not at nothing: its words are there from the first picture on.
+        let rise = filling(mut v, "rise-$id", 1.0, there, PLUMP)
+        sizes.push(std.num.max(size * (0.35 + 0.65 * rise), 4.0))
+        quivers.push(std.num.clamp((size - calm) / r + (rise - 1.0) * 0.12, -0.05, 0.05))
+    }
+    let pile = pile_of(sizes)
+    let rests = pile_of(full)
+    let (w, h) = (PILE_W * k, pile_h(stones.len()) * k)
+    let tip: Option<(str, f32, f32)> = .None
+    v.stack("pile", ui.Box { w: .Fixed(w), h: .Fixed(h) }) { mut v =>
+        // A canvas only takes some hundred pieces, so each part has its own. All shadows lie under all pebbles.
+        let whole = ui.Size { w, h }
+        for i in 0..pile.len() {
+            let p = pile[i]
+            v.canvas("shadow-$i", whole) { mut g, _ =>
+                soft_round(mut g, k, p.x, p.y + p.r * 0.9, p.r * 1.03, p.r * 0.28, c.shade)
+            }
+        }
+        for i in 0..pile.len() {
+            let (ink, _) = stones[i].colours(c)
+            let p = pile[i]
+            // On a faint pebble in the dark even the light is faint, or the words on it could not be read.
+            let is_faint = stones[i].limit.state is .Unknown && c.dark
+            v.canvas("body-$i", whole) { mut g, _ => draw_stone(mut g, k, i, p, quivers[i], ink, 0.0) }
+            v.canvas("light-$i", whole) { mut g, _ =>
+                let light = rgb_color(0xffffff).with_alpha(if is_faint { 0.08 } else { 0.4 })
+                soft_round(mut g, k, p.x - p.r * 0.12, p.y - p.r * 0.42, p.r * 0.7, p.r * 0.44, light)
+            }
+            if stones[i].picked {
+                v.canvas("ring-$i", whole) { mut g, _ => draw_stone(mut g, k, i, p, quivers[i], c.ink, 2.0) }
+            }
+        }
+        v.decorative()
+        for i in 0..stones.len() {
+            let p = pile[i]
+            let pad = ui.Insets { left: (p.x - p.r) * k, top: (p.y - p.r) * k, right: 0.0, bottom: 0.0 }
+            v.row("at-${stones[i].agent.id()}", ui.Box { pad }) { mut v =>
+                let st = v.style(pal.ringed(ui.Style { radius: p.r * k }))
+                let side = 2.0 * p.r * k
+                v.stack("one", ui.Box { style: st, w: .Fixed(side), h: .Fixed(side) }) { mut v =>
+                    v.on_click(press(stones[i].limit.id))
+                    if is_rested(mut v, s) { tip = .Some((stones[i].limit.pace.clone(), p.x * k, (p.y + p.r) * k)) }
+                    spoken(mut v, stones[i].limit.aloud_left, side, 16.0)
+                    // The icon that flew here from the menu bar has landed where the pebble will rest, while that
+                    // may still swing. It stays there and joins the pebble without a jump.
+                    let landed = v.spring("landed", if stones[i].bare { 0.0 } else { 1.0 }, FILLING)
+                    let (a, b) = (on_pebble(rests[i]), on_pebble(p))
+                    let icon = ui.Rect.new(
+                        (a.x + (b.x - a.x) * landed - p.x + p.r) * k, (a.y + (b.y - a.y) * landed - p.y + p.r) * k
+                        (a.w + (b.w - a.w) * landed) * k, (a.h + (b.h - a.h) * landed) * k
+                    )
+                    pebble_words(mut v, s, pal, c, stones[i], p.r * k, rests[i].r * k, icon)
+                    v.decorative()
+                }
+            }
+        }
+    }
+    tip
+}
+
+/// What stands on a pebble of radius `r`: from the top its icon, what is left, until when, and which limit it is.
+/// Which words fit is measured for `rest`, the radius it comes to rest with. While it grows, they grow with it.
+/// `icon` is where the icon lies on it.
+priv fn pebble_words(
+    mut v: ui.View<Msg>, s: State, pal: Palette, c: Cosy, stone: Stone, r: f32, rest: f32, icon: ui.Rect
+) {
+    let limit = stone.limit
+    let (_, ink) = stone.colours(c)
+    let side = 2.0 * r
+    let grown = r / rest
+    let known = !(limit.state is .Unknown)
+    let hot = limit.state is .Low | .Out
+    if !stone.bare {
+        v.col("icon-at", ui.Box { pad: ui.Insets { left: icon.x, top: icon.y, right: 0.0, bottom: 0.0 } }) { mut v =>
+            agent_icon(mut v, s, pal, stone.agent, icon.w)
+        }
+    }
+    let pt = half_point((if known { rest * 0.4 } else { rest * 0.27 }) * grown)
+    let pad = ui.Insets { left: 0.0, top: r * 1.03 - pt * 0.6, right: 0.0, bottom: 0.0 }
+    v.col("figure-at", ui.Box { w: .Fixed(side), pad }) { mut v =>
+        v.row("figure", ui.Box { w: .Fixed(side), gap: r * 0.05, align: .Baseline, justify: .Center }) { mut v =>
+            label(mut v, "n", rolled_figure(mut v, limit), pt, ROUND_BOLD, ink)
+            if known { label(mut v, "l", "left", half_point(std.num.max(rest * 0.2, 10.0) * grown), ROUND_BOLD, ink) }
+            if hot { symbol(mut v, "s", "exclamationmark.triangle.fill", r * 0.17, r * 0.22, r * 0.2, ink) }
+        }
+    }
+    let small = std.num.clamp(rest * 0.165, 10.0, 14.0)
+    let top = rest * 1.29
+    let when = short_when(mut v, limit.when_day, small, ROUND, chord(rest, top + small))
+    pebble_line(mut v, "w", when, rest, top, small, grown, ink)
+    // Which part of the plan it is has less room further down, and is in the list and the tooltip too.
+    let brief = limit.brief.clone()
+    let below = top + small * 1.2
+    if v.measure_text(brief, ui.Font.sized(small, ROUND)) > chord(rest, below + small) { brief = limit.kind.lower() }
+    pebble_line(mut v, "k", brief, rest, below, small, grown, ink)
+}
+
+/// How wide a pebble of radius `r` is, `y` below its top.
+priv fn chord(r: f32, y: f32) -> f32 {
+    let off = y - r
+    2.0 * std.f32.sqrt(std.num.max(r * r - off * off, 0.0)) - r * 0.08
+}
+
+/// Every size of letters is drawn once and kept. In steps of half a point there are few of them.
+priv fn half_point(size: f32) -> f32 { std.num.max(std.f32.round(size * 2.0) / 2.0, 1.0) }
+
+/// A line `top` below the top of a pebble that rests with the radius `r`, which is `grown` as far as this.
+priv fn pebble_line(
+    mut v: ui.View<Msg>, key: str, s: str, r: f32, top: f32, size: f32, grown: f32, ink: ui.Color
+) {
+    let fits = fit_text(mut v, s, size, ROUND, std.num.max(chord(r, top + size), 24.0))
+    let side = 2.0 * r * grown
+    v.stack(key, ui.Box { w: .Fixed(side), h: .Fixed(side) }) { mut v =>
+        // Wider than the pebble: letters in steps can be a little wide for it on the way.
+        let at = ui.Rect.new(-20.0, top * grown, side + 40.0, size * grown * 1.25)
+        let font = ui.Font.aligned(if grown == 1.0 { size } else { half_point(size * grown) }, ROUND, .Center)
+        let _ = v.paint_text(fits, ui.PaintText { at, color: ink, font })
+    }
+}
+
+/// `18%`. A new figure is counted to.
+priv fn rolled_figure(mut v: ui.View<Msg>, limit: LimitView) -> str {
+    if limit.state is .Unknown { return "unknown" }
+    let whole = std.f32.round(limit.left * 100.0)
+    let n = std.f32.round(v.spring("said", whole, ROLL))
+    if n == whole { limit.left_text.replace(" left", "") } else { "${n.to_i64()}%" }
+}
+
+/// A pebble's body, or only a line around it that is `line` wide, with a little air between.
+priv fn draw_stone(mut g: ui.canvas.Ctx, k: f32, i: u64, p: Pebble, quiver: f32, ink: ui.Color, line: f32) {
+    let n: u64 = 72
+    let edge: Vec<ui.canvas.Pt> = []
+    for j in 0..n {
+        let a = j.to_f32() / n.to_f32() * 6.2831853
+        let far = pebble_edge(i, p, quiver, a) + (if line > 0.0 { 2.5 + line / 2.0 } else { 0.0 })
+        edge.push(ui.canvas.Pt.new((p.x + std.f32.cos(a) * far) * k, (p.y + std.f32.sin(a) * far) * k))
+    }
+    let mid = ui.canvas.Pt.new(p.x * k, p.y * k)
+    if line == 0.0 {
+        for j in 0..n { g.tri_solid(mid, edge[j], edge[(j + 1) % n], ink, SHARP) }
+        // So many corners meeting in one point can leave hairlines between them. This covers those.
+        g.arc(mid, p.r * k * 0.25, 0.0, 6.2831853, ui.canvas.StrokeStyle { width: p.r * k * 0.5, ink })
+    }
+    let st = ui.canvas.StrokeStyle { width: if line == 0.0 { 1.6 } else { line }, ink, caps: ui.CAP_ROUND }
+    for j in 0..n { g.line(edge[j], edge[(j + 1) % n], st) }
+}
+
+/// A soft light or shadow: full in the middle, nothing at its edge.
+priv fn soft_round(mut g: ui.canvas.Ctx, k: f32, x: f32, y: f32, rx: f32, ry: f32, ink: ui.Color) {
+    let (none, half) = (ink.with_alpha(0.0), ink.scale_alpha(0.42))
+    let mid = ui.canvas.Pt.new(x * k, y * k)
+    let n: u64 = 24
+    for i in 0..n {
+        let (a, b) = (i.to_f32() / n.to_f32() * 6.2831853, (i + 1).to_f32() / n.to_f32() * 6.2831853)
+        let (ax, ay) = (std.f32.cos(a) * rx * k, std.f32.sin(a) * ry * k)
+        let (bx, by) = (std.f32.cos(b) * rx * k, std.f32.sin(b) * ry * k)
+        let a1 = ui.canvas.Pt.new(mid.x + ax * 0.45, mid.y + ay * 0.45)
+        let b1 = ui.canvas.Pt.new(mid.x + bx * 0.45, mid.y + by * 0.45)
+        let a2 = ui.canvas.Pt.new(mid.x + ax, mid.y + ay)
+        let b2 = ui.canvas.Pt.new(mid.x + bx, mid.y + by)
+        g.tri(mid, a1, b1, ink, half, half, SHARP)
+        g.tri(a1, a2, b2, half, none, none, SHARP)
+        g.tri(a1, b2, b1, half, none, half, SHARP)
+    }
+}

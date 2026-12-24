@@ -1,0 +1,81 @@
+/// Companion's Limits page: the pile, the opened limit's story under it, and every limit of every plan in words.
+/// A click on one makes its agent's pebble as large as what that limit has left, and the others make room.
+namespace headroom.app
+
+/// With less room than this the list goes under the pile.
+priv const BESIDE_W: f32 = 600.0
+priv const COSY_GAP: f32 = 30.0
+
+priv fn companion_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, view: Overview) {
+    let c = s.cosy()
+    limits_notices(mut v, s, pal, view)
+    let pad = ui.Insets { left: 12.0, top: 0.0, right: 12.0, bottom: 14.0 }
+    v.col("head", ui.Box { pad }) { mut v =>
+        renewed(mut v, view.head, s.page_waits, 4.0) { mut v =>
+            let title = if view.warm == "" { view.head } else { view.warm }
+            let sub = if view.warm == "" { view.under.clone() } else { "${view.head} ${view.under}" }
+            paragraph(mut v, "title", title, 28.0, ROUND_BOLD, c.ink)
+            paragraph(mut v, "sub", sub, 14.0, ROUND, c.mute)
+        }
+    }
+    let .Some(now) = s.now else { return }
+    if view.plans.is_empty() { return }
+    let whole = room.w - 24.0
+    let pad = ui.Insets.xy(12.0, 0.0)
+    if whole < BESIDE_W {
+        v.col("all", ui.Box { gap: 18.0, pad }) { mut v =>
+            pile_and_story(mut v, s, pal, c, view, now, whole, std.num.min(whole, 340.0))
+            cosy_list(mut v, s, pal, c, view, whole)
+        }
+        return
+    }
+    let w = std.num.clamp(whole * 0.46, 280.0, 430.0)
+    v.row("all", ui.Box { gap: COSY_GAP, pad }) { mut v =>
+        pile_and_story(mut v, s, pal, c, view, now, w, w)
+        cosy_list(mut v, s, pal, c, view, whole - w - COSY_GAP)
+    }
+}
+
+/// The pile, `pile_w` wide in the middle of `w`, and under it what there is to say about the opened limit.
+priv fn pile_and_story(
+    mut v: ui.View<Msg>, s: State, pal: Palette, c: Cosy, view: Overview, now: headroom.Now, w: f32, pile_w: f32
+) {
+    let opened = s.hero_limit(view)
+    let stones: Vec<Stone> = []
+    for p in 0..view.plans.len() {
+        let i = view.plans[p].first ?? continue
+        let picked = opened is .Some((q, _)) && q == p
+        if opened is .Some((q, own)) && q == p { i = own }
+        stones.push(Stone { agent: view.plans[p].id, limit: view.plans[p].limits[i].clone(), picked })
+    }
+    v.col("pile-side", ui.Box { w: .Fixed(w) }) { mut v =>
+        if stones.is_empty() { return }
+        let pad = ui.Insets { left: (w - pile_w) / 2.0, top: 0.0, right: 0.0, bottom: 14.0 }
+        v.col("mid", ui.Box { pad }) { mut v =>
+            let k = pile_w / PILE_W
+            let _ = pebbles(mut v, s, pal, c, stones, k, s.page_waits, { id => .Open { id: id.clone() } })
+        }
+        let .Some((p, i)) = opened else { return }
+        let limit = view.plans[p].limits[i]
+        renewed(mut v, limit.id, s.page_waits, 3.0) { mut v =>
+            middle_text(mut v, "n", "${view.plans[p].name}, ${limit.brief}", 16.0, ROUND_BOLD, c.ink, w)
+            middle_text(mut v, "s", limit.story_left, BODY, ROUND, c.mute, w)
+            trail(mut v, s, c, view.plans[p].id, now.plans[p].limits[i], w)
+        }
+    }
+}
+
+priv fn cosy_list(mut v: ui.View<Msg>, s: State, pal: Palette, c: Cosy, view: Overview, w: f32) {
+    let inks = RowInks { ink: c.ink, mute: c.mute, warn: c.warn, dark: c.dark, face: ROUND_BOLD }
+    v.col("list", ui.Box { w: .Fixed(w), gap: 18.0 }) { mut v =>
+        for plan in view.plans {
+            let (pale, _) = pebble_colours(plan.id, c.strong)
+            v.row(plan.id.id(), ui.Box { gap: 6.0 }) { mut v =>
+                agent_icon(mut v, s, pal, plan.id, 30.0)
+                v.col("limits", ui.Box { w: .Fixed(w - 36.0) }) { mut v =>
+                    plan_rows(mut v, s, pal, RowInks { beads: .Some(pale), ..inks }, plan, w - 36.0)
+                }
+            }
+        }
+    }
+}

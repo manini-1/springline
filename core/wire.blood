@@ -143,10 +143,12 @@ pub fn TrayChoice.agent(t: TrayChoice) -> Option<Agent> {
 pub enum Appearance { Auto, Light, Dark }
 
 /// How the limits are drawn. `app/looks.blood` has the drawings.
-@derive(Copy, Eq, Show) pub enum Look { Classic, Air, Instrument }
+@derive(Copy, Eq, Show) pub enum Look { Classic, Air, Instrument, Companion }
 
 /// Every look with the name that is saved, in the order of Settings.
-pub const LOOKS: [(Look, str); 3] = [(.Classic, "classic"), (.Air, "air"), (.Instrument, "instrument")]
+pub const LOOKS: [(Look, str); 4] = [
+    (.Classic, "classic"), (.Air, "air"), (.Instrument, "instrument"), (.Companion, "companion")
+]
 
 /// The look with this name. One that this version doesn't know, from a newer one, is the first.
 pub fn Look.named(name: str) -> Look {

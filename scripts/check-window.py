@@ -275,6 +275,14 @@ def looks(log):
     drive("tray")
     until(lambda: not is_open())
 
+    drive("use Companion")
+    limit = re.search(r'AXButton "(Claude, 5-hour: 62% left[^"]*)"', drive("tree"))
+    drive(f"press {limit[1]}" if limit else "tree")
+    check("Companion tells the story of another limit", shows("Claude, 5-hour"), drive("tree"))
+    motion(is_open, "Companion")
+    drive("tray")
+    until(lambda: not is_open())
+
 
 def quits_while_starting(env):
     """Quit right after the start, when the app is still starting a server of its own."""

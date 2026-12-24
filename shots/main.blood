@@ -68,7 +68,7 @@ priv fn pose(p: Pose) -> headroom.app.State {
 }
 
 priv fn fonts(mut w: ui.Window) needs { ui.WindowHost } {
-    for (slot, font) in headroom.app.FONT_FILES { let _ = w.font(slot, font, 0) }
+    for (slot, font, weight) in headroom.app.FONT_FILES { let _ = w.font(slot, font, weight) }
 }
 
 fn shoot(p: Pose, out: str, width: f32, height: f32) -> bool needs { ui.WindowHost } {

@@ -10,12 +10,12 @@ pub fn State.look(s: State) -> headroom.Look { headroom.Look.named(s.settings.lo
 
 /// Whether the limit to worry about first is opened from the start, until someone opens another one.
 priv fn opens_first(look: headroom.Look) -> bool {
-    match look { .Classic | .Instrument => true, .Air => false }
+    match look { .Classic | .Instrument | .Companion => true, .Air => false }
 }
 
 /// Whether its bars can show time as well as use, which the toolbar and the menus then offer.
 priv fn has_two_ways(look: headroom.Look) -> bool {
-    match look { .Classic => true, .Air | .Instrument => false }
+    match look { .Classic => true, .Air | .Instrument | .Companion => false }
 }
 
 /// How large the panel is. It has to be known before anything is drawn.
@@ -24,6 +24,7 @@ pub fn panel_size(s: State, view: Overview) -> ui.app.Size {
         .Classic => classic_panel_size(view)
         .Air => air_panel_size(view)
         .Instrument => instrument_panel_size(view)
+        .Companion => companion_panel_size(view)
     }
 }
 
@@ -40,6 +41,10 @@ priv fn panel_scene(s: State, pal: Palette, view: Overview) -> Option<(ui.Color,
             let m = s.metal(pal)
             .Some((m.plate_a, m.plate_b, m.plate_b, instrument_panel_size(view).h))
         }
+        .Companion => {
+            let c = s.cosy()
+            .Some((c.paper, c.paper, c.paper, companion_panel_size(view).h))
+        }
     }
 }
 
@@ -49,6 +54,7 @@ priv fn panel_icon(s: State, view: Overview, agent: headroom.Agent) -> Option<ui
         .Classic => classic_panel_icon(view, agent)
         .Air => air_panel_icon(view, agent)
         .Instrument => instrument_panel_icon(view, agent)
+        .Companion => companion_panel_icon(view, agent)
     }
 }
 
@@ -58,6 +64,7 @@ priv fn panel_back(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview) 
         .Classic => {}
         .Air => air_panel_back(mut v, s, pal, view)
         .Instrument => instrument_plate(mut v, s.metal(pal), .Fill)
+        .Companion => cosy_paper(mut v, s.cosy(), .Fill)
     }
 }
 
@@ -67,6 +74,7 @@ priv fn panel_body(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview) 
         .Classic => classic_panel(mut v, s, pal, view)
         .Air => air_panel(mut v, s, pal, view)
         .Instrument => instrument_panel(mut v, s, pal, view)
+        .Companion => companion_panel(mut v, s, pal, view)
     }
 }
 
@@ -76,6 +84,7 @@ priv fn limits_page(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, vie
         .Classic => classic_limits(mut v, s, pal, room, view)
         .Air => air_limits(mut v, s, pal, room, view)
         .Instrument => instrument_limits(mut v, s, pal, room, view)
+        .Companion => companion_limits(mut v, s, pal, room, view)
     }
 }
 
@@ -85,10 +94,16 @@ priv fn limits_back(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
         .Classic => {}
         .Air => air_backdrop(mut v, s, pal, room)
         .Instrument => instrument_plate(mut v, s.metal(pal), .Fixed(room.h))
+        .Companion => cosy_paper(mut v, s.cosy(), .Fixed(room.h))
     }
 }
 
 /// The colour behind the toolbar, into which the page fades when it scrolls.
 priv fn limits_edge(s: State, pal: Palette) -> ui.Color {
-    match s.look() { .Classic => pal.paper, .Air => s.sky(pal).top, .Instrument => s.metal(pal).plate_a }
+    match s.look() {
+        .Classic => pal.paper
+        .Air => s.sky(pal).top
+        .Instrument => s.metal(pal).plate_a
+        .Companion => s.cosy().paper
+    }
 }

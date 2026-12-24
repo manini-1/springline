@@ -98,6 +98,22 @@ static void draw_instrument(NSRect r, const Plan *plans, NSUInteger n, BOOL dark
     }
 }
 
+// A pile of pebbles, each as large as what is left.
+static void draw_companion(NSRect r, const Plan *plans, NSUInteger n, BOOL dark) {
+    [(dark ? [NSColor colorWithSRGBRed:0.13 green:0.11 blue:0.11 alpha:1]
+           : [NSColor colorWithSRGBRed:1 green:0.97 blue:0.94 alpha:1]) setFill];
+    NSRectFill(r);
+    n = MIN(n, 4);
+    for (NSUInteger i = 0; i < n; i++) {
+        BOOL alone = n % 2 && i + 1 == n;
+        double x = alone ? NSMidX(r) : NSMidX(r) + (i % 2 ? 12 : -11);
+        double y = NSMidY(r) + (n > 2 ? (i / 2 ? -11 : 11) : 0) + (alone ? 0 : i % 2 ? 1 : -1);
+        double side = 11 + 14 * sqrt(plans[i].left);
+        [[plans[i].colour blendedColorWithFraction:0.25 ofColor:NSColor.whiteColor] setFill];
+        [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(x - side / 2 - 1, y - side / 2, side + 2, side)] fill];
+    }
+}
+
 @implementation HeadroomLookTile {
     NSString *_name;
 }
@@ -144,6 +160,7 @@ static void draw_instrument(NSRect r, const Plan *plans, NSUInteger n, BOOL dark
     [rounded(r, 6) addClip];
     if ([_name isEqual:@"air"]) draw_air(r, plans, n, dark);
     else if ([_name isEqual:@"instrument"]) draw_instrument(r, plans, n, dark);
+    else if ([_name isEqual:@"companion"]) draw_companion(r, plans, n, dark);
     else draw_classic(r, plans, n);
     [NSGraphicsContext restoreGraphicsState];
     NSBezierPath *edge = rounded(on ? NSInsetRect(r, -2.5, -2.5) : NSInsetRect(r, -0.25, -0.25), on ? 8.5 : 6);

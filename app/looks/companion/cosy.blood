@@ -1,0 +1,51 @@
+/// Companion's colours: warm paper, and for every agent a pebble with dark words on it.
+namespace headroom.app
+
+@derive(Copy)
+pub struct Cosy {
+    pub paper: ui.Color, pub ink: ui.Color, pub mute: ui.Color, pub warn: ui.Color
+    /// The shadow under a pebble.
+    pub shade: ui.Color
+    pub dark: bool, pub strong: bool
+}
+
+/// `strong` is for Increase Contrast.
+pub fn Cosy.make(dark: bool, strong: bool) -> Cosy {
+    let (ink, mute, warn): (u32, u32, u32) = match (dark, strong) {
+        (true, true) => (0xffffff, 0xffffff, 0xffc46b)
+        (true, false) => (0xfff6ec, 0xc9bbb0, 0xffb45c)
+        (false, true) => (0x000000, 0x2c1b10, 0x7d3800)
+        (false, false) => (0x2c1b10, 0x725d4f, 0x9a4600)
+    }
+    Cosy {
+        paper: rgb_color(if dark { 0x211d1b } else { 0xfff8ef })
+        ink: rgb_color(ink), mute: rgb_color(mute), warn: rgb_color(warn)
+        shade: if dark { rgb_color(0x000000).with_alpha(0.8) } else { rgb_color(0x5a3a20).with_alpha(0.4) }
+        dark, strong
+    }
+}
+
+pub fn State.cosy(s: State) -> Cosy { Cosy.make(s.system.dark, s.system.contrast) }
+
+/// A pebble's colour, a paler one of the agent's own, and the ink on it.
+priv fn pebble_colours(agent: headroom.Agent, strong: bool) -> (ui.Color, ui.Color) {
+    let (pale, deep): (u32, u32) = match agent {
+        .Claude => (0xf79573, 0x431404)
+        .Codex => (0x7fb1ff, 0x061f4d)
+        .OpenCode => (0x5fd3bc, 0x04352c)
+        .Antigravity => (0xf7c95c, 0x3d2900)
+    }
+    (rgb_color(pale), rgb_color(if strong { 0x000000 } else { deep }))
+}
+
+/// A pebble nobody has a figure for is only half there, and its words are the paper's.
+priv fn faint_colours(agent: headroom.Agent, c: Cosy) -> (ui.Color, ui.Color) {
+    let (pale, _) = pebble_colours(agent, c.strong)
+    (ui.Color.mix_srgb(pale, c.paper, if c.dark { 0.68 } else { 0.55 }), c.ink)
+}
+
+/// The paper under everything.
+priv fn cosy_paper(mut v: ui.View<Msg>, c: Cosy, h: ui.Sizing) {
+    let st = v.style(ui.Style { bg: .Some(c.paper) })
+    v.rect("paper", ui.Box { style: st, w: .Fill, h })
+}

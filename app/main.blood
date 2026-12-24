@@ -5,7 +5,7 @@ namespace headroom.app
 
 fn fonts() -> ui.app.FontSet {
     let set = ui.app.FontSet.new()
-    for (slot, font) in FONT_FILES { set.add(slot, font) }
+    for (slot, font, weight) in FONT_FILES { set.add(slot, font, weight) }
     set
 }
 

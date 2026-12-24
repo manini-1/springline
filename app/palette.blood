@@ -19,7 +19,10 @@ priv const SMALL: f32 = 11.0
 /// How far apart the lines of a paragraph are.
 priv fn line_height(size: f32) -> f32 { size * 1.193 }
 
-pub const FONT_FILES: [(u8, str); 1] = [(16, ".AppleSystemUIFontSerif")]
+/// Each with its slot in Blood and its weight, where 0 is the font's own and 8 is semibold.
+pub const FONT_FILES: [(u8, str, u8); 3] = [
+    (16, ".AppleSystemUIFontSerif", 0), (17, ".AppleSystemUIFontRounded", 0), (18, ".AppleSystemUIFontRounded", 8)
+]
 
 @derive(Copy)
 pub struct Palette {

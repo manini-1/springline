@@ -1,0 +1,71 @@
+/// Companion's panel: a warm word, the plain sentence, and the pile of pebbles.
+namespace headroom.app
+
+priv const COSY_W: f32 = 340.0
+priv const COSY_HEAD: f32 = 80.0
+priv const COSY_FOOT: f32 = 50.0
+
+priv fn stones_of(s: State, view: Overview) -> Vec<Stone> {
+    let stones: Vec<Stone> = []
+    for plan in view.plans {
+        stones.push(Stone {
+            agent: plan.id, limit: plan.limits[plan.first ?? continue].clone(), bare: s.is_flying(view, plan.id)
+        })
+    }
+    stones
+}
+
+priv fn companion_panel_size(view: Overview) -> ui.app.Size {
+    let n = view.plans.filter({ p => p.first.is_some() }).len()
+    ui.app.Size { w: COSY_W, h: if n == 0 { 118.0 } else { COSY_HEAD + pile_h(n) + COSY_FOOT } }
+}
+
+priv fn companion_panel_icon(view: Overview, agent: headroom.Agent) -> Option<ui.Rect> {
+    let agents: Vec<headroom.Agent> = []
+    let sizes: Vec<f32> = []
+    for plan in view.plans {
+        sizes.push(pebble_r(plan.limits[plan.first ?? continue].height()))
+        agents.push(plan.id)
+    }
+    let pile = pile_of(sizes)
+    for i in 0..agents.len() {
+        if agents[i] != agent { continue }
+        let at = on_pebble(pile[i])
+        return .Some(ui.Rect.new((COSY_W - PILE_W) / 2.0 + at.x, COSY_HEAD + at.y, at.w, at.h))
+    }
+    .None
+}
+
+priv fn companion_panel(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview) {
+    let c = s.cosy()
+    let w = COSY_W - 36.0
+    let pad = ui.Insets { left: 18.0, top: 15.0, right: 18.0, bottom: 0.0 }
+    v.col("head", ui.Box { w: .Fixed(COSY_W), pad }) { mut v =>
+        let warm = view.warm
+        let plain = view.glance.clone()
+        let lines = if warm == "" { 2.1f32 } else { 1.1 }
+        let (size, face, ink) = if warm == "" { (16.0f32, ROUND_BOLD, c.ink) } else { (13.0f32, ROUND, c.mute) }
+        let high = paragraph_height(mut v, plain, size, face, w)
+        if high > lines * line_height(size) { plain = view.glance_brief.clone() }
+        renewed(mut v, "$warm $plain", s.panel_waits, 2.0) { mut v =>
+            if warm != "" {
+                let fits = v.measure_text(warm, ui.Font.sized(20.0, ROUND_BOLD)) <= w
+                paragraph(mut v, "h", warm, if fits { 20.0 } else { 17.0 }, ROUND_BOLD, c.ink)
+            }
+            paragraph(mut v, "u", plain, size, face, ink)
+        }
+    }
+    let stones = stones_of(s, view)
+    if stones.is_empty() { return }
+    let tip: Option<(str, f32, f32)> = .None
+    let left = (COSY_W - PILE_W) / 2.0
+    v.col("pile-at", ui.Box { pad: ui.Insets { left, top: COSY_HEAD, right: 0.0, bottom: 0.0 } }) { mut v =>
+        tip = pebbles(mut v, s, pal, c, stones, 1.0, s.panel_waits, { id => .ShowLimit { id: id.clone() } })
+    }
+    if tip is .Some((words, x, y)) {
+        let pad = ui.Insets { left: 0.0, top: COSY_HEAD + y - 6.0, right: 0.0, bottom: 0.0 }
+        v.col("tip", ui.Box { pad }) { mut v =>
+            tooltip(mut v, pal, words, left + x, 8.0, COSY_W - 8.0)
+        }
+    }
+}

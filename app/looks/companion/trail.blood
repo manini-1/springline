@@ -1,0 +1,71 @@
+/// An opened limit's time as a trail of small pebbles: each as large as what was left then. Those still to come
+/// are only drawn as lines, as large as they will be at today's pace.
+namespace headroom.app
+
+priv const TRAIL_H: f32 = 34.0
+priv const TRAIL_BEADS: u64 = 15
+
+/// How large a bead is for what is left.
+priv fn bead_r(left: f32) -> f32 { 1.8 + 8.2 * std.f32.sqrt(std.num.clamp(left, 0.0, 1.0)) }
+
+/// What is left at each of the trail's moments, from full at its start, and whether that moment has come.
+priv fn trail_of(told: headroom.NowLimit, start: i64, end: i64, now: i64) -> Vec<(f32, bool)> {
+    let past = used_so_far(told, start, now)
+    let ahead = pace_end(told)
+    let beads: Vec<(f32, bool)> = []
+    for i in 0..TRAIL_BEADS {
+        let at = start + (end - start) * i.to_i64() / (TRAIL_BEADS - 1).to_i64()
+        if at <= now { beads.push((left_at(past, at), true)); continue }
+        let Some((then, used)) = ahead else { break }
+        beads.push((left_at([(now, told.used), (then, used)], at), false))
+    }
+    beads
+}
+
+/// What is left at a moment on a line of moments with what was used. After its end that stays the same.
+priv fn left_at(line: [(i64, f64)], at: i64) -> f32 {
+    let used = line[0].1
+    for i in 1..line.len() {
+        let (a, b) = (line[i - 1], line[i])
+        if at >= b.0 { used = b.1; continue }
+        if b.0 > a.0 && at > a.0 { used = a.1 + (b.1 - a.1) * (at - a.0).to_f64() / (b.0 - a.0).to_f64() }
+        break
+    }
+    (1.0 - std.num.clamp(used, 0.0, 100.0) / 100.0).to_f32()
+}
+
+priv fn trail(mut v: ui.View<Msg>, s: State, c: Cosy, agent: headroom.Agent, told: headroom.NowLimit, w: f32) {
+    // What was used so far says nothing about a limit that has reset since.
+    if told.state is .Unknown { return }
+    let (start, end) = window_of(told) ?? return
+    let now = std.num.clamp(s.at, start, end)
+    let (pale, _) = pebble_colours(agent, c.strong)
+    v.stack("trail", ui.Box { w: .Fixed(w), h: .Fixed(TRAIL_H + 18.0) }) { mut v =>
+        v.canvas_static("beads", ui.Size { w, h: TRAIL_H }) { mut g =>
+            let y = TRAIL_H / 2.0
+            let beads = trail_of(told, start, end, now)
+            for i in 0..beads.len() {
+                let (left, has_come) = beads[i]
+                let x = 11.0 + (w - 22.0) * i.to_f32() / (TRAIL_BEADS - 1).to_f32()
+                let r = bead_r(left)
+                if has_come {
+                    g.arc(ui.canvas.Pt.new(x, y), r / 2.0, 0.0, 6.2832, ui.canvas.StrokeStyle { width: r, ink: pale })
+                } else {
+                    let r = std.num.max(r - 0.75, 1.0)
+                    g.arc(ui.canvas.Pt.new(x, y), r, 0.0, 6.2832, ui.canvas.StrokeStyle { width: 1.5, ink: pale })
+                }
+            }
+        }
+        let first = headroom.when_text(s.zone, start, s.at)
+        let last = "Resets ${headroom.when_text(s.zone, end, s.at)}"
+        v.stack("times", ui.Box { w: .Fixed(w), h: .Fixed(TRAIL_H + 18.0) }) { mut v =>
+            for (words, font) in [
+                (first, ui.Font.aligned(SMALL, ROUND, .Left)), (last, ui.Font.aligned(SMALL, ROUND, .Right))
+            ] {
+                let at = ui.Rect.new(2.0, TRAIL_H + 2.0, w - 4.0, 14.0)
+                let _ = v.paint_text(words, ui.PaintText { at, color: c.mute, font })
+            }
+        }
+    }
+    v.decorative()
+}

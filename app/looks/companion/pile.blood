@@ -1,0 +1,75 @@
+/// The pile of pebbles: how large each is, and where it lies so that none covers another. It is worked out anew
+/// from their sizes alone. So when one grows, the others roll aside, and at rest nothing is left to work out.
+namespace headroom.app
+
+/// A pebble's middle and its radius.
+@derive(Copy) pub struct Pebble { pub x: f32, pub y: f32, pub r: f32 }
+
+/// With nothing left a pebble is still large enough for its words.
+priv const LEAST_R: f32 = 48.0
+priv const MOST_R: f32 = 72.0
+/// How far a pebble's own shape reaches beyond its radius, and the air between two.
+priv const BULGE: f32 = 1.045
+priv const APART: f32 = 3.0
+
+/// By area, which is what the eye compares.
+priv fn pebble_r(left: f32) -> f32 {
+    LEAST_R + (MOST_R - LEAST_R) * std.f32.sqrt(std.num.clamp(left, 0.0, 1.0))
+}
+
+/// How high a pile of `n` is. It is always `PILE_W` wide.
+priv const PILE_W: f32 = 316.0
+priv fn pile_h(n: u64) -> f32 { if n == 0 { 0.0 } else { ((n + 1) / 2).to_f32() * 155.0 } }
+
+/// Where a pebble wants to lie: two in a row, not quite in line, and closer to the middle than they fit. So they
+/// always touch, and each has to give way when another one grows.
+priv fn pebble_home(i: u64, n: u64) -> (f32, f32) {
+    let (row, h) = (i / 2, pile_h(n))
+    // The last of an odd number lies in the middle.
+    let y = h / 2.0 + (row.to_f32() - ((n + 1) / 2 - 1).to_f32() / 2.0) * 112.0
+    if n % 2 == 1 && i + 1 == n { return (PILE_W / 2.0, y) }
+    let is_right = (i % 2 == 1) != (row % 2 == 1)
+    (PILE_W / 2.0 + (if is_right { 58.0 } else { -54.0 }), y + (if is_right { -8.0 } else { 6.0 }))
+}
+
+/// The pile for pebbles of these radii.
+pub fn pile_of(sizes: [f32]) -> Vec<Pebble> {
+    let n = sizes.len()
+    let h = pile_h(n)
+    let pile: Vec<Pebble> = []
+    for i in 0..n { let (x, y) = pebble_home(i, n); pile.push(Pebble { x, y, r: sizes[i] }) }
+    for _ in 0..60u64 {
+        for i in 0..n {
+            for j in i + 1..n {
+                let (a, b) = (pile[i], pile[j])
+                let (dx, dy) = (b.x - a.x, b.y - a.y)
+                let far = std.num.max(std.f32.sqrt(dx * dx + dy * dy), 1.0)
+                let push = ((a.r + b.r) * BULGE + APART - far) / 2.0
+                if push <= 0.0 { continue }
+                let (px, py) = (dx / far * push, dy / far * push)
+                pile[i] = Pebble { x: a.x - px, y: a.y - py, r: a.r }
+                pile[j] = Pebble { x: b.x + px, y: b.y + py, r: b.r }
+            }
+        }
+        // The edges give way last, so that nothing is ever cut off.
+        for i in 0..n {
+            let p = pile[i]
+            let reach = p.r * BULGE + 1.0
+            pile[i] = Pebble {
+                x: std.num.clamp(p.x, reach, std.num.max(PILE_W - reach, reach))
+                y: std.num.clamp(p.y, reach, std.num.max(h - reach, reach))
+                r: p.r
+            }
+        }
+    }
+    pile
+}
+
+/// How far the edge of the `i`th agent's pebble is from its middle in the direction `a`. Each has a shape of its
+/// own, which turns as it rolls. `quiver` squeezes it for a moment.
+priv fn pebble_edge(i: u64, p: Pebble, quiver: f32, a: f32) -> f32 {
+    let n = i.to_f32()
+    let rolled = (p.x - PILE_W / 2.0) / MOST_R * 0.5
+    p.r * (1.0 + 0.030 * std.f32.cos(2.0 * (a - rolled) + n * 1.7) + 0.015 * std.f32.cos(3.0 * (a - rolled) + n * 2.6)
+        + quiver * std.f32.cos(2.0 * a + 0.6))
+}
