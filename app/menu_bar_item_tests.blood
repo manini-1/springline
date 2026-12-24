@@ -126,3 +126,11 @@ test "the shown agent's other limit warns with the agent's own sign" {
     assert item.said == "Claude, 93% left, 5-hour limit. Its weekly limit runs out soon"
     assert item.other is .None
 }
+
+test "without a server nobody knows what is left" {
+    let s = shows(limit_of(82.0, .Low))
+    s.server = .Down { since: 0, why: .None }
+    let item = s.menu_bar_item()
+    assert (item.title, item.sign, item.letter) == ("?", "", "C")
+    assert item.said == "The server isn't running. Last known: Codex, 18% left, running low, 5-hour limit"
+}

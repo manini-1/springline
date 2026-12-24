@@ -15,6 +15,15 @@ priv fn panel_height(s: State) -> f32 {
     28.0 + 46.0 + rows + 30.0
 }
 
+/// The panel's headline, or a shorter one for when that doesn't fit.
+pub fn State.panel_words(s: State, now: headroom.Now, briefly: bool) -> str {
+    if s.is_first_start() { return "Nothing is being read yet." }
+    if !s.is_up() { return "The server isn't running. These are the last numbers it saved." }
+    if briefly { return now.say_briefly(s.zone) }
+    let (head, _) = now.say(s.zone)
+    head
+}
+
 pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
     let look = s.look().for_panel()
     // The system's material lies behind this window, see `headroom_dress_panel`.
@@ -22,9 +31,11 @@ pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
     v.col("pop", ui.Box { style: st, w: .Fill, h: .Fill, pad: ui.Insets.all(14.0) }) { mut v =>
         let nothing = headroom.Now { at: s.at }
         let now = match s.now { .Some(now) => now, .None => nothing }
-        let (head, _) = now.say(s.zone)
         v.col("head", ui.Box { h: .Fixed(38.0), justify: .Center }) { mut v =>
-            let words = if s.is_first_start() { "Nothing is being read yet." } else { head }
+            let words = s.panel_words(now, false)
+            if paragraph_height(mut v, words, 14.0, SEMIBOLD, PANEL_W - 28.0) > 38.0 {
+                words = s.panel_words(now, true)
+            }
             paragraph(mut v, "h", words, 14.0, SEMIBOLD, look.ink)
         }
         v.spacer("s", .Fill, .Fixed(8.0))
@@ -38,7 +49,11 @@ pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
                 let tip = if is_rested(mut v, s) { limit.pace(s.zone, s.at, false) } else { "" }
                 let kind = headroom.kind_text(limit.kind).lower()
                 let ink = match limit.state { .Out => look.bad, .Low => look.warn, _ => look.mute }
-                let when = if limit.state is .Unknown { "No reading since" } else { limit.when(s.zone, s.at) }
+                let when = if limit.state is .Unknown {
+                    "Not read since ${headroom.when_text(s.zone, limit.resets_at ?? limit.read_at, s.at)}"
+                } else {
+                    limit.when(s.zone, s.at)
+                }
                 let small = ui.Font.sized(SMALL, SANS)
                 // The time always shows whole. Long names give way to it.
                 let free = PANEL_W - 28.0 - PANEL_ICON - 21.0 - v.measure_text(when, small)

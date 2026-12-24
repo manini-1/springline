@@ -65,9 +65,15 @@ pub fn State.menu_bar_item(s: State) -> MenuBarItem {
         .Out => (left.clone(), "$left left, used up", "out")
         .Unknown => ("?", "amount left unknown", "")
     }
+    let icon = MenuBarItem { app: s.app_of(plan.id), letter: initial(plan.id), colour: s.colour_of(plan.id) }
+    // Nobody knows what is left while nothing is being read.
+    if !s.is_up() {
+        icon.title = "?"
+        icon.said = "The server isn't running. Last known: ${plan.name}, $amount, ${which_limit(limit)} limit"
+        return icon
+    }
     let item = MenuBarItem {
-        title, said: "${plan.name}, $amount, ${which_limit(limit)} limit", sign
-        app: s.app_of(plan.id), letter: initial(plan.id), colour: s.colour_of(plan.id)
+        title, said: "${plan.name}, $amount, ${which_limit(limit)} limit", sign, ..icon
     }
     // One sign at a time.
     if item.sign != "" { return item }

@@ -41,7 +41,11 @@ priv fn history_note(s: State, usage: headroom.UsageReply) -> str {
 
 priv fn draw_tokens(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
     server_banner(mut v, s, look)
-    let .Some(usage) = s.usage else { paragraph(mut v, "wait", "Counting…", BODY, SANS, look.mute); return }
+    let .Some(usage) = s.usage else {
+        let words = if s.is_up() { "Counting…" } else { "Your tokens show here once the server runs again." }
+        paragraph(mut v, "wait", words, BODY, SANS, look.mute)
+        return
+    }
     let order = largest_first(usage, s.cache)
     let sum = headroom.Tokens {}
     for group in usage.groups { sum.add(group.sum) }

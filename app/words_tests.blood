@@ -1,0 +1,35 @@
+/// What the screens say when something is missing.
+namespace headroom.app
+
+/// The first second of 24 December 2026, in UTC.
+priv const DAWN: i64 = 1_798_070_400
+
+priv fn low_plan() -> headroom.Now {
+    let limit = headroom.NowLimit {
+        id: "x", kind: "five_hour", used: 82.0, state: .Low, read_at: 0, resets_at: .Some(DAWN + 9_600)
+        dry_at: .Some(DAWN + 2_400)
+    }
+    headroom.Now { at: DAWN, plans: [headroom.NowPlan { id: .Codex, name: "Codex", limits: [move limit] }] }
+}
+
+test "the panel's headline gets shorter when it doesn't fit" {
+    let s = State {}
+    let now = low_plan()
+    assert s.panel_words(now, false).ends_with("two hours before it resets.")
+    assert s.panel_words(now, true) == "Codex runs out around 12:40 AM."
+}
+
+test "the panel says that the server has stopped, not what will happen" {
+    let s = State { server: .Down { since: 0, why: .None } }
+    assert s.panel_words(low_plan(), false).starts_with("The server isn't running.")
+}
+
+test "the first page says nothing about this Mac before the server has looked" {
+    let s = State {}
+    assert s.welcome_title() == "Welcome to Headroom"
+    s.sources = [headroom.SourceInfo { id: .Codex, name: "Codex", enabled: false, limits: .None, tokens: .None }]
+    s.sources[0].found = false
+    assert s.welcome_title() == "No agents are on this Mac yet"
+    s.sources[0].found = true
+    assert s.welcome_title() == "One agent is already on this Mac"
+}
