@@ -169,6 +169,12 @@ pub fn banner(mut v: ui.View<state.Msg>, s: state.State, l: look.Look) {
 
 pub fn draw(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, r: frame.Room) {
     banner(mut v, s, l)
+    if s.now is .Some(n) { if n.notice != "" {
+        let g = parts.card(mut v, l, "notice", ui.Insets.xy(12.0, 10.0))
+        parts.para(mut v, "t", n.notice, look.BODY, look.SANS, l.ink)
+        v.end(move g)
+        v.spacer("ns", .Fill, .Fixed(16.0))
+    } }
     let now = match s.now { .Some(n) => n.clone(), .None => {
         frame.title(mut v, l, if s.up() { "Reading your limits." } else { "Nothing has been read yet." }, "They appear here as soon as the server has them.")
         return

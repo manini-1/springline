@@ -29,10 +29,13 @@ pub enum News {
     Now { now: hr.Now }
     Usage { days: i64, by: str, usage: hr.UsageReply }
     Sources { sources: Vec<hr.SourceInfo> }
+    /// The settings as the server has them, after a question or a change.
     Settings { settings: hr.Settings }
     Alert { alert: hr.Alert }
     Said { text: str }
     Lines { lines: hr.Lines }
+    /// This wasn't done, and why.
+    Refused { ask: Ask, why: str }
     /// This app started the server, so it also ends it.
     Mine
 }
@@ -100,6 +103,8 @@ pub struct State {
     pub now: Option<hr.Now> = .None
     pub sources: Vec<hr.SourceInfo> = []
     pub settings: hr.Settings = hr.Settings { setup: true }
+    /// The settings as the server has them. They differ while a change is on its way.
+    pub kept: hr.Settings = hr.Settings { setup: true }
     /// The setup lines of the agents opened so far.
     pub lines: Vec<hr.Lines> = []
     pub address: str = "127.0.0.1:4777"
@@ -199,6 +204,7 @@ priv fn State.want_usage(mut s: State) {
 
 /// Asks for everything on screen again.
 pub fn State.fetch(mut s: State) {
+    s.asks.push(.Settings)
     s.asks.push(.Now)
     s.asks.push(.Sources)
     if s.screen is .Tokens { s.asks.push(.Usage { days: s.days, by: s.by.clone() }) }
@@ -227,7 +233,6 @@ pub fn State.hear(mut s: State, move n: News) {
     match move n {
         .Up => {
             s.server = .Up
-            s.asks.push(.Settings)
             s.fetch()
         }
         .Down { text } => {
@@ -248,7 +253,12 @@ pub fn State.hear(mut s: State, move n: News) {
             if s.first() { for i in 0..4u64 { for x in sources { if x.id == ORDER[i] && !x.found { s.picks[i] = false } } } }
             s.sources = move sources
         }
-        .Settings { settings } => { s.settings = move settings }
+        .Settings { settings } => {
+            // While a change is on its way this answer is older than what is on screen.
+            if s.settings == s.kept { s.settings = settings.clone() }
+            s.kept = move settings
+        }
+        .Refused { ask, why } => s.undo(ask, why)
         .Alert { alert } => s.alerts.push(move alert)
         .Said { text } => s.say(text)
         .Mine => s.mine = true
@@ -256,6 +266,23 @@ pub fn State.hear(mut s: State, move n: News) {
             for i in 0..s.lines.len() { if s.lines[i].id == lines.id { s.lines[i] = lines.clone(); return } }
             s.lines.push(move lines)
         }
+    }
+}
+
+/// Puts back what was shown as done before the server refused it, and says why.
+priv fn State.undo(mut s: State, ask: Ask, why: str) {
+    match ask {
+        .Save { .. } => { s.settings = s.kept.clone(); s.say("That setting wasn't saved: $why") }
+        .Switch { id, on } => {
+            for i in 0..s.sources.len() { if s.sources[i].id == id { s.sources[i].enabled = !on } }
+            s.say("That source is still ${if on { "off" } else { "on" }}: $why")
+        }
+        .Key { .. } => s.say("The key wasn't changed: $why")
+        .Refresh => {
+            if s.now is .Some(n) { s.now = .Some(hr.Now { asking: false, ..n.clone() }) }
+            s.say("That didn't work: $why")
+        }
+        _ => s.say("That didn't work: $why")
     }
 }
 

@@ -67,7 +67,7 @@ priv fn done(s: client.Site, news: std.sync.Channel<state.News>, gate: std.sync.
         .Sources => tell(news, .Sources { sources: std.json.decode<Vec<hr.SourceInfo>>(client.call(s, t, .Get, "/v1/sources", .None, 5_000)?)? })
         .Settings => tell(news, .Settings { settings: std.json.decode<hr.Settings>(client.call(s, t, .Get, "/v1/settings", .None, 5_000)?)? })
         .Connect { id } => tell(news, .Lines { lines: std.json.decode<hr.Lines>(client.call(s, t, .Get, "/v1/connect/$id", .None, 5_000)?)? })
-        .Save { settings } => { let _ = client.call(s, t, .Put, "/v1/settings", .Some(std.json.encode(settings)), 5_000)? }
+        .Save { settings } => { let _ = client.call(s, t, .Put, "/v1/settings", .Some(std.json.encode(settings)), 5_000)?; tell(news, .Settings { settings: settings.clone() }) }
         .Switch { id, on } => { let _ = client.call(s, t, .Patch, "/v1/sources/$id", .Some(std.json.encode(hr.SourcePatch { enabled: .Some(on) })), 5_000)?; tell(news, .Changed) }
         .Key { key } => {
             let _ = client.call(s, t, .Patch, "/v1/sources/go", .Some(std.json.encode(hr.SourcePatch { key: .Some(key.clone()) })), 15_000)?
@@ -84,7 +84,7 @@ priv fn done(s: client.Site, news: std.sync.Channel<state.News>, gate: std.sync.
 
 /// Whether `b` makes an earlier `a` pointless.
 priv fn covers(b: state.Ask, a: state.Ask) -> bool {
-    match (a, b) { (.Now, .Now) => true, (.Usage { .. }, .Usage { .. }) => true, (.Sources, .Sources) => true, (.Save { .. }, .Save { .. }) => true, _ => false }
+    match (a, b) { (.Now, .Now) => true, (.Usage { .. }, .Usage { .. }) => true, (.Sources, .Sources) => true, (.Settings, .Settings) => true, (.Save { .. }, .Save { .. }) => true, _ => false }
 }
 
 /// Answers the window's questions in turn, until the window closes the channel.
@@ -99,10 +99,12 @@ pub fn answer(s: client.Site, asks: std.sync.Channel<state.Ask>, news: std.sync.
             if again { continue }
             done(s, news, gate, list[i]) catch {
                 client.Failed { text, down } => {
-                    // A server that is gone is the listener's news, and it says so once.
-                    if !down { tell(news, .Said { text: "That didn't work: $text" }) }
+                    // A server that is gone is the listener's news, and it says so once. But a change
+                    // that was shown as done has to be taken back.
+                    let changes = list[i] is .Save { .. } | .Switch { .. } | .Key { .. } | .Refresh
+                    if !down || changes { tell(news, .Refused { ask: list[i].clone(), why: if down { "the server isn't running" } else { text } }) }
                 }
-                _ => tell(news, .Said { text: "The server's answer wasn't understood" })
+                _ => tell(news, .Refused { ask: list[i].clone(), why: "the server's answer wasn't understood" })
             }
         }
     }
