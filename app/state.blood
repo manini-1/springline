@@ -1,12 +1,12 @@
 /// What the window knows. Nothing here draws or talks to the server.
 namespace headroom.app
 
-pub struct State {
-    pub at: i64 = 0
-    pub zone: headroom.Zone = headroom.Zone.fixed(0)
+/// What the Mac decides about how the window looks.
+@derive(Copy, Eq)
+pub struct System {
     pub dark: bool = false
-    /// The Mac's accent colour, and what someone set in Accessibility.
     pub accent: u32 = 0x0088ff
+    /// Three settings of Accessibility: more contrast, no see-through material, no motion.
     pub contrast: bool = false
     pub solid: bool = false
     pub still: bool = false
@@ -14,6 +14,12 @@ pub struct State {
     pub active: bool = true
     /// How much of the sidebar shows. It slides.
     pub side: f32 = 200.0
+}
+
+pub struct State {
+    pub at: i64 = 0
+    pub zone: headroom.Zone = headroom.Zone.fixed(0)
+    pub system: System = System {}
     pub server: Server = .Starting
     pub screen: Screen = .Limits
     pub now: Option<headroom.Now> = .None
@@ -26,19 +32,19 @@ pub struct State {
     pub address: str = "127.0.0.1:4777"
     pub data_file: str = "~/.headroom/headroom.db"
 
+    /// The meters show time instead of use.
     pub last: bool = false
-    /// The opened limit. `auto` until a person picks one, so that the tightest opens by itself.
-    pub open: str = "auto"
+    pub open: Opened = .Tightest
 
-    /// How many days the Tokens screen shows. 0 is all of them.
-    pub days: i64 = 7
+    pub range: Range = .Last7
     pub by: headroom.GroupBy = .Agent
     pub cache: bool = false
     pub table: bool = false
-    pub only: str = ""
-    pub hover: i64 = -1
+    /// The one group that someone picked out in the chart.
+    pub only: Option<str> = .None
+    /// The column under the pointer, or the one that the arrow keys are on.
+    pub hover: Option<u64> = .None
     pub usage: Option<headroom.UsageReply> = .None
-    pub usage_days: i64 = 0
     /// Which chart colour each group has. A group keeps its colour while it is on screen.
     pub tints: Vec<str> = []
 
@@ -49,11 +55,6 @@ pub struct State {
     pub picks: Vec<bool> = [true, true, true, true]
     /// macOS holds the alerts back.
     pub muted: bool = false
-    /// Set for `main`, which can open the system's own settings.
-    pub allow: bool = false
-    pub open_settings: bool = false
-    /// Set for `main`, which can read the clipboard.
-    pub paste_key: bool = false
     pub toast: str = ""
     /// When the message at the bottom goes away.
     pub toast_until: i64 = 0
@@ -61,18 +62,19 @@ pub struct State {
     pub copied: Option<headroom.Agent> = .None
 
     pub shown: bool = true
+    /// The menu bar item's panel is open, and where.
     pub pop: bool = false
     pub pop_at: ui.app.Point = ui.app.Point { x: 0.0, y: 0.0 }
+    /// This app started the server, so it also ends it.
     pub mine: bool = false
+    /// What the server should do and what the Mac should do. `main` sends both on and empties them.
     pub asks: Vec<Ask> = []
-    /// Text for the clipboard, picked up by `main`.
-    pub clip: str = ""
-    pub alerts: Vec<headroom.Alert> = []
+    pub errands: Vec<Errand> = []
 }
 
 pub fn State.first(s: State) -> bool { !s.settings.setup }
 pub fn State.up(s: State) -> bool { !(s.server is .Down { .. }) }
-pub fn State.look(s: State) -> Look { Look { glide: s.moving > 0 && !s.still, ..Look.make(s.dark, s.accent, s.contrast, s.active) } }
+pub fn State.look(s: State) -> Look { Look { glide: s.moving > 0 && !s.system.still, ..Look.make(s.system) } }
 
 pub fn State.source(s: State, id: headroom.Agent) -> Option<headroom.SourceInfo> {
     for x in s.sources { if x.id == id { return .Some(x.clone()) } }
@@ -85,12 +87,21 @@ pub fn State.count_on(s: State) -> u64 {
     n
 }
 
-/// The opened limit's id, which is the tightest one until a person chooses.
-pub fn State.opened(s: State) -> str {
-    if s.open != "auto" { return s.open.clone() }
-    let n = s.now ?? return ""
-    match n.tightest() { .Some(t) => n.at_spot(t).id.clone(), .None => "" }
+/// The opened limit's id, or nothing.
+pub fn State.opened(s: State) -> Option<str> {
+    match s.open {
+        .Nothing => .None
+        .Limit { id } => .Some(id.clone())
+        .Tightest => {
+            let n = s.now ?? return .None
+            let t = n.tightest() ?? return .None
+            .Some(n.at_spot(t).id.clone())
+        }
+    }
 }
+
+/// Another group is picked out, so this one steps back.
+pub fn State.is_faint(s: State, group: str) -> bool { match s.only { .Some(key) => key != group, .None => false } }
 
 /// The limit the menu bar shows.
 pub fn State.tray_spot(s: State) -> Option<headroom.Spot> {

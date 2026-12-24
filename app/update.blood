@@ -8,8 +8,8 @@ pub fn State.say(mut s: State, text: str) { s.toast = text.clone(); s.toast_unti
 priv fn State.slide(mut s: State, mut cmds: ui.Cmds<Msg>) { s.moving += 1; cmds.after(std.time.millis(600), .Slid) }
 
 priv fn State.want_usage(mut s: State) {
-    s.hover = -1
-    s.asks.push(.Usage { days: s.days, by: s.by })
+    s.hover = .None
+    s.asks.push(.Usage { range: s.range, by: s.by })
 }
 
 /// Asks for everything on screen again.
@@ -17,7 +17,7 @@ pub fn State.fetch(mut s: State) {
     s.asks.push(.Settings)
     s.asks.push(.Now)
     s.asks.push(.Sources)
-    if s.screen is .Tokens { s.asks.push(.Usage { days: s.days, by: s.by }) }
+    if s.screen is .Tokens { s.asks.push(.Usage { range: s.range, by: s.by }) }
 }
 
 priv fn State.save(mut s: State) { s.asks.push(.Save { settings: s.settings.clone() }) }
@@ -46,12 +46,11 @@ pub fn State.hear(mut s: State, move n: News) {
         }
         .Changed => s.fetch()
         .Now { now } => { s.now = .Some(move now) }
-        .Usage { days, by, usage } => {
-            if days != s.days || by != s.by { return }
+        .Usage { range, by, usage } => {
+            if range != s.range || by != s.by { return }
             let top = (move usage).top(5, s.cache)
             s.paint(top)
             s.usage = .Some(move top)
-            s.usage_days = days
         }
         .Sources { sources } => {
             if s.first() { for i in 0..4u64 { for x in sources { if x.id == headroom.AGENTS[i] && !x.found { s.picks[i] = false } } } }
@@ -63,7 +62,7 @@ pub fn State.hear(mut s: State, move n: News) {
             s.kept = move settings
         }
         .Refused { ask, why } => s.undo(ask, why)
-        .Alert { alert } => s.alerts.push(move alert)
+        .Alert { alert } => s.errands.push(.Notify { alert })
         .Said { text } => s.say(text)
         .Mine => s.mine = true
         .Lines { lines } => {
@@ -98,10 +97,13 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             if screen is .Tokens { s.want_usage() }
         }
         .Mode { last } => s.last = last
-        .Open { id } => { s.open = if s.opened() == id { "" } else { move id }; s.slide(mut cmds) }
+        .Open { id } => {
+            s.open = if s.opened() == .Some(id.clone()) { .Nothing } else { .Limit { id: move id } }
+            s.slide(mut cmds)
+        }
         .Slid => if s.moving > 0 { s.moving -= 1 }
-        .Days { days } => { s.days = days; s.want_usage() }
-        .By { by } => { s.by = by; s.only = ""; s.want_usage() }
+        .Days { range } => { s.range = range; s.want_usage() }
+        .By { by } => { s.by = by; s.only = .None; s.want_usage() }
         .Cache => { s.cache = !s.cache; s.want_usage() }
         .Table => s.table = !s.table
         .Refresh => {
@@ -112,11 +114,15 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.now = .Some(move n)
             s.asks.push(.Refresh)
         }
-        .Only { key } => { s.only = if s.only == key { "" } else { move key } }
-        .Hover { bar } => s.hover = bar
-        .Step { by } => {
-            let n = match s.usage { .Some(u) => u.buckets.len().to_i64(), .None => 0 }
-            if n > 0 { s.hover = if s.hover < 0 { n - 1 } else { std.num.clamp(s.hover + by, 0, n - 1) } }
+        .Only { key } => { s.only = if s.only == .Some(key.clone()) { .None } else { .Some(move key) } }
+        .Hover { column } => s.hover = column
+        .Step { back } => {
+            let n = match s.usage { .Some(u) => u.buckets.len(), .None => 0 }
+            if n == 0 { return }
+            s.hover = .Some(match s.hover {
+                .None => n - 1
+                .Some(at) => if back { std.num.min(std.num.max(at, 1) - 1, n - 1) } else { std.num.min(at + 1, n - 1) }
+            })
         }
         .Expand { id } => {
             s.copied = .None
@@ -137,7 +143,7 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.say("Reading your agents")
         }
         .Copy { id } => {
-            for x in s.lines { if x.id == id { s.clip = x.text.clone() } }
+            for x in s.lines { if x.id == id { s.errands.push(.Copy { text: x.text.clone() }) } }
             s.copied = .Some(id)
         }
         .AlertDry => { s.settings.alert_dry = !s.settings.alert_dry; s.save() }
@@ -153,15 +159,18 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Restart => { s.server = .Starting; s.asks.push(.Restart) }
         .Hide => s.shown = false
         .Show => { s.shown = true; s.pop = false; if !s.first() { s.screen = .Limits } }
-        .ShowLimit { id } => { s.shown = true; s.pop = false; s.screen = .Limits; s.open = move id }
-        .PasteKey => s.paste_key = true
+        .ShowLimit { id } => { s.shown = true; s.pop = false; s.screen = .Limits; s.open = .Limit { id: move id } }
+        .PasteKey => s.errands.push(.PasteKey)
         .DropKey => s.asks.push(.Key { key: "" })
         .Woke => {}
         .Tick => {}
         .Poll => if s.up() { s.asks.push(.Now) }
         .PopLeft => s.pop = false
-        .AllowAlerts => s.allow = true
-        .Settings => s.open_settings = true
-        .CopyAll => { s.clip = State.as_text(s); if s.clip != "" { s.say("Copied") } }
+        .AllowAlerts => s.errands.push(.OpenAlertSettings)
+        .Settings => { s.pop = false; s.errands.push(.OpenSettings) }
+        .CopyAll => {
+            let text = s.as_text()
+            if text != "" { s.errands.push(.Copy { text }); s.say("Copied") }
+        }
     }
 }

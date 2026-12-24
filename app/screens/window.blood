@@ -26,14 +26,14 @@ pub fn headline(mut v: ui.View<Msg>, l: Look, a: str, b: str) {
 
 pub fn draw_window(mut v: ui.View<Msg>, s: State) {
     let l = s.look()
-    let r = Room.of(v.width(), v.height(), s.side)
+    let r = Room.of(v.width(), v.height(), s.system.side)
     let root = v.style(ui.Style { bg: .Some(l.paper) })
     v.stack("root", ui.Box { style: root, w: .Fill, h: .Fill }) { mut v =>
         v.row("win", ui.Box.fill()) { mut v =>
             // A hole, behind which the system's own sidebar lies.
-            if s.side > 0.5 {
+            if s.system.side > 0.5 {
                 let hole = v.style(ui.Style { vibrancy: true })
-                v.rect("side", ui.Box { style: hole, w: .Fixed(s.side), h: .Fill })
+                v.rect("side", ui.Box { style: hole, w: .Fixed(s.system.side), h: .Fill })
                 v.decorative()
             }
             v.stack("page", ui.Box.fill()) { mut v =>
@@ -61,7 +61,7 @@ pub fn draw_window(mut v: ui.View<Msg>, s: State) {
         }
         if s.toast != "" {
             let over = v.style(ui.Style { overlay: true, blocks_input: false, fade_enter: true, fade_exit: true })
-            v.col("toast", ui.Box { style: over, w: .Fill, h: .Fill, align: .Center, justify: .End, pad: ui.Insets { left: s.side, top: 0.0, right: 0.0, bottom: 20.0 } }) { mut v =>
+            v.col("toast", ui.Box { style: over, w: .Fill, h: .Fill, align: .Center, justify: .End, pad: ui.Insets { left: s.system.side, top: 0.0, right: 0.0, bottom: 20.0 } }) { mut v =>
                 let st = v.style(l.shadow(ui.Style { bg: .Some(l.raise), corners: .Capsule, border_w: 0.5, border: .Some(l.line) }, 4.0, 18.0, 0.16, 0.5))
                 v.row("b", ui.Box { style: st, w: .Hug, h: .Fixed(32.0), pad: ui.Insets.xy(16.0, 0.0), align: .Center }) { mut v => label(mut v, "t", s.toast, BODY, SANS, l.ink) }
             }

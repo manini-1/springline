@@ -3,12 +3,32 @@ namespace headroom.app
 
 @derive(Copy, Eq) pub enum Screen { Limits, Tokens, Sources }
 
+/// How far back the Tokens screen looks.
+@derive(Copy, Eq) pub enum Range { Today, Last7, Last30, All }
+
+/// The number of days, today included. Nothing for the whole history.
+pub fn Range.days(r: Range) -> Option<i64> { match r { .Today => .Some(1), .Last7 => .Some(7), .Last30 => .Some(30), .All => .None } }
+
+/// The opened limit. The tightest opens by itself until a person picks one or closes it.
+@derive(Eq) pub enum Opened { Tightest, Nothing, Limit { id: str } }
+
+/// Something that only the Mac itself can do. `main` carries it out.
+@derive(Eq) pub enum Errand {
+    OpenSettings
+    /// The page of System Settings where macOS keeps alerts back or lets them through.
+    OpenAlertSettings
+    Copy { text: str }
+    /// Reads the OpenCode Go key from the clipboard, so that it never shows on screen.
+    PasteKey
+    Notify { alert: headroom.Alert }
+}
+
 @derive(Eq) pub enum Server { Starting, Up, Down { since: i64, text: str } }
 
 /// Something for the server, or for the thread that talks to it.
 pub enum Ask {
     Now
-    Usage { days: i64, by: headroom.GroupBy }
+    Usage { range: Range, by: headroom.GroupBy }
     Sources
     Settings
     Save { settings: headroom.Settings }
@@ -26,7 +46,7 @@ pub enum News {
     Down { text: str }
     Changed
     Now { now: headroom.Now }
-    Usage { days: i64, by: headroom.GroupBy, usage: headroom.UsageReply }
+    Usage { range: Range, by: headroom.GroupBy, usage: headroom.UsageReply }
     Sources { sources: Vec<headroom.SourceInfo> }
     /// The settings as the server has them, after a question or a change.
     Settings { settings: headroom.Settings }
@@ -43,14 +63,15 @@ pub enum Msg {
     Go { screen: Screen }
     Mode { last: bool }
     Open { id: str }
-    Days { days: i64 }
+    Days { range: Range }
     By { by: headroom.GroupBy }
     Cache
     Table
     Refresh
     Only { key: str }
-    Hover { bar: i64 }
-    Step { by: i64 }
+    Hover { column: Option<u64> }
+    /// The arrow keys: the next column, or the one before.
+    Step { back: bool }
     Expand { id: headroom.Agent }
     /// A row has finished opening or closing.
     Slid

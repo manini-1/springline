@@ -22,7 +22,7 @@ priv const PERCENT_W: f32 = 48.0
 priv const WHEN_W: f32 = 168.0
 
 priv fn limit_row(mut v: ui.View<Msg>, s: State, l: Look, plan: str, n: headroom.NowLimit, w: f32) {
-    let open = s.opened() == n.id
+    let open = s.opened() == .Some(n.id.clone())
     let st = v.style(l.ringed(ui.Style { bg: .Some(l.card), pressed_bg: .Some(l.touch), radius: 9.0, squircle: true, pad: ui.Insets.xy(12.0, 0.0) }))
     let tip = ""
     let long = w - 24.0 - 10.0 - NAME_W - PERCENT_W - WHEN_W - 48.0

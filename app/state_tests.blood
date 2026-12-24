@@ -65,8 +65,8 @@ test "a stop keeps the time it was first noticed" {
 
 test "an answer to an older question is dropped" {
     let s = State { screen: .Tokens }
-    told(mut s, .Days { days: 30 })
-    s.hear(.Usage { days: 7, by: .Agent, usage: headroom.UsageReply { from: 0, to: 1, by: .Agent, bucket: .Day, buckets: [], groups: [], cells: [] } })
+    told(mut s, .Days { range: .Last30 })
+    s.hear(.Usage { range: .Last7, by: .Agent, usage: headroom.UsageReply { from: 0, to: 1, by: .Agent, bucket: .Day, buckets: [], groups: [], cells: [] } })
     assert s.usage is .None
 }
 
@@ -131,11 +131,11 @@ test "Refresh asks once until the server says it's done" {
 
 test "All asks for everything, and an answer for some days is dropped" {
     let s = State { screen: .Tokens }
-    told(mut s, .Days { days: 0 })
-    assert s.asks.len() == 1 && s.asks[0] is .Usage { days: 0, .. }
-    s.hear(.Usage { days: 30, by: .Agent, usage: headroom.UsageReply { from: 0, to: 1, by: .Agent, bucket: .Day } })
+    told(mut s, .Days { range: .All })
+    assert s.asks.len() == 1 && s.asks[0] is .Usage { range: .All, .. }
+    s.hear(.Usage { range: .Last30, by: .Agent, usage: headroom.UsageReply { from: 0, to: 1, by: .Agent, bucket: .Day } })
     assert s.usage is .None
-    s.hear(.Usage { days: 0, by: .Agent, usage: headroom.UsageReply { from: 0, to: 1, by: .Agent, bucket: .Week } })
+    s.hear(.Usage { range: .All, by: .Agent, usage: headroom.UsageReply { from: 0, to: 1, by: .Agent, bucket: .Week } })
     assert s.usage is .Some(_)
 }
 
@@ -146,10 +146,10 @@ test "what the toolbar and the menus send is understood" {
     told(mut s, s.read("days 0") ?? .Woke)
     told(mut s, s.read("by model") ?? .Woke)
     told(mut s, s.read("mode last") ?? .Woke)
-    assert s.days == 0 && s.by == .Model && s.last
+    assert s.range == .All && s.by == .Model && s.last
     told(mut s, s.read("level 70") ?? .Woke)
     assert s.settings.level == 70
-    assert s.read("days many") is .None && s.read("level") is .None && s.read("") is .None && s.read("nonsense 1") is .None
+    assert s.read("days many") is .None && s.read("days 5") is .None && s.read("level") is .None && s.read("") is .None && s.read("nonsense 1") is .None
 }
 
 test "a control that says where a switch stands never flips it twice" {
@@ -167,9 +167,9 @@ test "rows slide only while one opens, and never with Reduce Motion" {
     assert !s.look().glide
     State.on(mut s, .Open { id: "a" }, mut cmds)
     assert s.look().glide
-    s.still = true
+    s.system.still = true
     assert !s.look().glide
-    s.still = false
+    s.system.still = false
     State.on(mut s, .Slid, mut cmds)
     assert !s.look().glide
 }
@@ -178,5 +178,27 @@ test "a row of the menu bar panel opens that limit in the window" {
     let s = State { shown: false, pop: true, screen: .Tokens }
     let cmds = ui.Cmds.new<Msg>()
     State.on(mut s, .ShowLimit { id: "codex..weekly" }, mut cmds)
-    assert s.shown && !s.pop && s.screen is .Limits && s.opened() == "codex..weekly"
+    assert s.shown && !s.pop && s.screen is .Limits && s.opened() == .Some("codex..weekly")
+}
+
+test "the arrow keys start at the newest column and stop at both ends" {
+    let s = State {}
+    told(mut s, .Step { back: true })
+    assert s.hover is .None
+    s.usage = .Some(headroom.UsageReply { from: 0, to: 3, by: .Agent, bucket: .Day, buckets: [0, 1, 2] })
+    told(mut s, .Step { back: true })
+    assert s.hover == .Some(2)
+    for _ in 0..5u64 { told(mut s, .Step { back: true }) }
+    assert s.hover == .Some(0)
+    for _ in 0..5u64 { told(mut s, .Step { back: false }) }
+    assert s.hover == .Some(2)
+}
+
+test "what the Mac should do waits in one list, in order" {
+    let s = State {}
+    s.hear(.Lines { lines: headroom.Lines { id: .Claude, file: "f", text: "the lines" } })
+    told(mut s, .Copy { id: .Claude })
+    told(mut s, .PasteKey)
+    s.hear(.Alert { alert: headroom.Alert { title: "a", body: "b" } })
+    assert s.errands.len() == 3 && s.errands[0] == .Copy { text: "the lines" } && s.errands[1] is .PasteKey && s.errands[2] is .Notify { .. }
 }

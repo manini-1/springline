@@ -29,10 +29,14 @@ struct Pose {
 }
 
 priv fn pose(p: Pose) -> headroom.app.State {
+    let range: headroom.app.Range = match p.days { 1 => .Today, 30 => .Last30, 0 => .All, _ => .Last7 }
     let s = headroom.app.State {
-        at: p.at, zone: headroom.Zone.fixed(p.offset), dark: p.dark, settings: p.settings.clone(), sources: p.sources.clone(), now: p.now.clone()
-        last: p.last, open: p.open.clone(), days: p.days, by: p.by, cache: p.cache, table: p.table, only: p.only.clone(), hover: p.hover
-        expand: headroom.Agent.from_id(p.expand), toast: p.toast.clone(), contrast: p.contrast
+        at: p.at, zone: headroom.Zone.fixed(p.offset), system: headroom.app.System { dark: p.dark, contrast: p.contrast }, settings: p.settings.clone(), sources: p.sources.clone(), now: p.now.clone()
+        last: p.last, range
+        open: match p.open { "auto" => .Tightest, "" => .Nothing, _ => .Limit { id: p.open.clone() } }
+        by: p.by, cache: p.cache, table: p.table, only: if p.only == "" { .None } else { .Some(p.only.clone()) }
+        hover: if p.hover < 0 { .None } else { .Some(p.hover.to_u64()) }
+        expand: headroom.Agent.from_id(p.expand), toast: p.toast.clone()
         screen: match p.screen { "tokens" => .Tokens, "sources" => .Sources, _ => .Limits }
         server: if p.down { .Down { since: p.at - 1_680, text: "" } } else { .Up }
     }
@@ -40,7 +44,7 @@ priv fn pose(p: Pose) -> headroom.app.State {
         let file = headroom.settings_file(id) ?? continue
         s.lines.push(headroom.Lines { id, file, text: headroom.connect_text(id, headroom.status_command("headroom", id, ""), "INGEST_TOKEN", 4777) ?? "" })
     }
-    if p.usage is .Some(u) { s.hear(.Usage { days: p.days, by: p.by, usage: u.clone() }) }
+    if p.usage is .Some(u) { s.hear(.Usage { range, by: p.by, usage: u.clone() }) }
     s
 }
 
@@ -50,7 +54,7 @@ pub fn fonts(mut w: ui.Window) needs { ui.WindowHost } {
 
 fn shoot(p: Pose, out: str, w: f32, h: f32) -> bool needs { ui.WindowHost } {
     let s = pose(p)
-    let win = ui.Window.open(w, h, "Headroom", if s.dark { .Dark } else { .Light }, .Headless {})
+    let win = ui.Window.open(w, h, "Headroom", if s.system.dark { .Dark } else { .Light }, .Headless {})
     if !win.is_open() { return false }
     defer win.close()
     headroom.shots.fonts(mut win)

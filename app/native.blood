@@ -22,3 +22,17 @@ pub extern service Mac {
 pub shareable extern service Bell {
     fn wake() = "headroom_wake"
 }
+
+// The bits of `events` and `wishes`, and what `notes` answers. `mac/headroom_mac.h` has the same.
+priv const CLICKED: u32 = 1
+priv const OUTSIDE: u32 = 2
+priv const OPENED: u32 = 4
+priv const QUIT: u32 = 8
+
+priv const DARK: u32 = 1
+priv const CONTRAST: u32 = 2
+priv const SOLID: u32 = 4
+priv const STILL: u32 = 8
+priv const ACTIVE: u32 = 16
+
+priv const ALERTS_DENIED: u32 = 2

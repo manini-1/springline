@@ -3,11 +3,6 @@ namespace headroom.app
 
 @derive(Copy, Eq) enum Win { Main, Pop }
 
-priv const CLICKED: u32 = 1
-priv const OUTSIDE: u32 = 2
-priv const OPENED: u32 = 4
-priv const QUIT: u32 = 8
-
 fn fonts() -> ui.app.FontSet {
     let set = ui.app.FontSet.new()
     for f in FONT_FILES { set.add(f.0, f.1) }
@@ -17,12 +12,15 @@ fn fonts() -> ui.app.FontSet {
 /// Takes over what the system wants: its appearance, accent colour, accessibility settings, and how
 /// far the sidebar has slid. Says whether anything changed.
 fn obey(mut s: State) -> bool needs { Mac } {
-    let (side, accent): (f32, u32) = (200.0, 0)
-    let w = Mac.wishes(mut side, mut accent)
-    let dark = match s.settings.appearance { .Light => false, .Dark => true, .Auto => w & 1 != 0 }
-    let (contrast, solid, still, active) = (w & 2 != 0, w & 4 != 0, w & 8 != 0, w & 16 != 0)
-    if dark == s.dark && accent == s.accent && contrast == s.contrast && solid == s.solid && still == s.still && active == s.active && side == s.side { return false }
-    s.dark = dark; s.accent = accent; s.contrast = contrast; s.solid = solid; s.still = still; s.active = active; s.side = side
+    let system = System {}
+    let w = Mac.wishes(mut system.side, mut system.accent)
+    system.dark = match s.settings.appearance { .Light => false, .Dark => true, .Auto => w & DARK != 0 }
+    system.contrast = w & CONTRAST != 0
+    system.solid = w & SOLID != 0
+    system.still = w & STILL != 0
+    system.active = w & ACTIVE != 0
+    if system == s.system { return false }
+    s.system = system
     true
 }
 
@@ -41,6 +39,94 @@ fn show_tray(s: State, mut last: str) needs { Mac } {
     if Mac.tray(title, level, used) == 1 { last = now }
 }
 
+/// The app's windows and the clocks that wake it, for what the state is now.
+fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>, bell: i32) {
+    let theme: ui.tokens.Theme = if s.system.dark { .Dark } else { .Light }
+    let kind: ui.app.WindowKind = .Standard {
+        initial_size: ui.app.Size { w: 1_060.0, h: 740.0 }, min: .Some(ui.app.Size { w: 800.0, h: 560.0 })
+        toolbar: .Unified { sidebar_w: 200.0 }, visible: s.shown
+    }
+    let spec = ui.app.WindowSpec { kind, theme, motion: if s.system.still { .Reduced } else { .Full } }
+    sh.window_with(.Main, "Headroom", spec)
+    sh.on_close(.Hide)
+    // Only while it is open: with a second window, even a hidden one, Blood wakes 60 times a second.
+    if s.pop {
+        let size = ui.app.Size { w: PANEL_W, h: panel_height(s) }
+        sh.window_with(.Pop, "Headroom limits", ui.app.WindowSpec { kind: .FloatingPanel { size, origin: .Some(s.pop_at) }, theme })
+        sh.on_close(.PopLeft)
+    }
+    sh.fd(bell, .Woke)
+    sh.every("tick", std.time.seconds(10), .Tick)
+    if s.toast != "" { sh.every("toast", std.time.seconds(1), .Tick) }
+    sh.every("poll", std.time.seconds(60), .Poll)
+}
+
+/// Takes in what someone did in the toolbar, the menus and the settings window, and what the server
+/// said. Says whether there was anything.
+fn take_in(mut s: State, news: std.sync.Channel<News>) -> bool needs { Mac } {
+    let heard = false
+    loop {
+        let line: [u8; 128] = [0; 128]
+        let n = Mac.action(mut line)
+        if n == 0 { break }
+        let msg = s.read(std.text.from_utf8_lossy(line[0..n])) ?? continue
+        let cmds = ui.Cmds.new<Msg>()
+        State.on(mut s, move msg, mut cmds)
+        heard = true
+    }
+    loop {
+        match news.try_recv() { .Ok(n) => { s.hear(move n); heard = true }, .Err(_) => return heard }
+    }
+}
+
+/// Opens and closes the panel and the window, after clicks that Blood doesn't see. `left` is when
+/// the panel last closed. Says whether anything changed.
+fn take_clicks(mut s: State, mut left: u64, events: u32, x: f32, y: f32) -> bool needs { std.sys.Clock } {
+    let changed = false
+    if events & CLICKED != 0 {
+        // A click on the item can first count as one outside the panel, which has then just closed.
+        s.pop = !s.pop && std.sys.Clock.now() - left > 300_000_000
+        s.pop_at = ui.app.Point { x: x - PANEL_W / 2.0, y: y - 6.0 - panel_height(s) }
+        changed = true
+    } else if events & OUTSIDE != 0 && s.pop {
+        s.pop = false
+        left = std.sys.Clock.now()
+        changed = true
+    }
+    // The panel makes the app active too, which is no reason to bring up the window.
+    if events & OPENED != 0 && !s.shown && !s.pop { s.shown = true; changed = true }
+    changed
+}
+
+/// The clipboard's text, if it can be a Go key.
+fn key_from_clipboard(mut r: ui.app.Runner<Win, Msg>) -> Option<str> needs { ui.WindowHost } {
+    let text: Option<str> = .None
+    let _ = r.with_window(.Main, { mut w => text = w.clipboard_read() })
+    let key = (text ?? "").trim()
+    if key == "" || key.len() > 400 || key.contains(" ") || key.contains("\n") { .None } else { .Some(key.clone()) }
+}
+
+/// Carries out what only the Mac can do. Says whether that changed what is on screen.
+fn run_errands(mut s: State, mut r: ui.app.Runner<Win, Msg>) -> bool needs { ui.WindowHost, Mac } {
+    let changed = false
+    for e in std.mem.replace(mut s.errands, []) {
+        match e {
+            .OpenSettings => Mac.open_settings()
+            .OpenAlertSettings => Mac.open_notes()
+            .Copy { text } => { let _ = r.with_window(.Main, { mut w => let _ = w.clipboard_write(text) }) }
+            .PasteKey => {
+                match key_from_clipboard(mut r) {
+                    .Some(key) => s.asks.push(.Key { key: key.clone() })
+                    .None => s.say("Copy your Go key first")
+                }
+                changed = true
+            }
+            .Notify { alert } => { let _ = Mac.notify(alert.title, alert.body) }
+        }
+    }
+    changed
+}
+
 /// Runs until the app quits. Says whether the server is this app's to end.
 fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.Channel<News>) -> bool
     needs { ui.WindowHost, Mac, std.sys.Clock, std.sys.Env, std.sys.Process } {
@@ -49,98 +135,51 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
     defer r.close()
     r.set_quit_policy(.Explicit)
     r.set_fonts(fonts())
-    let s = State { at: headroom.client.seconds_now(), zone: headroom.client.local_zone(headroom.client.seconds_now()), address: "127.0.0.1:${site.port}" }
+    let start = headroom.client.seconds_now()
+    let s = State { at: start, zone: headroom.client.local_zone(start), address: "127.0.0.1:${site.port}" }
     s.data_file = if site.dir == "${site.home}/.headroom" { "~/.headroom/headroom.db" } else { "${site.dir}/headroom.db" }
     let _ = obey(mut s)
+    // What the Mac was last told, because telling it again would redraw its views each time.
     let tray = ""
-    let told = ""
+    let chrome = ""
     let shown = true
-    let zoned = s.at
+    let zoned = start
     let left: u64 = 0
     while r.next(
         mut s
-        { s, mut sh =>
-            let theme: ui.tokens.Theme = if s.dark { .Dark } else { .Light }
-            sh.window_with(.Main, "Headroom", ui.app.WindowSpec { kind: .Standard { initial_size: ui.app.Size { w: 1_060.0, h: 740.0 }, min: .Some(ui.app.Size { w: 800.0, h: 560.0 }), toolbar: .Unified { sidebar_w: 200.0 }, visible: s.shown }, theme, motion: if s.still { .Reduced } else { .Full } })
-            sh.on_close(.Hide)
-            // Only while it is open: with a second window, even a hidden one, Blood wakes 60 times a second.
-            if s.pop {
-                sh.window_with(.Pop, "Headroom limits", ui.app.WindowSpec { kind: .FloatingPanel { size: ui.app.Size { w: PANEL_W, h: panel_height(s) }, origin: .Some(s.pop_at) }, theme })
-                sh.on_close(.PopLeft)
-            }
-            sh.fd(bell, .Woke)
-            sh.every("tick", std.time.seconds(10), .Tick)
-            if s.toast != "" { sh.every("toast", std.time.seconds(1), .Tick) }
-            sh.every("poll", std.time.seconds(60), .Poll)
-        }
+        { s, mut sh => declare(s, mut sh, bell) }
         { id, s, mut v => if id == Win.Main { draw_window(mut v, s) } else { draw_panel(mut v, s) } }
         { mut s, move msg, mut cmds => State.on(mut s, move msg, mut cmds) }
     ) {
         Mac.drain()
         Mac.dress()
         if s.pop { Mac.dress_panel() }
-        let heard = false
-        loop {
-            let line: [u8; 128] = [0; 128]
-            let n = Mac.action(mut line)
-            if n == 0 { break }
-            let text = std.text.from_utf8_lossy(line[0..n])
-            let msg = s.read(text) ?? continue
-            let cmds = ui.Cmds.new<Msg>()
-            State.on(mut s, move msg, mut cmds)
-            heard = true
-        }
-        loop {
-            match news.try_recv() { .Ok(n) => { s.hear(move n); heard = true }, .Err(_) => break }
-        }
+        let changed = take_in(mut s, news)
         let (x, y): (f32, f32) = (0.0, 0.0)
         let events = Mac.events(mut x, mut y)
-        if events & CLICKED != 0 {
-            // A click on the item can first count as one outside the popover, which has then just closed.
-            s.pop = !s.pop && std.sys.Clock.now() - left > 300_000_000
-            s.pop_at = ui.app.Point { x: x - PANEL_W / 2.0, y: y - 6.0 - panel_height(s) }
-            heard = true
-        } else if events & OUTSIDE != 0 && s.pop { s.pop = false; left = std.sys.Clock.now(); heard = true }
         if events & QUIT != 0 { r.request_quit(); continue }
-        // The popover makes the app active too, which is no reason to bring up the window.
-        if events & OPENED != 0 && !s.shown && !s.pop { s.shown = true; s.pop = false; heard = true }
+        if take_clicks(mut s, mut left, events, x, y) { changed = true }
 
         let at = headroom.client.seconds_now()
         let tick = at / 10 != s.at / 10
-        if tick { heard = true }
+        if tick { changed = true }
         s.at = at
-        if s.toast != "" && at > s.toast_until { s.toast = ""; heard = true }
+        if s.toast != "" && at > s.toast_until { s.toast = ""; changed = true }
+        // The Mac can travel to another time zone while the app runs.
         if at - zoned > 3_600 { s.zone = headroom.client.local_zone(at); zoned = at }
-        if tick || s.open_settings {
-            let muted = Mac.notes() == 2
-            if muted != s.muted { s.muted = muted; heard = true }
+        if tick || s.errands.contains(.OpenSettings) {
+            let muted = Mac.notes() == ALERTS_DENIED
+            if muted != s.muted { s.muted = muted; changed = true }
         }
-        if s.allow { s.allow = false; Mac.open_notes() }
-        if obey(mut s) { heard = true }
-        let now = std.json.encode(State.shown(s))
-        if now != told { Mac.show(now); told = now }
-        if s.open_settings { s.open_settings = false; s.pop = false; Mac.open_settings() }
+        if obey(mut s) { changed = true }
 
-        if s.clip != "" {
-            let text = s.clip.clone()
-            let _ = r.with_window(.Main, { mut w => let _ = w.clipboard_write(text) })
-            s.clip = ""
-        }
-        if s.paste_key {
-            s.paste_key = false
-            let text: Option<str> = .None
-            let _ = r.with_window(.Main, { mut w => text = w.clipboard_read() })
-            let key = (text ?? "").trim()
-            if key == "" || key.len() > 400 || key.contains(" ") || key.contains("\n") { s.say("Copy your Go key first") } else { s.asks.push(.Key { key }) }
-            heard = true
-        }
-        for a in s.alerts { let _ = Mac.notify(a.title, a.body) }
-        s.alerts.clear()
-        for a in s.asks { let _ = asks.send(a.clone()) }
-        s.asks.clear()
+        let now = std.json.encode(s.chrome())
+        if now != chrome { Mac.show(now); chrome = now }
+        if run_errands(mut s, mut r) { changed = true }
+        for a in std.mem.replace(mut s.asks, []) { let _ = asks.send(a.clone()) }
         if s.shown != shown { shown = s.shown; Mac.dock(if shown { 1 } else { 0 }) }
         show_tray(s, mut tray)
-        if heard { r.invalidate_all(); r.wake_now() }
+        if changed { r.invalidate_all(); r.wake_now() }
     }
     s.mine
 }

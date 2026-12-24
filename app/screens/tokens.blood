@@ -71,14 +71,14 @@ priv fn totals_table(mut v: ui.View<Msg>, s: State, l: Look, u: headroom.UsageRe
         let t = r.sum
         let share = if all > 0 { (t.total(s.cache) * 100 + all / 2) / all } else { 0 }
         let cells: [str; 6] = ["", headroom.num_text(t.fresh), headroom.num_text(t.cache_write), headroom.num_text(t.output), headroom.num_text(t.cache_read), if share == 0 { "<1%" } else { "$share%" }]
-        let dim = v.style(ui.Style { opacity: if s.only != "" && s.only != r.key { 0.45 } else { 1.0 } })
+        let dim = v.style(ui.Style { opacity: if s.is_faint(r.key) { 0.45 } else { 1.0 } })
         v.col_at("r", i, ui.Box { style: dim }) { mut v =>
             v.col("line", ui.Box { pad: ui.Insets.xy(10.0, 0.0) }) { mut v => divider(mut v, l, "l") }
             v.row("r", ui.Box { h: .Fixed(32.0), align: .Center }) { mut v =>
-                let st = v.style(l.ringed(ui.Style { pad: ui.Insets.xy(10.0, 0.0), radius: 6.0, bg: .Some(if s.only == r.key { l.soft } else { l.card }), pressed_bg: .Some(l.touch) }))
+                let st = v.style(l.ringed(ui.Style { pad: ui.Insets.xy(10.0, 0.0), radius: 6.0, bg: .Some(if s.only == .Some(r.key.clone()) { l.soft } else { l.card }), pressed_bg: .Some(l.touch) }))
                 v.row("k", ui.Box { style: st, w: .Fixed(totals_width(0, w)), h: .Fixed(26.0), gap: 8.0, align: .Center }) { mut v =>
                     v.on_click(.Only { key: r.key.clone() })
-                    v.describe(if s.only == r.key { ui.SELECTED } else { 0 }, "")
+                    v.describe(if s.only == .Some(r.key.clone()) { ui.SELECTED } else { 0 }, "")
                     colour_dot(mut v, s.tint(l, r.key))
                     paragraph(mut v, "n", group_name(s.by, r.key), BODY, SANS, l.ink)
                 }
@@ -95,7 +95,7 @@ priv fn history_note(s: State, u: headroom.UsageReply) -> str {
     let left: i64 = 0
     for x in s.sources { if x.enabled { left += x.left } }
     if left > 0 { out.push("Still reading older files, so these numbers will grow.") }
-    if s.days == 0 {
+    if s.range == .All {
         let from: Vec<str> = []
         for id in headroom.AGENTS {
             let x = s.source(id) ?? continue
