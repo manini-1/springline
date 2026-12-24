@@ -1,19 +1,11 @@
 namespace hr
 
-/// What an agent says about its limits, reduced to what is kept.
-pub struct Status {
-    pub session: str = ""
-    pub project: str = ""
-    pub plan: str = ""
-    pub readings: Vec<Reading> = []
-}
-
 priv fn claude_window(limits: std.json.Cursor, key: str, kind: str, minutes: i64, now: i64) -> Option<Reading> fails { std.json.Bad } {
     let w = limits.opt_field(key)? ?? return .None
     let used = w.opt_f64("used_percentage")? ?? return .None
     .Some(Reading {
         source: hr.CLAUDE.clone(), kind: kind.clone(), minutes: .Some(minutes)
-        used: hr.clamp_percent(used), resets_at: w.opt_i64("resets_at")?
+        used, resets_at: w.opt_i64("resets_at")?
         at: now, origin: "pushed"
     })
 }
@@ -26,33 +18,36 @@ pub fn parse_claude_status(body: [u8], now: i64) -> Status fails { std.json.Bad 
         out.project = hr.folder_name(ws.str_or("project_dir", "")?)
     }
     if c.opt_field("rate_limits")? is .Some(limits) {
-        if claude_window(limits, "five_hour", "five_hour", 300, now)? is .Some(r) { out.readings.push(r) }
-        if claude_window(limits, "seven_day", "weekly", 10080, now)? is .Some(r) { out.readings.push(r) }
+        if claude_window(limits, "five_hour", "five_hour", 300, now)? is .Some(r) { out.add(r) }
+        if claude_window(limits, "seven_day", "weekly", 10080, now)? is .Some(r) { out.add(r) }
     }
     out
 }
 
-/// One line of a Claude Code session file. Lines that are not a model reply give `None`.
+/// One line of a Claude Code session file. Lines that are not a model reply give `None`, and so do
+/// the messages Claude Code writes itself, whose model is `<synthetic>`. A reply without its id,
+/// time or counts fails: every real one has them, so the form must have changed.
 /// A reply is written once per content block, always with the same request id.
-pub fn parse_claude_line(line: [u8]) -> Option<Usage> fails { std.json.Bad } {
+pub fn parse_claude_line(line: [u8]) -> Option<Usage> fails { std.json.Bad, Strange } {
     let c = std.json.Cursor.new(line)
     if c.str_or("type", "")? != "assistant" { return .None }
-    let id = c.str_or("requestId", "")?
-    let msg = c.opt_field("message")? ?? return .None
-    let use = msg.opt_field("usage")? ?? return .None
-    let at = hr.parse_time(c.str_or("timestamp", "")?) ?? return .None
+    let msg = c.opt_field("message")? ?? fail Strange {}
     let model = msg.str_or("model", "")?
-    if id == "" || model == "<synthetic>" { return .None }
+    if model == "<synthetic>" { return .None }
+    let id = c.str_or("requestId", "")?
+    if id == "" { fail Strange {} }
+    let use = msg.opt_field("usage")? ?? fail Strange {}
+    let at = hr.parse_time(c.str_or("timestamp", "")?) ?? fail Strange {}
     .Some(Usage {
-        id: "claude:$id", source: hr.CLAUDE.clone(), at
+        id: "claude:$id", source: hr.CLAUDE.clone(), at: hr.moment(at)?
         session: c.str_or("sessionId", "")?, model
         project: hr.folder_name(c.str_or("cwd", "")?)
-        fresh: hr.nonneg(use.i64_or("input_tokens", 0)?)
-        cache_read: hr.nonneg(use.i64_or("cache_read_input_tokens", 0)?)
-        cache_write: hr.nonneg(use.i64_or("cache_creation_input_tokens", 0)?)
-        output: hr.nonneg(use.i64_or("output_tokens", 0)?)
+        fresh: hr.tokens(use, "input_tokens")?
+        cache_read: hr.tokens(use, "cache_read_input_tokens")?
+        cache_write: hr.tokens(use, "cache_creation_input_tokens")?
+        output: hr.tokens(use, "output_tokens")?
         reasoning: match use.opt_field("output_tokens_details")? {
-            .Some(d) => hr.nonneg(d.i64_or("thinking_tokens", 0)?)
+            .Some(d) => hr.count(d.i64_or("thinking_tokens", 0)?)?
             .None => 0
         }
     })
@@ -69,15 +64,15 @@ pub fn parse_claude_usage(answer: std.json.Cursor, now: i64) -> Status fails { s
     if limits.opt_field("seven_day_breakdown")? is .Some(b) {
         if b.kind()? is .Object { at = std.num.clamp(hr.parse_time(b.str_or("as_of", "")?) ?? now, now - 3_600, now) }
     }
-    if claude_share(limits, "five_hour", "five_hour", 300, at)? is .Some(r) { out.readings.push(r) }
-    if claude_share(limits, "seven_day", "weekly", 10080, at)? is .Some(r) { out.readings.push(r) }
+    if claude_share(limits, "five_hour", "five_hour", 300, at)? is .Some(r) { out.add(r) }
+    if claude_share(limits, "seven_day", "weekly", 10080, at)? is .Some(r) { out.add(r) }
     if limits.opt_field("model_scoped")? is .Some(list) {
         if list.kind()? is .Array {
             let each = list
             while each.next_elem()? is .Some(m) {
                 let pool = m.str_or("display_name", "")?
                 if pool == "" { continue }
-                if claude_reading(m, "weekly", 10080, at)? is .Some(r) { r.pool = pool; out.readings.push(r) }
+                if claude_reading(m, "weekly", 10080, at)? is .Some(r) { r.pool = pool; out.add(r) }
             }
         }
     }
@@ -94,6 +89,6 @@ priv fn claude_reading(w: std.json.Cursor, kind: str, minutes: i64, at: i64) -> 
     let used = w.opt_f64("utilization_precise")? ?? (w.opt_f64("utilization")? ?? return .None)
     .Some(Reading {
         source: hr.CLAUDE.clone(), kind: kind.clone(), minutes: .Some(minutes)
-        used: hr.clamp_percent(used), resets_at: hr.parse_time(w.opt_str("resets_at")? ?? ""), at, origin: "asked"
+        used, resets_at: hr.parse_time(w.opt_str("resets_at")? ?? ""), at, origin: "asked"
     })
 }

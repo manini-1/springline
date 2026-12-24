@@ -39,8 +39,11 @@ pub fn Zone.offset(z: Zone, at: i64) -> i64 {
     off
 }
 
+/// A time in the Mac's own clock. One that can't be right shows as the nearest that can, because
+/// drawing a wrong time is better than stopping the program that draws it.
 pub fn Zone.local(z: Zone, at: i64) -> std.time.DateTime {
-    std.time.utc(std.time.Timestamp { ns: (at + z.offset(at)) * 1_000_000_000 })
+    let safe = std.num.clamp(at, hr.EARLIEST, hr.LATEST)
+    std.time.utc(std.time.Timestamp { ns: (safe + z.offset(safe)) * 1_000_000_000 })
 }
 
 priv fn floor_div(a: i64, b: i64) -> i64 { if a >= 0 { a / b } else { (a - b + 1) / b } }

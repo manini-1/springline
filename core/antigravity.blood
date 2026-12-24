@@ -28,9 +28,9 @@ pub fn parse_antigravity_status(body: [u8], now: i64) -> Status fails { std.json
             if f.value.bool_or("disabled", false)? { continue }
             let left = f.value.opt_f64("remaining_fraction")? ?? continue
             let (pool, kind, minutes) = split_bucket(f.key_str()?)
-            out.readings.push(Reading {
+            out.add(Reading {
                 source: hr.ANTIGRAVITY.clone(), kind, pool, minutes
-                used: hr.clamp_percent((1.0 - left) * 100.0)
+                used: (1.0 - left) * 100.0
                 resets_at: begun(f.value.str_or("reset_time", "")?), at: now, origin: "pushed"
             })
         }
@@ -44,8 +44,8 @@ priv fn begun(s: str) -> Option<i64> {
 }
 
 /// What `agy usage --json` prints. No readings when it holds no limits in a form known here.
-pub fn parse_agy_usage(body: [u8], now: i64) -> Vec<Reading> fails { std.json.Bad } {
-    let out: Vec<Reading> = []
+pub fn parse_agy_usage(body: [u8], now: i64) -> Status fails { std.json.Bad } {
+    let out = Status {}
     let c = std.json.Cursor.new(body)
     if c.str_or("status", "")? != "SUCCESS" { return out }
     let command = c.opt_field("command")? ?? return out
@@ -57,9 +57,9 @@ pub fn parse_agy_usage(body: [u8], now: i64) -> Vec<Reading> fails { std.json.Ba
             let left = b.opt_f64("remaining_fraction")? ?? continue
             let (pool, kind, minutes) = split_bucket(b.str_or("id", "")?)
             if kind == "limit" { continue }
-            out.push(Reading {
+            out.add(Reading {
                 source: hr.ANTIGRAVITY.clone(), kind, pool, minutes
-                used: hr.clamp_percent((1.0 - left) * 100.0)
+                used: (1.0 - left) * 100.0
                 resets_at: begun(b.str_or("reset_time", "")?), at: now, origin: "asked"
             })
         }

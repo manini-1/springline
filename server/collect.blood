@@ -4,7 +4,7 @@
 namespace collect
 
 pub enum Found {
-    Limits { source: str, plan: str, readings: Vec<hr.Reading> }
+    Limits { source: str, told: hr.Status }
     /// Replies read from an agent's own files, with how far the reading got.
     Replies { source: str, usages: Vec<hr.Usage>, cursor: store.CursorRow }
     /// Why the limits couldn't be read.
@@ -89,7 +89,7 @@ struct Silent { text: str }
 
 /// Starts Codex's own server, asks for the limits and stops it. Codex uses its own login, so no
 /// token passes through here.
-pub fn ask_codex(p: Places, now: i64) -> hr.CodexLimits needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { Silent } {
+pub fn ask_codex(p: Places, now: i64) -> hr.Status needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { Silent } {
     let program = find_program(p, "codex") ?? fail Silent { text: "Codex isn't installed" }
     let cmd = std.sys.command("/usr/bin/env")
     cmd.args = ["PATH=${std.text.join(search_path(p), ":")}", program, "app-server"]
@@ -117,14 +117,14 @@ pub fn ask_codex(p: Places, now: i64) -> hr.CodexLimits needs { std.sys.Fs, std.
             let answer = codex_answer(line, now) catch { _ => .None }
             if answer is .Some(a) {
                 let l = a.clone()?
-                if l.readings.is_empty() { fail Silent { text: "Codex gave no limits" } }
+                if l.is_empty() { fail Silent { text: "Codex gave no limits" } }
                 return l
             }
         }
     }
 }
 
-priv fn codex_answer(line: [u8], now: i64) -> Option<Result<hr.CodexLimits, Silent>> fails { std.json.Bad } {
+priv fn codex_answer(line: [u8], now: i64) -> Option<Result<hr.Status, Silent>> fails { std.json.Bad } {
     let c = std.json.Cursor.new(line)
     let id = c.opt_field("id")? ?? return .None
     if !(id.kind()? is .Number) || id.as_i64()? != 2 { return .None }
@@ -168,7 +168,7 @@ pub fn ask_claude(p: Places, now: i64) -> hr.Status needs { std.sys.Fs, std.sys.
     // It ends by itself once its input does, which leaves its own files whole.
     child.close_stdin()
     let _ = try std.sys.IoChild.close(move child)
-    if told.readings.is_empty() { fail Silent { text: "Claude Code gave no limits this time" } }
+    if told.is_empty() { fail Silent { text: "Claude Code gave no limits this time" } }
     told
 }
 
@@ -204,7 +204,7 @@ priv fn claude_answer(line: [u8], now: i64) -> Option<hr.Status> fails { std.jso
 
 /// Runs Antigravity's own command for its limits, as a person would in a terminal. Only a press of
 /// the Refresh button leads here.
-pub fn ask_agy(p: Places, now: i64) -> Vec<hr.Reading> needs { std.sys.Fs, std.sys.Process } fails { Silent } {
+pub fn ask_agy(p: Places, now: i64) -> hr.Status needs { std.sys.Fs, std.sys.Process } fails { Silent } {
     let program = find_program(p, "agy") ?? fail Silent { text: "Antigravity's limits come from its command line tool, agy, which isn't on this Mac" }
     let first = bare(p, [program.clone(), "--version"])
     first.timeout_ns = 10 * SECOND
@@ -214,8 +214,8 @@ pub fn ask_agy(p: Places, now: i64) -> Vec<hr.Reading> needs { std.sys.Fs, std.s
     let cmd = bare(p, [program, "usage", "--json"])
     cmd.timeout_ns = 30 * SECOND
     let out = std.sys.Process.run_status(cmd) catch { _ => fail Silent { text: "agy didn't answer in time" } }
-    let readings = try { hr.parse_agy_usage(out.stdout, now)? } catch { _ => Vec<hr.Reading>.new() }
-    if !readings.is_empty() { return readings }
+    let told = try { hr.parse_agy_usage(out.stdout, now)? } catch { _ => hr.Status {} }
+    if !told.is_empty() { return told }
     let said = "${out.stdout} ${out.stderr}".lower()
     if said.contains("sign in") || said.contains("not signed in") { fail Silent { text: "agy isn't signed in. Run agy in a terminal to sign in" } }
     fail Silent { text: "agy gave no limits this time" }
@@ -225,7 +225,7 @@ pub fn ask_agy(p: Places, now: i64) -> Vec<hr.Reading> needs { std.sys.Fs, std.s
 
 /// The one call that leaves this Mac with a key. macOS's own curl makes it, because Blood's TLS is
 /// unaudited, and the key goes in through standard input so that it never shows in `ps`.
-pub fn ask_go(key: str, now: i64) -> Result<Vec<hr.Reading>, str> needs { std.sys.Process } {
+pub fn ask_go(key: str, now: i64) -> Result<hr.Status, str> needs { std.sys.Process } {
     for c in key.chars() { if c <= ' ' || c == '"' || c == '\\' { return .Err("That doesn't look like an OpenCode Go key") } }
     let cmd = std.sys.command("/usr/bin/curl")
     cmd.args = ["--silent", "--max-time", "15", "--proto", "=https", "--write-out", "\n%{http_code}", "--config", "-"]
@@ -241,11 +241,15 @@ pub fn ask_go(key: str, now: i64) -> Result<Vec<hr.Reading>, str> needs { std.sy
     if code == "403" { return .Err("That key isn't on an OpenCode Go plan") }
     if code != "200" { return .Err("OpenCode couldn't be reached") }
     let body = out.stdout[0..out.stdout.len() - code.len() - 1]
-    let readings = try { hr.parse_go_usage(body, now)? } catch { _ => Vec<hr.Reading>.new() }
-    if readings.is_empty() { .Err("OpenCode's answer wasn't understood") } else { .Ok(readings) }
+    let told = try { hr.parse_go_usage(body, now)? } catch { _ => hr.Status {} }
+    if told.is_empty() { .Err("OpenCode's answer wasn't understood") } else { .Ok(told) }
 }
 
 // OpenCode's database ----------------------------------------------------------------------
+
+/// A reply that broke off has no tokens and no reason for its end. One that ended as it should and
+/// has no tokens is let through, so that it is told as one that can't be read.
+priv const HAS_TOKENS: str = "(json_extract(m.data, '$$.tokens') IS NOT NULL OR json_extract(m.data, '$$.finish') IN ('stop', 'tool-calls'))"
 
 /// Reads finished replies through macOS's own sqlite3 in read-only mode. OpenCode may be writing
 /// to the file, and only the real SQLite is trusted beside it.
@@ -253,13 +257,13 @@ pub fn read_opencode(p: Places, after: i64) -> Result<Vec<hr.OpenCodeRow>, str> 
     ask_opencode(p, """
         SELECT m.id AS id, m.session_id AS session, m.time_created / 1000 AS at,
           coalesce(json_extract(m.data, '$$.model.id'), '') AS model, coalesce(s.directory, '') AS dir,
-          coalesce(json_extract(m.data, '$$.tokens.input'), 0) AS input,
-          coalesce(json_extract(m.data, '$$.tokens.output'), 0) AS output,
-          coalesce(json_extract(m.data, '$$.tokens.reasoning'), 0) AS reasoning,
-          coalesce(json_extract(m.data, '$$.tokens.cache.read'), 0) AS cache_read,
-          coalesce(json_extract(m.data, '$$.tokens.cache.write'), 0) AS cache_write
+          json_extract(m.data, '$$.tokens.input') AS input,
+          json_extract(m.data, '$$.tokens.output') AS output,
+          json_extract(m.data, '$$.tokens.reasoning') AS reasoning,
+          json_extract(m.data, '$$.tokens.cache.read') AS cache_read,
+          json_extract(m.data, '$$.tokens.cache.write') AS cache_write
         FROM session_message m LEFT JOIN session_v2 s ON s.id = m.session_id
-        WHERE m.type = 'assistant' AND m.time_created >= ${after * 1000} AND json_extract(m.data, '$$.time.completed') IS NOT NULL
+        WHERE m.type = 'assistant' AND m.time_created >= ${after * 1000} AND json_extract(m.data, '$$.time.completed') IS NOT NULL AND $HAS_TOKENS
         ORDER BY m.time_created LIMIT 4000;
         """)
 }
@@ -269,13 +273,13 @@ priv fn read_older_opencode(p: Places) -> Result<Vec<hr.OpenCodeRow>, str> needs
     ask_opencode(p, """
         SELECT m.id AS id, m.session_id AS session, m.time_created / 1000 AS at,
           coalesce(json_extract(m.data, '$$.modelID'), '') AS model, coalesce(json_extract(m.data, '$$.path.cwd'), '') AS dir,
-          coalesce(json_extract(m.data, '$$.tokens.input'), 0) AS input,
-          coalesce(json_extract(m.data, '$$.tokens.output'), 0) AS output,
-          coalesce(json_extract(m.data, '$$.tokens.reasoning'), 0) AS reasoning,
-          coalesce(json_extract(m.data, '$$.tokens.cache.read'), 0) AS cache_read,
-          coalesce(json_extract(m.data, '$$.tokens.cache.write'), 0) AS cache_write
+          json_extract(m.data, '$$.tokens.input') AS input,
+          json_extract(m.data, '$$.tokens.output') AS output,
+          json_extract(m.data, '$$.tokens.reasoning') AS reasoning,
+          json_extract(m.data, '$$.tokens.cache.read') AS cache_read,
+          json_extract(m.data, '$$.tokens.cache.write') AS cache_write
         FROM message m
-        WHERE json_extract(m.data, '$$.role') = 'assistant' AND json_extract(m.data, '$$.time.completed') IS NOT NULL
+        WHERE json_extract(m.data, '$$.role') = 'assistant' AND json_extract(m.data, '$$.time.completed') IS NOT NULL AND $HAS_TOKENS
           AND NOT EXISTS (SELECT 1 FROM session_message s WHERE s.id = m.id);
         """)
 }
@@ -577,13 +581,13 @@ pub fn limits(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, out: s
             codex_at = now
             try {
                 let l = ask_codex(p, now)?
-                let _ = out.send(.Limits { source: "codex", plan: l.plan.clone(), readings: l.readings.clone() })
+                let _ = out.send(.Limits { source: "codex", told: l })
             } catch { Silent { text } => { let _ = out.send(.Trouble { source: "codex", text }) } }
         }
         if w.go && w.go_key != "" && now - go_at >= GO_EVERY {
             go_at = now
             match ask_go(w.go_key, now) {
-                .Ok(r) => { let _ = out.send(.Limits { source: "go", plan: "Go", readings: r.clone() }) }
+                .Ok(r) => { let _ = out.send(.Limits { source: "go", told: r.clone() }) }
                 .Err(text) => { let _ = out.send(.Trouble { source: "go", text: text.clone() }) }
             }
         }
@@ -592,7 +596,7 @@ pub fn limits(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, out: s
             try {
                 let s = ask_claude(p, now)?
                 claude_wait = CLAUDE_EVERY
-                let _ = out.send(.Limits { source: "claude", plan: s.plan.clone(), readings: s.readings.clone() })
+                let _ = out.send(.Limits { source: "claude", told: s })
             } catch { Silent { text } => {
                 // It may have asked too often. Each time without an answer doubles the wait.
                 claude_wait = std.num.min(claude_wait * 2, CLAUDE_REST)
@@ -603,7 +607,7 @@ pub fn limits(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, out: s
             agy_at = now
             try {
                 let r = ask_agy(p, now)?
-                let _ = out.send(.Limits { source: "agy", plan: "", readings: r.clone() })
+                let _ = out.send(.Limits { source: "agy", told: r })
             } catch { Silent { text } => { let _ = out.send(.Trouble { source: "agy", text }) } }
         }
         if pressed { let _ = out.send(.Asked) }
@@ -655,6 +659,12 @@ pub fn history(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, known
     }
 }
 
+priv fn replies_in(rows: Vec<hr.OpenCodeRow>) -> Vec<hr.Usage> {
+    let out: Vec<hr.Usage> = []
+    for r in rows { out.push(r.usage() catch { hr.Strange {} => continue }) }
+    out
+}
+
 /// Reads the replies since the last look, and says whether its turn left some over. Replies are read
 /// again for two hours, because a long one is saved when it starts.
 priv fn opencode(p: Places, mut cursors: Map<str, store.CursorRow>, mut told: Map<str, str>, out: std.sync.Channel<Found>) -> i64 needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
@@ -671,7 +681,7 @@ priv fn opencode(p: Places, mut cursors: Map<str, store.CursorRow>, mut told: Ma
                 for r in rows { newest = std.num.max(newest, r.at) }
                 let full = rows.len() == 4000 && newest > cur.offset
                 let next = store.CursorRow { path: key.clone(), offset: if full { newest } else { std.num.max(cur.offset, newest - 7_200) }, note: "" }
-                if !rows.is_empty() { hand_over(hr.OPENCODE, [r.usage() for r in rows], cur, next, out) }
+                if !rows.is_empty() { hand_over(hr.OPENCODE, replies_in(rows), cur, next, out) }
                 cursors.insert(key.clone(), next.clone())
                 if !full { break }
                 cur = next
@@ -687,7 +697,7 @@ priv fn opencode(p: Places, mut cursors: Map<str, store.CursorRow>, mut told: Ma
             .Err(text) => if text == OTHER_FORM { [] } else { return 0 }
         }
         let done = store.CursorRow { path: older.clone(), offset: 1, note: "" }
-        hand_over(hr.OPENCODE, [r.usage() for r in rows], store.CursorRow { path: older.clone(), offset: 0, note: "" }, done, out)
+        hand_over(hr.OPENCODE, replies_in(rows), store.CursorRow { path: older.clone(), offset: 0, note: "" }, done, out)
         cursors.insert(older.clone(), done)
     }
     0

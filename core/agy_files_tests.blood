@@ -71,7 +71,7 @@ test "a call that no step has still counts, and one without an id doesn't" {
 test "a model's number is enough once its name is known" {
     let models: Map<i64, str> = Map.new()
     let _ = hr.parse_agy_rows("c1", row("g", [msg(1, [use(4, "r1", 1, 1, 0), txt(19, "gemini-neon")])]), 5, mut models)
-    let f = hr.parse_agy_rows("c2", step(9, [use(9, "r2", 1, 1, 0)]), 5, mut models)
+    let f = hr.parse_agy_rows("c2", step(1_798_000_000, [use(9, "r2", 1, 1, 0)]), 5, mut models)
     assert f.usages[0].model == "gemini-neon"
 }
 

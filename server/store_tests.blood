@@ -145,3 +145,44 @@ test "a long history adds up in weeks and in months" {
         }
     }
 }
+
+test "figures stored before they were checked neither stop the server nor count" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
+        store.set_enabled("codex", true)?
+        store.put_usage(reply("good", T))?
+        let huge = reply("huge", T)
+        huge.cache_read = std.i64.MAX
+        store.put_usage(huge)?
+        store.put_usage(hr.Usage { id: "another", ..huge })?
+        // The time in milliseconds, for a limit that has to be shown and may bring an alert.
+        let _ = store.put_reading(hr.Reading { resets_at: .Some((T + 9_600) * 1_000), ..reading(90.0, T) })?
+        store.set_aside()?
+        let u = store.usage(T - 86_400, T + 1, "agent", "day", hr.Zone.fixed(0))?
+        assert u.groups[0].sum.output == 5 && u.groups[0].sum.cache_read == 100
+        assert store.sources()?[0].odd == 2
+        let n = store.now(T + 60)?
+        let limit = n.plans[0].limits[0]
+        assert limit.used == 90.0 && limit.resets_at is .None
+        assert alerts.due(n, hr.Settings {}, hr.Zone.fixed(0))?.is_empty()
+        let _ = n.say(hr.Zone.fixed(0))
+        // A second start finds nothing more to do.
+        store.set_aside()?
+        assert store.sources()?[0].odd == 2
+    }
+}
+
+test "a wrong reset time is told, and the next good answer settles it" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
+        store.set_enabled("codex", true)?
+        let told = hr.Status {}
+        told.add(hr.Reading { resets_at: .Some((T + 9_600) * 1_000), ..reading(90.0, T) })
+        let _ = api.absorb(.Limits { source: "codex", told })?
+        assert store.sources()?[1].error.contains("can't be right")
+        assert store.now(T)?.plans[0].limits[0].resets_at is .None
+        let good = hr.Status {}
+        good.add(reading(91.0, T + 60))
+        let _ = api.absorb(.Limits { source: "codex", told: good })?
+        assert store.sources()?[1].error == ""
+        assert store.now(T)?.plans[0].limits[0].resets_at is .Some(_)
+    }
+}

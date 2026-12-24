@@ -1,0 +1,37 @@
+/// What other programs write is checked here before anything is worked out from it. Blood stops a
+/// program whose arithmetic overflows, so one absurd number in a file could otherwise end the
+/// server, and would do so again after every restart.
+namespace hr
+
+/// A figure that can't be right. Whoever reads it says so on the Sources screen, because a silent
+/// zero would look like a fact.
+@derive(Copy, Eq, Show) pub struct Strange {}
+
+/// 1 January 2020 and 1 January 2100. A time in milliseconds is far past the second.
+pub const EARLIEST: i64 = 1_577_836_800
+pub const LATEST: i64 = 4_102_444_800
+
+/// Far above what one reply can use, and small enough that billions of replies still add up.
+pub const MOST_TOKENS: i64 = 1_000_000_000
+
+/// The longest window a plan can have: a leap year, in minutes.
+pub const LONGEST_WINDOW: i64 = 527_040
+
+pub fn is_moment(at: i64) -> bool { at >= EARLIEST && at <= LATEST }
+
+pub fn moment(at: i64) -> i64 fails { Strange } { if hr.is_moment(at) { at } else { fail Strange {} } }
+
+/// A number of tokens in one reply.
+pub fn count(n: i64) -> i64 fails { Strange } { if n >= 0 && n <= MOST_TOKENS { n } else { fail Strange {} } }
+
+/// Percent used. Providers go a little past 0 and 100, which is rounding or a last long reply.
+pub fn percent(p: f64) -> f64 fails { Strange } {
+    // Written so that a value that isn't a number fails too.
+    if !(p >= -1.0 && p <= 1_000.0) { fail Strange {} }
+    std.num.clamp(p, 0.0, 100.0)
+}
+
+/// A reply's count under `key`, which has to be there.
+pub fn tokens(from: std.json.Cursor, key: str) -> i64 fails { std.json.Bad, Strange } {
+    hr.count(from.opt_i64(key)? ?? fail Strange {})?
+}

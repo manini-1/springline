@@ -141,7 +141,9 @@ priv fn answer(route: u32, req: http.Request, tokens: Tokens, places: collect.Pl
             }
             if logs.plan != "" { store.set_plan("claude", logs.plan)? }
             if !logs.usages.is_empty() { api.changed() }
-            http.Response.ok("{}").with_content_type("application/json")
+            // The way OpenTelemetry says that some of it wasn't taken, and needn't be sent again.
+            let left = if logs.refused == 0 { "{}" } else { "{\"partialSuccess\":{\"rejectedLogRecords\":\"${logs.refused}\",\"errorMessage\":\"figures that can't be right\"}}" }
+            http.Response.ok(left).with_content_type("application/json")
         }
         R_STATUS => {
             let agy = (query(req, "from") ?? "claude") == "antigravity"
@@ -170,11 +172,25 @@ pub fn connect(id: str, places: collect.Places, t: Tokens) -> Option<hr.Lines> n
 priv fn bad_json() -> http.Response { http.Response.error_json(400, "json", "The body isn't the expected JSON") }
 
 priv fn take_status(source: str, s: hr.Status, now: i64) needs { sql.Db, http.SseHub } fails { sql.Error } {
+    let news = take_limits(source, s)?
+    store.put_session(s.session, s.project)?
+    if news { api.changed() }
+}
+
+/// Saves what an agent said about its limits. Says whether anything is new.
+priv fn take_limits(source: str, s: hr.Status) -> bool needs { sql.Db } fails { sql.Error } {
     let news = false
     for r in s.readings { if store.put_reading(r)? { news = true } }
     store.set_plan(source, s.plan)?
-    store.put_session(s.session, s.project)?
-    if news { api.changed() }
+    // Any answer about limits settles what was wrong before. A status line can come without one.
+    if !s.is_empty() { store.set_error(source, if s.odd == 0 { "" } else { ODD_LIMITS })? }
+    news
+}
+
+priv const ODD_LIMITS: str = "Some limit figures from it can't be right, so they're left out."
+
+priv fn odd_replies(n: i64) -> str {
+    if n == 0 { "" } else if n == 1 { "One stored reply has figures that can't be right, so it isn't counted." } else { "$n stored replies have figures that can't be right, so they aren't counted." }
 }
 
 /// Tells every open window that something is new. They ask for what they show.
@@ -221,7 +237,7 @@ pub fn sources(places: collect.Places) -> Vec<hr.SourceInfo> needs { sql.Db, std
             last_seen: last, last_limits: s.last_limits, last_tokens: s.last_tokens
             // The limits come from the agent or its provider. Tokens are counted here, from the agent's files.
             limits: if s.last_limits is .None { "none" } else { "official" }, tokens: if s.last_tokens is .None { "none" } else { "local" }
-            error: "${s.error} ${s.token_error}".trim().clone(), first: s.first_tokens, left: s.files_left, sealed: s.sealed
+            error: "${s.error} ${s.token_error} ${odd_replies(s.odd)}".trim().clone(), first: s.first_tokens, left: s.files_left, sealed: s.sealed
             has_key: s.id == "go" && secret.has_go_key()
         })
     }
@@ -232,12 +248,11 @@ pub fn sources(places: collect.Places) -> Vec<hr.SourceInfo> needs { sql.Db, std
 /// a stop in between can neither lose replies nor count them twice.
 pub fn absorb(f: collect.Found) -> bool needs { sql.Db } fails { sql.Error } {
     match f {
-        .Limits { source, plan, readings } => {
+        .Limits { source, told } => {
             if !store.enabled(source)? { return false }
-            let news = false
-            for r in readings { if store.put_reading(r)? { news = true } }
-            store.set_plan(source, plan)?
-            store.keep_windows(source, [r.window_id() for r in readings])?
+            let news = take_limits(source, told)?
+            // With a figure left out, a limit may be missing here that the plan still has.
+            if told.odd == 0 { store.keep_windows(source, [r.window_id() for r in told.readings])? }
             news
         }
         .Trouble { source, text } => { store.set_error(source, text)?; true }

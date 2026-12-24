@@ -1,7 +1,5 @@
 namespace hr
 
-pub struct CodexLimits { pub plan: str = "", pub readings: Vec<Reading> = [] }
-
 priv fn codex_window(limit: std.json.Cursor, key: str, pool: str, now: i64) -> Option<Reading> fails { std.json.Bad } {
     let w = limit.opt_field(key)? ?? return .None
     if w.kind()? is .Null { return .None }
@@ -10,28 +8,28 @@ priv fn codex_window(limit: std.json.Cursor, key: str, pool: str, now: i64) -> O
     .Some(Reading {
         source: hr.CODEX.clone(), pool: pool.clone(), minutes
         kind: match minutes { .Some(m) => hr.kind_of_minutes(m), .None => key.clone() }
-        used: hr.clamp_percent(used), resets_at: w.opt_i64("resetsAt")?, at: now, origin: "asked"
+        used, resets_at: w.opt_i64("resetsAt")?, at: now, origin: "asked"
     })
 }
 
-priv fn codex_limit(limit: std.json.Cursor, now: i64, mut out: CodexLimits) fails { std.json.Bad } {
+priv fn codex_limit(limit: std.json.Cursor, now: i64, mut out: Status) fails { std.json.Bad } {
     let id = limit.str_or("limitId", "codex")?
     let pool = if id == "codex" { "" } else { limit.opt_str("limitName")? ?? id }
     if limit.opt_str("planType")? is .Some(p) { out.plan = p }
-    if codex_window(limit, "primary", pool, now)? is .Some(r) { out.readings.push(r) }
-    if codex_window(limit, "secondary", pool, now)? is .Some(r) { out.readings.push(r) }
+    if codex_window(limit, "primary", pool, now)? is .Some(r) { out.add(r) }
+    if codex_window(limit, "secondary", pool, now)? is .Some(r) { out.add(r) }
 }
 
 /// The `result` of `account/rateLimits/read` from `codex app-server`.
-pub fn parse_codex_limits(result: std.json.Cursor, now: i64) -> CodexLimits fails { std.json.Bad } {
-    let out = CodexLimits {}
+pub fn parse_codex_limits(result: std.json.Cursor, now: i64) -> Status fails { std.json.Bad } {
+    let out = Status {}
     if result.opt_field("rateLimitsByLimitId")? is .Some(by) {
         if by.kind()? is .Object {
             let all = by
             while all.next_field()? is .Some(f) { codex_limit(f.value, now, mut out)? }
         }
     }
-    if out.readings.is_empty() {
+    if out.readings.is_empty() && out.odd == 0 {
         if result.opt_field("rateLimits")? is .Some(one) { codex_limit(one, now, mut out)? }
     }
     out
@@ -57,20 +55,22 @@ pub fn CodexFile.resume(note: str) -> CodexFile {
     CodexFile { project: p[0].clone(), model: p[1].clone(), thread: p[2].clone(), records: p[3] == "1", total: p[4].clone() }
 }
 
-priv fn codex_counts(id: str, u: std.json.Cursor, thread: str, model: str, project: str, at: i64) -> Usage fails { std.json.Bad } {
+priv fn codex_counts(id: str, u: std.json.Cursor, thread: str, model: str, project: str, at: i64) -> Usage fails { std.json.Bad, Strange } {
     let r = hr.codex_usage(
         thread, model, project, at
-        hr.nonneg(u.i64_or("input_tokens", 0)?), hr.nonneg(u.i64_or("cached_input_tokens", 0)?)
-        hr.nonneg(u.i64_or("cache_write_input_tokens", 0)?), hr.nonneg(u.i64_or("output_tokens", 0)?)
-        hr.nonneg(u.i64_or("reasoning_output_tokens", 0)?)
-    )
+        hr.tokens(u, "input_tokens")?, hr.tokens(u, "cached_input_tokens")?
+        hr.count(u.i64_or("cache_write_input_tokens", 0)?)?, hr.tokens(u, "output_tokens")?
+        hr.count(u.i64_or("reasoning_output_tokens", 0)?)?
+    )?
     if id != "" { r.id = id.clone() }
     r
 }
 
 /// One line of a Codex session file. Since late 2026 a `token_usage_record` line carries one reply.
-/// Before that, `token_count` lines carry the last reply and the thread's total so far.
-pub fn CodexFile.line(mut f: CodexFile, line: [u8]) -> Option<Usage> fails { std.json.Bad } {
+/// Before that, `token_count` lines carry the last reply and the thread's total so far. A line of
+/// either kind without its time or counts fails. One with `info` null is written before the first
+/// reply and is no gap.
+pub fn CodexFile.line(mut f: CodexFile, line: [u8]) -> Option<Usage> fails { std.json.Bad, Strange } {
     let c = std.json.Cursor.new(line)
     let kind = c.str_or("type", "")?
     let p = c.opt_field("payload")? ?? return .None
@@ -85,20 +85,20 @@ pub fn CodexFile.line(mut f: CodexFile, line: [u8]) -> Option<Usage> fails { std
     }
     if kind == "token_usage_record" {
         f.records = true
-        let u = p.opt_field("usage")? ?? return .None
-        let at = hr.parse_time(c.str_or("timestamp", "")?) ?? return .None
+        let u = p.opt_field("usage")? ?? fail Strange {}
+        let at = hr.parse_time(c.str_or("timestamp", "")?) ?? fail Strange {}
         return .Some(codex_counts("", u, p.str_or("thread_id", "")?, p.str_or("model", "")?, f.project, at)?)
     }
     if kind != "event_msg" || f.records || p.str_or("type", "")? != "token_count" { return .None }
     let info = p.opt_field("info")? ?? return .None
     if info.kind()? is .Null { return .None }
-    let last = info.opt_field("last_token_usage")? ?? return .None
-    let all = info.opt_field("total_token_usage")? ?? return .None
+    let last = info.opt_field("last_token_usage")? ?? fail Strange {}
+    let all = info.opt_field("total_token_usage")? ?? fail Strange {}
     let total = codex_figures(all)?
     if total == f.total { return .None }
     f.total = total.clone()
-    if last.i64_or("input_tokens", 0)? + last.i64_or("output_tokens", 0)? <= 0 { return .None }
-    let at = hr.parse_time(c.str_or("timestamp", "")?) ?? return .None
+    if hr.tokens(last, "input_tokens")? + hr.tokens(last, "output_tokens")? == 0 { return .None }
+    let at = hr.parse_time(c.str_or("timestamp", "")?) ?? fail Strange {}
     // A fork's file starts with copies of its parent's lines. They have the same two sets of figures,
     // so an id made of these, without the thread, counts each reply once.
     .Some(codex_counts("codex:count:${codex_figures(last)?}:$total", last, f.thread, f.model, f.project, at)?)

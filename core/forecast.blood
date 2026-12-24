@@ -38,12 +38,13 @@ pub fn forecast(used: f64, resets_at: Option<i64>, minutes: Option<i64>, now: i6
     if elapsed < 0.1 || used <= 0.0 {
         return Forecast { state: if used >= 95.0 { .Low } else { .Fine }, elapsed: .Some(elapsed) }
     }
-    let dry = start + (gone * 100.0 / used).to_i64()
-    let early = dry < end
+    let at_reset = used / elapsed
+    let early = at_reset > 100.0
     Forecast {
         state: if early || used >= 95.0 { .Low } else { .Fine }
         elapsed: .Some(elapsed)
-        dry_at: if early { .Some(dry) } else { .None }
-        at_reset: .Some(used / elapsed)
+        // Worked out only when it is early: after a trace of use it would lie millions of years ahead.
+        dry_at: if early { .Some(start + (gone * 100.0 / used).to_i64()) } else { .None }
+        at_reset: .Some(at_reset)
     }
 }

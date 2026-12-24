@@ -35,6 +35,28 @@ pub const CODEX: str = "codex"
 pub const OPENCODE: str = "go"
 pub const ANTIGRAVITY: str = "agy"
 
+/// What an agent says about its limits, reduced to what is kept.
+pub struct Status {
+    pub session: str = ""
+    pub project: str = ""
+    pub plan: str = ""
+    pub readings: Vec<Reading> = []
+    /// Figures that were there and can't be right. Such a limit has no reading, or no reset time.
+    pub odd: u64 = 0
+}
+
+/// Adds a limit, unless its figures make no sense. Then `odd` counts that, and what still makes
+/// sense is kept: a limit with a wrong reset time still says how much is used.
+pub fn Status.add(mut s: Status, move r: Reading) {
+    r.used = hr.percent(r.used) catch { Strange {} => { s.odd += 1; return } }
+    if r.resets_at is .Some(at) { if !hr.is_moment(at) { r.resets_at = .None; s.odd += 1 } }
+    if r.minutes is .Some(m) { if m < 1 || m > hr.LONGEST_WINDOW { s.odd += 1; return } }
+    s.readings.push(move r)
+}
+
+/// Nothing at all was said about limits, not even something wrong.
+pub fn Status.is_empty(s: Status) -> bool { s.readings.is_empty() && s.odd == 0 }
+
 /// The stable id of a limit, such as `agy/gemini/weekly`.
 pub fn Reading.window_id(r: Reading) -> str {
     if r.pool == "" { "${r.source}/${r.kind}" } else { "${r.source}/${r.pool}/${r.kind}" }
@@ -48,14 +70,6 @@ pub fn kind_of_minutes(m: i64) -> str {
     if m == 10080 { return "weekly" }
     if m >= 40320 && m <= 44640 { return "monthly" }
     "m$m"
-}
-
-pub fn nonneg(n: i64) -> i64 { if n < 0 { 0 } else { n } }
-
-pub fn clamp_percent(p: f64) -> f64 {
-    if p < 0.0 { return 0.0 }
-    if p > 100.0 { return 100.0 }
-    p
 }
 
 /// The last folder of a path: the only part of it that is kept.

@@ -15,19 +15,30 @@ priv struct Rec {
     read: i64 = 0
     write: i64 = 0
     reasoning: i64 = 0
+    /// One of its counts can't be right.
+    odd: bool = false
 }
 
 pub struct Logs {
     pub usages: Vec<Usage> = []
     pub plan: str = ""
     pub ignored: u64 = 0
+    /// Replies with a figure that can't be right. The sender is told how many were refused.
+    pub refused: u64 = 0
 }
 
 /// An OTLP attribute value as a count. Claude Code sends JSON numbers and Codex sends strings.
-priv fn any_int(v: std.json.Cursor) -> i64 fails { std.json.Bad } {
-    let raw = v.opt_field("intValue")? ?? (v.opt_field("stringValue")? ?? return 0)
-    if raw.kind()? is .Str { return try { std.num.parse_i64(raw.as_str()?)? } catch { std.Malformed { .. } | std.Overflow { .. } => 0, _ => ? } }
-    raw.as_i64()?
+priv fn any_count(v: std.json.Cursor) -> i64 fails { std.json.Bad, Strange } {
+    let raw = v.opt_field("intValue")? ?? (v.opt_field("stringValue")? ?? fail Strange {})
+    let n = if raw.kind()? is .Str {
+        std.num.parse_i64(raw.as_str()?) catch { std.Malformed { .. } | std.Overflow { .. } => fail Strange {}, _ => ? }
+    } else { raw.as_i64()? }
+    hr.count(n)?
+}
+
+/// The same for a record that may not be a reply at all: its counts only matter if it is one.
+priv fn Rec.count(mut r: Rec, v: std.json.Cursor) -> i64 fails { std.json.Bad } {
+    any_count(v) catch { Strange {} => { r.odd = true; 0 }, _ => ? }
 }
 
 priv fn any_str(v: std.json.Cursor) -> str fails { std.json.Bad } { v.str_or("stringValue", "")? }
@@ -45,11 +56,11 @@ priv fn read_record(attrs: std.json.Cursor) -> Rec fails { std.json.Bad } {
             "model" => r.model = any_str(v)?
             "request_id" => r.request = any_str(v)?
             "anthropic.plan" => r.plan = any_str(v)?
-            "input_tokens" | "input_token_count" => r.input = .Some(hr.nonneg(any_int(v)?))
-            "output_tokens" | "output_token_count" => r.output = hr.nonneg(any_int(v)?)
-            "cache_read_tokens" | "cached_token_count" => r.read = hr.nonneg(any_int(v)?)
-            "cache_creation_tokens" | "cache_write_token_count" => r.write = hr.nonneg(any_int(v)?)
-            "reasoning_token_count" => r.reasoning = hr.nonneg(any_int(v)?)
+            "input_tokens" | "input_token_count" => r.input = .Some(r.count(v)?)
+            "output_tokens" | "output_token_count" => r.output = r.count(v)?
+            "cache_read_tokens" | "cached_token_count" => r.read = r.count(v)?
+            "cache_creation_tokens" | "cache_write_token_count" => r.write = r.count(v)?
+            "reasoning_token_count" => r.reasoning = r.count(v)?
             _ => {}
         }
     }
@@ -57,11 +68,11 @@ priv fn read_record(attrs: std.json.Cursor) -> Rec fails { std.json.Bad } {
 }
 
 /// Codex counts cached tokens inside its input figure, so they are taken out here.
-pub fn codex_usage(thread: str, model: str, project: str, at: i64, input: i64, cached: i64, write: i64, output: i64, reasoning: i64) -> Usage {
+pub fn codex_usage(thread: str, model: str, project: str, at: i64, input: i64, cached: i64, write: i64, output: i64, reasoning: i64) -> Usage fails { Strange } {
     Usage {
-        id: "codex:$thread:$input:$cached:$output", source: hr.CODEX.clone(), at
+        id: "codex:$thread:$input:$cached:$output", source: hr.CODEX.clone(), at: hr.moment(at)?
         session: thread.clone(), model: model.clone(), project: project.clone()
-        fresh: hr.nonneg(input - cached - write), cache_read: cached, cache_write: write, output, reasoning
+        fresh: hr.count(input - cached - write)?, cache_read: cached, cache_write: write, output, reasoning
     }
 }
 
@@ -85,13 +96,14 @@ pub fn parse_logs(body: [u8]) -> Logs fails { std.json.Bad } {
                 }
                 let input = r.input ?? 0
                 let at = r.at ?? 0
+                if r.odd || !hr.is_moment(at) { out.refused += 1; continue }
                 if claude {
                     out.usages.push(Usage {
                         id: "claude:${r.request}", source: hr.CLAUDE.clone(), at, session: r.session, model: r.model
                         fresh: input, cache_read: r.read, cache_write: r.write, output: r.output
                     })
                 } else {
-                    out.usages.push(hr.codex_usage(r.session, r.model, "", at, input, r.read, r.write, r.output, r.reasoning))
+                    out.usages.push(hr.codex_usage(r.session, r.model, "", at, input, r.read, r.write, r.output, r.reasoning) catch { Strange {} => { out.refused += 1; continue } })
                 }
             }
         }

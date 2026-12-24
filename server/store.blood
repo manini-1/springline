@@ -53,7 +53,42 @@ pub fn migrations() -> Vec<sql.Migration> {
         UPDATE source SET first_tokens = (SELECT min(at) FROM usage_event WHERE source_id = source.id);
         -- These two were read without what is older than 40 days or in Codex's earlier form.
         DELETE FROM file_cursor WHERE path = 'opencode' OR path LIKE '%/.codex/%';
+        """ }, sql.Migration { version: 4, name: "figures that can't be right", up: """
+        CREATE TABLE odd_reply (
+          id TEXT PRIMARY KEY, source_id TEXT NOT NULL, at INTEGER NOT NULL,
+          session TEXT NOT NULL, model TEXT NOT NULL, project TEXT NOT NULL,
+          input_fresh INTEGER NOT NULL, cache_read INTEGER NOT NULL,
+          cache_write INTEGER NOT NULL, output INTEGER NOT NULL,
+          reasoning INTEGER NOT NULL);
         """ }]
+}
+
+/// Takes stored figures that can't be right out of the way, before anything adds them up. Headroom
+/// didn't check them at first, and an older one may have run since. The replies are kept, apart
+/// from the others, so that Sources can say that they are missing.
+pub fn set_aside() needs { sql.Db } fails { sql.Error } {
+    sql.tx_write({ mut tx: sql.Tx =>
+        provide { sql.InTx(tx.id()) } {
+            let (first, last, most) = (hr.EARLIEST, hr.LATEST, hr.MOST_TOKENS)
+            let odd = sql"""
+                at NOT BETWEEN $first AND $last OR input_fresh NOT BETWEEN 0 AND $most OR cache_read NOT BETWEEN 0 AND $most
+                OR cache_write NOT BETWEEN 0 AND $most OR output NOT BETWEEN 0 AND $most OR reasoning NOT BETWEEN 0 AND $most
+                """
+            let moved = sql"INSERT OR REPLACE INTO odd_reply SELECT * FROM usage_event WHERE $odd".exec()?
+            if moved > 0 {
+                let _ = sql"DELETE FROM usage_event WHERE id IN (SELECT id FROM odd_reply)".exec()?
+                let _ = sql"""
+                    UPDATE source SET first_tokens = (SELECT min(at) FROM usage_event WHERE source_id = source.id),
+                      last_tokens = (SELECT max(at) FROM usage_event WHERE source_id = source.id)
+                    """.exec()?
+            }
+            // A limit without a reset time is one whose reset isn't known.
+            let _ = sql"UPDATE limit_window SET resets_at = NULL WHERE resets_at NOT BETWEEN $first AND $last".exec()?
+            let _ = sql"UPDATE limit_reading SET resets_at = NULL WHERE resets_at NOT BETWEEN $first AND $last".exec()?
+            let _ = sql"DELETE FROM limit_reading WHERE window_id IN (SELECT id FROM limit_window WHERE minutes NOT BETWEEN 1 AND ${hr.LONGEST_WINDOW})".exec()?
+            let _ = sql"DELETE FROM limit_window WHERE minutes NOT BETWEEN 1 AND ${hr.LONGEST_WINDOW}".exec()?
+        }
+    })?
 }
 
 @derive(sql.Row)
@@ -72,10 +107,12 @@ pub struct SourceRow {
     pub first_tokens: Option<i64>
     pub files_left: i64
     pub sealed: i64
+    /// Stored replies that were set aside, because their figures can't be right.
+    pub odd: i64
 }
 
 pub fn sources() -> Vec<SourceRow> needs { sql.Db } fails { sql.Error } {
-    sql"SELECT id, name, enabled, plan, last_limits, last_tokens, error, token_error, first_tokens, files_left, sealed FROM source ORDER BY position".query_as<SourceRow>()?
+    sql"SELECT id, name, enabled, plan, last_limits, last_tokens, error, token_error, first_tokens, files_left, sealed, (SELECT count(*) FROM odd_reply o WHERE o.source_id = source.id) AS odd FROM source ORDER BY position".query_as<SourceRow>()?
 }
 
 pub fn enabled(id: str) -> bool needs { sql.Db } fails { sql.Error } {
@@ -131,7 +168,7 @@ pub fn put_reading(r: hr.Reading) -> bool needs { sql.Db } fails { sql.Error } {
     if changed || last is .None || r.at - (last ?? 0) >= 300 {
         let _ = sql"INSERT OR REPLACE INTO limit_reading (window_id, at, used, resets_at) VALUES ($id, ${r.at}, ${r.used}, ${r.resets_at})".exec()?
     }
-    let _ = sql"UPDATE source SET last_limits = ${r.at}, error = '' WHERE id = ${r.source}".exec()?
+    let _ = sql"UPDATE source SET last_limits = ${r.at} WHERE id = ${r.source}".exec()?
     changed
 }
 

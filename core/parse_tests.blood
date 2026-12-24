@@ -22,7 +22,7 @@ test "Antigravity's remaining fraction is turned into percent used" {
 }
 
 test "agy's own answer gives two pools, and a window nobody used has no reset" {
-    let r = hr.parse_agy_usage(r#"{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.25,"reset_time":"2026-12-27T12:00:00Z"},{"id":"gemini-5h","window":"5h","remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z"}]},{"name":"Claude and GPT models","buckets":[{"id":"3p-weekly","window":"weekly"},{"id":"3p-5h","window":"5h","remaining_fraction":0}]}]}}}"#, 7)?
+    let r = hr.parse_agy_usage(r#"{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.25,"reset_time":"2026-12-27T12:00:00Z"},{"id":"gemini-5h","window":"5h","remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z"}]},{"name":"Claude and GPT models","buckets":[{"id":"3p-weekly","window":"weekly"},{"id":"3p-5h","window":"5h","remaining_fraction":0}]}]}}}"#, 7)?.readings
     assert r.len() == 3
     assert r[0].window_id() == "agy/gemini/weekly" && r[0].used == 75.0 && r[0].origin == "asked"
     assert r[1].used == 0.0 && r[1].resets_at == .None
@@ -77,12 +77,12 @@ test "Codex on the free plan has one 30-day window" {
 }
 
 test "OpenCode's reasoning is added back to its output" {
-    let u = hr.OpenCodeRow { id: "m", session: "s", at: 1, output: 300, reasoning: 60, input: 1500, cache_read: 48000 }.usage()
+    let u = hr.OpenCodeRow { id: "m", session: "s", at: 1_798_000_000, output: .Some(300), reasoning: .Some(60), input: .Some(1500), cache_read: .Some(48000), cache_write: .Some(0) }.usage()?
     assert u.output == 360 && u.reasoning == 60 && u.fresh == 1500
 }
 
 test "OpenCode Go has a five-hour, weekly and calendar month limit" {
-    let r = hr.parse_go_usage(r#"{"usage":{"rolling":{"status":"ok","percent":12,"resetsAt":"2026-12-23T18:05:00Z"},"weekly":{"percent":30,"resetsAt":"2026-12-28T00:00:00Z"},"monthly":{"percent":41,"resetsAt":"2027-01-06T00:00:00Z"}}}"#, 1)?
+    let r = hr.parse_go_usage(r#"{"usage":{"rolling":{"status":"ok","percent":12,"resetsAt":"2026-12-23T18:05:00Z"},"weekly":{"percent":30,"resetsAt":"2026-12-28T00:00:00Z"},"monthly":{"percent":41,"resetsAt":"2027-01-06T00:00:00Z"}}}"#, 1)?.readings
     assert r.len() == 3 && r[2].kind == "monthly" && r[2].minutes == .None && r[0].used == 12.0
 }
 
