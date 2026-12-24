@@ -42,18 +42,18 @@ pub fn OpenCodeRow.usage(r: OpenCodeRow) -> Usage fails { Strange } {
 /// The reply of OpenCode Go's usage address.
 pub fn parse_go_usage(body: [u8], now: i64) -> Status fails { std.json.Bad } {
     let out = Status { plan: "Go" }
-    let u = std.json.Cursor.new(body).opt_field("usage")? ?? return out
+    let usage = std.json.Cursor.new(body).opt_field("usage")? ?? return out
     // Its month is a calendar month, which has no fixed length.
     let windows: [(str, Option<i64>); 3] = [
         ("rolling", .Some(FIVE_HOURS)), ("weekly", .Some(ONE_WEEK)), ("monthly", .None)
     ]
     for (key, minutes) in windows {
-        let m = u.opt_field(key)? ?? continue
-        let used = m.opt_f64("percent")? ?? continue
+        let window = usage.opt_field(key)? ?? continue
+        let used = window.opt_f64("percent")? ?? continue
         out.add(Reading {
             source: .OpenCode, minutes, used
-            kind: match minutes { .Some(m) => kind_of_minutes(m), .None => "monthly" }
-            resets_at: parse_time(m.str_or("resetsAt", "")?), at: now, origin: .Asked
+            kind: match minutes { .Some(length) => kind_of_minutes(length), .None => "monthly" }
+            resets_at: parse_time(window.str_or("resetsAt", "")?), at: now, origin: .Asked
         })
     }
     out

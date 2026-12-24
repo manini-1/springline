@@ -167,16 +167,16 @@ priv fn read_new_files(
     out: std.sync.Channel<Found>
 ) -> i64 needs { std.sys.Fs, std.sys.Clock } {
     let logs: Vec<Log> = []
-    for d in dirs { list_logs(d, 5, mut logs, mut gaps) }
+    for folder in dirs { list_logs(folder, 5, mut logs, mut gaps) }
     let fresh: Vec<Log> = []
     for log in logs {
-        let done = match cursors.lookup(log.path) { .Some(c) => c.offset, .None => -1 }
+        let done = match cursors.lookup(log.path) { .Some(cursor) => cursor.offset, .None => -1 }
         if done != log.len && gaps.damaged.lookup(log.path) != .Some(log.len) { fresh.push(log.clone()) }
     }
-    for path in [k.clone() for k in gaps.damaged.keys_view()] {
+    for path in [path.clone() for path in gaps.damaged.keys_view()] {
         if !logs.any({ l => l.path == path }) { let _ = gaps.damaged.remove(path) }
     }
-    for path in [p.clone() for p in gaps.closed.items_view()] {
+    for path in [path.clone() for path in gaps.closed.items_view()] {
         if !(std.sys.Fs.exists(path) ?? true) { let _ = gaps.closed.remove(path) }
     }
     fresh.sort_by { a, b => b.modified.cmp(a.modified) }
@@ -185,7 +185,10 @@ priv fn read_new_files(
         let log = fresh[i]
         if std.sys.Clock.now() >= until || out.is_closed() { return (fresh.len() - i).to_i64() }
         if log.path.ends_with(".zst") {
-            match move (read_packed(source, log, out) catch { _ => { gaps.couldnt_open(log.path); continue } }) {
+            let packed = read_packed(source, log, out) catch {
+                _ => { gaps.couldnt_open(log.path); continue }
+            }
+            match move packed {
                 .Some(next) => { cursors.insert(log.path.clone(), next) }
                 .None => { gaps.damaged.insert(log.path.clone(), log.len) }
             }

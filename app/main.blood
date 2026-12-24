@@ -5,7 +5,7 @@ namespace headroom.app
 
 fn fonts() -> ui.app.FontSet {
     let set = ui.app.FontSet.new()
-    for f in FONT_FILES { set.add(f.0, f.1) }
+    for (slot, font) in FONT_FILES { set.add(slot, font) }
     set
 }
 
@@ -37,10 +37,10 @@ priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>, bell: i32) {
 fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.Channel<News>) -> bool
     needs { ui.WindowHost, Mac, std.sys.Clock } {
     let bell = Mac.pipe()
-    let r = ui.app.Runner.open<Win, Msg>()
-    defer r.close()
-    r.set_quit_policy(.Explicit)
-    r.set_fonts(fonts())
+    let runner = ui.app.Runner.open<Win, Msg>()
+    defer runner.close()
+    runner.set_quit_policy(.Explicit)
+    runner.set_fonts(fonts())
     let start = headroom.client.seconds_now()
     let s = State { at: start, zone: headroom.client.local_zone(start), address: "127.0.0.1:${site.port}" }
     s.data_file = if site.dir == "${site.home}/.headroom" {
@@ -50,12 +50,12 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
     }
     let _ = obey(mut s)
     // What the Mac was last told, because telling it again would redraw its views each time.
-    let tray = ""
-    let chrome = ""
-    let shown = true
-    let zoned = start
+    let told_tray = ""
+    let told_chrome = ""
+    let told_shown = true
+    let zone_read_at = start
     let panel_closed_at: Option<u64> = .None
-    while r.next(
+    while runner.next(
         mut s
         { s, mut sh => declare(s, mut sh, bell) }
         { id, s, mut v => if id == Win.Main { draw_window(mut v, s) } else { draw_panel(mut v, s) } }
@@ -67,7 +67,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         let changed = take_in(mut s, news)
         let (x, y): (f32, f32) = (0.0, 0.0)
         let events = Mac.events(mut x, mut y)
-        if events & QUIT != 0 { r.request_quit(); continue }
+        if events & QUIT != 0 { runner.request_quit(); continue }
         if take_clicks(mut s, mut panel_closed_at, events, x, y) { changed = true }
 
         let at = headroom.client.seconds_now()
@@ -76,20 +76,20 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         s.at = at
         if s.toast is .Some(toast) { if at > toast.until { s.toast = .None; changed = true } }
         // The Mac can travel to another time zone while the app runs.
-        if at - zoned > headroom.HOUR { s.zone = headroom.client.local_zone(at); zoned = at }
+        if at - zone_read_at > headroom.HOUR { s.zone = headroom.client.local_zone(at); zone_read_at = at }
         if tick || s.errands.contains(.OpenSettings) {
             let muted = Mac.muted() == 1
             if muted != s.muted { s.muted = muted; changed = true }
         }
         if obey(mut s) { changed = true }
 
-        let now = std.json.encode(s.chrome())
-        if now != chrome { Mac.show(now); chrome = now }
-        if run_errands(mut s, mut r) { changed = true }
-        for a in std.mem.replace(mut s.asks, []) { let _ = asks.send(a.clone()) }
-        if s.shown != shown { shown = s.shown; Mac.dock(if shown { 1 } else { 0 }) }
-        show_tray(s, mut tray)
-        if changed { r.invalidate_all(); r.wake_now() }
+        let chrome = std.json.encode(s.chrome())
+        if chrome != told_chrome { Mac.show(chrome); told_chrome = chrome }
+        if run_errands(mut s, mut runner) { changed = true }
+        for ask in std.mem.replace(mut s.asks, []) { let _ = asks.send(ask.clone()) }
+        if s.shown != told_shown { told_shown = s.shown; Mac.dock(if told_shown { 1 } else { 0 }) }
+        show_tray(s, mut told_tray)
+        if changed { runner.invalidate_all(); runner.wake_now() }
     }
     s.started_server
 }
@@ -111,10 +111,10 @@ fn start() needs { std.sys.Host, std.tasks.Tasks, http.Client, ui.WindowHost, Ma
             std.tasks.Task.cancel(move answering)
             std.tasks.Task.cancel(move listening)
         }
-        let mine = run(site, asks, news)
+        let started_server = run(site, asks, news)
         // First, so that the listener doesn't take the server's end for a failure and start it again.
         news.close()
-        if mine { stop_server(site) }
+        if started_server { stop_server(site) }
     }
 }
 

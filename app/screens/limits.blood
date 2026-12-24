@@ -1,19 +1,21 @@
 namespace headroom.app
 
 /// How a plan's figures arrived and how old they are.
-priv fn read_when(s: State, p: headroom.NowPlan) -> str {
-    let at = p.read_at ?? return ""
+priv fn read_when(s: State, plan: headroom.NowPlan) -> str {
+    let at = plan.read_at ?? return ""
     if !s.is_up() { return "Last known at ${headroom.when_text(s.zone, at, s.at)}" }
     let ago = headroom.ago_text(std.num.max(s.at - at, 0))
-    if p.was_asked() { return "Asked $ago" }
-    if p.id == .Claude { "From your last Claude Code reply, $ago" } else { "From its status line, $ago" }
+    if plan.was_asked() { return "Asked $ago" }
+    if plan.id == .Claude { "From your last Claude Code reply, $ago" } else { "From its status line, $ago" }
 }
 
 /// Old enough to say so: well past the server's own next question, or a day for figures that only
 /// come when an agent is used or someone presses Refresh.
-priv fn is_stale(s: State, p: headroom.NowPlan) -> bool {
-    let age = s.at - (p.read_at ?? s.at)
-    let wait: i64 = if !p.was_asked() || p.id == .Antigravity { headroom.DAY } else if p.id == .Claude {
+priv fn is_stale(s: State, plan: headroom.NowPlan) -> bool {
+    let age = s.at - (plan.read_at ?? s.at)
+    let wait: i64 = if !plan.was_asked() || plan.id == .Antigravity {
+        headroom.DAY
+    } else if plan.id == .Claude {
         25 * headroom.MINUTE
     } else {
         10 * headroom.MINUTE
@@ -25,149 +27,154 @@ priv const NAME_W: f32 = 72.0
 priv const PERCENT_W: f32 = 48.0
 priv const WHEN_W: f32 = 168.0
 
-priv fn limit_row(mut v: ui.View<Msg>, s: State, l: Look, plan: str, n: headroom.NowLimit, w: f32) {
-    let open = s.opened() == .Some(n.id.clone())
-    let st = v.style(l.ringed(ui.Style {
-        bg: .Some(l.card), pressed_bg: .Some(l.touch), radius: 9.0, squircle: true
+priv fn limit_row(
+    mut v: ui.View<Msg>, s: State, look: Look, plan: str, limit: headroom.NowLimit, width: f32
+) {
+    let open = s.opened() == .Some(limit.id.clone())
+    let st = v.style(look.ringed(ui.Style {
+        bg: .Some(look.card), pressed_bg: .Some(look.touch), radius: 9.0, squircle: true
         pad: ui.Insets.xy(12.0, 0.0)
     }))
+    let used = headroom.percent_text(limit.used)
     let tip = ""
-    let long = w - 24.0 - 10.0 - NAME_W - PERCENT_W - WHEN_W - 48.0
+    let long = width - 24.0 - 10.0 - NAME_W - PERCENT_W - WHEN_W - 48.0
     v.row("row", ui.Box { style: st, min_h: 36.0, gap: 12.0, align: .Center }) { mut v =>
-        if is_rested(mut v) { tip = n.pace(s.zone, s.at, s.shows_time) }
-        v.on_click(.Open { id: n.id.clone() })
+        if is_rested(mut v) { tip = limit.pace(s.zone, s.at, s.shows_time) }
+        v.on_click(.Open { id: limit.id.clone() })
         v.describe(if open { ui.EXPANDED } else { 0 }, "")
-        symbol(mut v, "c", if open { "chevron.down" } else { "chevron.right" }, 10.0, 10.0, 12.0, l.mute, 2)
+        let arrow = if open { "chevron.down" } else { "chevron.right" }
+        symbol(mut v, "c", arrow, 10.0, 10.0, 12.0, look.mute, 2)
         v.stack("k", ui.Box { w: .Fixed(NAME_W), h: .Fixed(16.0) }) { mut v =>
-            let used = headroom.percent_text(n.used)
-            spoken(mut v, "$plan, ${n.title()}: $used used. ${n.when(s.zone, s.at)}", NAME_W, 16.0)
-            label(mut v, "t", headroom.kind_text(n.kind), BODY, SANS, l.ink)
+            spoken(mut v, "$plan, ${limit.title()}: $used used. ${limit.when(s.zone, s.at)}", NAME_W, 16.0)
+            label(mut v, "t", headroom.kind_text(limit.kind), BODY, SANS, look.ink)
             v.decorative()
         }
-        meter(mut v, l, n, s.shows_time, long, l.card)
+        meter(mut v, look, limit, s.shows_time, long, look.card)
         right_label(
-            mut v, "p", if n.state is .Unknown { "?" } else { headroom.percent_text(n.used) }, PERCENT_W,
-            BODY, SEMIBOLD, l.ink
+            mut v, "p", if limit.state is .Unknown { "?" } else { used }, PERCENT_W, BODY, SEMIBOLD, look.ink
         )
         // The row says all of this in one go.
         v.decorative()
-        let ink = match n.state { .Out => l.bad, .Low => l.warn, _ => l.mute }
+        let ink = match limit.state { .Out => look.bad, .Low => look.warn, _ => look.mute }
         v.row("w", ui.Box { w: .Fixed(WHEN_W) }) { mut v =>
             // A time stays on one line when the words don't fit beside it.
-            paragraph(
-                mut v, "t", n.when(s.zone, s.at).replace(" AM", "\u{a0}AM").replace(" PM", "\u{a0}PM"), BODY,
-                SANS, ink
-            )
+            let when = limit.when(s.zone, s.at).replace(" AM", "\u{a0}AM").replace(" PM", "\u{a0}PM")
+            paragraph(mut v, "t", when, BODY, SANS, ink)
             v.decorative()
         }
     }
-    meter_tip(mut v, l, n, tip, 12.0 + 10.0 + 12.0 + NAME_W + 12.0, long)
+    meter_tip(mut v, look, limit, tip, 12.0 + 10.0 + 12.0 + NAME_W + 12.0, long)
     if open {
         let come = v.style(ui.Style { fade_enter: true })
         v.col("open", ui.Box {
             style: come, pad: ui.Insets { left: 34.0, top: 6.0, right: 12.0, bottom: 14.0 }, gap: 8.0
         }) { mut v =>
-            limit_curve(mut v, s, l, n, w - 46.0)
-            paragraph(mut v, "say", n.explain(s.zone, s.at), BODY, SANS, l.mute)
+            limit_curve(mut v, s, look, limit, width - 46.0)
+            paragraph(mut v, "say", limit.explain(s.zone, s.at), BODY, SANS, look.mute)
         }
     }
 }
 
-priv fn meter_legend(mut v: ui.View<Msg>, l: Look, last: bool) {
+priv fn meter_legend(mut v: ui.View<Msg>, look: Look, shows_time: bool) {
     v.row("key", ui.Box {
         gap: 16.0, align: .Center, pad: ui.Insets { left: 12.0, top: 0.0, right: 12.0, bottom: 16.0 }
     }) { mut v =>
         v.row("a", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
-            let t = v.style(ui.Style { bg: .Some(l.ink), radius: 1.0 })
-            v.rect("t", ui.Box { style: t, w: .Fixed(2.0), h: .Fixed(12.0) })
-            label(
-                mut v, "w", if last { "Now" } else { "Where an even pace would be now" }, SMALL, SANS, l.mute
-            )
+            let mark = v.style(ui.Style { bg: .Some(look.ink), radius: 1.0 })
+            v.rect("t", ui.Box { style: mark, w: .Fixed(2.0), h: .Fixed(12.0) })
+            let words = if shows_time { "Now" } else { "Where an even pace would be now" }
+            label(mut v, "w", words, SMALL, SANS, look.mute)
         }
-        if last {
+        if shows_time {
             v.row("d", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
-                let t = v.style(ui.Style { bg: .Some(l.gone), radius: 4.0 })
-                v.rect("t", ui.Box { style: t, w: .Fixed(22.0), h: .Fixed(8.0) })
-                label(mut v, "w", "Passed", SMALL, SANS, l.mute)
+                let mark = v.style(ui.Style { bg: .Some(look.gone), radius: 4.0 })
+                v.rect("t", ui.Box { style: mark, w: .Fixed(22.0), h: .Fixed(8.0) })
+                label(mut v, "w", "Passed", SMALL, SANS, look.mute)
             }
             v.row("b", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
-                let t = v.style(ui.Style { bg: .Some(l.a1), radius: 4.0 })
-                v.rect("t", ui.Box { style: t, w: .Fixed(22.0), h: .Fixed(8.0) })
-                label(mut v, "w", "Covered", SMALL, SANS, l.mute)
+                let mark = v.style(ui.Style { bg: .Some(look.a1), radius: 4.0 })
+                v.rect("t", ui.Box { style: mark, w: .Fixed(22.0), h: .Fixed(8.0) })
+                label(mut v, "w", "Covered", SMALL, SANS, look.mute)
             }
             v.row("c", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
-                swatch(mut v, l, "t")
-                label(mut v, "w", "Nothing left", SMALL, SANS, l.mute)
+                swatch(mut v, look, "t")
+                label(mut v, "w", "Nothing left", SMALL, SANS, look.mute)
             }
         }
     }
 }
 
-priv fn draw_limits(mut v: ui.View<Msg>, s: State, l: Look, r: Room) {
-    server_banner(mut v, s, l)
-    if s.now is .Some(n) { if n.notice != "" {
-        let g = card(mut v, l, "notice", ui.Insets.xy(12.0, 10.0))
-        paragraph(mut v, "t", n.notice, BODY, SANS, l.ink)
-        v.end(move g)
+priv fn draw_limits(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
+    server_banner(mut v, s, look)
+    if s.now is .Some(now) { if now.notice != "" {
+        let box = card(mut v, look, "notice", ui.Insets.xy(12.0, 10.0))
+        paragraph(mut v, "t", now.notice, BODY, SANS, look.ink)
+        v.end(move box)
         v.spacer("ns", .Fill, .Fixed(16.0))
     } }
-    let now = match s.now { .Some(n) => n.clone(), .None => {
+    let .Some(now) = s.now else {
         headline(
-            mut v, l, if s.is_up() { "Reading your limits." } else { "Nothing has been read yet." },
+            mut v, look, if s.is_up() { "Reading your limits." } else { "Nothing has been read yet." },
             "They appear here as soon as the server has them."
         )
         return
-    } }
-    let (a, b) = now.say(s.zone)
-    headline(mut v, l, a, b)
+    }
+    let (head, under) = now.say(s.zone)
+    headline(mut v, look, head, under)
     if now.plans.is_empty() { return }
-    meter_legend(mut v, l, s.shows_time)
-    for p in now.plans {
-        let glide = v.style(ui.Style { animate: l.glide })
-        v.row("head-${p.id.id()}", ui.Box {
+    meter_legend(mut v, look, s.shows_time)
+    for plan in now.plans {
+        let glide = v.style(ui.Style { animate: look.glide })
+        v.row("head-${plan.id.id()}", ui.Box {
             style: glide, gap: 6.0, align: .Baseline
             pad: ui.Insets { left: 12.0, top: 0.0, right: 12.0, bottom: 7.0 }
         }) { mut v =>
-            label(mut v, "n", p.name, BODY, SEMIBOLD, l.ink)
-            label(mut v, "p", p.plan, BODY, SANS, l.mute)
+            label(mut v, "n", plan.name, BODY, SEMIBOLD, look.ink)
+            label(mut v, "p", plan.plan, BODY, SANS, look.mute)
             v.space()
-            label(mut v, "f", read_when(s, p), SMALL, SANS, if is_stale(s, p) { l.warn } else { l.mute })
+            label(
+                mut v, "f", read_when(s, plan), SMALL, SANS,
+                if is_stale(s, plan) { look.warn } else { look.mute }
+            )
         }
-        let g = card(mut v, l, p.id.id(), ui.Insets.xy(0.0, 2.0))
-        if p.limits.is_empty() {
+        let box = card(mut v, look, plan.id.id(), ui.Insets.xy(0.0, 2.0))
+        if plan.limits.is_empty() {
             v.col("none", ui.Box { pad: ui.Insets.xy(12.0, 9.0) }) { mut v =>
-                paragraph(
-                    mut v, "t", if p.error != "" { p.error.clone() } else { why_no_limits(s, p.id) }, BODY,
-                    SANS, l.mute
-                )
+                let why = if plan.error == "" { why_no_limits(s, plan.id) } else { plan.error.clone() }
+                paragraph(mut v, "t", why, BODY, SANS, look.mute)
             }
         }
-        for i in 0..p.limits.len() {
-            let n = p.limits[i]
-            let clip = v.style(ui.Style { clip_children: l.glide, animate: l.glide })
+        for i in 0..plan.limits.len() {
+            let limit = plan.limits[i]
+            let clip = v.style(ui.Style { clip_children: look.glide, animate: look.glide })
             v.col_at("limit", i, ui.Box { style: clip }) { mut v =>
                 if i > 0 {
-                    v.col("line", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v => divider(mut v, l, "l") }
+                    v.col("line", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+                        divider(mut v, look, "l")
+                    }
                 }
-                if n.pool != "" && (i == 0 || p.limits[i - 1].pool != n.pool) {
+                if limit.pool != "" && (i == 0 || plan.limits[i - 1].pool != limit.pool) {
                     v.row("pool", ui.Box {
                         pad: ui.Insets { left: 34.0, top: 8.0, right: 12.0, bottom: 0.0 }
                     }) { mut v =>
-                        label(mut v, "t", "${headroom.pool_text(n.pool)} models", SMALL, SEMIBOLD, l.mute)
+                        label(
+                            mut v, "t", "${headroom.pool_text(limit.pool)} models", SMALL, SEMIBOLD,
+                            look.mute
+                        )
                     }
                 }
-                limit_row(mut v, s, l, p.name, n, r.w)
+                limit_row(mut v, s, look, plan.name, limit, room.w)
             }
         }
-        if p.error != "" && !p.limits.is_empty() {
+        if plan.error != "" && !plan.limits.is_empty() {
             v.col("err", ui.Box {
                 pad: ui.Insets { left: 12.0, top: 2.0, right: 12.0, bottom: 9.0 }
             }) { mut v =>
-                paragraph(mut v, "t", p.error, SMALL, SANS, l.warn)
+                paragraph(mut v, "t", plan.error, SMALL, SANS, look.warn)
             }
         }
-        v.end(move g)
-        v.spacer("s-${p.id.id()}", .Fill, .Fixed(20.0))
+        v.end(move box)
+        v.spacer("s-${plan.id.id()}", .Fill, .Fixed(20.0))
     }
 }
 
@@ -177,7 +184,7 @@ priv fn why_no_limits(s: State, id: headroom.Agent) -> str {
         .Claude => "Asking Claude Code for its limits."
         .Antigravity => "Tokens are counted. Press Refresh to ask Antigravity's command line tool for its limits."
         .OpenCode => match s.source(.OpenCode) {
-            .Some(g) => if g.has_key {
+            .Some(go) => if go.has_key {
                 "Asking OpenCode for your Go limits."
             } else {
                 "Tokens are counted. Limits need your OpenCode Go key, which you can save in Sources."

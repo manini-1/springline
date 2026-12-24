@@ -15,48 +15,47 @@ priv fn panel_height(s: State) -> f32 {
 }
 
 pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
-    let l = s.look()
+    let look = s.look()
     // The system's material lies behind this window, see `headroom_dress_panel`.
     let st = v.style(ui.Style { vibrancy: true })
     v.col("pop", ui.Box { style: st, w: .Fill, h: .Fill, pad: ui.Insets.all(14.0) }) { mut v =>
-        let now = match s.now { .Some(n) => n.clone(), .None => headroom.Now { at: s.at } }
+        let nothing = headroom.Now { at: s.at }
+        let now = match s.now { .Some(now) => now, .None => nothing }
         let (head, _) = now.say(s.zone)
         v.col("head", ui.Box { h: .Fixed(38.0), justify: .Center }) { mut v =>
-            paragraph(
-                mut v, "h", if s.is_first_start() { "Nothing is being read yet." } else { head }, 14.0, SEMIBOLD,
-                l.ink
-            )
+            let words = if s.is_first_start() { "Nothing is being read yet." } else { head }
+            paragraph(mut v, "h", words, 14.0, SEMIBOLD, look.ink)
         }
         v.spacer("s", .Fill, .Fixed(8.0))
-        for p in now.plans {
-            let i = p.most_pressing() ?? continue
-            let n = p.limits[i]
-            let pool = headroom.pool_short(n.pool)
-            let st = v.style(l.ringed(ui.Style { radius: 6.0 }))
-            v.col(p.id.id(), ui.Box { style: st, h: .Fixed(PANEL_ROW) }) { mut v =>
-                v.on_click(.ShowLimit { id: n.id.clone() })
-                let tip = if is_rested(mut v) { n.pace(s.zone, s.at, false) } else { "" }
-                let kind = headroom.kind_text(n.kind).lower()
-                let ink = match n.state { .Out => l.bad, .Low => l.warn, _ => l.mute }
-                let when = if n.state is .Unknown { "No reading since" } else { n.when(s.zone, s.at) }
+        for plan in now.plans {
+            let i = plan.most_pressing() ?? continue
+            let limit = plan.limits[i]
+            let pool = headroom.pool_short(limit.pool)
+            let st = v.style(look.ringed(ui.Style { radius: 6.0 }))
+            v.col(plan.id.id(), ui.Box { style: st, h: .Fixed(PANEL_ROW) }) { mut v =>
+                v.on_click(.ShowLimit { id: limit.id.clone() })
+                let tip = if is_rested(mut v) { limit.pace(s.zone, s.at, false) } else { "" }
+                let kind = headroom.kind_text(limit.kind).lower()
+                let ink = match limit.state { .Out => look.bad, .Low => look.warn, _ => look.mute }
+                let when = if limit.state is .Unknown { "No reading since" } else { limit.when(s.zone, s.at) }
                 let small = ui.Font.sized(SMALL, SANS)
                 // The time always shows whole. Long names give way to it.
                 let free = PANEL_W - 28.0 - 16.0 - v.measure_text(when, small)
-                let name = fit_text(mut v, p.name, BODY, SEMIBOLD, free * 0.7)
+                let name = fit_text(mut v, plan.name, BODY, SEMIBOLD, free * 0.7)
                 let left = free - v.measure_text(name, ui.Font.sized(BODY, SEMIBOLD))
                 v.stack("names", ui.Box { h: .Fixed(16.0) }) { mut v =>
                     spoken(
                         mut v,
-                        "${p.name}, ${n.title()}: ${headroom.percent_text(n.used)} used. $when",
+                        "${plan.name}, ${limit.title()}: ${headroom.percent_text(limit.used)} used. $when",
                         200.0, 16.0
                     )
                     v.row("t", ui.Box { gap: 5.0, align: .Baseline }) { mut v =>
-                        label(mut v, "n", name, BODY, SEMIBOLD, l.ink)
+                        label(mut v, "n", name, BODY, SEMIBOLD, look.ink)
                         v.decorative()
                         label(
                             mut v, "k",
                             fit_text(mut v, if pool == "" { kind } else { "$pool $kind" }, SMALL, SANS, left),
-                            SMALL, SANS, l.mute
+                            SMALL, SANS, look.mute
                         )
                         v.decorative()
                         v.space()
@@ -65,21 +64,21 @@ pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
                     }
                     v.decorative()
                 }
-                meter(mut v, l, n, false, PANEL_W - 28.0, ui.Color.clear())
-                meter_tip(mut v, l, n, tip, 0.0, PANEL_W - 28.0)
+                meter(mut v, look, limit, false, PANEL_W - 28.0, ui.Color.clear())
+                meter_tip(mut v, look, limit, tip, 0.0, PANEL_W - 28.0)
             }
         }
         v.space()
         v.row("do", ui.Box { gap: 4.0, align: .Center }) { mut v =>
-            button(mut v, l, "open", "Open Headroom", false, .Show, true)
+            button(mut v, look, "open", "Open Headroom", false, .Show, true)
             v.space()
             if s.is_up() && !now.plans.is_empty() {
                 tool_button(
-                    mut v, l, "again", "arrow.clockwise",
+                    mut v, look, "again", "arrow.clockwise",
                     if now.asking { "Asking every source" } else { "Refresh limits" }, .Refresh
                 )
             }
-            tool_button(mut v, l, "set", "gearshape", "Settings", .Settings)
+            tool_button(mut v, look, "set", "gearshape", "Settings", .Settings)
         }
     }
     v.key(ui.KeyIn.Escape, ui.Mods {}, .PanelClosed)

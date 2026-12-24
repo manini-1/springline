@@ -37,19 +37,23 @@ pub struct Status {
 
 /// Adds a limit, unless its figures make no sense. Then `odd` counts that, and what still makes
 /// sense is kept: a limit with a wrong reset time still says how much is used.
-pub fn Status.add(mut s: Status, move r: Reading) {
-    r.used = percent(r.used) catch { Strange {} => { s.odd += 1; return } }
-    if r.resets_at is .Some(at) { if !is_moment(at) { r.resets_at = .None; s.odd += 1 } }
-    if r.minutes is .Some(m) { if m < 1 || m > LONGEST_WINDOW { s.odd += 1; return } }
-    s.readings.push(move r)
+pub fn Status.add(mut s: Status, move reading: Reading) {
+    reading.used = percent(reading.used) catch { Strange {} => { s.odd += 1; return } }
+    if reading.resets_at is .Some(at) { if !is_moment(at) { reading.resets_at = .None; s.odd += 1 } }
+    if reading.minutes is .Some(m) { if m < 1 || m > LONGEST_WINDOW { s.odd += 1; return } }
+    s.readings.push(move reading)
 }
 
 /// Nothing at all was said about limits, not even something wrong.
 pub fn Status.is_empty(s: Status) -> bool { s.readings.is_empty() && s.odd == 0 }
 
 /// The stable id of a limit, such as `agy/gemini/weekly`.
-pub fn Reading.window_id(r: Reading) -> str {
-    if r.pool == "" { "${r.source.id()}/${r.kind}" } else { "${r.source.id()}/${r.pool}/${r.kind}" }
+pub fn Reading.window_id(reading: Reading) -> str {
+    if reading.pool == "" {
+        "${reading.source.id()}/${reading.kind}"
+    } else {
+        "${reading.source.id()}/${reading.pool}/${reading.kind}"
+    }
 }
 
 /// Names a window by its length. This is text and no enum, because a plan decides its own windows:

@@ -19,8 +19,8 @@ priv fn new_token() -> str needs { std.sys.Random } fails { std.os.Errno } {
 }
 
 /// Reads a token file, making it on first use. Only this user can open it.
-fn token(s: headroom.client.Site, name: str) -> str needs { std.sys.Fs, std.sys.Random } fails { Stop } {
-    let path = "${s.dir}/$name"
+fn token(site: headroom.client.Site, name: str) -> str needs { std.sys.Fs, std.sys.Random } fails { Stop } {
+    let path = "${site.dir}/$name"
     let held = std.sys.Fs.read_text(path) ?? ""
     if held.trim() != "" { return held.trim() }
     try {
@@ -34,11 +34,13 @@ fn token(s: headroom.client.Site, name: str) -> str needs { std.sys.Fs, std.sys.
     } catch { _ => fail Stop { text: "couldn't write $path" } }
 }
 
-fn tokens(s: headroom.client.Site) -> AccessTokens needs { std.sys.Fs, std.sys.Random } fails { Stop } {
-    if !(std.sys.Fs.exists(s.dir) ?? false) {
-        std.sys.Fs.create_dir_mode(s.dir, headroom.client.OWN_FOLDER) catch {
-            _ => fail Stop { text: "couldn't make ${s.dir}" }
+fn tokens(site: headroom.client.Site) -> AccessTokens needs { std.sys.Fs, std.sys.Random } fails { Stop } {
+    if !(std.sys.Fs.exists(site.dir) ?? false) {
+        std.sys.Fs.create_dir_mode(site.dir, headroom.client.OWN_FOLDER) catch {
+            _ => fail Stop { text: "couldn't make ${site.dir}" }
         }
     }
-    AccessTokens { client: token(s, "client-token")?, ingest: token(s, "ingest-token")?, port: s.port }
+    AccessTokens {
+        client: token(site, "client-token")?, ingest: token(site, "ingest-token")?, port: site.port
+    }
 }

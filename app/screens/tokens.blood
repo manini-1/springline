@@ -9,10 +9,10 @@ priv fn group_name(by: headroom.GroupBy, key: str) -> str {
     key.clone()
 }
 
-priv fn figure(mut v: ui.View<Msg>, l: Look, key: str, n: str, under: str) {
+priv fn figure(mut v: ui.View<Msg>, look: Look, key: str, n: str, under: str) {
     v.col(key, ui.Box { w: .Hug, gap: 1.0 }) { mut v =>
-        label(mut v, "n", n, 26.0, SEMIBOLD, l.ink)
-        label(mut v, "u", under, SMALL, SANS, l.mute)
+        label(mut v, "n", n, 26.0, SEMIBOLD, look.ink)
+        label(mut v, "u", under, SMALL, SANS, look.mute)
     }
 }
 
@@ -21,30 +21,32 @@ priv const TOTALS_SHARE: [f32; 6] = [0.262, 0.14, 0.19, 0.1175, 0.1845, 0.106]
 priv const TOTALS_LEAST: [f32; 6] = [0.0, 94.0, 100.0, 66.0, 100.0, 56.0]
 
 /// How far back the numbers go, and whether older ones are still being read.
-priv fn history_note(s: State, u: headroom.UsageReply) -> str {
+priv fn history_note(s: State, usage: headroom.UsageReply) -> str {
     let out: Vec<str> = []
     let left: i64 = 0
-    for x in s.sources { if x.enabled { left += x.left } }
+    for source in s.sources { if source.enabled { left += source.left } }
     if left > 0 { out.push("Still reading older files, so these numbers will grow.") }
     if s.range == .All {
         let from: Vec<str> = []
         for id in headroom.AGENTS {
-            let x = s.source(id) ?? continue
-            if x.first is .Some(at) { from.push("${id.name()} from ${headroom.full_date_text(s.zone, at)}") }
+            let source = s.source(id) ?? continue
+            if source.first is .Some(at) {
+                from.push("${id.name()} from ${headroom.full_date_text(s.zone, at)}")
+            }
         }
         out.push("As far back as the files on this Mac go: ${std.text.join(from, ", ")}.")
     }
     std.text.join(out, " ")
 }
 
-priv fn draw_tokens(mut v: ui.View<Msg>, s: State, l: Look, r: Room) {
-    server_banner(mut v, s, l)
-    let .Some(u) = s.usage else { paragraph(mut v, "wait", "Counting…", BODY, SANS, l.mute); return }
-    let ix = largest_first(u, s.cache)
+priv fn draw_tokens(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
+    server_banner(mut v, s, look)
+    let .Some(usage) = s.usage else { paragraph(mut v, "wait", "Counting…", BODY, SANS, look.mute); return }
+    let order = largest_first(usage, s.cache)
     let sum = headroom.Tokens {}
-    for g in u.groups { sum.add(g.sum) }
+    for group in usage.groups { sum.add(group.sum) }
     let all = sum.total(s.cache)
-    if ix.is_empty() {
+    if order.is_empty() {
         paragraph(
             mut v, "none",
             if s.count_on() == 0 {
@@ -52,66 +54,66 @@ priv fn draw_tokens(mut v: ui.View<Msg>, s: State, l: Look, r: Room) {
             } else {
                 "No tokens in this period."
             },
-            BODY, SANS, l.mute
+            BODY, SANS, look.mute
         )
         return
     }
     let input = sum.fresh + sum.cache_write + sum.cache_read
     v.row("fig", ui.Box { gap: 40.0, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
         figure(
-            mut v, l, "a", headroom.num_text(all),
+            mut v, look, "a", headroom.num_text(all),
             if s.cache { "Tokens, cache reads included" } else { "New tokens" }
         )
-        figure(mut v, l, "b", headroom.num_text(sum.output), "Written by models")
+        figure(mut v, look, "b", headroom.num_text(sum.output), "Written by models")
         figure(
-            mut v, l, "c", "${if input > 0 { (sum.cache_read * 100 + input / 2) / input } else { 0 }}%",
+            mut v, look, "c", "${if input > 0 { (sum.cache_read * 100 + input / 2) / input } else { 0 }}%",
             "Of input read from cache"
         )
     }
-    let since = history_note(s, u)
+    let since = history_note(s, usage)
     if since != "" {
         v.spacer("s6", .Fill, .Fixed(10.0))
         v.col("since", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
-            paragraph(mut v, "t", since, SMALL, SANS, l.mute)
+            paragraph(mut v, "t", since, SMALL, SANS, look.mute)
         }
     }
     v.spacer("s2", .Fill, .Fixed(18.0))
     if s.table {
-        let g = card(mut v, l, "table", ui.Insets { left: 2.0, top: 2.0, right: 2.0, bottom: 4.0 })
-        token_table(mut v, s, l, u, ix, r.w - 4.0)
-        v.end(move g)
+        let box = card(mut v, look, "table", ui.Insets { left: 2.0, top: 2.0, right: 2.0, bottom: 4.0 })
+        token_table(mut v, s, look, usage, order, room.w - 4.0)
+        v.end(move box)
         v.spacer("s4", .Fill, .Fixed(20.0))
-        totals_table(mut v, s, l, u, ix, all, r.w - 4.0)
-        cache_switch(mut v, s, l)
+        totals_table(mut v, s, look, usage, order, all, room.w - 4.0)
+        cache_switch(mut v, s, look)
         return
     }
-    let g = card(mut v, l, "chart", ui.Insets { left: 12.0, top: 12.0, right: 12.0, bottom: 10.0 })
+    let box = card(mut v, look, "chart", ui.Insets { left: 12.0, top: 12.0, right: 12.0, bottom: 10.0 })
     v.row("legend", ui.Box { gap: 16.0, align: .Center }) { mut v =>
-        for i in ix {
-            v.row_ix(i, ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
-                colour_dot(mut v, s.tint(l, u.groups[i].key))
-                label(mut v, "n", group_name(s.by, u.groups[i].key), SMALL, SANS, l.ink)
+        for group in order {
+            v.row_ix(group, ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                colour_dot(mut v, s.tint(look, usage.groups[group].key))
+                label(mut v, "n", group_name(s.by, usage.groups[group].key), SMALL, SANS, look.ink)
             }
         }
     }
     v.spacer("s3", .Fill, .Fixed(10.0))
-    token_chart(mut v, s, l, u, r.w - 24.0)
-    v.end(move g)
+    token_chart(mut v, s, look, usage, room.w - 24.0)
+    v.end(move box)
     v.spacer("s4", .Fill, .Fixed(20.0))
-    totals_table(mut v, s, l, u, ix, all, r.w - 4.0)
-    cache_switch(mut v, s, l)
+    totals_table(mut v, s, look, usage, order, all, room.w - 4.0)
+    cache_switch(mut v, s, look)
 }
 
 /// What to count, below the numbers it changes.
-priv fn cache_switch(mut v: ui.View<Msg>, s: State, l: Look) {
+priv fn cache_switch(mut v: ui.View<Msg>, s: State, look: Look) {
     v.spacer("s5", .Fill, .Fixed(20.0))
-    let c = card(mut v, l, "cache", ui.Insets.xy(12.0, 0.0))
+    let box = card(mut v, look, "cache", ui.Insets.xy(12.0, 0.0))
     v.row("r", ui.Box { h: .Fixed(38.0), align: .Center }) { mut v =>
-        label(mut v, "t", "Count cache reads", BODY, SANS, l.ink)
+        label(mut v, "t", "Count cache reads", BODY, SANS, look.ink)
         v.space()
-        toggle(mut v, l, "s", "Count cache reads", s.cache, .Cache)
+        toggle(mut v, look, "s", "Count cache reads", s.cache, .Cache)
     }
-    v.end(move c)
+    v.end(move box)
     v.spacer("s8", .Fill, .Fixed(8.0))
     v.col("foot", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
         paragraph(
@@ -121,7 +123,7 @@ priv fn cache_switch(mut v: ui.View<Msg>, s: State, l: Look) {
             } else {
                 "Click a name in the table to pick it out in the chart."
             },
-            SMALL, SANS, l.mute
+            SMALL, SANS, look.mute
         )
     }
 }

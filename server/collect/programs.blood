@@ -6,18 +6,18 @@ priv struct Places { pub home: str, pub path: str, pub dir: str = "", pub user: 
 priv const SECOND: u64 = 1_000_000_000
 
 /// Folders that agents install themselves into. An app opened from the Dock gets a bare PATH.
-priv fn search_path(p: Places) -> Vec<str> {
-    let dirs = p.path.split(":")
+priv fn search_path(places: Places) -> Vec<str> {
+    let dirs = places.path.split(":")
     for d in [
         ".local/bin", ".vite-plus/bin", ".opencode/bin", ".bun/bin", ".volta/bin", ".cargo/bin",
         ".npm-global/bin"
-    ] { dirs.push("${p.home}/$d") }
+    ] { dirs.push("${places.home}/$d") }
     for d in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"] { dirs.push(d.clone()) }
     dirs
 }
 
-priv fn find_program(p: Places, name: str) -> Option<str> needs { std.sys.Fs } {
-    for d in search_path(p) {
+priv fn find_program(places: Places, name: str) -> Option<str> needs { std.sys.Fs } {
+    for d in search_path(places) {
         if d == "" { continue }
         let full = "$d/$name"
         if std.sys.Fs.exists(full) ?? false { return .Some(full) }
@@ -26,12 +26,12 @@ priv fn find_program(p: Places, name: str) -> Option<str> needs { std.sys.Fs } {
 }
 
 /// Whether an agent is on this Mac at all.
-priv fn is_installed(p: Places, source: headroom.Agent) -> bool needs { std.sys.Fs } {
+priv fn is_installed(places: Places, source: headroom.Agent) -> bool needs { std.sys.Fs } {
     match source {
-        .Claude => (std.sys.Fs.exists("${p.home}/.claude") ?? false)
-        .Codex => find_program(p, "codex").is_some()
-        .OpenCode => (std.sys.Fs.exists(opencode_db(p)) ?? false)
-        .Antigravity => agy_dirs(p).len() > 0
+        .Claude => (std.sys.Fs.exists("${places.home}/.claude") ?? false)
+        .Codex => find_program(places, "codex").is_some()
+        .OpenCode => (std.sys.Fs.exists(opencode_db(places)) ?? false)
+        .Antigravity => agy_dirs(places).len() > 0
     }
 }
 
@@ -72,15 +72,15 @@ priv fn next_line(mut child: std.sys.IoChild, mut printed: Printed, name: str) -
 
 /// A bare environment, with a folder of Headroom's own to work in. What an agent was started with
 /// must not reach another one through this server.
-priv fn bare_command(p: Places, more: Vec<str>) -> std.sys.Command needs { std.sys.Fs } {
-    let here = "${p.dir}/agents"
+priv fn bare_command(places: Places, more: Vec<str>) -> std.sys.Command needs { std.sys.Fs } {
+    let here = "${places.dir}/agents"
     if !(std.sys.Fs.exists(here) ?? false) {
         let _ = try std.sys.Fs.create_dir_mode(here, headroom.client.OWN_FOLDER)
     }
     let cmd = std.sys.command("/usr/bin/env")
     cmd.args = [
-        "-i", "HOME=${p.home}", "USER=${p.user}", "LOGNAME=${p.user}", "TMPDIR=${p.temp}", "LANG=en_US.UTF-8",
-        "PATH=${std.text.join(search_path(p), ":")}"
+        "-i", "HOME=${places.home}", "USER=${places.user}", "LOGNAME=${places.user}", "TMPDIR=${places.temp}", "LANG=en_US.UTF-8",
+        "PATH=${std.text.join(search_path(places), ":")}"
     ]
     for m in more { cmd.args.push(m.clone()) }
     cmd.cwd = here

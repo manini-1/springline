@@ -2,39 +2,42 @@
 namespace headroom.server
 
 /// Alerts that are due now, each recorded so that it comes once per window.
-priv fn due_alerts(n: headroom.Now, s: headroom.Settings, z: headroom.Zone) -> Vec<headroom.Alert>
+priv fn due_alerts(now: headroom.Now, settings: headroom.Settings, zone: headroom.Zone) -> Vec<headroom.Alert>
     needs { sql.Db } fails { sql.Error } {
     let out: Vec<headroom.Alert> = []
-    for p in 0..n.plans.len() {
-        for i in 0..n.plans[p].limits.len() {
-            let l = n.plans[p].limits[i]
-            let end = l.resets_at ?? continue
-            let name = "${n.name(headroom.Spot { plan: p, limit: i })} ${headroom.kind_text(l.kind).lower()}"
-            if l.used >= 100.0 && end <= n.at {
-                if s.alert_back && n.at - end < 6 * headroom.HOUR && Store.first_alert(l.id, end, "back")? {
+    for plan in 0..now.plans.len() {
+        for index in 0..now.plans[plan].limits.len() {
+            let limit = now.plans[plan].limits[index]
+            let end = limit.resets_at ?? continue
+            let kind = headroom.kind_text(limit.kind).lower()
+            let name = "${now.name(headroom.Spot { plan, limit: index })} $kind"
+            if limit.used >= 100.0 && end <= now.at {
+                let is_news = now.at - end < 6 * headroom.HOUR
+                if settings.alert_back && is_news && Store.first_alert(limit.id, end, "back")? {
                     out.push(headroom.Alert {
                         title: "$name limit is open again"
-                        body: "It reset ${headroom.on_text(z, end, n.at)}."
+                        body: "It reset ${headroom.on_text(zone, end, now.at)}."
                     })
                 }
                 continue
             }
-            if l.state is .Unknown | .Out { continue }
-            if l.dry_at is .Some(d) {
-                if s.alert_dry && Store.first_alert(l.id, end, "dry")? {
+            if limit.state is .Unknown | .Out { continue }
+            let is_near = limit.used >= settings.level.to_f64()
+            if limit.dry_at is .Some(dry_at) {
+                if settings.alert_dry && Store.first_alert(limit.id, end, "dry")? {
                     // Says more than the level would, so that one isn't sent as well.
-                    if l.used >= s.level.to_f64() { let _ = Store.first_alert(l.id, end, "near")? }
+                    if is_near { let _ = Store.first_alert(limit.id, end, "near")? }
                     out.push(headroom.Alert {
-                        title: "$name limit runs out ${headroom.around_text(z, d, n.at)}"
-                        body: "That's ${headroom.gap_text(end - d)} before it resets, at today's pace."
+                        title: "$name limit runs out ${headroom.around_text(zone, dry_at, now.at)}"
+                        body: "That's ${headroom.gap_text(end - dry_at)} before it resets, at today's pace."
                     })
                     continue
                 }
             }
-            if s.alert_near && l.used >= s.level.to_f64() && Store.first_alert(l.id, end, "near")? {
+            if settings.alert_near && is_near && Store.first_alert(limit.id, end, "near")? {
                 out.push(headroom.Alert {
-                    title: "$name limit is ${headroom.percent_text(l.used)} used"
-                    body: "It resets ${headroom.when_text(z, end, n.at)}."
+                    title: "$name limit is ${headroom.percent_text(limit.used)} used"
+                    body: "It resets ${headroom.when_text(zone, end, now.at)}."
                 })
             }
         }

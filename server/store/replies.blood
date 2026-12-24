@@ -4,15 +4,15 @@ namespace headroom.server
 /// Stores one reply once. The same reply can come from telemetry and from the agent's own file:
 /// both use the same id, so the second only fills in what the first didn't know. A fork's copy of a
 /// reply can come first, and the original then brings the right time.
-pub fn Store.put_reply(u: headroom.Usage) needs { sql.Db } fails { sql.Error } {
+pub fn Store.put_reply(usage: headroom.Usage) needs { sql.Db } fails { sql.Error } {
     // A lookup of its own: Blood's SQLite engine refuses a subquery inside VALUES.
-    let project = if u.project != "" || u.session == "" { u.project.clone() } else {
-        sql"SELECT project FROM session_project WHERE session = ${u.session}".scalar_opt<str>()? ?? ""
+    let project = if usage.project != "" || usage.session == "" { usage.project.clone() } else {
+        sql"SELECT project FROM session_project WHERE session = ${usage.session}".scalar_opt<str>()? ?? ""
     }
     let _ = sql"""
         INSERT INTO usage_event (id, source_id, at, session, model, project, input_fresh, cache_read, cache_write, output, reasoning)
-        VALUES (${u.id}, ${u.source.id()}, ${u.at}, ${u.session}, ${u.model}, $project,
-          ${u.fresh}, ${u.cache_read}, ${u.cache_write}, ${u.output}, ${u.reasoning})
+        VALUES (${usage.id}, ${usage.source.id()}, ${usage.at}, ${usage.session}, ${usage.model}, $project,
+          ${usage.fresh}, ${usage.cache_read}, ${usage.cache_write}, ${usage.output}, ${usage.reasoning})
         ON CONFLICT (id) DO UPDATE SET
           at = min(at, excluded.at), output = max(output, excluded.output), reasoning = max(reasoning, excluded.reasoning),
           input_fresh = max(input_fresh, excluded.input_fresh), cache_read = max(cache_read, excluded.cache_read),
@@ -52,7 +52,7 @@ priv struct SumRow { b: i64, k: str, fresh: i64, cache_write: i64, output: i64, 
 priv const SLOT: i64 = 900
 
 pub fn Store.usage(
-    from: i64, to: i64, by: headroom.GroupBy, bucket: headroom.Period, z: headroom.Zone
+    from: i64, to: i64, by: headroom.GroupBy, bucket: headroom.Period, zone: headroom.Zone
 ) -> headroom.UsageReply needs { sql.Db } fails { sql.Error } {
     let col = match by {
         .Model => sql.frag("model")
@@ -66,33 +66,36 @@ pub fn Store.usage(
         """.query_as<SumRow>()?
     let out = headroom.UsageReply { from, to, by, bucket }
     if bucket == .Hour {
-        let h = from - (from + z.offset(from)) % headroom.HOUR
-        while h < to { out.buckets.push(h); h += headroom.HOUR }
+        let hour = from - (from + zone.offset(from)) % headroom.HOUR
+        while hour < to { out.buckets.push(hour); hour += headroom.HOUR }
     } else {
-        let d = headroom.first_day(z.day(from), bucket)
-        while d <= z.day(to - 1) { out.buckets.push(z.day_start(d)); d = headroom.next_day(d, bucket) }
+        let day = headroom.first_day(zone.day(from), bucket)
+        while day <= zone.day(to - 1) {
+            out.buckets.push(zone.day_start(day))
+            day = headroom.next_day(day, bucket)
+        }
     }
-    let n = out.buckets.len()
+    let count = out.buckets.len()
     let index: Map<str, u64> = Map.new()
-    let b: u64 = 0
-    for r in rows {
-        let at = r.b * SLOT
-        while b + 1 < n && out.buckets[b + 1] <= at { b += 1 }
-        let g = match index.lookup(r.k) {
-            .Some(g) => g
+    let column: u64 = 0
+    for row in rows {
+        let at = row.b * SLOT
+        while column + 1 < count && out.buckets[column + 1] <= at { column += 1 }
+        let group = match index.lookup(row.k) {
+            .Some(group) => group
             .None => {
-                let g = out.groups.len()
-                index.insert(r.k.clone(), g)
-                out.groups.push(headroom.UsageGroup { key: r.k.clone() })
-                out.cells.push([headroom.Tokens {} for _ in 0..n])
-                g
+                let group = out.groups.len()
+                index.insert(row.k.clone(), group)
+                out.groups.push(headroom.UsageGroup { key: row.k.clone() })
+                out.cells.push([headroom.Tokens {} for _ in 0..count])
+                group
             }
         }
-        let t = headroom.Tokens {
-            fresh: r.fresh, cache_write: r.cache_write, output: r.output, cache_read: r.cache_read
+        let tokens = headroom.Tokens {
+            fresh: row.fresh, cache_write: row.cache_write, output: row.output, cache_read: row.cache_read
         }
-        out.groups[g].sum.add(t)
-        out.cells[g][b].add(t)
+        out.groups[group].sum.add(tokens)
+        out.cells[group][column].add(tokens)
     }
     out
 }

@@ -7,8 +7,8 @@ priv struct Question {
 }
 
 /// What to send for an ask. Nothing for those that start or end the server itself.
-pub fn Ask.question(a: Ask, now: i64, z: headroom.Zone) -> Option<Question> {
-    match a {
+pub fn Ask.question(ask: Ask, now: i64, zone: headroom.Zone) -> Option<Question> {
+    match ask {
         .Now => .Some(Question { path: "/v1/now" })
         .Sources => .Some(Question { path: "/v1/sources" })
         .Settings => .Some(Question { path: "/v1/settings" })
@@ -28,7 +28,10 @@ pub fn Ask.question(a: Ask, now: i64, z: headroom.Zone) -> Option<Question> {
         }
         .Usage { range, by } => {
             // From 0 is everything there is, and then the server picks how wide the columns are.
-            let from = match range.days() { .Some(days) => z.day_start(z.day(now) - (days - 1)), .None => 0 }
+            let from = match range.days() {
+                .Some(days) => zone.day_start(zone.day(now) - (days - 1))
+                .None => 0
+            }
             let bucket = match range { .All => "auto", .Today => "hour", .Last7 | .Last30 => "day" }
             .Some(Question { path: "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=$bucket", ms: 10_000 })
         }
@@ -37,8 +40,8 @@ pub fn Ask.question(a: Ask, now: i64, z: headroom.Zone) -> Option<Question> {
 }
 
 /// What the server's answer to an ask means for the window.
-pub fn Ask.answered(a: Ask, body: str) -> Option<News> fails { std.json.Bad } {
-    match a {
+pub fn Ask.answered(ask: Ask, body: str) -> Option<News> fails { std.json.Bad } {
+    match ask {
         .Now => .Some(.Now { now: std.json.decode<headroom.Now>(body)? })
         .Usage { range, by } => .Some(.Usage {
             range, by, usage: std.json.decode<headroom.UsageReply>(body)?
@@ -54,7 +57,7 @@ pub fn Ask.answered(a: Ask, body: str) -> Option<News> fails { std.json.Bad } {
 }
 
 /// Whether `b` makes an earlier `a` pointless.
-pub fn covers(b: Ask, a: Ask) -> bool {
+priv fn covers(b: Ask, a: Ask) -> bool {
     match (a, b) {
         (.Now, .Now) => true
         (.Usage { .. }, .Usage { .. }) => true

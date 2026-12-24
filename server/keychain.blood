@@ -2,7 +2,7 @@
 /// reads and writes it, so the server needs no Keychain entitlement of its own.
 namespace headroom.server
 
-pub struct Keychain {}
+priv struct Keychain {}
 
 priv const SERVICE: str = "headroom.opencode-go"
 

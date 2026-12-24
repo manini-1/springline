@@ -1,8 +1,8 @@
 /// Times, dates and numbers in words. English for now.
 namespace headroom
 
-pub fn time_text(z: Zone, at: i64) -> str {
-    let t = z.local(at).time
+pub fn time_text(zone: Zone, at: i64) -> str {
+    let t = zone.local(at).time
     let h = t.hour.to_i64()
     let h12 = if h % 12 == 0 { 12 } else { h % 12 }
     let m = t.minute.to_i64()
@@ -10,43 +10,43 @@ pub fn time_text(z: Zone, at: i64) -> str {
     "$h12:$mm ${if h < 12 { "AM" } else { "PM" }}"
 }
 
-priv fn date_text(z: Zone, at: i64) -> str {
-    let d = z.local(at).date
+priv fn date_text(zone: Zone, at: i64) -> str {
+    let d = zone.local(at).date
     "${std.time.month_short(d.month)} ${d.day.to_i64()}"
 }
 
 priv fn weekday_text(z: Zone, at: i64) -> str { std.time.weekday_short(std.time.weekday(z.local(at).date)) }
 
 /// `5:00 PM`, `tomorrow 9:00 AM`, `Sat 2:00 AM` or `Jan 6`, depending on how far away it is.
-pub fn when_text(z: Zone, at: i64, now: i64) -> str {
-    let days = z.day(at) - z.day(now)
-    if days == 0 { return time_text(z, at) }
-    if days == 1 { return "tomorrow ${time_text(z, at)}" }
-    if days == -1 { return "yesterday ${time_text(z, at)}" }
+pub fn when_text(zone: Zone, at: i64, now: i64) -> str {
+    let days = zone.day(at) - zone.day(now)
+    if days == 0 { return time_text(zone, at) }
+    if days == 1 { return "tomorrow ${time_text(zone, at)}" }
+    if days == -1 { return "yesterday ${time_text(zone, at)}" }
     if days > 1 && days < 7 {
-        if at - now > 6 * DAY { return weekday_text(z, at) }
-        return "${weekday_text(z, at)} ${time_text(z, at)}"
+        if at - now > 6 * DAY { return weekday_text(zone, at) }
+        return "${weekday_text(zone, at)} ${time_text(zone, at)}"
     }
-    date_text(z, at)
+    date_text(zone, at)
 }
 
 priv fn round_div(a: i64, b: i64) -> i64 { (a + b / 2) / b }
 
 /// The same with the word it needs in a sentence: `at 5:00 PM`, `tomorrow 9:00 AM`, `on Sat 2:00 AM`.
-pub fn on_text(z: Zone, at: i64, now: i64) -> str {
-    let days = z.day(at) - z.day(now)
-    let t = when_text(z, at, now)
+pub fn on_text(zone: Zone, at: i64, now: i64) -> str {
+    let days = zone.day(at) - zone.day(now)
+    let t = when_text(zone, at, now)
     if days == 0 { "at $t" } else if days == 1 || days == -1 { t } else { "on $t" }
 }
 
 /// For a time that is only an estimate: `around 5:00 PM`, `tomorrow around 9:00 AM`, `around Jan 6`.
-pub fn around_text(z: Zone, at: i64, now: i64) -> str {
-    let days = z.day(at) - z.day(now)
-    let t = time_text(z, at)
+pub fn around_text(zone: Zone, at: i64, now: i64) -> str {
+    let days = zone.day(at) - zone.day(now)
+    let t = time_text(zone, at)
     if days == 0 { return "around $t" }
     if days == 1 { return "tomorrow around $t" }
-    let day = when_text(z, at, now)
-    if day.ends_with(t) { "${weekday_text(z, at)} around $t" } else { "around $day" }
+    let day = when_text(zone, at, now)
+    if day.ends_with(t) { "${weekday_text(zone, at)} around $t" } else { "around $day" }
 }
 
 /// How long before the reset a limit runs out: `28 minutes`, `an hour`, `three hours`, `4 days`.
@@ -72,23 +72,23 @@ pub fn ago_text(seconds: i64) -> str {
 pub fn full_date_text(z: Zone, at: i64) -> str { "${date_text(z, at)}, ${z.local(at).date.year.to_i64()}" }
 
 /// A column's name where it stands alone: `5 PM`, `Dec 17`, `Week of Dec 14, 2026` or `Dec 2026`.
-pub fn span_text(z: Zone, at: i64, period: Period, columns: u64) -> str {
+pub fn span_text(zone: Zone, at: i64, period: Period, columns: u64) -> str {
     match period {
-        .Week => "Week of ${full_date_text(z, at)}"
-        .Month => "${std.time.month_short(z.local(at).date.month)} ${z.local(at).date.year.to_i64()}"
-        .Hour | .Day => column_text(z, at, period, columns)
+        .Week => "Week of ${full_date_text(zone, at)}"
+        .Month => "${std.time.month_short(zone.local(at).date.month)} ${zone.local(at).date.year.to_i64()}"
+        .Hour | .Day => column_text(zone, at, period, columns)
     }
 }
 
 /// The label under a chart column: `5 PM`, `17 Thu`, `Dec 17` or `Dec`.
-pub fn column_text(z: Zone, at: i64, period: Period, columns: u64) -> str {
+pub fn column_text(zone: Zone, at: i64, period: Period, columns: u64) -> str {
     if period == .Hour {
-        let h = z.local(at).time.hour.to_i64()
+        let h = zone.local(at).time.hour.to_i64()
         return "${if h % 12 == 0 { 12 } else { h % 12 }} ${if h < 12 { "AM" } else { "PM" }}"
     }
-    if period == .Month { return std.time.month_short(z.local(at).date.month).clone() }
-    if columns > 7 || period == .Week { return date_text(z, at) }
-    "${z.local(at).date.day.to_i64()} ${weekday_text(z, at)}"
+    if period == .Month { return std.time.month_short(zone.local(at).date.month).clone() }
+    if columns > 7 || period == .Week { return date_text(zone, at) }
+    "${zone.local(at).date.day.to_i64()} ${weekday_text(zone, at)}"
 }
 
 priv fn fixed(n: i64, unit: i64, digits: u64) -> str {

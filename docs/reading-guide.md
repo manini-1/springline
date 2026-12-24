@@ -66,7 +66,7 @@ The short texts (`go`, `agy`) are in people's databases already, so they can't c
 ### 2. `core/bounds.blood`: failures you can see
 
 ```blood
-pub fn moment(at: i64) -> i64 fails { Strange } { if is_moment(at) { at } else { fail Strange {} } }
+priv fn moment(at: i64) -> i64 fails { Strange } { if is_moment(at) { at } else { fail Strange {} } }
 ```
 
 Blood has no exceptions that appear from nowhere. `fails { Strange }` is part of the function's type,
@@ -82,10 +82,10 @@ a file could end the server at every start. Everything that other programs wrote
 ### 3. `core/agents/claude.blood`: reading someone else's format
 
 ```blood
-    let msg = c.opt_field("message")? ?? fail Strange {}
-    let model = msg.str_or("model", "")?
+    let message = from.opt_field("message")? ?? fail Strange {}
+    let model = message.str_or("model", "")?
     if model == "<synthetic>" { return .None }
-    let id = c.str_or("requestId", "")?
+    let id = from.str_or("requestId", "")?
     if id == "" { fail Strange {} }
 ```
 
@@ -127,7 +127,7 @@ fail with a file error. `needs` is checked like the rest of a type, so nothing t
 Three ideas about ownership meet here:
 
 - A plain argument is lent: the function may look at it and not keep it. To keep it, it calls `.clone()`.
-- `mut` lets the function change the caller's value. It is written at the call too: `take_lines(source, mut codex, ...)`.
+- `mut` lets the function change the caller's value. It is written at the call too: `mut codex`.
 - `move` hands the value over for good. An open file must be handed to something that closes it, or the
   program doesn't compile. `defer` runs that at the end, however the function ends.
 
@@ -166,7 +166,7 @@ A crash in between can then neither lose replies nor count them twice. In `repli
 
 ```blood
         provide {
-            sql.sqlite.Open("${s.dir}/headroom.db", busy_ms: LOCK_WAIT_MS)
+            sql.sqlite.Open("${site.dir}/headroom.db", busy_ms: LOCK_WAIT_MS)
             http.SseHub.Memory(http.SseHubConfig {})
         } {
 ```
@@ -203,7 +203,7 @@ thing next time. Start with `window.blood`, then `limits.blood`. The small share
 ### 11. `app/native.blood` and `app/mac/`: what Blood can't do
 
 ```blood
-pub extern service Mac {
+priv extern service Mac {
     fn pipe() -> i32 = "headroom_pipe"
 ```
 
@@ -219,7 +219,8 @@ The two sides exchange text: the app sends its state as JSON, and a click comes 
 ## Who may use what
 
 `pub` is for other packages. `priv` on a function or a type keeps it inside its package. A method, whose name
-has a dot, would then be hidden from the other files of its own package too, so those are `pub`.
+has a dot, would then be hidden from the other files of its own package too, so those are `pub`, and so is a
+type that has such methods.
 
 ## Trying things
 

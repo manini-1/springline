@@ -10,35 +10,35 @@ priv fn welcome_text(a: headroom.Agent) -> str {
     }
 }
 
-priv fn draw_welcome(mut v: ui.View<Msg>, s: State, l: Look, r: Room) {
+priv fn draw_welcome(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
     let found: u64 = 0
-    for x in s.sources { if x.found { found += 1 } }
+    for source in s.sources { if source.found { found += 1 } }
     let words: [str; 5] = [
         "No agents are on this Mac yet", "One agent is already on this Mac",
         "Two agents are already on this Mac", "Three agents are already on this Mac",
         "Four agents are already on this Mac"
     ]
     v.col("mid", ui.Box { align: .Center }) { mut v =>
-        v.spacer("s0", .Fill, .Fixed(std.num.max(r.h * 0.06, 8.0)))
+        v.spacer("s0", .Fill, .Fixed(std.num.max(room.h * 0.06, 8.0)))
         v.col("box", ui.Box { max_w: 520.0 }) { mut v =>
-            server_banner(mut v, s, l)
-            paragraph(mut v, "title", words[std.num.min(found, 4)], 26.0, SERIF, l.ink)
+            server_banner(mut v, s, look)
+            paragraph(mut v, "title", words[std.num.min(found, 4)], 26.0, SERIF, look.ink)
             v.spacer("s1", .Fill, .Fixed(8.0))
             paragraph(
                 mut v, "sub",
                 "Choose what Headroom may read. It keeps counts and times, never your prompts, and stores them only on this Mac.",
-                BODY, SANS, l.mute
+                BODY, SANS, look.mute
             )
             v.spacer("s2", .Fill, .Fixed(18.0))
-            let g = card(mut v, l, "found", ui.Insets.xy(12.0, 0.0))
+            let box = card(mut v, look, "found", ui.Insets.xy(12.0, 0.0))
             for i in 0..headroom.AGENTS.len() {
                 let agent = headroom.AGENTS[i]
-                let here = match s.source(agent) { .Some(x) => x.found, .None => false }
+                let here = match s.source(agent) { .Some(source) => source.found, .None => false }
                 v.col_ix(i, ui.Box {}) { mut v =>
-                    if i > 0 { divider(mut v, l, "l") }
+                    if i > 0 { divider(mut v, look, "l") }
                     v.row("r", ui.Box { h: .Fixed(50.0), gap: 10.0, align: .Center }) { mut v =>
                         v.col("w", ui.Box {}) { mut v =>
-                            label(mut v, "a", agent.name(), BODY, SANS, l.ink)
+                            label(mut v, "a", agent.name(), BODY, SANS, look.ink)
                             label(
                                 mut v, "b",
                                 if here || s.sources.is_empty() {
@@ -46,17 +46,19 @@ priv fn draw_welcome(mut v: ui.View<Msg>, s: State, l: Look, r: Room) {
                                 } else {
                                     "Not found on this Mac"
                                 },
-                                SMALL, SANS, l.mute
+                                SMALL, SANS, look.mute
                             )
                         }
-                        toggle(mut v, l, "s", agent.name(), !s.unticked.contains(agent), .Choose { id: agent, on: s.unticked.contains(agent) })
+                        toggle(mut v, look, "s", agent.name(), !s.unticked.contains(agent), .Choose {
+                            id: agent, on: s.unticked.contains(agent)
+                        })
                     }
                 }
             }
-            v.end(move g)
+            v.end(move box)
             v.spacer("s3", .Fill, .Fixed(18.0))
             v.row("go", ui.Box { justify: .End }) { mut v =>
-                button(mut v, l, "b", "Start Reading", true, .Begin)
+                button(mut v, look, "b", "Start Reading", true, .Begin)
             }
         }
     }

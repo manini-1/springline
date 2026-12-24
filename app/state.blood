@@ -79,15 +79,15 @@ pub fn State.is_first_start(s: State) -> bool { !s.settings.setup }
 pub fn State.is_up(s: State) -> bool { !(s.server is .Down { .. }) }
 pub fn State.look(s: State) -> Look { Look { glide: s.moving > 0 && !s.system.still, ..Look.make(s.system) } }
 
-pub fn State.source(s: State, id: headroom.Agent) -> Option<headroom.SourceInfo> {
-    for x in s.sources { if x.id == id { return .Some(x.clone()) } }
+pub fn State.source(s: State, id: headroom.Agent) -> Option<view headroom.SourceInfo> from { s } {
+    for source in s.sources { if source.id == id { return .Some(source) } }
     .None
 }
 
 pub fn State.count_on(s: State) -> u64 {
-    let n: u64 = 0
-    for x in s.sources { if x.enabled { n += 1 } }
-    n
+    let count: u64 = 0
+    for source in s.sources { if source.enabled { count += 1 } }
+    count
 }
 
 /// The opened limit's id, or nothing.
@@ -96,9 +96,9 @@ pub fn State.opened(s: State) -> Option<str> {
         .Nothing => .None
         .Limit { id } => .Some(id.clone())
         .Tightest => {
-            let n = s.now ?? return .None
-            let t = n.tightest() ?? return .None
-            .Some(n.at_spot(t).id.clone())
+            let now = s.now ?? return .None
+            let tightest = now.tightest() ?? return .None
+            .Some(now.at_spot(tightest).id.clone())
         }
     }
 }
@@ -110,23 +110,23 @@ pub fn State.is_faint(s: State, group: str) -> bool {
 
 /// The limit the menu bar shows.
 pub fn State.tray_spot(s: State) -> Option<headroom.Spot> {
-    let n = s.now ?? return .None
+    let now = s.now ?? return .None
     if s.settings.tray.agent() is .Some(agent) {
-        for p in 0..n.plans.len() {
-            if n.plans[p].id != agent { continue }
-            for i in 0..n.plans[p].limits.len() {
-                let l = n.plans[p].limits[i]
-                if l.is_short() && headroom.is_main_pool(l.pool) {
-                    return .Some(headroom.Spot { plan: p, limit: i })
+        for plan in 0..now.plans.len() {
+            if now.plans[plan].id != agent { continue }
+            for index in 0..now.plans[plan].limits.len() {
+                let limit = now.plans[plan].limits[index]
+                if limit.is_short() && headroom.is_main_pool(limit.pool) {
+                    return .Some(headroom.Spot { plan, limit: index })
                 }
             }
-            if !n.plans[p].limits.is_empty() { return .Some(headroom.Spot { plan: p, limit: 0 }) }
+            if !now.plans[plan].limits.is_empty() { return .Some(headroom.Spot { plan, limit: 0 }) }
         }
     }
-    n.tightest()
+    now.tightest()
 }
 
-pub fn State.tint(s: State, l: Look, key: str) -> ui.Color {
-    for i in 0..s.group_colours.len() { if s.group_colours[i] == key { return l.tint(i) } }
-    l.gone
+pub fn State.tint(s: State, look: Look, key: str) -> ui.Color {
+    for i in 0..s.group_colours.len() { if s.group_colours[i] == key { return look.tint(i) } }
+    look.gone
 }

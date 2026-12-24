@@ -14,100 +14,102 @@ priv fn source_about(id: headroom.Agent) -> str {
     }
 }
 
-priv fn source_state(s: State, x: headroom.SourceInfo) -> str {
-    if !x.enabled { return if x.found { "Off" } else { "Not found on this Mac" } }
+priv fn source_state(s: State, source: headroom.SourceInfo) -> str {
+    if !source.enabled { return if source.found { "Off" } else { "Not found on this Mac" } }
     if !s.is_up() { return "Server stopped" }
-    if x.error != "" { return "Needs a look" }
-    if x.left > 0 { return "Reading older files" }
-    let at = x.last_seen ?? return "Nothing yet"
+    if source.error != "" { return "Needs a look" }
+    if source.left > 0 { return "Reading older files" }
+    let at = source.last_seen ?? return "Nothing yet"
     let ago = headroom.ago_text(std.num.max(s.at - at, 0))
-    match x.id {
+    match source.id {
         .Claude | .Antigravity => "Last update $ago"
-        .OpenCode => (if x.has_key { "Asked $ago" } else { "Last reply $ago" })
+        .OpenCode => (if source.has_key { "Asked $ago" } else { "Last reply $ago" })
         .Codex => "Asked $ago"
     }
 }
 
 /// How far back a source's tokens go, and what is missing from them.
-priv fn source_past(s: State, x: headroom.SourceInfo) -> str {
+priv fn source_past(s: State, source: headroom.SourceInfo) -> str {
     let out: Vec<str> = []
-    if x.left > 0 {
-        out.push(if x.id == .OpenCode {
+    if source.left > 0 {
+        out.push(if source.id == .OpenCode {
             "Older replies are still being read."
-        } else if x.left == 1 {
+        } else if source.left == 1 {
             "1 older file is still to be read."
         } else {
-            "${x.left} older files are still to be read."
+            "${source.left} older files are still to be read."
         })
     }
-    if x.first is .Some(at) {
+    if source.first is .Some(at) {
         out.push("The oldest reply found is from ${headroom.full_date_text(s.zone, at)}.")
     }
-    if x.sealed > 0 {
-        out.push(if x.sealed == 1 {
+    if source.sealed > 0 {
+        out.push(if source.sealed == 1 {
             "1 older conversation is encrypted, so its tokens are missing."
         } else {
-            "${x.sealed} older conversations are encrypted, so their tokens are missing."
+            "${source.sealed} older conversations are encrypted, so their tokens are missing."
         })
     }
     std.text.join(out, " ")
 }
 
-priv fn source_tag(mut v: ui.View<Msg>, l: Look, key: str, head: str, basis: headroom.Basis) {
+priv fn source_tag(mut v: ui.View<Msg>, look: Look, key: str, head: str, basis: headroom.Basis) {
     let (word, bg) = match basis {
-        .Official => ("Official", l.mint)
-        .Local => ("Local files", l.pale)
-        .None => ("Not read yet", l.soft)
+        .Official => ("Official", look.mint)
+        .Local => ("Local files", look.pale)
+        .None => ("Not read yet", look.soft)
     }
     v.col(key, ui.Box {}) { mut v =>
-        label(mut v, "h", head, SMALL, SANS, l.mute)
+        label(mut v, "h", head, SMALL, SANS, look.mute)
         v.spacer("g", .Fill, .Fixed(3.0))
-        badge(mut v, "t", word, SMALL, SANS, l.ink, bg, ui.Insets.xy(6.0, 1.0))
+        badge(mut v, "t", word, SMALL, SANS, look.ink, bg, ui.Insets.xy(6.0, 1.0))
     }
 }
 
-priv fn source_details(mut v: ui.View<Msg>, s: State, l: Look, x: headroom.SourceInfo) {
+priv fn source_details(mut v: ui.View<Msg>, s: State, look: Look, source: headroom.SourceInfo) {
     let come = v.style(ui.Style { fade_enter: true })
     v.col("more", ui.Box {
         style: come, max_w: 680.0, pad: ui.Insets { left: 34.0, top: 2.0, right: 12.0, bottom: 14.0 }
         gap: 10.0
     }) { mut v =>
-        if x.error != "" { paragraph(mut v, "err", x.error, BODY, MEDIUM, l.warn) }
-        paragraph(mut v, "about", source_about(x.id), BODY, SANS, l.ink)
-        if source_past(s, x) != "" { paragraph(mut v, "past", source_past(s, x), BODY, SANS, l.ink) }
-        for t in s.lines {
-            if t.id != x.id { continue }
+        if source.error != "" { paragraph(mut v, "err", source.error, BODY, MEDIUM, look.warn) }
+        paragraph(mut v, "about", source_about(source.id), BODY, SANS, look.ink)
+        if source_past(s, source) != "" {
+            paragraph(mut v, "past", source_past(s, source), BODY, SANS, look.ink)
+        }
+        for lines in s.lines {
+            if lines.id != source.id { continue }
             v.row("where", ui.Box { gap: 5.0, align: .Center }) { mut v =>
-                label(mut v, "a", "Add this to", BODY, SANS, l.mute)
-                badge(mut v, "b", t.file, 12.0, MONO, l.ink, l.soft, ui.Insets.xy(5.0, 1.0))
+                label(mut v, "a", "Add this to", BODY, SANS, look.mute)
+                badge(mut v, "b", lines.file, 12.0, MONO, look.ink, look.soft, ui.Insets.xy(5.0, 1.0))
             }
             let pre = v.style(ui.Style {
-                bg: .Some(l.soft), radius: 8.0, squircle: true, pad: ui.Insets.xy(12.0, 10.0)
+                bg: .Some(look.soft), radius: 8.0, squircle: true, pad: ui.Insets.xy(12.0, 10.0)
             })
             v.col("pre", ui.Box { style: pre }) { mut v =>
                 let i: u64 = 0
-                for row in t.text.trim_end().split("\n") {
+                for row in lines.text.trim_end().split("\n") {
                     v.col_ix(i, ui.Box {}) { mut v =>
-                        paragraph(mut v, "t", if row == "" { " " } else { row.clone() }, 12.0, MONO, l.ink)
+                        paragraph(mut v, "t", if row == "" { " " } else { row.clone() }, 12.0, MONO, look.ink)
                     }
                     i += 1
                 }
             }
             button(
-                mut v, l, "copy", if s.copied == .Some(x.id) { "Copied" } else { "Copy" }, false,
-                .Copy { id: x.id }
+                mut v, look, "copy", if s.copied == .Some(source.id) { "Copied" } else { "Copy" }, false,
+                .Copy { id: source.id }
             )
         }
-        if x.id == .OpenCode {
+        if source.id == .OpenCode {
             v.row("key", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-                if x.has_key {
-                    label(mut v, "t", "Your Go key is saved in Keychain.", BODY, SANS, l.mute)
-                    button(mut v, l, "b", "Remove Key", false, .DropKey)
+                if source.has_key {
+                    label(mut v, "t", "Your Go key is saved in Keychain.", BODY, SANS, look.mute)
+                    button(mut v, look, "b", "Remove Key", false, .DropKey)
                 } else {
-                    button(mut v, l, "b", "Save Key from Clipboard", false, .PasteKey)
+                    button(mut v, look, "b", "Save Key from Clipboard", false, .PasteKey)
                     paragraph(
                         mut v, "t", "Copy your Go key first. It goes to Keychain and never shows here.", BODY,
-                        SANS, l.mute
+                        SANS, look.mute
                     )
                 }
             }
@@ -115,54 +117,58 @@ priv fn source_details(mut v: ui.View<Msg>, s: State, l: Look, x: headroom.Sourc
     }
 }
 
-priv fn draw_sources(mut v: ui.View<Msg>, s: State, l: Look, r: Room) {
-    server_banner(mut v, s, l)
-    let g = card(mut v, l, "list", ui.Insets.xy(0.0, 0.0))
+priv fn draw_sources(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
+    server_banner(mut v, s, look)
+    let box = card(mut v, look, "list", ui.Insets.xy(0.0, 0.0))
     for i in 0..s.sources.len() {
-        let x = s.sources[i]
-        let clip = v.style(ui.Style { clip_children: l.glide, animate: l.glide })
-        v.col(x.id.id(), ui.Box { style: clip }) { mut v =>
+        let source = s.sources[i]
+        let clip = v.style(ui.Style { clip_children: look.glide, animate: look.glide })
+        v.col(source.id.id(), ui.Box { style: clip }) { mut v =>
             if i > 0 {
-                v.col("line", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v => divider(mut v, l, "l") }
+                v.col("line", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v => divider(mut v, look, "l") }
             }
             v.row("row", ui.Box {
                 gap: 10.0, align: .Center, pad: ui.Insets { left: 0.0, top: 0.0, right: 12.0, bottom: 0.0 }
             }) { mut v =>
-                let st = v.style(l.ringed(ui.Style {
-                    bg: .Some(l.card), pressed_bg: .Some(l.touch), radius: 9.0, squircle: true
+                let st = v.style(look.ringed(ui.Style {
+                    bg: .Some(look.card), pressed_bg: .Some(look.touch), radius: 9.0, squircle: true
                     pad: ui.Insets.xy(12.0, 0.0)
                 }))
                 v.row("b", ui.Box { style: st, h: .Fixed(54.0), gap: 12.0, align: .Center }) { mut v =>
-                    v.on_click(.OpenSource { id: x.id })
-                    v.describe(if s.open_source == .Some(x.id) { ui.EXPANDED } else { 0 }, "")
+                    v.on_click(.OpenSource { id: source.id })
+                    v.describe(if s.open_source == .Some(source.id) { ui.EXPANDED } else { 0 }, "")
                     symbol(
-                        mut v, "c", if s.open_source == .Some(x.id) { "chevron.down" } else { "chevron.right" },
-                        10.0, 10.0, 12.0, l.mute, 2
+                        mut v, "c", if s.open_source == .Some(source.id) {
+                            "chevron.down"
+                        } else {
+                            "chevron.right"
+                        },
+                        10.0, 10.0, 12.0, look.mute, 2
                     )
-                    v.col("n", ui.Box { min_w: (r.w - 130.0) * 0.4, gap: 2.0 }) { mut v =>
-                        label(mut v, "a", source_title(x.id), BODY, SANS, l.ink)
+                    v.col("n", ui.Box { min_w: (room.w - 130.0) * 0.4, gap: 2.0 }) { mut v =>
+                        label(mut v, "a", source_title(source.id), BODY, SANS, look.ink)
                         label(
-                            mut v, "b", source_state(s, x), SMALL, SANS,
-                            if x.error != "" && x.enabled { l.warn } else { l.mute }
+                            mut v, "b", source_state(s, source), SMALL, SANS,
+                            if source.error != "" && source.enabled { look.warn } else { look.mute }
                         )
                     }
-                    source_tag(mut v, l, "l", "Limits", x.limits)
-                    source_tag(mut v, l, "t", "Tokens", x.tokens)
+                    source_tag(mut v, look, "l", "Limits", source.limits)
+                    source_tag(mut v, look, "t", "Tokens", source.tokens)
                 }
-                toggle(mut v, l, "s", "${source_title(x.id)} on", x.enabled, .Switch {
-                    id: x.id, on: !x.enabled
+                toggle(mut v, look, "s", "${source_title(source.id)} on", source.enabled, .Switch {
+                    id: source.id, on: !source.enabled
                 })
             }
-            if s.open_source == .Some(x.id) { source_details(mut v, s, l, x) }
+            if s.open_source == .Some(source.id) { source_details(mut v, s, look, source) }
         }
     }
-    v.end(move g)
+    v.end(move box)
     v.spacer("fs", .Fill, .Fixed(8.0))
     v.col("foot", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
         paragraph(
             mut v, "t",
             "Official numbers come from the agent's own service. Local files never leave this Mac.", SMALL,
-            SANS, l.mute
+            SANS, look.mute
         )
     }
 }

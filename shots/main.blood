@@ -36,14 +36,15 @@ priv fn pose(p: Pose) -> headroom.app.State {
         settings: p.settings.clone(), sources: p.sources.clone(), now: p.now.clone()
         shows_time: p.last, range
         open: match p.open { "auto" => .Tightest, "" => .Nothing, _ => .Limit { id: p.open.clone() } }
-        by: p.by, cache: p.cache, table: p.table, picked: if p.only == "" {
-            .None
-        } else {
-            .Some(p.only.clone())
-        }
+        by: p.by, cache: p.cache, table: p.table
+        picked: if p.only == "" { .None } else { .Some(p.only.clone()) }
         hover: if p.hover < 0 { .None } else { .Some(p.hover.to_u64()) }
         open_source: headroom.Agent.from_id(p.expand)
-        toast: if p.toast == "" { .None } else { .Some(headroom.app.Toast { text: p.toast.clone(), until: p.at + 3 }) }
+        toast: if p.toast == "" {
+            .None
+        } else {
+            .Some(headroom.app.Toast { text: p.toast.clone(), until: p.at + 3 })
+        }
         screen: match p.screen { "tokens" => .Tokens, "sources" => .Sources, _ => .Limits }
         server: if p.down { .Down { since: p.at - 1_680, why: .None } } else { .Up }
     }
@@ -56,21 +57,23 @@ priv fn pose(p: Pose) -> headroom.app.State {
             ) ?? ""
         })
     }
-    if p.usage is .Some(u) { s.hear(.Usage { range, by: p.by, usage: u.clone() }) }
+    if p.usage is .Some(usage) { s.hear(.Usage { range, by: p.by, usage: usage.clone() }) }
     s
 }
 
-pub fn fonts(mut w: ui.Window) needs { ui.WindowHost } {
-    for f in headroom.app.FONT_FILES { let _ = w.font(f.0, f.1, 0) }
+priv fn fonts(mut w: ui.Window) needs { ui.WindowHost } {
+    for (slot, font) in headroom.app.FONT_FILES { let _ = w.font(slot, font, 0) }
 }
 
-fn shoot(p: Pose, out: str, w: f32, h: f32) -> bool needs { ui.WindowHost } {
+fn shoot(p: Pose, out: str, width: f32, height: f32) -> bool needs { ui.WindowHost } {
     let s = pose(p)
-    let win = ui.Window.open(w, h, "Headroom", if s.system.dark { .Dark } else { .Light }, .Headless {})
+    let win = ui.Window.open(
+        width, height, "Headroom", if s.system.dark { .Dark } else { .Light }, .Headless {}
+    )
     if !win.is_open() { return false }
     defer win.close()
     headroom.shots.fonts(mut win)
-    let scene = ui.Scene.open<headroom.app.Msg>(1024, w, h)
+    let scene = ui.Scene.open<headroom.app.Msg>(1024, width, height)
     scene.prefer(.Instant)
     for _ in 0..3u64 {
         let kind = if p.pop {

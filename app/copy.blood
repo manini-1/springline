@@ -6,18 +6,19 @@ pub fn State.as_text(s: State) -> str {
     let out: Vec<str> = []
     if s.screen is .Limits {
         let now = s.now ?? return ""
-        for p in now.plans {
-            for n in p.limits {
-                out.push("${p.name}\t${n.title()}\t${headroom.percent_text(n.used)}\t${n.when(s.zone, s.at)}")
+        for plan in now.plans {
+            for limit in plan.limits {
+                let used = headroom.percent_text(limit.used)
+                out.push("${plan.name}\t${limit.title()}\t$used\t${limit.when(s.zone, s.at)}")
             }
         }
     }
     if s.screen is .Tokens {
-        let u = s.usage ?? return ""
+        let usage = s.usage ?? return ""
         out.push("Name\tFresh input\tCache writes\tOutput\tCache reads")
-        for g in u.groups {
-            let t = g.sum
-            out.push("${group_name(s.by, g.key)}\t${t.fresh}\t${t.cache_write}\t${t.output}\t${t.cache_read}")
+        for group in usage.groups {
+            let (name, sum) = (group_name(s.by, group.key), group.sum)
+            out.push("$name\t${sum.fresh}\t${sum.cache_write}\t${sum.output}\t${sum.cache_read}")
         }
     }
     std.text.join(out, "\n")

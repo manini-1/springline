@@ -19,14 +19,14 @@ priv fn varint(b: [u8], mut at: u64) -> u64 fails { Strange } {
 }
 
 /// The next field from `at` on, with its number.
-priv fn next(b: [u8], mut at: u64) -> (u64, Wire) fails { Strange } {
-    let tag = varint(b, mut at)?
+priv fn next(bytes: [u8], mut at: u64) -> (u64, Wire) fails { Strange } {
+    let tag = varint(bytes, mut at)?
     let field = tag >> 3
     if field == 0 { fail Strange {} }
     let kind = tag & 7
-    if kind == 0 { return (field, .Num { n: varint(b, mut at)? }) }
+    if kind == 0 { return (field, .Num { n: varint(bytes, mut at)? }) }
     let size: u64 = if kind == 2 {
-        varint(b, mut at)?
+        varint(bytes, mut at)?
     } else if kind == 1 {
         8
     } else if kind == 5 {
@@ -34,7 +34,7 @@ priv fn next(b: [u8], mut at: u64) -> (u64, Wire) fails { Strange } {
     } else {
         fail Strange {}
     }
-    if size > b.len() - at { fail Strange {} }
+    if size > bytes.len() - at { fail Strange {} }
     let from = at
     at += size
     (field, if kind == 2 { Wire.Part { from, to: at } } else { Wire.Other })
@@ -128,43 +128,44 @@ pub fn parse_agy_rows(session: str, rows: str, changed: i64, mut models: Map<i64
     let project = ""
     let made: Vec<AgyMade> = []
     let steps: Vec<Vec<u8>> = []
-    let some: u64 = 0
-    let known: u64 = 0
+    let calls: u64 = 0
+    let understood: u64 = 0
     for line in rows.split("\n") {
         if line.len() < 2 { continue }
-        let b: Vec<u8> = []
-        let _ = b.push_hex_decoded(line[2..].trim()) catch { _ => { out.strange += 1; continue } }
+        let bytes: Vec<u8> = []
+        let _ = bytes.push_hex_decoded(line[2..].trim()) catch { _ => { out.strange += 1; continue } }
         match line[0..2] {
-            "t|" => project = agy_project(b) catch { _ => { out.strange += 1; continue } }
+            "t|" => project = agy_project(bytes) catch { _ => { out.strange += 1; continue } }
             "g|" => {
-                some += 1
-                if agy_made(b, mut made, mut models) catch {
+                calls += 1
+                let is_known = agy_made(bytes, mut made, mut models) catch {
                     _ => { out.strange += 1; continue }
-                } { known += 1 }
+                }
+                if is_known { understood += 1 }
             }
-            "s|" => steps.push(move b)
+            "s|" => steps.push(move bytes)
             _ => out.strange += 1
         }
     }
     // Calls were made, and none is where it should be: the form has changed.
-    if some > 0 && known == 0 { out.strange += some }
+    if calls > 0 && understood == 0 { out.strange += calls }
 
     let names: Map<str, str> = Map.new()
-    for m in made { if m.name != "" { names.insert(m.call.id.clone(), m.name.clone()) } }
+    for one in made { if one.name != "" { names.insert(one.call.id.clone(), one.name.clone()) } }
     let seen: Set<str> = Set.new()
     let last = changed
-    for b in steps {
-        let at = agy_stamp(b, 1) catch { _ => { out.strange += 1; continue } }
+    for bytes in steps {
+        let at = agy_stamp(bytes, 1) catch { _ => { out.strange += 1; continue } }
         if at > 0 { last = at }
-        for c in agy_calls(b, 9, 28) catch { _ => { out.strange += 1; continue } } {
-            if c.id == "" || !seen.insert(c.id.clone()) { continue }
-            let name = names.lookup(c.id) ?? (models.lookup(c.model) ?? "")
-            out.usages.push(c.usage(session, project, name, last))
+        for call in agy_calls(bytes, 9, 28) catch { _ => { out.strange += 1; continue } } {
+            if call.id == "" || !seen.insert(call.id.clone()) { continue }
+            let name = names.lookup(call.id) ?? (models.lookup(call.model) ?? "")
+            out.usages.push(call.usage(session, project, name, last))
         }
     }
-    for m in made {
-        if m.call.id == "" || !seen.insert(m.call.id.clone()) { continue }
-        out.usages.push(m.call.usage(session, project, m.name, if m.at > 0 { m.at } else { last }))
+    for one in made {
+        if one.call.id == "" || !seen.insert(one.call.id.clone()) { continue }
+        out.usages.push(one.call.usage(session, project, one.name, if one.at > 0 { one.at } else { last }))
     }
     out
 }
@@ -178,19 +179,22 @@ priv fn AgyCall.usage(c: AgyCall, session: str, project: str, model: str, at: i6
 
 /// Takes the calls out of a `g` row. Says whether the row had the form known here: a call with
 /// its counts, or one that ended in an error.
-priv fn agy_made(b: [u8], mut made: Vec<AgyMade>, mut models: Map<i64, str>) -> bool fails { Strange } {
-    let chat = part(b, 1)? ?? return false
-    let own = match part(chat, 4)? { .Some(u) => agy_call(u)?, .None => return part(b, 5)?.is_some() }
+priv fn agy_made(bytes: [u8], mut made: Vec<AgyMade>, mut models: Map<i64, str>) -> bool fails { Strange } {
+    let chat = part(bytes, 1)? ?? return false
+    let own = match part(chat, 4)? {
+        .Some(counts) => agy_call(counts)?
+        .None => return part(bytes, 5)?.is_some()
+    }
     let name = word_at(chat, 19)?
     if name != "" { models.insert(own.model, name.clone()) }
     if name == "" { name = word_at(chat, 21)? }
-    let at = match part(chat, 9)? { .Some(start) => agy_stamp(start, 4)?, .None => 0 }
+    let started = match part(chat, 9)? { .Some(start) => agy_stamp(start, 4)?, .None => 0 }
     // With the tries at hand, the row's own figures would count them again.
     let tries = agy_calls(chat, 0, 17)?
     if tries.is_empty() { tries.push(own.clone()) }
-    for c in tries {
-        let called = if c.model == own.model { name.clone() } else { models.lookup(c.model) ?? "" }
-        made.push(AgyMade { call: c.clone(), name: called, at })
+    for call in tries {
+        let called = if call.model == own.model { name.clone() } else { models.lookup(call.model) ?? "" }
+        made.push(AgyMade { call: call.clone(), name: called, at: started })
     }
     true
 }

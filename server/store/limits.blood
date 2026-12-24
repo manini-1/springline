@@ -14,32 +14,34 @@ priv fn same_reset(a: Option<i64>, b: Option<i64>) -> bool {
 
 /// Saves a reading. History gains a row only when the figure changed or five minutes passed, so an
 /// agent that redraws its status line every second doesn't fill the file.
-pub fn Store.put_reading(r: headroom.Reading) -> bool needs { sql.Db } fails { sql.Error } {
-    let id = r.window_id()
+pub fn Store.put_reading(reading: headroom.Reading) -> bool needs { sql.Db } fails { sql.Error } {
+    let id = reading.window_id()
     let held = sql"""
         SELECT used, resets_at, read_at, (SELECT max(at) FROM limit_reading WHERE window_id = $id) AS last
         FROM limit_window WHERE id = $id
         """.query_opt<Held>()?
     // Claude Code can answer with what it knew some minutes ago, when its status line has told more since.
-    if held is .Some(h) { if h.read_at > r.at && h.read_at - r.at < headroom.HOUR { return false } }
+    if held is .Some(last_one) {
+        if last_one.read_at > reading.at && last_one.read_at - reading.at < headroom.HOUR { return false }
+    }
     let changed = match held {
         .None => true
-        .Some(h) => h.used != r.used || !same_reset(h.resets_at, r.resets_at)
+        .Some(last_one) => last_one.used != reading.used || !same_reset(last_one.resets_at, reading.resets_at)
     }
     let _ = sql"""
         INSERT INTO limit_window (id, source_id, kind, pool, minutes, used, resets_at, read_at, origin)
-        VALUES ($id, ${r.source.id()}, ${r.kind}, ${r.pool}, ${r.minutes}, ${r.used}, ${r.resets_at}, ${r.at}, ${r.origin.id()})
+        VALUES ($id, ${reading.source.id()}, ${reading.kind}, ${reading.pool}, ${reading.minutes}, ${reading.used}, ${reading.resets_at}, ${reading.at}, ${reading.origin.id()})
         ON CONFLICT (id) DO UPDATE SET minutes = excluded.minutes, used = excluded.used, resets_at = excluded.resets_at,
           read_at = excluded.read_at, origin = excluded.origin
         """.exec()?
-    let last: Option<i64> = match held { .None => .None, .Some(h) => h.last }
-    if changed || last is .None || r.at - (last ?? 0) >= 300 {
+    let last: Option<i64> = match held { .None => .None, .Some(last_one) => last_one.last }
+    if changed || last is .None || reading.at - (last ?? 0) >= 300 {
         let _ = sql"""
             INSERT OR REPLACE INTO limit_reading (window_id, at, used, resets_at)
-            VALUES ($id, ${r.at}, ${r.used}, ${r.resets_at})
+            VALUES ($id, ${reading.at}, ${reading.used}, ${reading.resets_at})
             """.exec()?
     }
-    let _ = sql"UPDATE source SET last_limits = ${r.at} WHERE id = ${r.source.id()}".exec()?
+    let _ = sql"UPDATE source SET last_limits = ${reading.at} WHERE id = ${reading.source.id()}".exec()?
     changed
 }
 
@@ -101,28 +103,29 @@ pub fn Store.now(at: i64) -> headroom.Now needs { sql.Db } fails { sql.Error } {
     rows.sort_by { a, b => window_rank(a).cmp(window_rank(b)) }
     let out = headroom.Now { at, setup: Store.settings()?.setup }
     if Store.settings_damaged()? { out.notice = DAMAGED.clone() }
-    for s in Store.sources()? {
-        if !s.enabled { continue }
-        let p = headroom.NowPlan {
-            id: s.agent()?, name: s.name.clone(), plan: headroom.plan_text(s.agent()?, s.plan)
-            error: s.error.clone()
+    for source in Store.sources()? {
+        if !source.enabled { continue }
+        let plan = headroom.NowPlan {
+            id: source.agent()?, name: source.name.clone(), error: source.error.clone()
+            plan: headroom.plan_text(source.agent()?, source.plan)
         }
-        for w in rows {
-            if w.source_id != s.id { continue }
-            let f = headroom.forecast(w.used, w.resets_at, w.minutes, at)
-            let starts: Option<i64> = match w.resets_at {
-                .Some(e) => .Some(headroom.window_start(e, w.minutes))
+        for window in rows {
+            if window.source_id != source.id { continue }
+            let judged = headroom.forecast(window.used, window.resets_at, window.minutes, at)
+            let starts: Option<i64> = match window.resets_at {
+                .Some(end) => .Some(headroom.window_start(end, window.minutes))
                 .None => .None
             }
-            p.origin = w.origin.clone()
-            p.read_at = .Some(std.num.max(p.read_at ?? 0, w.read_at))
-            p.limits.push(headroom.NowLimit {
-                id: w.id.clone(), kind: w.kind.clone(), pool: w.pool.clone(), used: w.used, state: f.state
-                read_at: w.read_at, starts_at: starts, resets_at: w.resets_at, dry_at: f.dry_at
-                at_reset: f.at_reset, elapsed: f.elapsed, points: curve(w.id, starts ?? at - 7 * headroom.DAY)?
+            plan.origin = window.origin.clone()
+            plan.read_at = .Some(std.num.max(plan.read_at ?? 0, window.read_at))
+            plan.limits.push(headroom.NowLimit {
+                id: window.id.clone(), kind: window.kind.clone(), pool: window.pool.clone(), used: window.used
+                read_at: window.read_at, starts_at: starts, resets_at: window.resets_at
+                state: judged.state, dry_at: judged.dry_at, at_reset: judged.at_reset, elapsed: judged.elapsed
+                points: curve(window.id, starts ?? at - 7 * headroom.DAY)?
             })
         }
-        out.plans.push(p)
+        out.plans.push(plan)
     }
     out
 }

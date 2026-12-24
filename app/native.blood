@@ -1,7 +1,7 @@
 /// The Objective-C side: see `mac/headroom_mac.h`.
 namespace headroom.app
 
-pub extern service Mac {
+priv extern service Mac {
     fn pipe() -> i32 = "headroom_pipe"
     fn drain() = "headroom_drain"
     fn tray(title: [u8], level: u32, used: u32) -> i32 = "headroom_tray"
@@ -19,7 +19,7 @@ pub extern service Mac {
 }
 
 /// The one call that any thread may make.
-pub shareable extern service Bell {
+priv shareable extern service Bell {
     fn wake() = "headroom_wake"
 }
 

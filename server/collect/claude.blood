@@ -5,13 +5,13 @@ namespace headroom.server
 /// costs nothing, and Claude Code uses its own login. The flags keep it from loading settings,
 /// hooks and MCP servers and from saving a session. It tidies its folder of plugins on each start,
 /// so it gets an empty one: with the real one it would mark versions that are in use as unused.
-priv fn ask_claude(p: Places, now: i64) -> headroom.Status
+priv fn ask_claude(places: Places, now: i64) -> headroom.Status
     needs { std.sys.Fs, std.sys.Process } fails { Silent } {
-    let program = find_program(p, "claude") ?? fail Silent {
+    let program = find_program(places, "claude") ?? fail Silent {
         text: "Claude Code's command, claude, isn't on this Mac"
     }
-    let cmd = bare_command(p, [
-        "CLAUDE_CODE_PLUGIN_CACHE_DIR=${p.dir}/agents/claude-plugins", program, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"
+    let cmd = bare_command(places, [
+        "CLAUDE_CODE_PLUGIN_CACHE_DIR=${places.dir}/agents/claude-plugins", program, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"
         "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config", "--tools", "", "--no-chrome"
     ])
     cmd.timeout_ns = 30 * SECOND

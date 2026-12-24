@@ -92,25 +92,25 @@ priv fn dark_look() -> Look {
 /// How many colours a chart has for its groups. The rest is added up as `Other`, which is grey.
 priv const CHART_COLOURS: u64 = 5
 
-pub fn Look.tint(l: Look, i: u64) -> ui.Color {
-    match i { 0 => l.a1, 1 => l.a2, 2 => l.a4, 3 => l.a3, 4 => l.a5, _ => l.gone }
+pub fn Look.tint(look: Look, i: u64) -> ui.Color {
+    match i { 0 => look.a1, 1 => look.a2, 2 => look.a4, 3 => look.a3, 4 => look.a5, _ => look.gone }
 }
 
-pub fn font(size: f32, face: u8, color: ui.Color) -> ui.Style {
+priv fn font(size: f32, face: u8, color: ui.Color) -> ui.Style {
     ui.Style { font: ui.Font.sized(size, face), color: .Some(color) }
 }
 
 /// A CSS shadow in Blood's terms. Blood blurs by the spread itself, which is half of CSS's number,
 /// and mixes in linear light, where the same opacity looks fainter.
-pub fn Look.shadow(l: Look, base: ui.Style, dy: f32, blur: f32, light: f32, dark: f32) -> ui.Style {
-    let keep = 1.0 - (if l.dark { dark } else { light * 0.87 })
+pub fn Look.shadow(look: Look, base: ui.Style, dy: f32, blur: f32, light: f32, dark: f32) -> ui.Style {
+    let keep = 1.0 - (if look.dark { dark } else { light * 0.87 })
     ui.Style { shadow_dy: dy, shadow_blur: blur / 2.0, shadow_alpha: 1.0 - std.f32.pow(keep, 2.2), ..base }
 }
 
 /// Blood paints what has the keyboard as if it were pressed, so the ring is a pressed border.
-pub fn Look.ringed(l: Look, base: ui.Style) -> ui.Style {
+pub fn Look.ringed(look: Look, base: ui.Style) -> ui.Style {
     ui.Style {
         border_w: 2.0, border: .Some(ui.Color.clear()), hover_border: .Some(ui.Color.clear())
-        pressed_border: .Some(l.ring), ..base
+        pressed_border: .Some(look.ring), ..base
     }
 }

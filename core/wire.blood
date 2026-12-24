@@ -183,27 +183,27 @@ pub fn Tokens.add(mut t: Tokens, o: Tokens) {
     t.cache_read += o.cache_read
 }
 
-/// Keeps the `n` largest groups and adds the others up under `Other`.
-pub fn UsageReply.top(move r: UsageReply, n: u64, cache: bool) -> UsageReply {
-    let order: Vec<u64> = [i for i in 0..r.groups.len()]
-    order.sort_by { a, b => r.groups[b].sum.total(cache).cmp(r.groups[a].sum.total(cache)) }
+/// Keeps the `most` largest groups and adds the others up under `Other`.
+pub fn UsageReply.top(move reply: UsageReply, most: u64, cache: bool) -> UsageReply {
+    let order: Vec<u64> = [i for i in 0..reply.groups.len()]
+    order.sort_by { a, b => reply.groups[b].sum.total(cache).cmp(reply.groups[a].sum.total(cache)) }
     let groups: Vec<UsageGroup> = []
     let cells: Vec<Vec<Tokens>> = []
     for rank in 0..order.len() {
-        let g = order[rank]
-        if rank < n || (rank == n && order.len() == n + 1) {
-            groups.push(r.groups[g].clone())
-            cells.push(r.cells[g].clone())
+        let group = order[rank]
+        if rank < most || (rank == most && order.len() == most + 1) {
+            groups.push(reply.groups[group].clone())
+            cells.push(reply.cells[group].clone())
         } else {
-            if rank == n {
+            if rank == most {
                 groups.push(UsageGroup { key: "Other" })
-                cells.push([Tokens {} for _ in 0..r.buckets.len()])
+                cells.push([Tokens {} for _ in 0..reply.buckets.len()])
             }
-            groups[n].sum.add(r.groups[g].sum)
-            for b in 0..r.buckets.len() { cells[n][b].add(r.cells[g][b]) }
+            groups[most].sum.add(reply.groups[group].sum)
+            for column in 0..reply.buckets.len() { cells[most][column].add(reply.cells[group][column]) }
         }
     }
-    r.groups = move groups
-    r.cells = move cells
-    r
+    reply.groups = move groups
+    reply.cells = move cells
+    reply
 }

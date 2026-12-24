@@ -46,59 +46,60 @@ priv fn Rec.count(mut r: Rec, v: std.json.Cursor) -> i64 fails { std.json.Bad } 
 priv fn any_str(v: std.json.Cursor) -> str fails { std.json.Bad } { v.str_or("stringValue", "")? }
 
 priv fn read_record(attrs: std.json.Cursor) -> Rec fails { std.json.Bad } {
-    let r = Rec {}
+    let out = Rec {}
     let list = attrs
-    while list.next_elem()? is .Some(a) {
-        let v = a.opt_field("value")? ?? continue
-        match a.str_or("key", "")? {
-            "event.name" => r.name = any_str(v)?
-            "event.kind" => r.kind = any_str(v)?
-            "event.timestamp" => r.at = parse_time(any_str(v)?)
-            "session.id" | "conversation.id" => r.session = any_str(v)?
-            "model" => r.model = any_str(v)?
-            "request_id" => r.request = any_str(v)?
-            "anthropic.plan" => r.plan = any_str(v)?
-            "input_tokens" | "input_token_count" => r.input = .Some(r.count(v)?)
-            "output_tokens" | "output_token_count" => r.output = r.count(v)?
-            "cache_read_tokens" | "cached_token_count" => r.read = r.count(v)?
-            "cache_creation_tokens" | "cache_write_token_count" => r.write = r.count(v)?
-            "reasoning_token_count" => r.reasoning = r.count(v)?
+    while list.next_elem()? is .Some(attr) {
+        let value = attr.opt_field("value")? ?? continue
+        match attr.str_or("key", "")? {
+            "event.name" => out.name = any_str(value)?
+            "event.kind" => out.kind = any_str(value)?
+            "event.timestamp" => out.at = parse_time(any_str(value)?)
+            "session.id" | "conversation.id" => out.session = any_str(value)?
+            "model" => out.model = any_str(value)?
+            "request_id" => out.request = any_str(value)?
+            "anthropic.plan" => out.plan = any_str(value)?
+            "input_tokens" | "input_token_count" => out.input = .Some(out.count(value)?)
+            "output_tokens" | "output_token_count" => out.output = out.count(value)?
+            "cache_read_tokens" | "cached_token_count" => out.read = out.count(value)?
+            "cache_creation_tokens" | "cache_write_token_count" => out.write = out.count(value)?
+            "reasoning_token_count" => out.reasoning = out.count(value)?
             _ => {}
         }
     }
-    r
+    out
 }
 
 /// Reads an OTLP/JSON logs request from Claude Code or Codex.
 pub fn parse_logs(body: [u8]) -> Logs fails { std.json.Bad } {
     let out = Logs {}
     let resources = std.json.Cursor.new(body).opt_field("resourceLogs")? ?? return out
-    while resources.next_elem()? is .Some(res) {
-        let scopes = res.opt_field("scopeLogs")? ?? continue
+    while resources.next_elem()? is .Some(resource) {
+        let scopes = resource.opt_field("scopeLogs")? ?? continue
         while scopes.next_elem()? is .Some(scope) {
             let records = scope.opt_field("logRecords")? ?? continue
-            while records.next_elem()? is .Some(rec) {
-                let attrs = rec.opt_field("attributes")? ?? continue
-                let r = read_record(attrs)?
-                if r.plan != "" { out.plan = r.plan.clone() }
-                let claude = r.name == "api_request" || r.name == "claude_code.api_request"
-                let codex = r.name == "codex.sse_event" && r.kind == "response.completed"
-                if (!claude && !codex) || (claude && r.request == "") { continue }
-                let input = r.input ?? continue
-                let at = r.at ?? continue
-                if r.odd || !is_moment(at) { out.refused += 1; continue }
+            while records.next_elem()? is .Some(entry) {
+                let attrs = entry.opt_field("attributes")? ?? continue
+                let record = read_record(attrs)?
+                if record.plan != "" { out.plan = record.plan.clone() }
+                let claude = record.name == "api_request" || record.name == "claude_code.api_request"
+                let codex = record.name == "codex.sse_event" && record.kind == "response.completed"
+                if (!claude && !codex) || (claude && record.request == "") { continue }
+                let input = record.input ?? continue
+                let at = record.at ?? continue
+                if record.odd || !is_moment(at) { out.refused += 1; continue }
                 if claude {
                     out.usages.push(Usage {
-                        id: "claude:${r.request}", source: .Claude, at, session: r.session, model: r.model
-                        fresh: input, cache_read: r.read, cache_write: r.write, output: r.output
+                        id: "claude:${record.request}", source: .Claude, at, session: record.session, model: record.model
+                        fresh: input, cache_read: record.read, cache_write: record.write, output: record.output
                     })
                 } else {
-                    let c = CodexCounts {
-                        input, cached: r.read, cache_write: r.write, output: r.output, reasoning: r.reasoning
+                    let counts = CodexCounts {
+                        input, cached: record.read, cache_write: record.write, output: record.output, reasoning: record.reasoning
                     }
-                    out.usages.push(c.usage(
-                        r.session, r.model, "", at) catch { Strange {} => { out.refused += 1; continue }
-                    })
+                    let usage = counts.usage(record.session, record.model, "", at) catch {
+                        Strange {} => { out.refused += 1; continue }
+                    }
+                    out.usages.push(usage)
                 }
             }
         }

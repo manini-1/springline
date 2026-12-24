@@ -54,9 +54,9 @@ priv const HAS_TOKENS: str = """
 
 /// Reads finished replies through macOS's own sqlite3 in read-only mode. OpenCode may be writing
 /// to the file, and only the real SQLite is trusted beside it.
-priv fn read_opencode(p: Places, after: i64) -> Result<Vec<headroom.OpenCodeRow>, str>
+priv fn read_opencode(places: Places, after: i64) -> Result<Vec<headroom.OpenCodeRow>, str>
     needs { std.sys.Process } {
-    ask_opencode(p, """
+    ask_opencode(places, """
         SELECT m.id AS id, m.session_id AS session, m.time_created / 1000 AS at,
           coalesce(json_extract(m.data, '$$.model.id'), '') AS model, coalesce(s.directory, '') AS dir,
           ${token_columns()}
@@ -68,8 +68,9 @@ priv fn read_opencode(p: Places, after: i64) -> Result<Vec<headroom.OpenCodeRow>
 }
 
 /// Replies that OpenCode left behind in its older table when it moved to the one above.
-priv fn read_older_opencode(p: Places) -> Result<Vec<headroom.OpenCodeRow>, str> needs { std.sys.Process } {
-    ask_opencode(p, """
+priv fn read_older_opencode(places: Places) -> Result<Vec<headroom.OpenCodeRow>, str>
+    needs { std.sys.Process } {
+    ask_opencode(places, """
         SELECT m.id AS id, m.session_id AS session, m.time_created / 1000 AS at,
           coalesce(json_extract(m.data, '$$.modelID'), '') AS model, coalesce(json_extract(m.data, '$$.path.cwd'), '') AS dir,
           ${token_columns()}
@@ -82,11 +83,11 @@ priv fn read_older_opencode(p: Places) -> Result<Vec<headroom.OpenCodeRow>, str>
 
 priv const OTHER_FORM: str = "This OpenCode version keeps its data in another form"
 
-priv fn ask_opencode(p: Places, query: str) -> Result<Vec<headroom.OpenCodeRow>, str>
+priv fn ask_opencode(places: Places, query: str) -> Result<Vec<headroom.OpenCodeRow>, str>
     needs { std.sys.Process } {
     let cmd = std.sys.command("/usr/bin/sqlite3")
     cmd.args = [
-        "-readonly", "-json", "-cmd", ".timeout 3000", "file:${opencode_db(p)}?mode=ro", query.clone()
+        "-readonly", "-json", "-cmd", ".timeout 3000", "file:${opencode_db(places)}?mode=ro", query.clone()
     ]
     cmd.timeout_ns = 60 * SECOND
     let out = std.sys.Process.run_status(cmd) catch {

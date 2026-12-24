@@ -22,10 +22,8 @@ priv fn split_bucket(id: str) -> (str, Option<i64>) {
 priv fn bucket_reading(id: str, left: f64, resets_at: Option<i64>, now: i64, origin: Origin) -> Reading {
     let (pool, minutes) = split_bucket(id)
     Reading {
-        source: .Antigravity, kind: match minutes {
-            .Some(m) => kind_of_minutes(m)
-            .None => "limit"
-        }, pool, minutes
+        source: .Antigravity, pool, minutes
+        kind: match minutes { .Some(length) => kind_of_minutes(length), .None => "limit" }
         used: (1.0 - left) * 100.0, resets_at, at: now, origin
     }
 }
@@ -33,16 +31,20 @@ priv fn bucket_reading(id: str, left: f64, resets_at: Option<i64>, now: i64, ori
 /// Antigravity's status line JSON. Its token counts are left alone: they cover only the latest call,
 /// and the conversation files hold every one.
 pub fn parse_antigravity_status(body: [u8], now: i64) -> Status fails { std.json.Bad } {
-    let c = std.json.Cursor.new(body)
-    let out = Status { session: c.str_or("session_id", "")?, plan: c.str_or("plan_tier", "")? }
-    if c.opt_field("workspace")? is .Some(ws) { out.project = folder_name(ws.str_or("project_dir", "")?) }
-    if c.opt_field("quota")? is .Some(quota) {
+    let from = std.json.Cursor.new(body)
+    let out = Status { session: from.str_or("session_id", "")?, plan: from.str_or("plan_tier", "")? }
+    if from.opt_field("workspace")? is .Some(workspace) {
+        out.project = folder_name(workspace.str_or("project_dir", "")?)
+    }
+    if from.opt_field("quota")? is .Some(quota) {
         let fields = quota
-        while fields.next_field()? is .Some(f) {
-            if f.value.bool_or("disabled", false)? { continue }
-            let left = f.value.opt_f64("remaining_fraction")? ?? continue
+        while fields.next_field()? is .Some(bucket) {
+            if bucket.value.bool_or("disabled", false)? { continue }
+            let left = bucket.value.opt_f64("remaining_fraction")? ?? continue
             out.add(
-                bucket_reading(f.key_str()?, left, begun(f.value.str_or("reset_time", "")?), now, .Pushed)
+                bucket_reading(
+                    bucket.key_str()?, left, begun(bucket.value.str_or("reset_time", "")?), now, .Pushed
+                )
             )
         }
     }
@@ -57,17 +59,19 @@ priv fn begun(s: str) -> Option<i64> {
 /// What `agy usage --json` prints. No readings when it holds no limits in a form known here.
 pub fn parse_agy_usage(body: [u8], now: i64) -> Status fails { std.json.Bad } {
     let out = Status {}
-    let c = std.json.Cursor.new(body)
-    if c.str_or("status", "")? != "SUCCESS" { return out }
-    let command = c.opt_field("command")? ?? return out
+    let from = std.json.Cursor.new(body)
+    if from.str_or("status", "")? != "SUCCESS" { return out }
+    let command = from.opt_field("command")? ?? return out
     let data = command.opt_field("data")? ?? return out
     let groups = data.opt_field("groups")? ?? return out
-    while groups.next_elem()? is .Some(g) {
-        let buckets = g.opt_field("buckets")? ?? continue
-        while buckets.next_elem()? is .Some(b) {
-            let left = b.opt_f64("remaining_fraction")? ?? continue
-            let r = bucket_reading(b.str_or("id", "")?, left, begun(b.str_or("reset_time", "")?), now, .Asked)
-            if r.minutes.is_some() { out.add(r) }
+    while groups.next_elem()? is .Some(group) {
+        let buckets = group.opt_field("buckets")? ?? continue
+        while buckets.next_elem()? is .Some(bucket) {
+            let left = bucket.opt_f64("remaining_fraction")? ?? continue
+            let reading = bucket_reading(
+                bucket.str_or("id", "")?, left, begun(bucket.str_or("reset_time", "")?), now, .Asked
+            )
+            if reading.minutes.is_some() { out.add(reading) }
         }
     }
     out

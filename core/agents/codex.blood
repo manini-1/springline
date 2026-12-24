@@ -90,38 +90,40 @@ priv fn read_counts(u: std.json.Cursor) -> CodexCounts fails { std.json.Bad, Str
 /// Before that, `token_count` lines carry the last reply and the thread's total so far. A line of
 /// either kind without its time or counts fails. One with `info` null is written before the first
 /// reply and is no gap.
-pub fn CodexFile.line(mut f: CodexFile, line: [u8]) -> Option<Usage> fails { std.json.Bad, Strange } {
-    let c = std.json.Cursor.new(line)
-    let kind = c.str_or("type", "")?
-    let p = c.opt_field("payload")? ?? return .None
+pub fn CodexFile.line(mut file: CodexFile, line: [u8]) -> Option<Usage> fails { std.json.Bad, Strange } {
+    let from = std.json.Cursor.new(line)
+    let kind = from.str_or("type", "")?
+    let payload = from.opt_field("payload")? ?? return .None
     if kind == "session_meta" || kind == "turn_context" {
-        let cwd = p.str_or("cwd", "")?
-        if cwd != "" { f.project = folder_name(cwd) }
-        let model = p.str_or("model", "")?
-        if model != "" { f.model = model }
+        let cwd = payload.str_or("cwd", "")?
+        if cwd != "" { file.project = folder_name(cwd) }
+        let model = payload.str_or("model", "")?
+        if model != "" { file.model = model }
         // A fork repeats its parent's first line after its own.
-        if kind == "session_meta" && f.thread == "" { f.thread = p.str_or("id", "")? }
+        if kind == "session_meta" && file.thread == "" { file.thread = payload.str_or("id", "")? }
         return .None
     }
     if kind == "token_usage_record" {
-        f.records = true
-        let u = p.opt_field("usage")? ?? fail Strange {}
-        let at = parse_time(c.str_or("timestamp", "")?) ?? fail Strange {}
+        file.records = true
+        let counts = payload.opt_field("usage")? ?? fail Strange {}
+        let at = parse_time(from.str_or("timestamp", "")?) ?? fail Strange {}
         return .Some(
-            read_counts(u)?.usage(p.str_or("thread_id", "")?, p.str_or("model", "")?, f.project, at)?
+            read_counts(counts)?.usage(
+                payload.str_or("thread_id", "")?, payload.str_or("model", "")?, file.project, at
+            )?
         )
     }
-    if kind != "event_msg" || f.records || p.str_or("type", "")? != "token_count" { return .None }
-    let info = p.opt_field("info")? ?? return .None
+    if kind != "event_msg" || file.records || payload.str_or("type", "")? != "token_count" { return .None }
+    let info = payload.opt_field("info")? ?? return .None
     if info.kind()? is .Null { return .None }
     let last = info.opt_field("last_token_usage")? ?? fail Strange {}
     let all = info.opt_field("total_token_usage")? ?? fail Strange {}
     let total = codex_figures(all)?
-    if total == f.total { return .None }
-    f.total = total.clone()
+    if total == file.total { return .None }
+    file.total = total.clone()
     if tokens(last, "input_tokens")? + tokens(last, "output_tokens")? == 0 { return .None }
-    let at = parse_time(c.str_or("timestamp", "")?) ?? fail Strange {}
-    let usage = read_counts(last)?.usage(f.thread, f.model, f.project, at)?
+    let at = parse_time(from.str_or("timestamp", "")?) ?? fail Strange {}
+    let usage = read_counts(last)?.usage(file.thread, file.model, file.project, at)?
     // A fork's file starts with copies of its parent's lines. They have the same two sets of figures,
     // so an id made of these, without the thread, counts each reply once. The price is that two different
     // replies with all eight figures alike would count as one.

@@ -26,10 +26,12 @@ priv fn parse_time(s: str) -> Option<i64> {
     }
 }
 
-pub fn moment(at: i64) -> i64 fails { Strange } { if is_moment(at) { at } else { fail Strange {} } }
+priv fn moment(at: i64) -> i64 fails { Strange } { if is_moment(at) { at } else { fail Strange {} } }
 
 /// A number of tokens in one reply.
-pub fn count(n: i64) -> i64 fails { Strange } { if n >= 0 && n <= MOST_TOKENS { n } else { fail Strange {} } }
+priv fn count(n: i64) -> i64 fails { Strange } {
+    if n >= 0 && n <= MOST_TOKENS { n } else { fail Strange {} }
+}
 
 /// Percent used. Providers go a little past 0 and 100, which is rounding or a last long reply.
 priv fn percent(p: f64) -> f64 fails { Strange } {
@@ -39,6 +41,6 @@ priv fn percent(p: f64) -> f64 fails { Strange } {
 }
 
 /// A reply's count under `key`, which has to be there.
-pub fn tokens(from: std.json.Cursor, key: str) -> i64 fails { std.json.Bad, Strange } {
+priv fn tokens(from: std.json.Cursor, key: str) -> i64 fails { std.json.Bad, Strange } {
     count(from.opt_i64(key)? ?? fail Strange {})?
 }

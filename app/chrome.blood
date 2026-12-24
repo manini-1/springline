@@ -24,10 +24,12 @@ pub fn State.subtitle(s: State) -> str {
     if !s.is_up() { return "Server stopped" }
     match s.screen {
         .Limits => {
-            let n = s.now ?? return ""
-            if n.asking { return "Asking every source…" }
+            let now = s.now ?? return ""
+            if now.asking { return "Asking every source…" }
             let latest: Option<i64> = .None
-            for p in n.plans { if p.read_at is .Some(at) { latest = .Some(std.num.max(latest ?? at, at)) } }
+            for plan in now.plans {
+                if plan.read_at is .Some(at) { latest = .Some(std.num.max(latest ?? at, at)) }
+            }
             let at = latest ?? return ""
             "Updated ${headroom.ago_text(std.num.max(s.at - at, 0))}"
         }
@@ -43,7 +45,7 @@ pub fn State.subtitle(s: State) -> str {
 
 pub fn State.chrome(s: State) -> Chrome {
     let trays: Vec<Vec<str>> = []
-    for t in TRAY_CHOICES { trays.push([t.0.clone(), t.1.clone()]) }
+    for choice in TRAY_CHOICES { trays.push([choice.0.clone(), choice.1.clone()]) }
     Chrome {
         title: if s.is_first_start() {
             "Welcome"
@@ -52,7 +54,7 @@ pub fn State.chrome(s: State) -> Chrome {
         }
         subtitle: State.subtitle(s), first: s.is_first_start(), up: s.is_up(), muted: s.muted
         screen: match s.screen { .Limits => "limits", .Tokens => "tokens", .Sources => "sources" }
-        asking: match s.now { .Some(n) => n.asking, .None => false }
+        asking: match s.now { .Some(now) => now.asking, .None => false }
         mode: if s.shows_time { "last" } else { "used" }, days: "${s.range.days() ?? 0}", by: s.by.id()
         view: if s.table { "table" } else { "chart" }, cache: if s.cache { "1" } else { "0" }
         appearance: match s.settings.appearance { .Auto => "auto", .Light => "light", .Dark => "dark" }
@@ -60,8 +62,8 @@ pub fn State.chrome(s: State) -> Chrome {
             .Up => if s.is_first_start() {
                 "Waiting for a source"
             } else {
-                let n = s.count_on()
-                if n == 1 { "Reading 1 source" } else { "Reading $n sources" }
+                let count = s.count_on()
+                if count == 1 { "Reading 1 source" } else { "Reading $count sources" }
             }
             .Starting => "Server starting"
             .Down { since, .. } => "Stopped since ${headroom.time_text(s.zone, since)}"
@@ -109,11 +111,11 @@ pub fn State.read(s: State, line: str) -> Option<Msg> {
 }
 
 /// The commands that come with a value.
-pub fn State.read_value(s: State, line: str) -> Option<Msg> {
-    let p = std.text.split_once(line, " ") ?? return .None
-    let value = p.after.clone()
+priv fn State.read_value(s: State, line: str) -> Option<Msg> {
+    let parts = std.text.split_once(line, " ") ?? return .None
+    let value = parts.after.clone()
     let on = value == "1"
-    match p.before {
+    match parts.before {
         "dry" => if on == s.settings.alert_dry { .None } else { .Some(.AlertDry) }
         "near" => if on == s.settings.alert_near { .None } else { .Some(.AlertNear) }
         "back" => if on == s.settings.alert_back { .None } else { .Some(.AlertBack) }

@@ -41,7 +41,9 @@ priv layer Ticks(
         }
         if has_passed(PRUNE_EVERY, pruned_at.get(), now) {
             pruned_at.set(.Some(now))
-            Store.prune(now) catch { e => std.sys.Stdio.eprintln("headroom: old readings weren't cleared: $e") }
+            Store.prune(now) catch {
+                e => std.sys.Stdio.eprintln("headroom: old readings weren't cleared: $e")
+            }
         }
         if current_wishes(wanted).stop { .Stop } else { .Continue }
     }
@@ -55,18 +57,18 @@ priv fn alert_now(now: i64) needs { sql.Db, http.SseHub, std.sys.Clock } fails {
     }
 }
 
-priv fn places_of(s: headroom.client.Site) -> Places {
+priv fn places_of(site: headroom.client.Site) -> Places {
     Places {
-        home: s.home.clone(), path: s.path.clone(), dir: s.dir.clone(), user: s.user.clone()
-        temp: s.temp.clone()
+        home: site.home.clone(), path: site.path.clone(), dir: site.dir.clone(), user: site.user.clone()
+        temp: site.temp.clone()
     }
 }
 
-fn serve(s: headroom.client.Site) needs { std.sys.Host, std.tasks.Tasks } fails { Stop } {
-    let t = tokens(s)?
-    let places = places_of(s)
-    let listener = http.listen(s.port) catch {
-        std.sys.IoError { kind, .. } => fail Stop { text: listen_failed(s.port, kind) }
+fn serve(site: headroom.client.Site) needs { std.sys.Host, std.tasks.Tasks } fails { Stop } {
+    let tokens = tokens(site)?
+    let places = places_of(site)
+    let listener = http.listen(site.port) catch {
+        std.sys.IoError { kind, .. } => fail Stop { text: listen_failed(site.port, kind) }
     }
     defer std.sys.Net.close_quiet(move listener)
     let wanted = std.sync.Shared.new_mutex<Wanted>(Wanted { go_key: Keychain.go_key() })
@@ -77,15 +79,15 @@ fn serve(s: headroom.client.Site) needs { std.sys.Host, std.tasks.Tasks } fails 
     defer std.sync.Shared.release_mutex(move held)
     try {
         provide {
-            sql.sqlite.Open("${s.dir}/headroom.db", busy_ms: LOCK_WAIT_MS)
+            sql.sqlite.Open("${site.dir}/headroom.db", busy_ms: LOCK_WAIT_MS)
             http.SseHub.Memory(http.SseHubConfig {})
         } {
-            answer_until_stopped(listener, t, places, wanted, found, held)?
+            answer_until_stopped(listener, tokens, places, wanted, found, held)?
         }
     } catch {
         Stop { text } => fail Stop { text }
         std.sys.IoError { kind, .. } => fail Stop { text: "the server couldn't start: $kind" }
-        e => fail Stop { text: "the data file ${s.dir}/headroom.db couldn't be opened: $e" }
+        e => fail Stop { text: "the data file ${site.dir}/headroom.db couldn't be opened: $e" }
     }
 }
 

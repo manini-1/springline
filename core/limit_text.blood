@@ -49,58 +49,58 @@ pub fn plan_text(source: Agent, plan: str) -> str {
 pub fn pool_short(pool: str) -> str { if pool == "3p" { "Claude/GPT" } else { pool_text(pool) } }
 
 /// A window whose first use hasn't happened yet has a reset that keeps moving away.
-pub fn NowLimit.unstarted(l: NowLimit) -> bool {
-    l.used <= 0.0 && l.is_short() && (l.elapsed ?? 0.0) < 0.05
+priv fn NowLimit.unstarted(limit: NowLimit) -> bool {
+    limit.used <= 0.0 && limit.is_short() && (limit.elapsed ?? 0.0) < 0.05
 }
 
 /// A limit's name within its plan, with its pool where a plan has several.
-pub fn NowLimit.title(l: NowLimit) -> str {
-    let kind = kind_text(l.kind)
-    if l.pool == "" { kind } else { "${pool_text(l.pool)} $kind" }
+pub fn NowLimit.title(limit: NowLimit) -> str {
+    let kind = kind_text(limit.kind)
+    if limit.pool == "" { kind } else { "${pool_text(limit.pool)} $kind" }
 }
 
 /// The text beside a meter.
-pub fn NowLimit.when(l: NowLimit, z: Zone, now: i64) -> str {
-    if l.unstarted() { return "Not started" }
-    let end = l.resets_at ?? return "No reset time given"
-    let at = when_text(z, end, now)
-    match l.state {
-        .Out => "Back ${on_text(z, end, now)}"
-        .Unknown => "Reset ${on_text(z, end, now)}, no reading since"
-        .Low | .Fine => match l.dry_at {
-            .Some(d) => "Runs out ${when_text(z, d, now)}"
+pub fn NowLimit.when(limit: NowLimit, zone: Zone, now: i64) -> str {
+    if limit.unstarted() { return "Not started" }
+    let end = limit.resets_at ?? return "No reset time given"
+    let at = when_text(zone, end, now)
+    match limit.state {
+        .Out => "Back ${on_text(zone, end, now)}"
+        .Unknown => "Reset ${on_text(zone, end, now)}, no reading since"
+        .Low | .Fine => match limit.dry_at {
+            .Some(dry_at) => "Runs out ${when_text(zone, dry_at, now)}"
             .None => "Resets $at"
         }
     }
 }
 
 /// What a meter's tooltip says. `last` is for the meters that show time.
-pub fn NowLimit.pace(l: NowLimit, z: Zone, now: i64, last: bool) -> str {
-    let gone = l.elapsed ?? return ""
-    if l.state is .Unknown || l.unstarted() { return "" }
+pub fn NowLimit.pace(limit: NowLimit, zone: Zone, now: i64, shows_time: bool) -> str {
+    let gone = limit.elapsed ?? return ""
+    if limit.state is .Unknown || limit.unstarted() { return "" }
     let part = percent_text(std.num.clamp(gone, 0.0, 1.0) * 100.0)
-    if !last { return "${percent_text(l.used)} used. An even pace would be $part by now." }
-    if l.state is .Out { return "$part of the time has passed. Nothing is left until it resets." }
-    match l.dry_at {
-        .Some(d) => "$part of the time has passed. The rest runs out ${when_text(z, d, now)}."
+    if !shows_time { return "${percent_text(limit.used)} used. An even pace would be $part by now." }
+    if limit.state is .Out { return "$part of the time has passed. Nothing is left until it resets." }
+    match limit.dry_at {
+        .Some(dry_at) => "$part of the time has passed. The rest runs out ${when_text(zone, dry_at, now)}."
         .None => "$part of the time has passed. The rest lasts until it resets."
     }
 }
 
 /// The sentence under an opened limit.
-pub fn NowLimit.explain(l: NowLimit, z: Zone, now: i64) -> str {
-    if l.unstarted() { return "This window opens with your next message." }
-    let end = l.resets_at ?? return "The provider gave no reset time, so there's no forecast."
-    let at = on_text(z, end, now)
-    if l.state is .Out { return "Used up. The limit opens again $at." }
-    if l.state is .Unknown {
+pub fn NowLimit.explain(limit: NowLimit, zone: Zone, now: i64) -> str {
+    if limit.unstarted() { return "This window opens with your next message." }
+    let end = limit.resets_at ?? return "The provider gave no reset time, so there's no forecast."
+    let at = on_text(zone, end, now)
+    if limit.state is .Out { return "Used up. The limit opens again $at." }
+    if limit.state is .Unknown {
         return "It reset $at and nothing has been read since, so what's left is unknown."
     }
-    if l.dry_at is .Some(d) {
-        return "At this pace it runs out ${when_text(z, d, now)}, ${gap_text(end - d)} before the reset $at."
+    if limit.dry_at is .Some(dry_at) {
+        return "At this pace it runs out ${when_text(zone, dry_at, now)}, ${gap_text(end - dry_at)} before the reset $at."
     }
-    if l.at_reset is .Some(p) {
-        let whole = std.num.min((p + 0.5).to_i64(), 99)
+    if limit.at_reset is .Some(at_reset) {
+        let whole = std.num.min((at_reset + 0.5).to_i64(), 99)
         return "At this pace about $whole% is used when it resets."
     }
     "Too early in this window for a forecast."
@@ -110,113 +110,130 @@ pub fn NowLimit.explain(l: NowLimit, z: Zone, now: i64) -> str {
 
 priv fn rank(s: State) -> u64 { match s { .Out => 3, .Low => 2, .Fine => 1, .Unknown => 0 } }
 
-pub fn Now.at_spot(n: Now, s: Spot) -> view NowLimit from { n } { n.plans[s.plan].limits[s.limit] }
+pub fn Now.at_spot(now: Now, spot: Spot) -> view NowLimit from { now } {
+    now.plans[spot.plan].limits[spot.limit]
+}
 
 /// The limit that matters most: used up first, then running out, then the fullest.
-pub fn Now.tightest(n: Now) -> Option<Spot> {
+pub fn Now.tightest(now: Now) -> Option<Spot> {
     let best: Option<Spot> = .None
-    for p in 0..n.plans.len() {
-        for i in 0..n.plans[p].limits.len() {
-            let l = n.plans[p].limits[i]
-            if l.state is .Unknown { continue }
+    for plan in 0..now.plans.len() {
+        for index in 0..now.plans[plan].limits.len() {
+            let limit = now.plans[plan].limits[index]
+            if limit.state is .Unknown { continue }
             let better = match best {
                 .None => true
-                .Some(b) => {
-                    let o = n.plans[b.plan].limits[b.limit]
-                    rank(l.state) > rank(o.state) || (rank(l.state) == rank(o.state) && l.used > o.used)
+                .Some(spot) => {
+                    let other = now.at_spot(spot)
+                    let (mine, its) = (rank(limit.state), rank(other.state))
+                    mine > its || (mine == its && limit.used > other.used)
                 }
             }
-            if better { best = .Some(Spot { plan: p, limit: i }) }
+            if better { best = .Some(Spot { plan, limit: index }) }
         }
     }
     best
 }
 
 /// How far ahead of an even pace a limit is: 2 when it goes twice as fast. A used-up one has no pace.
-priv fn NowLimit.ahead(l: NowLimit) -> f64 {
-    if l.state is .Out { 0.0 } else { l.used / std.num.max(l.elapsed ?? 1.0, 0.02) }
+priv fn NowLimit.ahead(limit: NowLimit) -> f64 {
+    if limit.state is .Out { 0.0 } else { limit.used / std.num.max(limit.elapsed ?? 1.0, 0.02) }
 }
 
 /// A plan's limit to worry about first, for the panel: used up, then running out, then the furthest
 /// ahead of its pace. `tightest` compares plans by what is left instead, because the menu bar shows
 /// that number. Within one plan, the fullest limit is often a week that is nearly over.
-pub fn NowPlan.most_pressing(p: NowPlan) -> Option<u64> {
+pub fn NowPlan.most_pressing(plan: NowPlan) -> Option<u64> {
     let best: Option<u64> = .None
-    for i in 0..p.limits.len() {
-        let l = p.limits[i]
+    for index in 0..plan.limits.len() {
+        let limit = plan.limits[index]
         let more = match best {
             .None => true
-            .Some(b) => {
-                let o = p.limits[b]
-                rank(l.state) > rank(o.state) || (rank(l.state) == rank(o.state) && l.ahead() > o.ahead())
+            .Some(first) => {
+                let other = plan.limits[first]
+                let (mine, its) = (rank(limit.state), rank(other.state))
+                mine > its || (mine == its && limit.ahead() > other.ahead())
             }
         }
-        if more { best = .Some(i) }
+        if more { best = .Some(index) }
     }
     best
 }
 
-pub fn Now.name(n: Now, s: Spot) -> str {
-    let p = n.plans[s.plan]
-    let pool = pool_text(p.limits[s.limit].pool)
-    if pool == "" { p.name.clone() } else { "${p.name} ($pool)" }
+pub fn Now.name(now: Now, spot: Spot) -> str {
+    let plan = now.plans[spot.plan]
+    let pool = pool_text(plan.limits[spot.limit].pool)
+    if pool == "" { plan.name.clone() } else { "${plan.name} ($pool)" }
 }
 
 /// The headline and the line under it.
-pub fn Now.say(n: Now, z: Zone) -> (str, str) {
-    if n.plans.is_empty() { return ("No sources are on.", "Turn one on in Sources to see its limits.") }
-    let t = n.tightest() ?? return (
+pub fn Now.say(now: Now, zone: Zone) -> (str, str) {
+    if now.plans.is_empty() { return ("No sources are on.", "Turn one on in Sources to see its limits.") }
+    let tightest = now.tightest() ?? return (
         "No limits have been read yet.",
         "They appear after an agent's next reply, or when the server next asks."
     )
-    let l = n.at_spot(t)
-    if l.state is .Out {
-        let until = match l.resets_at { .Some(e) => " until ${when_text(z, e, n.at)}", .None => "" }
-        let room: Option<Spot> = .None
-        for p in 0..n.plans.len() {
-            if p == t.plan { continue }
-            for i in 0..n.plans[p].limits.len() {
-                let o = n.plans[p].limits[i]
-                // A short window with room is no use when the same pool's longer one is used up.
-                if !o.is_short() || !(o.state is .Fine) || n.blocked(p, o.pool) { continue }
-                let more = match room { .None => true, .Some(r) => o.used < n.at_spot(r).used }
-                if more { room = .Some(Spot { plan: p, limit: i }) }
+    let limit = now.at_spot(tightest)
+    let name = now.name(tightest)
+    match limit.state {
+        .Out => {
+            let until = match limit.resets_at {
+                .Some(end) => " until ${when_text(zone, end, now.at)}"
+                .None => ""
             }
-        }
-        return (
-            "${n.name(t)} is used up$until.",
-            match room {
-                .Some(r) => "${n.name(r)} has the most room now, with ${left_text(n.at_spot(r).used)} of its 5-hour limit left."
+            let elsewhere = match now.most_room(tightest.plan) {
+                .Some(spot) => {
+                    let left = left_text(now.at_spot(spot).used)
+                    "${now.name(spot)} has the most room now, with $left of its 5-hour limit left."
+                }
                 .None => "Nothing else with a short limit has room."
             }
-        )
-    }
-    if l.state is .Low {
-        if l.dry_at is .Some(d) {
-            let end = l.resets_at ?? d
-            return (
-                "${n.name(t)} runs out ${around_text(z, d, n.at)}, ${gap_text(end - d)} before it resets.",
-                "That assumes you keep today's pace.${n.others(t)}"
+            ("$name is used up$until.", elsewhere)
+        }
+        .Low => match limit.dry_at {
+            .Some(dry_at) => {
+                let early = gap_text((limit.resets_at ?? dry_at) - dry_at)
+                (
+                    "$name runs out ${around_text(zone, dry_at, now.at)}, $early before it resets.",
+                    "That assumes you keep today's pace.${now.others(tightest)}"
+                )
+            }
+            .None => (
+                "$name is almost used up.",
+                "${left_text(limit.used)} is left until it resets.${now.others(tightest)}"
             )
         }
-        return (
-            "${n.name(t)} is almost used up.", "${left_text(l.used)} is left until it resets.${n.others(t)}"
-        )
+        _ => ("Every plan lasts until it resets.", "Nothing needs you to slow down.")
     }
-    ("Every plan lasts until it resets.", "Nothing needs you to slow down.")
 }
 
-pub fn Now.blocked(n: Now, plan: u64, pool: str) -> bool {
-    for l in n.plans[plan].limits { if l.pool == pool && l.state is .Out { return true } }
+/// The short limit with the most left in any plan but `except`.
+priv fn Now.most_room(now: Now, except: u64) -> Option<Spot> {
+    let best: Option<Spot> = .None
+    for plan in 0..now.plans.len() {
+        if plan == except { continue }
+        for index in 0..now.plans[plan].limits.len() {
+            let limit = now.plans[plan].limits[index]
+            // A short window with room is no use when the same pool's longer one is used up.
+            if !limit.is_short() || !(limit.state is .Fine) || now.blocked(plan, limit.pool) { continue }
+            let more = match best { .None => true, .Some(spot) => limit.used < now.at_spot(spot).used }
+            if more { best = .Some(Spot { plan, limit: index }) }
+        }
+    }
+    best
+}
+
+pub fn Now.blocked(now: Now, plan: u64, pool: str) -> bool {
+    for limit in now.plans[plan].limits { if limit.pool == pool && limit.state is .Out { return true } }
     false
 }
 
-priv fn Now.others(n: Now, t: Spot) -> str {
+priv fn Now.others(now: Now, tightest: Spot) -> str {
     let low: u64 = 0
-    for p in 0..n.plans.len() {
-        if p == t.plan { continue }
-        for l in n.plans[p].limits { if l.state is .Low | .Out { low += 1; break } }
+    for plan in 0..now.plans.len() {
+        if plan == tightest.plan { continue }
+        for limit in now.plans[plan].limits { if limit.state is .Low | .Out { low += 1; break } }
     }
-    if low == 0 { return if n.plans.len() > 1 { " Your other plans last until they reset." } else { "" } }
+    if low == 0 { return if now.plans.len() > 1 { " Your other plans last until they reset." } else { "" } }
     if low == 1 { " One other plan is running out too." } else { " $low other plans are running out too." }
 }

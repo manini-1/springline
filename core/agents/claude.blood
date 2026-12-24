@@ -29,25 +29,25 @@ pub fn parse_claude_status(body: [u8], now: i64) -> Status fails { std.json.Bad 
 /// time or counts fails: every real one has them, so the form must have changed.
 /// A reply is written once per content block, always with the same request id.
 pub fn parse_claude_line(line: [u8]) -> Option<Usage> fails { std.json.Bad, Strange } {
-    let c = std.json.Cursor.new(line)
-    if c.str_or("type", "")? != "assistant" { return .None }
-    let msg = c.opt_field("message")? ?? fail Strange {}
-    let model = msg.str_or("model", "")?
+    let from = std.json.Cursor.new(line)
+    if from.str_or("type", "")? != "assistant" { return .None }
+    let message = from.opt_field("message")? ?? fail Strange {}
+    let model = message.str_or("model", "")?
     if model == "<synthetic>" { return .None }
-    let id = c.str_or("requestId", "")?
+    let id = from.str_or("requestId", "")?
     if id == "" { fail Strange {} }
-    let use = msg.opt_field("usage")? ?? fail Strange {}
-    let at = parse_time(c.str_or("timestamp", "")?) ?? fail Strange {}
+    let counts = message.opt_field("usage")? ?? fail Strange {}
+    let at = parse_time(from.str_or("timestamp", "")?) ?? fail Strange {}
     .Some(Usage {
         id: "claude:$id", source: .Claude, at: moment(at)?
-        session: c.str_or("sessionId", "")?, model
-        project: folder_name(c.str_or("cwd", "")?)
-        fresh: tokens(use, "input_tokens")?
-        cache_read: tokens(use, "cache_read_input_tokens")?
-        cache_write: tokens(use, "cache_creation_input_tokens")?
-        output: tokens(use, "output_tokens")?
-        reasoning: match use.opt_field("output_tokens_details")? {
-            .Some(d) => count(d.i64_or("thinking_tokens", 0)?)?
+        session: from.str_or("sessionId", "")?, model
+        project: folder_name(from.str_or("cwd", "")?)
+        fresh: tokens(counts, "input_tokens")?
+        cache_read: tokens(counts, "cache_read_input_tokens")?
+        cache_write: tokens(counts, "cache_creation_input_tokens")?
+        output: tokens(counts, "output_tokens")?
+        reasoning: match counts.opt_field("output_tokens_details")? {
+            .Some(details) => count(details.i64_or("thinking_tokens", 0)?)?
             .None => 0
         }
     })
@@ -61,20 +61,23 @@ pub fn parse_claude_usage(answer: std.json.Cursor, now: i64) -> Status fails { s
     if !(limits.kind()? is .Object) { return out }
     // Claude Code may answer from what it read some minutes ago, and says when that was.
     let at = now
-    if limits.opt_field("seven_day_breakdown")? is .Some(b) {
-        if b.kind()? is .Object {
-            at = std.num.clamp(parse_time(b.str_or("as_of", "")?) ?? now, now - HOUR, now)
+    if limits.opt_field("seven_day_breakdown")? is .Some(breakdown) {
+        if breakdown.kind()? is .Object {
+            at = std.num.clamp(parse_time(breakdown.str_or("as_of", "")?) ?? now, now - HOUR, now)
         }
     }
-    if claude_share(limits, "five_hour", FIVE_HOURS, at)? is .Some(r) { out.add(r) }
-    if claude_share(limits, "seven_day", ONE_WEEK, at)? is .Some(r) { out.add(r) }
+    if claude_share(limits, "five_hour", FIVE_HOURS, at)? is .Some(reading) { out.add(reading) }
+    if claude_share(limits, "seven_day", ONE_WEEK, at)? is .Some(reading) { out.add(reading) }
     if limits.opt_field("model_scoped")? is .Some(list) {
         if list.kind()? is .Array {
             let each = list
-            while each.next_elem()? is .Some(m) {
-                let pool = m.str_or("display_name", "")?
+            while each.next_elem()? is .Some(scoped) {
+                let pool = scoped.str_or("display_name", "")?
                 if pool == "" { continue }
-                if claude_reading(m, ONE_WEEK, at)? is .Some(r) { r.pool = pool; out.add(r) }
+                if claude_reading(scoped, ONE_WEEK, at)? is .Some(reading) {
+                    reading.pool = pool
+                    out.add(reading)
+                }
             }
         }
     }

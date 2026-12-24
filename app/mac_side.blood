@@ -20,19 +20,25 @@ priv fn obey(mut s: State) -> bool needs { Mac } {
 /// The menu bar item: a gauge, and what is left of one limit.
 priv fn show_tray(s: State, mut shown: str) needs { Mac } {
     let (title, level, used) = match (s.now, s.tray_spot()) {
-        (.Some(n), .Some(t)) => {
-            let l = n.at_spot(t)
-            let level: u32 = match l.state { .Fine => FINE, .Low => LOW, .Out => OUT, .Unknown => UNKNOWN }
+        (.Some(now), .Some(spot)) => {
+            let limit = now.at_spot(spot)
+            let level: u32 = match limit.state {
+                .Fine => FINE
+                .Low => LOW
+                .Out => OUT
+                .Unknown => UNKNOWN
+            }
+            let left = if limit.state is .Unknown { "?" } else { headroom.left_text(limit.used) }
             (
-                "${n.plans[t.plan].name} ${if l.state is .Unknown { "?" } else { headroom.left_text(l.used) }} left",
-                level, (l.used * 10.0).to_i64().to_u32()
+                "${now.plans[spot.plan].name} $left left",
+                level, (limit.used * 10.0).to_i64().to_u32()
             )
         }
         _ => (if s.is_first_start() { "Set up" } else { "" }, UNKNOWN, 0u32)
     }
-    let now = "$title/$level/$used"
-    if now == shown { return }
-    if Mac.tray(title, level, used) == 1 { shown = now }
+    let said = "$title/$level/$used"
+    if said == shown { return }
+    if Mac.tray(title, level, used) == 1 { shown = said }
 }
 
 /// Takes in what someone did in the toolbar, the menus and the settings window, and what the server
@@ -41,15 +47,18 @@ priv fn take_in(mut s: State, news: std.sync.Channel<News>) -> bool needs { Mac 
     let heard = false
     loop {
         let line: [u8; 128] = [0; 128]
-        let n = Mac.action(mut line)
-        if n == 0 { break }
-        let msg = s.read(std.text.from_utf8_lossy(line[0..n])) ?? continue
+        let length = Mac.action(mut line)
+        if length == 0 { break }
+        let msg = s.read(std.text.from_utf8_lossy(line[0..length])) ?? continue
         let cmds = ui.Cmds.new<Msg>()
         State.on(mut s, move msg, mut cmds)
         heard = true
     }
     loop {
-        match news.try_recv() { .Ok(n) => { s.hear(move n); heard = true }, .Err(_) => return heard }
+        match news.try_recv() {
+            .Ok(said) => { s.hear(move said); heard = true }
+            .Err(_) => return heard
+        }
     }
 }
 
@@ -58,7 +67,8 @@ priv const SAME_CLICK: u64 = 300_000_000
 
 /// Opens and closes the panel and the window, after clicks that Blood doesn't see. `closed_at`
 /// is when the panel last closed. Says whether anything changed.
-priv fn take_clicks(mut s: State, mut closed_at: Option<u64>, events: u32, x: f32, y: f32) -> bool needs { std.sys.Clock } {
+priv fn take_clicks(mut s: State, mut closed_at: Option<u64>, events: u32, x: f32, y: f32) -> bool
+    needs { std.sys.Clock } {
     let changed = false
     if events & CLICKED != 0 {
         // A click on the item can first count as one outside the panel, which has then just closed.
@@ -76,23 +86,25 @@ priv fn take_clicks(mut s: State, mut closed_at: Option<u64>, events: u32, x: f3
 }
 
 /// The clipboard's text, if it can be a Go key.
-priv fn key_from_clipboard(mut r: ui.app.Runner<Win, Msg>) -> Option<str> needs { ui.WindowHost } {
+priv fn key_from_clipboard(mut runner: ui.app.Runner<Win, Msg>) -> Option<str> needs { ui.WindowHost } {
     let text: Option<str> = .None
-    let _ = r.with_window(.Main, { mut w => text = w.clipboard_read() })
+    let _ = runner.with_window(.Main, { mut w => text = w.clipboard_read() })
     let key = (text ?? "").trim()
     if headroom.can_be_go_key(key) { .Some(key.clone()) } else { .None }
 }
 
 /// Carries out what only the Mac can do. Says whether that changed what is on screen.
-priv fn run_errands(mut s: State, mut r: ui.app.Runner<Win, Msg>) -> bool needs { ui.WindowHost, Mac } {
+priv fn run_errands(mut s: State, mut runner: ui.app.Runner<Win, Msg>) -> bool needs { ui.WindowHost, Mac } {
     let changed = false
-    for e in std.mem.replace(mut s.errands, []) {
-        match e {
+    for errand in std.mem.replace(mut s.errands, []) {
+        match errand {
             .OpenSettings => Mac.open_settings()
             .OpenAlertSettings => Mac.open_notes()
-            .Copy { text } => { let _ = r.with_window(.Main, { mut w => let _ = w.clipboard_write(text) }) }
+            .Copy { text } => {
+                let _ = runner.with_window(.Main, { mut w => let _ = w.clipboard_write(text) })
+            }
             .PasteKey => {
-                match key_from_clipboard(mut r) {
+                match key_from_clipboard(mut runner) {
                     .Some(key) => s.asks.push(.Key { key: key.clone() })
                     .None => s.say("Copy your Go key first")
                 }
