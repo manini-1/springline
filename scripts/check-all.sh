@@ -8,6 +8,9 @@
 set -u
 cd "$(dirname "$0")/.."
 export PATH=$HOME/.blood/bin:$PATH
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 14))' 2>/dev/null || {
+    echo "The checks need Python 3.14 or newer as python3. Here it is: $(python3 --version 2>&1)"; exit 1
+}
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 wrong=0
 # The app in build/ and its server, if someone is using them now.
