@@ -122,8 +122,8 @@ priv fn answer(
 
 priv fn usage_answer(req: http.Request, now: i64) -> http.Response
     needs { sql.Db, std.sys.Clock } fails { sql.Error, Refused } {
-    let from = query_number(req, "from", now - 7 * 86_400)?
-    let to = std.num.min(query_number(req, "to", now + 1)?, now + 86_400)
+    let from = query_number(req, "from", now - 7 * headroom.DAY)?
+    let to = std.num.min(query_number(req, "to", now + 1)?, now + headroom.DAY)
     let z = headroom.client.local_zone(now)
     // From 0 means everything there is.
     if from <= 0 { from = z.day_start(z.day(std.num.min(Store.first_reply()? ?? to - 1, to - 1))) }
@@ -135,8 +135,8 @@ priv fn usage_answer(req: http.Request, now: i64) -> http.Response
     let bucket = if asked == "auto" { headroom.period_for(z.day(to - 1) - z.day(from) + 1) } else {
         headroom.Period.from_id(asked) ?? fail Refused { why: "bucket is hour, day, week, month or auto" }
     }
-    if bucket == .Day && to - from > 400 * 86_400 { fail Refused { why: "Days go back 400 days at most" } }
-    if bucket == .Hour && to - from > 40 * 86_400 { fail Refused { why: "Hours go back 40 days at most" } }
+    if bucket == .Day && to - from > 400 * headroom.DAY { fail Refused { why: "Days go back 400 days at most" } }
+    if bucket == .Hour && to - from > 40 * headroom.DAY { fail Refused { why: "Hours go back 40 days at most" } }
     http.Response.json(200, Store.usage(from, to, by, bucket, z)?)
 }
 
@@ -230,11 +230,12 @@ priv fn patch_source(
     if p.enabled.is_none() && p.key.is_none() { fail Refused { why: "Send enabled, key or both" } }
     if p.key.is_some() && id != .OpenCode { fail Refused { why: "Only OpenCode Go takes a key" } }
     // The key first, because Keychain can refuse it. Then nothing has changed.
-    if p.key is .Some(key) {
-        if !Keychain.put_go_key(key.trim()) {
+    if p.key is .Some(given) {
+        let key: Option<str> = if given.trim() == "" { .None } else { .Some(given.trim()) }
+        if !Keychain.put_go_key(key) {
             return http.Response.error_json(500, "keychain", "Keychain didn't take the key")
         }
-        std.sync.Shared.with_mutex(wanted, { mut w => w.go_key = key.trim() })
+        std.sync.Shared.with_mutex(wanted, { mut w => w.go_key = key })
     }
     if p.enabled is .Some(on) { Store.set_enabled(id, on)? }
     read_switches(wanted)?
@@ -244,15 +245,10 @@ priv fn patch_source(
 
 /// Copies the switches to the collector's side and asks it to look again.
 priv fn read_switches(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) needs { sql.Db } fails { sql.Error } {
-    let claude = Store.enabled(.Claude)?
-    let codex = Store.enabled(.Codex)?
-    let go = Store.enabled(.OpenCode)?
-    let agy = Store.enabled(.Antigravity)?
+    let on: Vec<headroom.Agent> = []
+    for agent in headroom.AGENTS { if Store.enabled(agent)? { on.push(agent) } }
     std.sync.Shared.with_mutex(wanted, { mut w =>
-        w.claude = claude
-        w.codex = codex
-        w.go = go
-        w.agy = agy
+        w.on = on
         w.refreshes += 1
     })
 }
@@ -282,7 +278,7 @@ priv fn source_infos(places: Places, wanted: std.sync.Shared<std.sync.Mutex<Want
             tokens: if s.last_tokens is .None { .None } else { .Local }
             error: "${s.error} ${s.token_error} ${odd_replies(s.odd)} ${if s.enabled { waits } else { "" }}".trim().clone()
             first: s.first_tokens, left: s.files_left, sealed: s.sealed
-            has_key: s.agent()? == .OpenCode && w.go_key != ""
+            has_key: s.agent()? == .OpenCode && w.go_key.is_some()
         })
     }
     out

@@ -11,7 +11,7 @@ priv fn due_alerts(n: headroom.Now, s: headroom.Settings, z: headroom.Zone) -> V
             let end = l.resets_at ?? continue
             let name = "${n.name(headroom.Spot { plan: p, limit: i })} ${headroom.kind_text(l.kind).lower()}"
             if l.used >= 100.0 && end <= n.at {
-                if s.alert_back && n.at - end < 6 * 3_600 && Store.first_alert(l.id, end, "back")? {
+                if s.alert_back && n.at - end < 6 * headroom.HOUR && Store.first_alert(l.id, end, "back")? {
                     out.push(headroom.Alert {
                         title: "$name limit is open again"
                         body: "It reset ${headroom.on_text(z, end, n.at)}."

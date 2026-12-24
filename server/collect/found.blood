@@ -1,6 +1,6 @@
-/// Runs beside the server on two threads, because asking Codex takes seconds and a first look
-/// through every session file takes minutes. Neither touches the database: everything they
-/// find goes through a channel to the thread that does.
+/// What the two collecting threads and the server tell each other. The threads are apart because asking
+/// Codex takes seconds and a first look through every session file takes minutes. Neither touches the
+/// database: everything they find goes through a channel to the thread that does.
 namespace headroom.server
 
 priv enum Found {
@@ -9,23 +9,29 @@ priv enum Found {
     Replies { source: headroom.Agent, usages: Vec<headroom.Usage>, cursor: CursorRow }
     /// Why the limits couldn't be read.
     Trouble { source: headroom.Agent, text: str }
-    /// Why some tokens couldn't be read, or nothing once they can.
-    TokenTrouble { source: headroom.Agent, text: str }
-    /// How many older files a source still has to read, and how many are encrypted.
-    Past { source: headroom.Agent, left: i64, sealed: i64 }
+    /// What a look through an agent's files came to, when that has changed.
+    Looked { source: headroom.Agent, look: Look }
     /// Everything was asked once, as someone wished.
     Asked
 }
 
+/// What one look through an agent's files came to.
+@derive(Eq, Show) priv struct Look {
+    /// How many files, or parts of the past, are still to be read.
+    left: i64 = 0
+    /// How many files are encrypted.
+    sealed: i64 = 0
+    /// What couldn't be read, in words. Empty when everything could.
+    missing: str = ""
+}
+
 /// What the server wants collected. The server changes it when a source is switched.
 priv struct Wanted {
-    pub claude: bool = false
-    pub codex: bool = false
-    pub go: bool = false
-    pub agy: bool = false
+    /// The agents that are switched on.
+    pub on: Vec<headroom.Agent> = []
     /// From Keychain, which is read once, when the server starts.
-    pub go_key: str = ""
-    /// Counts the times someone asked for fresh figures.
+    pub go_key: Option<str> = .None
+    /// Counts the times the files should be looked through at once: after a press or a switch.
     pub refreshes: u64 = 0
     /// Counts the presses of the Refresh button, the only thing that makes `agy` run.
     pub presses: u64 = 0
@@ -40,4 +46,14 @@ priv struct Wanted {
 /// A copy of what is wanted right now.
 priv fn current_wishes(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> Wanted {
     std.sync.Shared.with_mutex(wanted, { mut w => w.clone() })
+}
+
+/// Whether an agent can be asked for its limits. OpenCode's maker wants a key.
+priv fn can_ask(wishes: Wanted, agent: headroom.Agent) -> bool {
+    wishes.on.contains(agent) && (agent != .OpenCode || wishes.go_key.is_some())
+}
+
+/// Whether `seconds` have passed since `last`, or it never happened.
+priv fn has_passed(seconds: i64, last: Option<i64>, now: i64) -> bool {
+    match last { .Some(at) => now - at >= seconds, .None => true }
 }

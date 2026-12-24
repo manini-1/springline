@@ -75,8 +75,19 @@ priv struct AgyNotes {
     models: Map<i64, str>
 }
 
-/// Reads the conversations that changed, newest first, and says how many its turn left over.
-priv fn read_agy(p: Places, mut cursors: Map<str, CursorRow>, mut notes: AgyNotes, out: std.sync.Channel<Found>) -> i64
+/// Reads the conversations that changed, newest first, as far as its turn goes.
+priv fn read_agy(
+    p: Places, mut cursors: Map<str, CursorRow>, mut notes: AgyNotes, out: std.sync.Channel<Found>
+) -> Look needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    let left = read_conversations(p, mut cursors, mut notes, out)
+    let missing = trouble(notes.strange.len(), "Antigravity conversation", "Antigravity conversations")
+    Look { left, sealed: notes.sealed, missing }
+}
+
+/// Says how many its turn left over.
+priv fn read_conversations(
+    p: Places, mut cursors: Map<str, CursorRow>, mut notes: AgyNotes, out: std.sync.Channel<Found>
+) -> i64
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
     let files: Vec<(str, str, i64)> = []
     let sealed: i64 = 0

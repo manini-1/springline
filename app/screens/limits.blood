@@ -13,10 +13,10 @@ priv fn read_when(s: State, p: headroom.NowPlan) -> str {
 /// come when an agent is used or someone presses Refresh.
 priv fn is_stale(s: State, p: headroom.NowPlan) -> bool {
     let age = s.at - (p.read_at ?? s.at)
-    let wait: i64 = if !p.was_asked() || p.id == .Antigravity { 24 * 3_600 } else if p.id == .Claude {
-        1_500
+    let wait: i64 = if !p.was_asked() || p.id == .Antigravity { headroom.DAY } else if p.id == .Claude {
+        25 * headroom.MINUTE
     } else {
-        600
+        10 * headroom.MINUTE
     }
     !s.up() || age > wait
 }

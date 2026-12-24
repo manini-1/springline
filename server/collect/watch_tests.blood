@@ -1,0 +1,66 @@
+namespace headroom.server
+
+/// Asks once more and gives the turn after that.
+priv fn asked(agent: headroom.Agent, turn: Turn, answered: bool) -> Turn {
+    next_turn(agent, turn, answered, false, T)
+}
+
+test "an agent that wasn't asked yet is due, except Antigravity" {
+    for agent in headroom.AGENTS {
+        assert is_due(agent, first_turn(agent), false, T) == (agent != .Antigravity)
+    }
+}
+
+test "an agent rests between two questions" {
+    let turn = asked(.Codex, first_turn(.Codex), true)
+    assert !is_due(.Codex, turn, false, T + 119)
+    assert is_due(.Codex, turn, false, T + 120)
+}
+
+test "a press asks at once" {
+    let turn = asked(.Claude, first_turn(.Claude), true)
+    assert !is_due(.Claude, turn, false, T + 1)
+    assert is_due(.Claude, turn, true, T + 1)
+}
+
+test "Claude Code rests twice as long after each time without an answer, up to an hour" {
+    let turn = first_turn(.Claude)
+    let rests: Vec<i64> = []
+    for _ in 0..4 { turn = asked(.Claude, turn, false); rests.push(turn.rest) }
+    assert rests == [1_200, 2_400, 3_600, 3_600]
+    assert asked(.Claude, turn, true).rest == 600
+    assert next_turn(.Claude, turn, false, true, T).rest == 1_200
+}
+
+test "only a press asks Antigravity, and never twice within a minute" {
+    let turn = first_turn(.Antigravity)
+    assert is_due(.Antigravity, turn, true, T)
+    turn = next_turn(.Antigravity, turn, false, true, T)
+    assert !is_due(.Antigravity, turn, true, T + 59)
+    assert !is_due(.Antigravity, turn, false, T + 9_000)
+    assert is_due(.Antigravity, turn, true, T + 60)
+}
+
+test "OpenCode is only asked with a key" {
+    let wishes = Wanted { on: [.OpenCode, .Codex] }
+    assert can_ask(wishes, .Codex)
+    assert !can_ask(wishes, .Claude)
+    assert !can_ask(wishes, .OpenCode)
+    wishes.go_key = .Some("k")
+    assert can_ask(wishes, .OpenCode)
+}
+
+priv fn row(at: i64) -> headroom.OpenCodeRow { headroom.OpenCodeRow { id: "m$at", session: "s", at } }
+
+test "OpenCode's last two hours are read again, and a time that can't be right moves nothing" {
+    let before = CursorRow { path: NEW_TABLE.clone(), offset: T - 10 * headroom.HOUR, strange: 2 }
+    let after = next_position(before, [row(T - 5 * headroom.HOUR), row(T), row(T * 1_000)], [])
+    assert after.offset == T - 2 * headroom.HOUR
+    assert next_position(before, [], []).offset == before.offset
+}
+
+test "an OpenCode reply that can't be read counts for good once it isn't read again" {
+    let before = CursorRow { path: NEW_TABLE.clone(), offset: T - 10 * headroom.HOUR, strange: 2 }
+    let old = T - 5 * headroom.HOUR
+    assert next_position(before, [row(old), row(T)], [old, T]).strange == 3
+}

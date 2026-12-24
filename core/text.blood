@@ -1,9 +1,6 @@
 /// Times, dates and numbers in words. English for now.
 namespace headroom
 
-priv const HOUR: i64 = 3_600
-priv const DAY_S: i64 = 86_400
-
 pub fn time_text(z: Zone, at: i64) -> str {
     let t = z.local(at).time
     let h = t.hour.to_i64()
@@ -27,7 +24,7 @@ pub fn when_text(z: Zone, at: i64, now: i64) -> str {
     if days == 1 { return "tomorrow ${time_text(z, at)}" }
     if days == -1 { return "yesterday ${time_text(z, at)}" }
     if days > 1 && days < 7 {
-        if at - now > 6 * DAY_S { return weekday_text(z, at) }
+        if at - now > 6 * DAY { return weekday_text(z, at) }
         return "${weekday_text(z, at)} ${time_text(z, at)}"
     }
     date_text(z, at)
@@ -68,7 +65,7 @@ pub fn ago_text(seconds: i64) -> str {
     if seconds < 90 { return "$seconds seconds ago" }
     if seconds < 90 * 60 { return "${round_div(seconds, 60)} min ago" }
     if seconds < 36 * HOUR { return "${round_div(seconds, HOUR)} hours ago" }
-    "${round_div(seconds, DAY_S)} days ago"
+    "${round_div(seconds, DAY)} days ago"
 }
 
 /// `Dec 17, 2026`, for days that can be long ago.

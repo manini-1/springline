@@ -66,8 +66,8 @@ pub fn Store.usage(
         """.query_as<SumRow>()?
     let out = headroom.UsageReply { from, to, by, bucket }
     if bucket == .Hour {
-        let h = from - (from + z.offset(from)) % 3_600
-        while h < to { out.buckets.push(h); h += 3_600 }
+        let h = from - (from + z.offset(from)) % headroom.HOUR
+        while h < to { out.buckets.push(h); h += headroom.HOUR }
     } else {
         let d = headroom.first_day(z.day(from), bucket)
         while d <= z.day(to - 1) { out.buckets.push(z.day_start(d)); d = headroom.next_day(d, bucket) }

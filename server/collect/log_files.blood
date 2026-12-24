@@ -152,8 +152,17 @@ priv fn has(line: [u8], word: [u8]) -> bool { std.bytes.find(line, 0, line.len()
 /// should hold a reply and can't be read.
 priv enum Line { Reply { usage: headroom.Usage }, Other, Strange }
 
-/// Reads what is new in some folders, newest first, and says how many files its turn left over.
+/// Reads what is new in some folders, newest first, as far as its turn goes.
 priv fn read_new(
+    source: headroom.Agent, dirs: Vec<str>, mut cursors: Map<str, CursorRow>, mut gaps: Gaps,
+    out: std.sync.Channel<Found>
+) -> Look needs { std.sys.Fs, std.sys.Clock } {
+    let left = read_new_files(source, dirs, mut cursors, mut gaps, out)
+    Look { left, missing: gap_text(gaps, cursors, dirs, source.name()) }
+}
+
+/// Says how many files its turn left over.
+priv fn read_new_files(
     source: headroom.Agent, dirs: Vec<str>, mut cursors: Map<str, CursorRow>, mut gaps: Gaps,
     out: std.sync.Channel<Found>
 ) -> i64 needs { std.sys.Fs, std.sys.Clock } {

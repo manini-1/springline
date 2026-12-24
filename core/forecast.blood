@@ -15,8 +15,6 @@ priv struct Forecast {
     pub at_reset: Option<f64> = .None
 }
 
-priv const DAY: i64 = 86_400
-
 /// When a window opened. Calendar months have no fixed length, so the reset steps back a month.
 pub fn window_start(resets_at: i64, minutes: Option<i64>) -> i64 {
     if minutes is .Some(m) { return resets_at - m * 60 }

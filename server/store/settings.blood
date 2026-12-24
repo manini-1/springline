@@ -41,9 +41,12 @@ pub fn Store.first_alert(window: str, resets_at: i64, rule: str) -> bool
         """.exec()? > 0
 }
 
+/// A little longer than a month, the longest window that a plan has today.
+priv const KEPT: i64 = 40 * headroom.DAY
+
 /// Curves need the current window only, so older readings than 40 days go. Replies stay for good:
 /// the agents' files they came from can be gone by now.
 pub fn Store.prune(now: i64) needs { sql.Db } fails { sql.Error } {
-    let _ = sql"DELETE FROM limit_reading WHERE at < ${now - 40 * 86_400}".exec()?
-    let _ = sql"DELETE FROM alert_sent WHERE resets_at < ${(now - 40 * 86_400) / 600}".exec()?
+    let _ = sql"DELETE FROM limit_reading WHERE at < ${now - KEPT}".exec()?
+    let _ = sql"DELETE FROM alert_sent WHERE resets_at < ${(now - KEPT) / 600}".exec()?
 }

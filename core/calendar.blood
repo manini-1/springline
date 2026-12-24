@@ -1,5 +1,10 @@
 namespace headroom
 
+/// In seconds, like every time here.
+pub const MINUTE: i64 = 60
+pub const HOUR: i64 = 60 * MINUTE
+pub const DAY: i64 = 24 * HOUR
+
 /// The Mac's UTC offsets around now, so that text and day totals can be worked out without asking
 /// the clock again. Each span starts at `from` and holds until the next one.
 pub struct Zone { priv spans: Vec<Span> = [] }
@@ -11,7 +16,7 @@ pub fn Zone.fixed(offset: i64) -> Zone { Zone { spans: [Span { from: std.i64.MIN
 
 /// Looks three years back and 40 days ahead for clock changes and finds each one to the second.
 pub fn Zone.scan(now: i64, offset_at: i64 -> i64) -> Zone {
-    let step: i64 = 5 * 86_400
+    let step: i64 = 5 * DAY
     let at = now - 220 * step
     let last = offset_at(at)
     let z = Zone.fixed(last)
@@ -49,12 +54,12 @@ pub fn Zone.local(z: Zone, at: i64) -> std.time.DateTime {
 priv fn floor_div(a: i64, b: i64) -> i64 { if a >= 0 { a / b } else { (a - b + 1) / b } }
 
 /// The local day a time falls in, counted from 1970.
-pub fn Zone.day(z: Zone, at: i64) -> i64 { floor_div(at + z.offset(at), 86_400) }
+pub fn Zone.day(z: Zone, at: i64) -> i64 { floor_div(at + z.offset(at), DAY) }
 
 /// The moment a local day begins. A clock change at midnight is off by at most the change.
 pub fn Zone.day_start(z: Zone, day: i64) -> i64 {
-    let guess = day * 86_400 - z.offset(day * 86_400)
-    day * 86_400 - z.offset(guess)
+    let guess = day * DAY - z.offset(day * DAY)
+    day * DAY - z.offset(guess)
 }
 
 /// What one column of the token chart covers.
@@ -81,7 +86,7 @@ pub fn first_day(day: i64, period: Period) -> i64 {
     match period {
         .Week => day - (day + 3) % 7
         .Month => day - std.time.utc(std.time.Timestamp {
-            ns: day * 86_400_000_000_000
+            ns: day * DAY * 1_000_000_000
         }).date.day.to_i64() + 1
         .Hour | .Day => day
     }

@@ -1,149 +1,157 @@
-/// Two loops that decide when each agent is asked and when its files are read.
+/// Two loops that decide when each agent is asked for its limits and when its files are read.
 namespace headroom.server
 
-priv const CODEX_EVERY: i64 = 120
-priv const GO_EVERY: i64 = 120
-priv const CLAUDE_EVERY: i64 = 600
-/// The longest wait after Claude Code gave no limits several times.
-priv const CLAUDE_REST: i64 = 3_600
-/// `agy` runs at most this often, however often someone presses.
-priv const AGY_REST: i64 = 60
-priv const FILES_EVERY: i64 = 10
-
-/// What was last passed on about each source, so that only a change is.
-priv struct Told {
-    /// How many files are left to read, and how many are encrypted.
-    past: Map<headroom.Agent, (i64, i64)>
-    gaps: Map<headroom.Agent, str>
-}
-
-priv fn Told.nothing() -> Told { Told { past: Map.new(), gaps: Map.new() } }
-
-/// Passes on how much of a source's past is still to be read, when that has changed.
-priv fn tell_past(
-    mut told: Told, source: headroom.Agent, left: i64, sealed: i64, out: std.sync.Channel<Found>
-) {
-    if told.past.lookup(source) == .Some((left, sealed)) { return }
-    told.past.insert(source, (left, sealed))
-    let _ = out.send(.Past { source, left, sealed })
-}
-
-/// Passes on what is wrong with a source's tokens, when that has changed.
-priv fn tell_gap(mut told: Told, source: headroom.Agent, text: str, out: std.sync.Channel<Found>) {
-    if told.gaps.lookup(source) == .Some(text.clone()) { return }
-    told.gaps.insert(source, text.clone())
-    let _ = out.send(.TokenTrouble { source, text: text.clone() })
-}
-
-/// Asks each provider for its limits, until the server stops.
-priv fn watch_limits(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, out: std.sync.Channel<Found>)
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
-    let codex_at: i64 = 0
-    let go_at: i64 = 0
-    let claude_at: i64 = 0
-    let claude_wait = CLAUDE_EVERY
-    let agy_at: i64 = 0
-    let refreshes: u64 = 0
-    let presses: u64 = 0
-    while !out.is_closed() {
-        let w = current_wishes(wanted)
-        let pressed = w.presses != presses
-        presses = w.presses
-        if w.refreshes != refreshes { refreshes = w.refreshes; codex_at = 0; go_at = 0 }
-        if pressed || !w.claude { claude_at = 0; claude_wait = CLAUDE_EVERY }
-        if !w.codex { codex_at = 0 }
-        if !w.go || w.go_key == "" { go_at = 0 }
-        let now = headroom.client.seconds_now()
-        if w.codex && now - codex_at >= CODEX_EVERY {
-            codex_at = now
-            try {
-                let l = ask_codex(p, now)?
-                let _ = out.send(.Limits { source: .Codex, told: l })
-            } catch { Silent { text } => { let _ = out.send(.Trouble { source: .Codex, text }) } }
-        }
-        if w.go && w.go_key != "" && now - go_at >= GO_EVERY {
-            go_at = now
-            try {
-                let l = ask_go(w.go_key, now)?
-                let _ = out.send(.Limits { source: .OpenCode, told: l })
-            } catch { Silent { text } => { let _ = out.send(.Trouble { source: .OpenCode, text }) } }
-        }
-        if w.claude && now - claude_at >= claude_wait {
-            claude_at = now
-            try {
-                let s = ask_claude(p, now)?
-                claude_wait = CLAUDE_EVERY
-                let _ = out.send(.Limits { source: .Claude, told: s })
-            } catch { Silent { text } => {
-                // It may have asked too often. Each time without an answer doubles the wait.
-                claude_wait = std.num.min(claude_wait * 2, CLAUDE_REST)
-                let _ = out.send(.Trouble { source: .Claude, text })
-            } }
-        }
-        if pressed && w.agy && now - agy_at >= AGY_REST {
-            agy_at = now
-            try {
-                let r = ask_agy(p, now)?
-                let _ = out.send(.Limits { source: .Antigravity, told: r })
-            } catch { Silent { text } => { let _ = out.send(.Trouble { source: .Antigravity, text }) } }
-        }
-        if pressed { let _ = out.send(.Asked) }
-        std.tasks.sleep(std.time.millis(500)) catch { _ => return }
+/// How long an agent rests before it is asked again: usually, and at most. Claude Code may have been
+/// asked too often when it gives no answer, so each time without one doubles its rest.
+priv fn rests(agent: headroom.Agent) -> (i64, i64) {
+    match agent {
+        .Claude => (10 * headroom.MINUTE, headroom.HOUR)
+        .Codex | .OpenCode => (2 * headroom.MINUTE, 2 * headroom.MINUTE)
+        .Antigravity => (headroom.MINUTE, headroom.MINUTE)
     }
 }
 
-/// Reads replies from the agents' own files, until the server stops. Each source gets a short turn,
-/// so that one with gigabytes of history never keeps the others waiting.
-priv fn watch_files(
-    p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, known: Vec<CursorRow>,
-    out: std.sync.Channel<Found>
+/// When an agent was last asked, and how long it rests after that.
+@derive(Copy, Eq, Show) priv struct Turn { asked_at: Option<i64> = .None, rest: i64 }
+
+/// The turn of an agent that hasn't been asked yet.
+priv fn first_turn(agent: headroom.Agent) -> Turn { Turn { rest: rests(agent).0 } }
+
+/// Whether an agent should be asked now. `pressed` is a press of the Refresh button, which every agent
+/// follows at once. Antigravity follows nothing else, and never twice within a minute.
+priv fn is_due(agent: headroom.Agent, turn: Turn, pressed: bool, now: i64) -> bool {
+    let rested = has_passed(turn.rest, turn.asked_at, now)
+    if agent == .Antigravity { pressed && rested } else { pressed || rested }
+}
+
+/// The turn after an agent was asked.
+priv fn next_turn(agent: headroom.Agent, turn: Turn, answered: bool, pressed: bool, now: i64) -> Turn {
+    let (usual, longest) = rests(agent)
+    let rest = if pressed { usual } else { turn.rest }
+    Turn { asked_at: .Some(now), rest: if answered { usual } else { std.num.min(rest * 2, longest) } }
+}
+
+/// Asks an agent for its limits, in its own way.
+priv fn ask_agent(agent: headroom.Agent, places: Places, wishes: Wanted, now: i64) -> headroom.Status
+    needs { std.sys.Fs, std.sys.Process } fails { Silent } {
+    match agent {
+        .Claude => ask_claude(places, now)?
+        .Codex => ask_codex(places, now)?
+        .OpenCode => ask_go(wishes.go_key ?? fail Silent { text: "OpenCode Go needs a key" }, now)?
+        .Antigravity => ask_agy(places, now)?
+    }
+}
+
+/// Asks an agent for its limits, and passes on the answer or why there is none. Says whether there
+/// was one.
+priv fn pass_on_limits(
+    agent: headroom.Agent, places: Places, wishes: Wanted, now: i64, out: std.sync.Channel<Found>
+) -> bool needs { std.sys.Fs, std.sys.Process } {
+    let told = ask_agent(agent, places, wishes, now) catch { Silent { text } => {
+        let _ = out.send(.Trouble { source: agent, text })
+        return false
+    } }
+    let _ = out.send(.Limits { source: agent, told })
+    true
+}
+
+/// Asks the agents for their limits, until the server stops.
+priv fn watch_limits(
+    places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, out: std.sync.Channel<Found>
 ) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
+    let turns: Map<headroom.Agent, Turn> = Map.new()
+    let presses: u64 = 0
+    let go_key: Option<str> = .None
+    while !out.is_closed() {
+        let wishes = current_wishes(wanted)
+        let pressed = wishes.presses != presses
+        presses = wishes.presses
+        // A new key is tried at once.
+        if wishes.go_key != go_key { let _ = turns.remove(.OpenCode); go_key = wishes.go_key.clone() }
+        for agent in headroom.AGENTS {
+            if !can_ask(wishes, agent) {
+                // Once it's switched on again it is asked at once. Antigravity's minute still holds.
+                if agent != .Antigravity { let _ = turns.remove(agent) }
+                continue
+            }
+            let turn = turns.lookup(agent) ?? first_turn(agent)
+            let now = headroom.client.seconds_now()
+            if !is_due(agent, turn, pressed, now) { continue }
+            let answered = pass_on_limits(agent, places, wishes, now, out)
+            turns.insert(agent, next_turn(agent, turn, answered, pressed, now))
+        }
+        if pressed { let _ = out.send(.Asked) }
+        std.tasks.sleep(WISHES_EVERY) catch { _ => return }
+    }
+}
+
+/// How often the two loops look at what is wanted, so that a press or a switch works at once.
+priv const WISHES_EVERY: std.time.Duration = std.time.millis(500)
+
+priv const FILES_EVERY: i64 = 10
+
+/// What is remembered about the agents' files from one look to the next.
+priv struct Progress {
+    /// How far each file has been read, by its path.
+    cursors: Map<str, CursorRow>
+    claude: Gaps
+    codex: Gaps
+    agy: AgyNotes
+    /// What was last passed on about each agent, so that only a change is.
+    told: Map<headroom.Agent, Look>
+}
+
+priv fn read_from(known: Vec<CursorRow>) -> Progress {
     let cursors: Map<str, CursorRow> = Map.new()
     for c in known { cursors.insert(c.path.clone(), c.clone()) }
-    let at: i64 = 0
+    Progress {
+        cursors, claude: Gaps.none(), codex: Gaps.none(), told: Map.new()
+        agy: AgyNotes { strange: Map.new(), sealed: 0, models: Map.new() }
+    }
+}
+
+/// Reads what is new in one agent's files, for a short turn, and hands over the replies.
+priv fn look_through(
+    agent: headroom.Agent, places: Places, mut progress: Progress, out: std.sync.Channel<Found>
+) -> Look needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    match agent {
+        .Claude => read_new(.Claude, claude_dirs(places), mut progress.cursors, mut progress.claude, out)
+        .Codex => read_new(.Codex, codex_dirs(places), mut progress.cursors, mut progress.codex, out)
+        .OpenCode => read_new_opencode(places, mut progress.cursors, out)
+        .Antigravity => read_agy(places, mut progress.cursors, mut progress.agy, out)
+    }
+}
+
+/// Reads replies from the agents' own files, until the server stops. Each agent gets a short turn,
+/// so that one with gigabytes of history never keeps the others waiting.
+priv fn watch_files(
+    places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, known: Vec<CursorRow>,
+    out: std.sync.Channel<Found>
+) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
+    let progress = read_from(known)
+    let looked_at: Option<i64> = .None
     let refreshes: u64 = 0
-    let told = Told.nothing()
-    let notes = AgyNotes { strange: Map.new(), sealed: 0, models: Map.new() }
-    let claude_dirs = ["${p.home}/.claude/projects"].to_vec()
-    let codex_dirs = ["${p.home}/.codex/sessions", "${p.home}/.codex/archived_sessions"].to_vec()
-    let claude_gaps = Gaps.none()
-    let codex_gaps = Gaps.none()
     while !out.is_closed() {
-        let w = current_wishes(wanted)
-        // Switching a source counts as a refresh too, and clears what was told about it.
-        if w.refreshes != refreshes { at = 0; refreshes = w.refreshes; told = Told.nothing() }
-        if headroom.client.seconds_now() - at >= FILES_EVERY {
-            at = headroom.client.seconds_now()
-            let more = false
-            if w.go {
-                let left = read_new_opencode(p, mut cursors, mut told, out)
-                if left > 0 { more = true }
-                tell_past(mut told, .OpenCode, left, 0, out)
-            }
-            if w.codex {
-                let left = read_new(.Codex, codex_dirs, mut cursors, mut codex_gaps, out)
-                if left > 0 { more = true }
-                tell_past(mut told, .Codex, left, 0, out)
-                tell_gap(mut told, .Codex, gap_text(codex_gaps, cursors, codex_dirs, "Codex"), out)
-            }
-            if w.claude {
-                let left = read_new(.Claude, claude_dirs, mut cursors, mut claude_gaps, out)
-                if left > 0 { more = true }
-                tell_past(mut told, .Claude, left, 0, out)
-                tell_gap(mut told, .Claude, gap_text(claude_gaps, cursors, claude_dirs, "Claude Code"), out)
-            }
-            if w.agy {
-                let left = read_agy(p, mut cursors, mut notes, out)
-                if left > 0 { more = true }
-                tell_past(mut told, .Antigravity, left, notes.sealed, out)
-                tell_gap(
-                    mut told, .Antigravity,
-                    trouble(notes.strange.len(), "Antigravity conversation", "Antigravity conversations"),
-                    out
-                )
-            }
-            if more { at = 0; continue }
+        let wishes = current_wishes(wanted)
+        // Switching an agent counts as a refresh too, and clears what was stored about it.
+        if wishes.refreshes != refreshes {
+            refreshes = wishes.refreshes
+            looked_at = .None
+            progress.told = Map.new()
         }
-        std.tasks.sleep(std.time.millis(500)) catch { _ => return }
+        let now = headroom.client.seconds_now()
+        if has_passed(FILES_EVERY, looked_at, now) {
+            looked_at = .Some(now)
+            for agent in wishes.on {
+                let look = look_through(agent, places, mut progress, out)
+                // There is more, so it goes on without a pause.
+                if look.left > 0 { looked_at = .None }
+                if progress.told.lookup(agent) == .Some(look.clone()) { continue }
+                progress.told.insert(agent, look.clone())
+                let _ = out.send(.Looked { source: agent, look })
+            }
+            if looked_at.is_none() { continue }
+        }
+        std.tasks.sleep(WISHES_EVERY) catch { _ => return }
     }
 }

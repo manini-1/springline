@@ -21,7 +21,7 @@ pub fn Store.put_reading(r: headroom.Reading) -> bool needs { sql.Db } fails { s
         FROM limit_window WHERE id = $id
         """.query_opt<Held>()?
     // Claude Code can answer with what it knew some minutes ago, when its status line has told more since.
-    if held is .Some(h) { if h.read_at > r.at && h.read_at - r.at < 3_600 { return false } }
+    if held is .Some(h) { if h.read_at > r.at && h.read_at - r.at < headroom.HOUR { return false } }
     let changed = match held {
         .None => true
         .Some(h) => h.used != r.used || !same_reset(h.resets_at, r.resets_at)
@@ -119,7 +119,7 @@ pub fn Store.now(at: i64) -> headroom.Now needs { sql.Db } fails { sql.Error } {
             p.limits.push(headroom.NowLimit {
                 id: w.id.clone(), kind: w.kind.clone(), pool: w.pool.clone(), used: w.used, state: f.state
                 read_at: w.read_at, starts_at: starts, resets_at: w.resets_at, dry_at: f.dry_at
-                at_reset: f.at_reset, elapsed: f.elapsed, points: curve(w.id, starts ?? at - 604_800)?
+                at_reset: f.at_reset, elapsed: f.elapsed, points: curve(w.id, starts ?? at - 7 * headroom.DAY)?
             })
         }
         out.plans.push(p)

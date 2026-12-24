@@ -63,7 +63,7 @@ pub fn parse_claude_usage(answer: std.json.Cursor, now: i64) -> Status fails { s
     let at = now
     if limits.opt_field("seven_day_breakdown")? is .Some(b) {
         if b.kind()? is .Object {
-            at = std.num.clamp(parse_time(b.str_or("as_of", "")?) ?? now, now - 3_600, now)
+            at = std.num.clamp(parse_time(b.str_or("as_of", "")?) ?? now, now - HOUR, now)
         }
     }
     if claude_share(limits, "five_hour", FIVE_HOURS, at)? is .Some(r) { out.add(r) }

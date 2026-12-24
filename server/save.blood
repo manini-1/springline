@@ -72,8 +72,11 @@ pub fn save(f: Found) -> bool needs { sql.Db } fails { sql.Error } {
             news
         }
         .Trouble { source, text } => { Store.set_error(source, text)?; true }
-        .TokenTrouble { source, text } => { Store.set_token_error(source, text)?; true }
-        .Past { source, left, sealed } => { Store.set_past(source, left, sealed)?; true }
+        .Looked { source, look } => {
+            Store.set_token_error(source, look.missing)?
+            Store.set_past(source, look.left, look.sealed)?
+            true
+        }
         .Asked => true
         .Replies { source, usages, cursor } => {
             sql.tx_write({ mut tx: sql.Tx =>

@@ -63,7 +63,7 @@ priv fn read_opencode(p: Places, after: i64) -> Result<Vec<headroom.OpenCodeRow>
         FROM session_message m LEFT JOIN session_v2 s ON s.id = m.session_id
         WHERE m.type = 'assistant' AND m.time_created >= ${after * 1000}
           AND json_extract(m.data, '$$.time.completed') IS NOT NULL AND $HAS_TOKENS
-        ORDER BY m.time_created LIMIT 4000;
+        ORDER BY m.time_created LIMIT $ROWS;
         """)
 }
 
@@ -110,57 +110,71 @@ priv fn replies_in(rows: Vec<headroom.OpenCodeRow>) -> (Vec<headroom.Usage>, Vec
     (out, strange)
 }
 
-/// Reads the replies since the last look, and says whether its turn left some over. Replies are read
-/// again for two hours, because a long one is saved when it starts.
+/// More rows than this are read in parts.
+priv const ROWS: u64 = 4000
+/// OpenCode saves a long reply when it starts, so replies are read again for this long.
+priv const STILL_CHANGING: i64 = 2 * headroom.HOUR
+
+/// Where the reading of OpenCode's two tables got is kept beside the positions of files.
+priv const NEW_TABLE: str = "opencode"
+priv const OLD_TABLE: str = "opencode older"
+
+/// Reads the replies since the last look, as far as its turn goes.
 priv fn read_new_opencode(
-    p: Places, mut cursors: Map<str, CursorRow>, mut told: Told, out: std.sync.Channel<Found>
-) -> i64 needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
-    if !is_installed(p, .OpenCode) { return 0 }
-    let key = "opencode"
+    places: Places, mut cursors: Map<str, CursorRow>, out: std.sync.Channel<Found>
+) -> Look needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    if !is_installed(places, .OpenCode) { return Look {} }
     let until = std.sys.Clock.now() + TURN
-    let cur = cursors.lookup(key) ?? CursorRow { path: key.clone() }
+    // Rows that can't be read and are looked at again. They only count for good after that.
+    let again: i64 = 0
     loop {
-        match read_opencode(p, cur.offset) {
-            .Err(text) => { tell_gap(mut told, .OpenCode, text, out); return 0 }
-            .Ok(rows) => {
-                let newest = cur.offset
-                // A time that can't be right must not move the position past everything.
-                for r in rows { if headroom.is_moment(r.at) { newest = std.num.max(newest, r.at) } }
-                let full = rows.len() == 4000 && newest > cur.offset
-                let (usages, strange) = replies_in(rows)
-                let next = CursorRow {
-                    path: key.clone()
-                    offset: if full { newest } else { std.num.max(cur.offset, newest - 7_200) }
-                    strange: cur.strange
-                }
-                // Rows from the next position on are read again, and only counted for good after that.
-                let again: i64 = 0
-                for at in strange { if at < next.offset { next.strange += 1 } else { again += 1 } }
-                if !rows.is_empty() { hand_over(.OpenCode, usages, cur, next, out) }
-                cursors.insert(key.clone(), next.clone())
-                let older = match cursors.get_view("opencode older") { .Some(o) => o.strange, .None => 0 }
-                tell_gap(
-                    mut told, .OpenCode,
-                    trouble((next.strange + again + older).to_u64(), "OpenCode reply", "OpenCode replies"),
-                    out
-                )
-                if !full { break }
-                cur = next
-                if std.sys.Clock.now() >= until || out.is_closed() { return 1 }
-            }
-        }
-    }
-    let older = "opencode older"
-    if !cursors.contains(older) {
-        let rows: Vec<headroom.OpenCodeRow> = match read_older_opencode(p) {
-            .Ok(rows) => rows.clone()
-            // Without that table there is nothing to read. Anything else may pass.
-            .Err(text) => if text == OTHER_FORM { [] } else { return 0 }
+        let before = cursors.lookup(NEW_TABLE) ?? CursorRow { path: NEW_TABLE.clone() }
+        let rows = match move read_opencode(places, before.offset) {
+            .Ok(rows) => move rows
+            .Err(text) => return Look { missing: text }
         }
         let (usages, strange) = replies_in(rows)
-        let done = CursorRow { path: older.clone(), offset: 1, strange: strange.len().to_i64() }
-        hand_over(.OpenCode, usages, CursorRow { path: older.clone() }, done, out)
-        cursors.insert(older.clone(), done)
+        let after = next_position(before, rows, strange)
+        again = strange.filter({ at => at >= after.offset }).len().to_i64()
+        if !rows.is_empty() { hand_over(.OpenCode, usages, before, after, out) }
+        let more = rows.len() == ROWS && after.offset > before.offset
+        cursors.insert(NEW_TABLE.clone(), after)
+        if !more { break }
+        if std.sys.Clock.now() >= until || out.is_closed() {
+            return Look { left: 1, missing: opencode_gaps(cursors, again) }
+        }
     }
-    0
+    if !cursors.contains(OLD_TABLE) { read_old_table(places, mut cursors, out) }
+    Look { missing: opencode_gaps(cursors, again) }
+}
+
+/// How far the reading got with some rows, and how many of the ones before that can't be read.
+priv fn next_position(before: CursorRow, rows: Vec<headroom.OpenCodeRow>, strange: Vec<i64>) -> CursorRow {
+    let newest = before.offset
+    // A time that can't be right must not move the position past everything.
+    for r in rows { if headroom.is_moment(r.at) { newest = std.num.max(newest, r.at) } }
+    let full = rows.len() == ROWS && newest > before.offset
+    let offset = if full { newest } else { std.num.max(before.offset, newest - STILL_CHANGING) }
+    let gone = strange.filter({ at => at < offset }).len().to_i64()
+    CursorRow { path: before.path.clone(), offset, strange: before.strange + gone }
+}
+
+/// The older table never changes, so it's read once.
+priv fn read_old_table(places: Places, mut cursors: Map<str, CursorRow>, out: std.sync.Channel<Found>)
+    needs { std.sys.Process } {
+    let rows: Vec<headroom.OpenCodeRow> = match move read_older_opencode(places) {
+        .Ok(rows) => move rows
+        // Without that table there is nothing to read. Anything else may pass.
+        .Err(text) => if text == OTHER_FORM { [] } else { return }
+    }
+    let (usages, strange) = replies_in(rows)
+    let done = CursorRow { path: OLD_TABLE.clone(), offset: 1, strange: strange.len().to_i64() }
+    hand_over(.OpenCode, usages, CursorRow { path: OLD_TABLE.clone() }, done, out)
+    cursors.insert(OLD_TABLE.clone(), done)
+}
+
+priv fn opencode_gaps(cursors: Map<str, CursorRow>, again: i64) -> str {
+    let n = again
+    for table in [NEW_TABLE, OLD_TABLE] { if cursors.get_view(table) is .Some(c) { n += c.strange } }
+    trouble(n.to_u64(), "OpenCode reply", "OpenCode replies")
 }
