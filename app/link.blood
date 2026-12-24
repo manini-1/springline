@@ -99,19 +99,28 @@ priv fn read_stream(s: headroom.client.Site, news: std.sync.Channel<News>) -> bo
     let (status, _, body) = http.OpenedResponse.into_parts(move opened)
     if status == 200 {
         send_news(news, .Up)
-        let held = ""
+        let held = std.bytes.Bytes.new()
         loop {
             let chunk = http.Client.read_body(mut body, 16_384) catch { _ => break }
             if chunk.done && chunk.data.is_empty() { break }
-            held.push(std.text.from_utf8_lossy(chunk.data))
-            loop {
-                let end = held.find("\n\n") catch { _ => break }
-                let event = held[0..end].clone()
-                held = held[end + 2..].clone()
+            for event in whole_events(mut held, chunk.data) {
                 if news_in(event) is .Some(n) { send_news(news, n.clone()) }
             }
         }
     }
     let _ = try http.Client.close_body(move body)
     status == 200
+}
+
+/// Adds what just arrived to `held`, and takes out the events that are whole by now. Only those become
+/// text, because what arrives can end in the middle of a character.
+priv fn whole_events(mut held: std.bytes.Bytes, arrived: [u8]) -> Vec<str> {
+    let events: Vec<str> = []
+    held.push_bytes(arrived)
+    loop {
+        let end = std.bytes.find(held.view_of(), 0, held.len(), "\n\n")
+        if end >= held.len() { return events }
+        events.push(std.text.from_utf8_lossy(held.view_of()[0..end]))
+        held.consume(end + 2)
+    }
 }

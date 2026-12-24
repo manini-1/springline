@@ -1,17 +1,15 @@
 /// Starting and ending the server that the app carries. One that already runs is used as it is.
 namespace headroom.app
 
-/// The folder a file lies in.
-priv fn folder_of(path: str) -> str {
-    let end: u64 = 0
-    for i in 0..path.len() { if path[i..i + 1] == "/" { end = i } }
-    path[0..end].clone()
+/// The server's program, which lies beside the app's own.
+priv fn server_beside(app: str) -> Option<str> {
+    let folder = std.path.parent(app) ?? return .None
+    .Some(std.path.join(folder, "headroom"))
 }
 
 /// Starts the server that lies beside this program, on its own, with its messages in a file.
 priv fn start_server(s: headroom.client.Site) needs { std.sys.Fs, std.sys.Process } {
-    let me = std.sys.Process.self_path() ?? return
-    let program = "${folder_of(me)}/headroom"
+    let program = server_beside(std.sys.Process.self_path() ?? return) ?? return
     if !(std.sys.Fs.exists(s.dir) ?? false) {
         let _ = try std.sys.Fs.create_dir_mode(s.dir, headroom.client.OWN_FOLDER)
     }

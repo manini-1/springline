@@ -42,3 +42,22 @@ test "events of the stream are understood, and unknown ones do no harm" {
     assert news_in("event: alert\ndata: {\"title\":\"a\",\"body\":\"b\"}") is .Some(.Alert { .. })
     assert news_in("event: alert\ndata: {") is .None && news_in(": still here") is .None
 }
+
+test "an event that arrives in pieces is read whole, also when a character is cut in two" {
+    let whole = std.bytes.of_str("event: alert\ndata: {\"title\":\"Zoë\",\"body\":\"…\"}\n\n")
+    for cut in 1..whole.len() {
+        let held = std.bytes.Bytes.new()
+        let events = whole_events(mut held, whole[0..cut])
+        for e in whole_events(mut held, whole[cut..]) { events.push(e.clone()) }
+        assert events.len() == 1
+        let .Some(.Alert { alert }) = news_in(events[0]) else { assert false; return }
+        assert alert.title == "Zoë"
+        assert alert.body == "…"
+    }
+}
+
+test "the server is found beside the app, also in a folder with an accent" {
+    assert server_beside("/Users/Zoë/Apps/Headroom.app/Contents/MacOS/headroom-app") == .Some(
+        "/Users/Zoë/Apps/Headroom.app/Contents/MacOS/headroom"
+    )
+}

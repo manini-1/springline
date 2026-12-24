@@ -9,6 +9,7 @@ test "windows are named by their length" {
 
 test "only the folder name of a path is kept" {
     assert folder_name("/Users/ada/work/storefront/") == "storefront"
+    assert folder_name("/Users/Zoë/Büro") == "Büro"
     assert folder_name("") == ""
 }
 
