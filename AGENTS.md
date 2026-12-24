@@ -16,7 +16,7 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - Text in the data file and in JSON never changes. `core/wire_tests.blood` pins it. A new column is a new migration.
 - Anything another program wrote goes through `core/bounds.blood` before arithmetic: overflow ends the program.
 - Lines stay under about 110 characters. Blood has no formatter.
-- See the real window with `scripts/sample-server.mjs` and `scripts/drive.sh`, never with someone's own numbers. Off-screen shots show no toolbar, sidebar or material.
+- See the real window with `scripts/sample-server.py` and `scripts/drive.sh`, never with someone's own numbers. Off-screen shots show no toolbar, sidebar or material.
 - Objective-C that Blood calls needs its own `@autoreleasepool`: its loop has none, so what is left over is never freed.
 - `scripts/drive.sh` keeps the app behind other windows. Set `HEADROOM_FRONT=1` only when the front itself is under test.
 - A row that listens with `v.on_input` gets a Tab stop and swallows clicks. For hover use `is_rested`.

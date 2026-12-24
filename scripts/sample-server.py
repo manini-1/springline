@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Stands in for the server with a made-up day, so that the real app can be looked at without
+anyone's own numbers.
+
+    scripts/sample-server.py FOLDER PORT ['{"out": true}']
+
+FOLDER is where the app looks for its token (HEADROOM_HOME). The last word is a pose, as in
+sample_day.py. Everything the app asks for is printed, which check-window.py looks at.
+"""
+import datetime, http.server, json, os, pathlib, sys, threading, time, urllib.parse
+
+from sample_day import sample_day
+
+POSE = json.loads(sys.argv[3]) if len(sys.argv) > 3 else {}
+DAY = sample_day(POSE, time.time())
+
+
+class Changes:
+    """Counts the changes, so that every open stream can wait for the next one."""
+
+    def __init__(self):
+        self.count = 0
+        self.news = threading.Condition()
+
+    def tell(self):
+        with self.news:
+            self.count += 1
+            self.news.notify_all()
+
+    def wait_after(self, seen):
+        with self.news:
+            self.news.wait_for(lambda: self.count != seen)
+            return self.count
+
+
+CHANGES = Changes()
+
+
+def usage(query):
+    start = int(query["from"][0])
+    days = 0
+    if start:
+        days = (datetime.date.today() - datetime.date.fromtimestamp(start)).days + 1
+    return sample_day({**POSE, "days": days, "by": query["by"][0]}, time.time())["usage"]
+
+
+def refresh():
+    """Looks busy for a second and a half. The limits stay as they are."""
+
+    def done():
+        DAY["now"]["asking"] = False
+        CHANGES.tell()
+
+    DAY["now"]["asking"] = True
+    CHANGES.tell()
+    threading.Timer(1.5, done).start()
+
+
+class Answers(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def answer(self):
+        body = self.rfile.read(int(self.headers.get("content-length", 0))).decode()
+        print(f"{self.command} {self.path} {body}".strip(), flush=True)
+        url = urllib.parse.urlsplit(self.path)
+        _, _, what, *rest = url.path.split("/") + [""]
+        id = rest[0]
+        if what == "now":
+            self.send(DAY["now"])
+        elif what == "usage":
+            self.send(usage(urllib.parse.parse_qs(url.query)))
+        elif what == "settings":
+            if self.command == "PUT":
+                DAY["settings"].update(json.loads(body))
+                CHANGES.tell()
+            self.send(DAY["settings"])
+        elif what == "sources":
+            for source in DAY["sources"]:
+                if source["id"] == id:
+                    source["enabled"] = json.loads(body)["enabled"]
+            self.send(DAY["sources"])
+        elif what == "connect":
+            text = '{\n  "statusLine": "headroom statusline"\n}\n'
+            self.send({"id": id, "file": "~/.agent/settings.json", "text": text})
+        elif what == "refresh":
+            refresh()
+            self.send(None, 204)
+        elif what == "stream":
+            self.stream()
+        else:
+            self.send(None, 404)
+
+    do_GET = do_POST = do_PUT = do_PATCH = answer
+
+    def send(self, value, status=200):
+        body = b"" if value is None else json.dumps(value).encode()
+        self.send_response(status)
+        self.send_header("content-type", "application/json")
+        if status != 204:
+            self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def stream(self):
+        """Tells the app about each change for as long as it listens."""
+        self.close_connection = True
+        self.send_response(200)
+        self.send_header("content-type", "text/event-stream")
+        self.send_header("connection", "close")
+        self.end_headers()
+        seen = CHANGES.count
+        try:
+            self.wfile.write(b": hello\n\n")
+            while True:
+                seen = CHANGES.wait_after(seen)
+                self.wfile.write(b"event: changed\ndata: {}\n\n")
+        except OSError:
+            pass  # The app has gone.
+
+    def log_message(self, *_):
+        pass
+
+
+def main():
+    folder, port = pathlib.Path(sys.argv[1]), int(sys.argv[2])
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Answers)
+    # Written last: who waits for the token can ask at once.
+    token = os.open(folder / "client-token", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(token, "w") as file:
+        file.write("sample")
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

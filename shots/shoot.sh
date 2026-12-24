@@ -6,7 +6,7 @@ bin=$1 out=$2
 shift 2
 mkdir -p "$out"
 shot() { # NAME POSE [W H]
-  node sample.mjs "$2" > "$out/$1.json" && "$bin" "$out/$1.json" "$out/$1.png" "${3:-1060}" "${4:-740}" || echo "failed: $1"
+  python3 ../scripts/sample_day.py "$2" > "$out/$1.json" && "$bin" "$out/$1.json" "$out/$1.png" "${3:-1060}" "${4:-740}" || echo "failed: $1"
   rm -f "$out/$1.json"
 }
 all='limits {}

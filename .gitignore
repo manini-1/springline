@@ -8,3 +8,6 @@
 *.obj
 
 build/
+
+# Python
+__pycache__/

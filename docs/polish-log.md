@@ -1,7 +1,7 @@
 # Making Headroom a Mac app
 
 Compared with Apple's Human Interface Guidelines and with a small SwiftUI window of the same content,
-measured on macOS 27.3. Pictures come from the real window on made-up data (`scripts/sample-server.mjs`,
+measured on macOS 27.3. Pictures come from the real window on made-up data (`scripts/sample-server.py`,
 `scripts/drive.sh`), with a plain window of our own behind it.
 
 ## Scores, 0 to 5

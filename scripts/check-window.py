@@ -3,7 +3,7 @@
 
     python3 scripts/check-window.py [build/next/Headroom.app]
 
-The app runs on a made-up day from sample-server.mjs, behind other windows and without taking the
+The app runs on a made-up day from sample-server.py, behind other windows and without taking the
 keyboard. A second menu bar item shows for the few seconds that it takes. The app in build/ and its
 server stay as they are.
 """
@@ -105,7 +105,7 @@ def main():
         log = pathlib.Path(d) / "asked.log"
         with log.open("w") as out:
             server = subprocess.Popen(
-                ["node", "scripts/sample-server.mjs", d, str(port)], cwd=ROOT, stdout=out,
+                [sys.executable, "scripts/sample-server.py", d, str(port)], cwd=ROOT, stdout=out,
             )
         until((pathlib.Path(d) / "client-token").exists)
         env = {**os.environ, "APP": str(APP)}

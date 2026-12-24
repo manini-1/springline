@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""A made-up day in the server's own format, for the pictures and for sample-server.py.
+
+    scripts/sample_day.py '{"screen": "tokens", "days": 30}' > pose.json
+
+A pose says what shots/main.blood should draw. These keys change the day itself:
+
+    days     1, 7, 30, or 0 for the whole history
+    by       "agent", "model" or "project"
+    out      Codex has used up its 5-hour limit
+    asking   limits are being asked for, and Antigravity gave none
+    down     the server stopped answering a while ago
+    first    the app opens for the first time
+    reading  the agents' files aren't read to the end yet
+    long     names that are longer than usual
+"""
+import datetime, json, math, sys
+
+# These only change the day. The rest of a pose is passed on to the picture.
+DAY_ONLY = ("first", "out", "asking", "reading", "long")
+
+NAMES = {
+    "agent": ["claude", "codex", "go", "agy"],
+    "model": ["Claude Opus", "GPT", "Open models", "Gemini", "Claude Sonnet"],
+    "project": ["storefront", "mobile-app", "billing-api", "scripts"],
+}
+# How many tokens of each kind a reply of size 1 has.
+KINDS = {"fresh": 62_000, "output": 31_000, "cache_write": 88_000, "cache_read": 1_350_000}
+
+
+class Dice:
+    """Numbers from 0 to 1 that look random and are the same in every run, so that pictures are too."""
+
+    def __init__(self, seed):
+        self.seed = seed
+
+    def roll(self):
+        self.seed = self.seed * 16_807 % 2_147_483_647
+        return self.seed / 2_147_483_647
+
+
+class Clock:
+    """The day is 23 December 2026, 14:20. With `around`, all of it moves to lie around that time."""
+
+    def __init__(self, around=None):
+        self.today = datetime.date.fromtimestamp(around) if around else datetime.date(2026, 12, 23)
+        written = self.time(23, 14, 20)
+        self.now = int(around) if around else written
+        self.shift = self.now - written
+
+    def time(self, day, hour=0, minute=0, month=12, year=2026):
+        """A local time, moved by whole days. A day or month past the end counts on into the next."""
+        month += self.today.month - 12
+        years, month = divmod(month - 1, 12)
+        first = datetime.datetime(year + self.today.year - 2026 + years, month + 1, 1, hour, minute)
+        return int((first + datetime.timedelta(days=day + self.today.day - 23 - 1)).timestamp())
+
+    def window(self, *when):
+        """A time that keeps its distance from now, for when a limit starts and resets."""
+        return self.time(*when) + self.shift
+
+
+def rounded(x):
+    return math.floor(x + 0.5)
+
+
+def plans(pose, clock):
+    """Each plan with its limits: kind, start, reset, percent used, and the pool where there are two."""
+    at, now = clock.window, clock.now
+    all_plans = [
+        plan("codex", "Codex", "ChatGPT Plus", now - 40, [
+            ("five_hour", at(23, 12), at(23, 17), 100 if pose.get("out") else 82, ""),
+            ("weekly", at(21, 10), at(28, 10), 30 if pose.get("out") else 27, ""),
+        ]),
+        plan("claude", "Claude", "Max", now - 240, [
+            ("five_hour", at(23, 11), at(23, 16), 38, ""),
+            ("weekly", at(18, 9), at(25, 9), 61, ""),
+        ]),
+        plan("go", "OpenCode Go", "", now - 120, [
+            ("five_hour", at(23, 13, 5), at(23, 18, 5), 12, ""),
+            ("weekly", at(21, 2), at(28, 2), 30, ""),
+            ("monthly", at(6), at(6, 0, 0, 1, 2027), 41, ""),
+        ]),
+        plan("agy", "Antigravity", "Google AI Pro", now - 540, [
+            ("five_hour", at(23, 12, 40), at(23, 17, 40), 24, "gemini"),
+            ("weekly", at(20, 8), at(27, 8), 35, "gemini"),
+            ("five_hour", at(23, 13, 30), at(23, 18, 30), 15, "3p"),
+            ("weekly", at(20, 8), at(27, 8), 41, "3p"),
+        ]),
+    ]
+    _, _, go, agy = all_plans
+    if pose.get("long"):
+        go["name"], go["plan"] = "OpenCode Go for Teams", "Business plan with extra usage"
+        agy["plan"] = "Google AI Ultra for Business"
+    if pose.get("asking"):
+        agy["limits"], agy["error"] = [], "agy isn't signed in. Run agy in a terminal to sign in"
+    for p in all_plans:
+        if pose.get("down"):
+            p["read_at"] = at(23, 13, 52)
+        p["limits"] = [limit(p, now, *told) for told in p["limits"]]
+    return all_plans
+
+
+def plan(id, name, kind, read_at, limits):
+    return {
+        "id": id, "name": name, "plan": kind, "origin": "asked", "read_at": read_at, "error": "",
+        "limits": limits,
+    }
+
+
+def limit(plan, now, kind, starts_at, resets_at, used, pool):
+    """One limit, with the forecast that the server would make and a line that climbs to `used`."""
+    past = now - starts_at
+    elapsed = past / (resets_at - starts_at)
+    dry_at = None
+    if used < 100 and elapsed >= 0.1:
+        dry_at = starts_at + past * 100 / used
+        if dry_at >= resets_at:
+            dry_at = None
+    dice = Dice(len(plan["id"]) * 97 + used)
+    climbed = [0]
+    for _ in range(14):
+        climbed.append(climbed[-1] + 0.25 + dice.roll() * 1.5)
+    return {
+        "id": f"{plan['id']}.{pool}.{kind}", "kind": kind, "pool": pool, "used": used,
+        "state": "Out" if used >= 100 else "Low" if dry_at or used >= 95 else "Fine",
+        "read_at": plan["read_at"], "starts_at": starts_at, "resets_at": resets_at,
+        "dry_at": rounded(dry_at) if dry_at else None,
+        "at_reset": None if used >= 100 or dry_at else used / elapsed, "elapsed": elapsed,
+        "points": [
+            {"at": rounded(starts_at + past * i / 14), "used": c / climbed[-1] * used}
+            for i, c in enumerate(climbed)
+        ],
+    }
+
+
+def replies(clock):
+    """The tokens of 30 days, as (days ago, hour, where they count in each group, tokens by kind)."""
+    dice = Dice(7)
+    for ago in range(29, -1, -1):
+        weekday = datetime.date.fromtimestamp(clock.time(23 - ago)).weekday()
+        busy = {4: 0.25, 5: 0.6}.get(weekday, 1)
+        for hour in range(8, 15 if ago == 0 else 24):
+            for agent, often in enumerate([0.82, 0.5, 0.3, 0.28]):
+                if dice.roll() > often * busy + 0.08:
+                    continue
+                size = [1.5, 1.15, 0.8, 0.65][agent] * (0.35 + dice.roll() * 1.3) * (1.25 if ago < 9 else 1)
+                # Claude and Antigravity use Claude Sonnet now and then.
+                model = agent
+                if agent == 0 and dice.roll() >= 0.62 or agent == 3 and dice.roll() >= 0.8:
+                    model = 4
+                r = dice.roll()
+                project = 0 if r < 0.42 else 1 if r < 0.72 else 2 if r < 0.92 else 3
+                places = {"agent": agent, "model": model, "project": project}
+                yield ago, hour, places, {kind: size * n for kind, n in KINDS.items()}
+
+
+def weeks(count, groups):
+    """The tokens of the whole history, as (week, which name, tokens by kind)."""
+    dice = Dice(1_026_369_827)
+    for week in range(count):
+        for i in range(groups):
+            # Not every name was there from the start.
+            if week >= [26, 7, 0, 23, 12][i]:
+                size = (0.3 + dice.roll()) * [30, 24, 12, 8, 10][i]
+                yield week, i, {kind: size * n for kind, n in KINDS.items()}
+
+
+def usage(pose, clock):
+    days, by = pose["days"], pose["by"]
+    names = list(NAMES[by])
+    if pose.get("long") and by == "project":
+        names[0] = "customer-storefront-checkout-experiments-2026"
+    if pose.get("long") and by == "model":
+        names[2] = "Open models through a self-hosted gateway"
+
+    if days == 0:
+        bucket, count = "week", 54
+        starts = [clock.time(21 - 7 * (count - 1 - i)) for i in range(count)]
+        used = weeks(count, len(names))
+    elif days == 1:
+        bucket, count = "hour", 15
+        starts = [clock.time(23, i) for i in range(count)]
+        used = ((hour, places[by], sum) for ago, hour, places, sum in replies(clock) if ago == 0)
+    else:
+        bucket, count = "day", days
+        starts = [clock.time(23 - (count - 1 - i)) for i in range(count)]
+        used = (
+            (count - 1 - ago, places[by], sum) for ago, _, places, sum in replies(clock) if ago < count
+        )
+
+    cells = [[dict.fromkeys(KINDS, 0) for _ in starts] for _ in names]
+    sums = [dict.fromkeys(KINDS, 0) for _ in names]
+    for column, group, tokens in used:
+        for kind, n in tokens.items():
+            cells[group][column][kind] += n
+            sums[group][kind] += n
+    whole = lambda tokens: {kind: rounded(n) for kind, n in tokens.items()}
+    return {
+        "from": starts[0], "to": clock.now, "by": by, "bucket": bucket, "buckets": starts,
+        "groups": [{"key": name, "sum": whole(sum)} for name, sum in zip(names, sums)],
+        "cells": [[whole(cell) for cell in row] for row in cells],
+    }
+
+
+def sources(pose, clock):
+    def source(id, name, ago, first_day, limits="official", sealed=0):
+        return {
+            "id": id, "name": name, "enabled": True, "found": True, "last_seen": clock.now - ago,
+            "last_limits": None, "last_tokens": None, "limits": limits, "tokens": "local", "error": "",
+            "first": clock.window(*first_day), "left": 412 if pose.get("reading") else 0,
+            "sealed": sealed, "has_key": False,
+        }
+
+    return [
+        source("claude", "Claude", 240, (16, 9, 0, 6)),
+        source("codex", "Codex", 40, (16, 9, 0, 2)),
+        source("go", "OpenCode Go", 120, (16, 9, 0, 0)),
+        source("agy", "Antigravity", 540, (16, 9, 0, 5), limits="none", sealed=26),
+    ]
+
+
+def sample_day(pose, around=None):
+    """The whole day as one value. `around` is a time to lay it around, for an app that runs now."""
+    pose = {"screen": "limits", "days": 7, "by": "agent", **pose}
+    clock = Clock(around)
+    started = not pose.get("first")
+    offset = datetime.datetime.fromtimestamp(clock.time(23)).astimezone().utcoffset()
+    return {
+        "at": clock.now, "offset": int(offset.total_seconds()), "open": "auto",
+        "settings": {
+            "alert_dry": True, "alert_near": True, "alert_back": True, "level": 80, "tray": "tight",
+            "appearance": "auto", "setup": started,
+        },
+        "sources": sources(pose, clock),
+        "now": {
+            "at": clock.now, "setup": started, "asking": bool(pose.get("asking")),
+            "plans": plans(pose, clock),
+        },
+        "usage": usage(pose, clock),
+        **{key: value for key, value in pose.items() if key not in DAY_ONLY},
+    }
+
+
+if __name__ == "__main__":
+    print(json.dumps(sample_day(json.loads(sys.argv[1]) if len(sys.argv) > 1 else {})))

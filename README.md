@@ -29,7 +29,7 @@ scripts/check-all.sh
 ```
 
 This runs every check in about a minute and a half, on made-up data and with servers of its own. It needs
-Python 3.14, Node and Xcode's command line tools. While you work, `blood check && blood test` is enough.
+Python 3.14 or newer and Xcode's command line tools. While you work, `blood check && blood test` is enough.
 
 | Check | What it looks at |
 | --- | --- |
@@ -44,7 +44,7 @@ To look at the app yourself without anyone's own numbers, build it into another 
 
 ```sh
 scripts/package.sh build/next
-node scripts/sample-server.mjs /tmp/headroom-sample 4795 &
+scripts/sample-server.py /tmp/headroom-sample 4795 &
 APP=build/next/Headroom.app scripts/drive.sh open /tmp/headroom-sample 4795
 scripts/drive.sh do "menu Tokens" "wait 1" "shot /tmp/tokens.png" quit
 ```
