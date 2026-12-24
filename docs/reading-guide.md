@@ -180,7 +180,8 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
 The window works in a circle. `State` is everything it knows. The screens draw from it and change nothing.
 A click becomes a `Msg`, and `State.on` is the only place that says what a message changes. What came from
 the server goes through `State.hear`. Neither talks to anyone: a wish for the server is put in `s.asks`, one
-for the Mac in `s.errands`, and `app/main.blood` carries them out.
+for the Mac in `s.errands`. The main loop in `app/main.blood` sends both on. `link.blood` asks the server
+on its own threads, and `mac_side.blood` runs the errands.
 
 That is why `app/state_tests.blood` can test a switch that the server refused without a window or a server.
 

@@ -143,3 +143,38 @@ priv fn is_rested(mut v: ui.View<Msg>) -> bool {
     let over = v.hover_within(me)
     v.spring("rest", if over { 1.0 } else { 0.0 }, LINGER) > 0.9 && over
 }
+
+/// The big line at the top of a screen and the quiet one under it.
+pub fn headline(mut v: ui.View<Msg>, l: Look, a: str, b: str) {
+    v.col("head", ui.Box { gap: 4.0, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+        paragraph(mut v, "title", a, 26.0, SERIF, l.ink)
+        if b != "" { paragraph(mut v, "sub", b, BODY, SANS, l.mute) }
+    }
+    v.spacer("t2", .Fill, .Fixed(18.0))
+}
+
+priv fn server_banner(mut v: ui.View<Msg>, s: State, l: Look) {
+    let .Down { text, .. } = s.server else { return }
+    let g = card(mut v, l, "banner", ui.Insets.xy(12.0, 10.0))
+    v.row("r", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+        symbol(mut v, "i", "exclamationmark.triangle.fill", 20.0, 26.0, 24.0, l.a3)
+        v.col("w", ui.Box { gap: 2.0 }) { mut v =>
+            paragraph(
+                mut v, "a", "The server isn't running. These are the last numbers it saved.", BODY, SEMIBOLD,
+                l.ink
+            )
+            paragraph(
+                mut v, "b",
+                if text != "" {
+                    text.clone()
+                } else {
+                    "When it's back it fills in the tokens it missed from the agents' own files."
+                },
+                BODY, SANS, l.mute
+            )
+        }
+        button(mut v, l, "go", "Start Server", true, .Start)
+    }
+    v.end(move g)
+    v.spacer("bs", .Fill, .Fixed(16.0))
+}

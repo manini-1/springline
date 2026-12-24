@@ -1,0 +1,82 @@
+/// What the window's asks are as HTTP questions, and what the answers mean. Nothing here waits or sends.
+namespace headroom.app
+
+/// A question to the server, as it goes over the wire.
+priv struct Question {
+    pub method: http.Method = .Get, pub path: str, pub body: Option<str> = .None, pub ms: u64 = 5_000
+}
+
+/// What to send for an ask. Nothing for those that start or end the server itself.
+pub fn Ask.question(a: Ask, now: i64, z: headroom.Zone) -> Option<Question> {
+    match a {
+        .Now => .Some(Question { path: "/v1/now" })
+        .Sources => .Some(Question { path: "/v1/sources" })
+        .Settings => .Some(Question { path: "/v1/settings" })
+        .Connect { id } => .Some(Question { path: "/v1/connect/$id" })
+        .Refresh => .Some(Question { method: .Post, path: "/v1/refresh" })
+        .Save { settings } => .Some(Question {
+            method: .Put, path: "/v1/settings", body: .Some(std.json.encode(settings))
+        })
+        .Switch { id, on } => {
+            let body = std.json.encode(headroom.SourcePatch { enabled: .Some(on) })
+            .Some(Question { method: .Patch, path: "/v1/sources/$id", body: .Some(body) })
+        }
+        .Key { key } => {
+            let body = std.json.encode(headroom.SourcePatch { key: .Some(key.clone()) })
+            // Keychain can take its time.
+            .Some(Question { method: .Patch, path: "/v1/sources/go", body: .Some(body), ms: 15_000 })
+        }
+        .Usage { range, by } => {
+            // From 0 is everything there is, and then the server picks how wide the columns are.
+            let from = match range.days() { .Some(days) => z.day_start(z.day(now) - (days - 1)), .None => 0 }
+            let bucket = match range { .All => "auto", .Today => "hour", .Last7 | .Last30 => "day" }
+            .Some(Question { path: "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=$bucket", ms: 10_000 })
+        }
+        .Start | .Restart => .None
+    }
+}
+
+/// What the server's answer to an ask means for the window.
+pub fn Ask.answered(a: Ask, body: str) -> Option<News> fails { std.json.Bad } {
+    match a {
+        .Now => .Some(.Now { now: std.json.decode<headroom.Now>(body)? })
+        .Usage { range, by } => .Some(.Usage {
+            range, by, usage: std.json.decode<headroom.UsageReply>(body)?
+        })
+        .Sources => .Some(.Sources { sources: std.json.decode<Vec<headroom.SourceInfo>>(body)? })
+        .Settings => .Some(.Settings { settings: std.json.decode<headroom.Settings>(body)? })
+        .Connect { .. } => .Some(.Lines { lines: std.json.decode<headroom.Lines>(body)? })
+        .Save { settings } => .Some(.Settings { settings: settings.clone() })
+        .Switch { .. } => .Some(.Changed)
+        .Key { key } => .Some(.Said { text: if key == "" { "Key removed" } else { "Key saved in Keychain" } })
+        .Refresh | .Start | .Restart => .None
+    }
+}
+
+/// Whether `b` makes an earlier `a` pointless.
+pub fn covers(b: Ask, a: Ask) -> bool {
+    match (a, b) {
+        (.Now, .Now) => true
+        (.Usage { .. }, .Usage { .. }) => true
+        (.Sources, .Sources) => true
+        (.Settings, .Settings) => true
+        (.Save { .. }, .Save { .. }) => true
+        _ => false
+    }
+}
+
+/// What one event of the stream says. An unknown kind, or an alert that can't be read, says nothing.
+priv fn news_in(event: str) -> Option<News> {
+    let kind = ""
+    let data = ""
+    for l in event.split("\n") {
+        if l.starts_with("event:") { kind = l[6..].trim() }
+        if l.starts_with("data:") { data = l[5..].trim() }
+    }
+    if kind == "changed" { return .Some(.Changed) }
+    if kind != "alert" { return .None }
+    match try std.json.decode<headroom.Alert>(data) {
+        .Ok(alert) => .Some(.Alert { alert })
+        .Err(_) => .None
+    }
+}

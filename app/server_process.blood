@@ -1,0 +1,51 @@
+/// Starting and ending the server that the app carries. One that already runs is used as it is.
+namespace headroom.app
+
+/// The folder a file lies in.
+priv fn folder_of(path: str) -> str {
+    let end: u64 = 0
+    for i in 0..path.len() { if path[i..i + 1] == "/" { end = i } }
+    path[0..end].clone()
+}
+
+/// Starts the server that lies beside this program, on its own, with its messages in a file.
+priv fn start_server(s: headroom.client.Site) needs { std.sys.Fs, std.sys.Process } {
+    let me = std.sys.Process.self_path() ?? return
+    let program = "${folder_of(me)}/headroom"
+    if !(std.sys.Fs.exists(s.dir) ?? false) {
+        let _ = try std.sys.Fs.create_dir_mode(s.dir, headroom.client.OWN_FOLDER)
+    }
+    let cmd = std.sys.command("/bin/sh")
+    cmd.args = [
+        "-c", "umask 077; nohup \"$$0\" serve >\"$$1\" 2>&1 </dev/null &", program, "${s.dir}/server.log"
+    ]
+    let _ran: Option<std.sys.Output> = try std.sys.Process.run(cmd)
+}
+
+priv fn server_answers(s: headroom.client.Site) -> bool needs { http.Client, std.sys.Fs } {
+    let t = read_token(s)
+    if t == "" { return false }
+    try { let _ = headroom.client.call(s, t, .Get, "/v1/settings", .None, 1_000)?; true } catch { _ => false }
+}
+
+priv fn stop_server(s: headroom.client.Site) needs { http.Client, std.sys.Fs, std.sys.Clock } {
+    let _ = try headroom.client.call(s, read_token(s), .Post, "/v1/stop", .None, 1_000)
+    for _ in 0..30u64 { if !server_answers(s) { return }; std.sys.Clock.sleep(std.time.millis(100)) }
+}
+
+/// Starts the server unless it runs, and waits until it answers. `gate` keeps the two threads from
+/// doing so at once. The reason it didn't is the last line it wrote.
+priv fn ensure_server(s: headroom.client.Site, news: std.sync.Channel<News>) -> str
+    needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } {
+    if server_answers(s) { return "" }
+    start_server(s)
+    for _ in 0..60u64 {
+        if server_answers(s) { send_news(news, .Mine); return "" }
+        std.sys.Clock.sleep(std.time.millis(100))
+    }
+    let log = (std.sys.Fs.read_text("${s.dir}/server.log") ?? "").trim()
+    let why = ""
+    for l in log.split("\n") { why = l.clone() }
+    if why.starts_with("headroom: ") { why = why[10..].clone() }
+    if why == "" { "It didn't start." } else { "It didn't start: $why." }
+}

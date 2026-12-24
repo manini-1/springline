@@ -1,0 +1,24 @@
+/// Copy, in the menu: the screen as text.
+namespace headroom.app
+
+/// What is on screen as lines with tabs, which paste into a table.
+pub fn State.as_text(s: State) -> str {
+    let out: Vec<str> = []
+    if s.screen is .Limits {
+        let now = s.now ?? return ""
+        for p in now.plans {
+            for n in p.limits {
+                out.push("${p.name}\t${n.title()}\t${headroom.percent_text(n.used)}\t${n.when(s.zone, s.at)}")
+            }
+        }
+    }
+    if s.screen is .Tokens {
+        let u = s.usage ?? return ""
+        out.push("Name\tFresh input\tCache writes\tOutput\tCache reads")
+        for g in u.groups {
+            let t = g.sum
+            out.push("${group_name(s.by, g.key)}\t${t.fresh}\t${t.cache_write}\t${t.output}\t${t.cache_read}")
+        }
+    }
+    std.text.join(out, "\n")
+}

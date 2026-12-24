@@ -1,0 +1,102 @@
+/// What the main loop does with the Mac each time round: takes in what the system wants and what someone
+/// did in its menus, and sends out the menu bar's text and the errands.
+namespace headroom.app
+
+/// Takes over what the system wants: its appearance, accent colour, accessibility settings, and how
+/// far the sidebar has slid. Says whether anything changed.
+priv fn obey(mut s: State) -> bool needs { Mac } {
+    let system = System {}
+    let w = Mac.wishes(mut system.side, mut system.accent)
+    system.dark = match s.settings.appearance { .Light => false, .Dark => true, .Auto => w & DARK != 0 }
+    system.contrast = w & CONTRAST != 0
+    system.solid = w & SOLID != 0
+    system.still = w & STILL != 0
+    system.active = w & ACTIVE != 0
+    if system == s.system { return false }
+    s.system = system
+    true
+}
+
+/// The menu bar item: a gauge, and what is left of one limit.
+priv fn show_tray(s: State, mut last: str) needs { Mac } {
+    let (title, level, used) = match (s.now, s.tray_spot()) {
+        (.Some(n), .Some(t)) => {
+            let l = n.at_spot(t)
+            let level: u32 = match l.state { .Fine => FINE, .Low => LOW, .Out => OUT, .Unknown => UNKNOWN }
+            (
+                "${n.plans[t.plan].name} ${if l.state is .Unknown { "?" } else { headroom.left_text(l.used) }} left",
+                level, (l.used * 10.0).to_i64().to_u32()
+            )
+        }
+        _ => (if s.first() { "Set up" } else { "" }, UNKNOWN, 0u32)
+    }
+    let now = "$title/$level/$used"
+    if now == last { return }
+    if Mac.tray(title, level, used) == 1 { last = now }
+}
+
+/// Takes in what someone did in the toolbar, the menus and the settings window, and what the server
+/// said. Says whether there was anything.
+priv fn take_in(mut s: State, news: std.sync.Channel<News>) -> bool needs { Mac } {
+    let heard = false
+    loop {
+        let line: [u8; 128] = [0; 128]
+        let n = Mac.action(mut line)
+        if n == 0 { break }
+        let msg = s.read(std.text.from_utf8_lossy(line[0..n])) ?? continue
+        let cmds = ui.Cmds.new<Msg>()
+        State.on(mut s, move msg, mut cmds)
+        heard = true
+    }
+    loop {
+        match news.try_recv() { .Ok(n) => { s.hear(move n); heard = true }, .Err(_) => return heard }
+    }
+}
+
+/// Opens and closes the panel and the window, after clicks that Blood doesn't see. `left` is when
+/// the panel last closed. Says whether anything changed.
+priv fn take_clicks(mut s: State, mut left: u64, events: u32, x: f32, y: f32) -> bool needs { std.sys.Clock } {
+    let changed = false
+    if events & CLICKED != 0 {
+        // A click on the item can first count as one outside the panel, which has then just closed.
+        s.pop = !s.pop && std.sys.Clock.now() - left > 300_000_000
+        s.pop_at = ui.app.Point { x: x - PANEL_W / 2.0, y: y - 6.0 - panel_height(s) }
+        changed = true
+    } else if events & OUTSIDE != 0 && s.pop {
+        s.pop = false
+        left = std.sys.Clock.now()
+        changed = true
+    }
+    // The panel makes the app active too, which is no reason to bring up the window.
+    if events & OPENED != 0 && !s.shown && !s.pop { s.shown = true; changed = true }
+    changed
+}
+
+/// The clipboard's text, if it can be a Go key.
+priv fn key_from_clipboard(mut r: ui.app.Runner<Win, Msg>) -> Option<str> needs { ui.WindowHost } {
+    let text: Option<str> = .None
+    let _ = r.with_window(.Main, { mut w => text = w.clipboard_read() })
+    let key = (text ?? "").trim()
+    if headroom.can_be_go_key(key) { .Some(key.clone()) } else { .None }
+}
+
+/// Carries out what only the Mac can do. Says whether that changed what is on screen.
+priv fn run_errands(mut s: State, mut r: ui.app.Runner<Win, Msg>) -> bool needs { ui.WindowHost, Mac } {
+    let changed = false
+    for e in std.mem.replace(mut s.errands, []) {
+        match e {
+            .OpenSettings => Mac.open_settings()
+            .OpenAlertSettings => Mac.open_notes()
+            .Copy { text } => { let _ = r.with_window(.Main, { mut w => let _ = w.clipboard_write(text) }) }
+            .PasteKey => {
+                match key_from_clipboard(mut r) {
+                    .Some(key) => s.asks.push(.Key { key: key.clone() })
+                    .None => s.say("Copy your Go key first")
+                }
+                changed = true
+            }
+            .Notify { alert } => { let _ = Mac.notify(alert.title, alert.body) }
+        }
+    }
+    changed
+}

@@ -15,15 +15,6 @@ pub fn Room.of(w: f32, h: f32, side: f32) -> Room {
     Room { pad: (inner - wide) / 2.0, w: wide, h }
 }
 
-/// The big line at the top of a screen and the quiet one under it.
-pub fn headline(mut v: ui.View<Msg>, l: Look, a: str, b: str) {
-    v.col("head", ui.Box { gap: 4.0, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
-        paragraph(mut v, "title", a, 26.0, SERIF, l.ink)
-        if b != "" { paragraph(mut v, "sub", b, BODY, SANS, l.mute) }
-    }
-    v.spacer("t2", .Fill, .Fixed(18.0))
-}
-
 pub fn draw_window(mut v: ui.View<Msg>, s: State) {
     let l = s.look()
     let r = Room.of(v.width(), v.height(), s.system.side)

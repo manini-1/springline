@@ -1,0 +1,126 @@
+/// The two tables of the Tokens screen: one row for each day, and one for each group.
+namespace headroom.app
+
+/// Groups that have anything to show, largest first.
+priv fn largest_first(u: headroom.UsageReply, cache: bool) -> Vec<u64> {
+    let ix: Vec<u64> = [i for i in 0..u.groups.len() if u.groups[i].sum.total(cache) > 0]
+    ix.sort_by { a, b => u.groups[b].sum.total(cache).cmp(u.groups[a].sum.total(cache)) }
+    ix
+}
+
+priv fn colour_dot(mut v: ui.View<Msg>, ink: ui.Color) {
+    let st = v.style(ui.Style { bg: .Some(ink), radius: 3.0 })
+    v.rect("dot", ui.Box { style: st, w: .Fixed(9.0), h: .Fixed(9.0) })
+}
+
+priv fn token_table(mut v: ui.View<Msg>, s: State, l: Look, u: headroom.UsageReply, ix: Vec<u64>, w: f32) {
+    let col = std.num.min((w - 110.0) / (ix.len() + 1).to_f32(), 130.0)
+    let head = w - col * (ix.len() + 1).to_f32()
+    v.row("h", ui.Box { h: .Fixed(28.0), align: .Center }) { mut v =>
+        v.row("k", ui.Box { w: .Fixed(head), pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+            label(
+                mut v, "t",
+                match u.bucket { .Hour => "Hour", .Day => "Day", .Week => "Week", .Month => "Month" }, SMALL,
+                MEDIUM, l.mute
+            )
+        }
+        for g in ix {
+            v.row_ix(g, ui.Box { w: .Fixed(col) }) { mut v =>
+                right_label(mut v, "t", group_name(s.by, u.groups[g].key), col - 10.0, SMALL, MEDIUM, l.mute)
+            }
+        }
+        right_label(mut v, "sum", "Total", col - 10.0, SMALL, MEDIUM, l.mute)
+    }
+    for b in 0..u.buckets.len() {
+        v.col_at("b", b, ui.Box {}) { mut v =>
+            v.col("line", ui.Box { pad: ui.Insets.xy(10.0, 0.0) }) { mut v => divider(mut v, l, "l") }
+            v.row("r", ui.Box { h: .Fixed(28.0), align: .Center }) { mut v =>
+                v.row("k", ui.Box { w: .Fixed(head), pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+                    label(
+                        mut v, "t",
+                        if u.bucket == .Week {
+                            headroom.full_date_text(s.zone, u.buckets[b])
+                        } else {
+                            headroom.span_text(s.zone, u.buckets[b], u.bucket, u.buckets.len())
+                        },
+                        BODY, SANS, l.ink
+                    )
+                }
+                for g in ix {
+                    v.row_ix(g, ui.Box { w: .Fixed(col) }) { mut v =>
+                        right_label(
+                            mut v, "t", headroom.num_text(u.cells[g][b].total(s.cache)), col - 10.0, BODY,
+                            FIGURES, l.ink
+                        )
+                    }
+                }
+                right_label(
+                    mut v, "sum", headroom.num_text(bucket_total(u, b, s.cache)), col - 10.0, BODY, FIGURES,
+                    l.ink
+                )
+            }
+        }
+    }
+}
+
+/// A column's share of the table. In a narrow window the names give way first.
+priv fn totals_width(c: u64, w: f32) -> f32 {
+    if c > 0 { return std.num.max(w * TOTALS_SHARE[c], TOTALS_LEAST[c]) }
+    let rest = w
+    for n in 1..6u64 { rest -= totals_width(n, w) }
+    rest
+}
+
+priv fn totals_table(
+    mut v: ui.View<Msg>, s: State, l: Look, u: headroom.UsageReply, ix: Vec<u64>, all: i64, w: f32
+) {
+    let g = card(mut v, l, "totals", ui.Insets { left: 2.0, top: 2.0, right: 2.0, bottom: 4.0 })
+    let heads: [str; 6] = [
+        match s.by { .Agent => "Agent", .Model => "Model", .Project => "Project" }, "Fresh input",
+        "Cache writes", "Output", "Cache reads", "Share"
+    ]
+    v.row("h", ui.Box { h: .Fixed(28.0), align: .Center }) { mut v =>
+        v.row("k", ui.Box { w: .Fixed(totals_width(0, w)), pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+            label(mut v, "t", heads[0], SMALL, MEDIUM, l.mute)
+        }
+        for c in 1..6u64 {
+            v.row_ix(c, ui.Box { w: .Fixed(totals_width(c, w)) }) { mut v =>
+                right_label(mut v, "t", heads[c], totals_width(c, w) - 10.0, SMALL, MEDIUM, l.mute)
+            }
+        }
+    }
+    for i in ix {
+        let r = u.groups[i]
+        let t = r.sum
+        let share = if all > 0 { (t.total(s.cache) * 100 + all / 2) / all } else { 0 }
+        let cells: [str; 6] = [
+            "", headroom.num_text(t.fresh), headroom.num_text(t.cache_write), headroom.num_text(t.output),
+            headroom.num_text(t.cache_read), if share == 0 { "<1%" } else { "$share%" }
+        ]
+        let dim = v.style(ui.Style { opacity: if s.is_faint(r.key) { 0.45 } else { 1.0 } })
+        v.col_at("r", i, ui.Box { style: dim }) { mut v =>
+            v.col("line", ui.Box { pad: ui.Insets.xy(10.0, 0.0) }) { mut v => divider(mut v, l, "l") }
+            v.row("r", ui.Box { h: .Fixed(32.0), align: .Center }) { mut v =>
+                let st = v.style(l.ringed(ui.Style {
+                    pad: ui.Insets.xy(10.0, 0.0), radius: 6.0
+                    bg: .Some(if s.only == .Some(r.key.clone()) { l.soft } else { l.card })
+                    pressed_bg: .Some(l.touch)
+                }))
+                v.row("k", ui.Box {
+                    style: st, w: .Fixed(totals_width(0, w)), h: .Fixed(26.0), gap: 8.0, align: .Center
+                }) { mut v =>
+                    v.on_click(.Only { key: r.key.clone() })
+                    v.describe(if s.only == .Some(r.key.clone()) { ui.SELECTED } else { 0 }, "")
+                    colour_dot(mut v, s.tint(l, r.key))
+                    paragraph(mut v, "n", group_name(s.by, r.key), BODY, SANS, l.ink)
+                }
+                for c in 1..6u64 {
+                    v.row_ix(c, ui.Box { w: .Fixed(totals_width(c, w)) }) { mut v =>
+                        right_label(mut v, "t", cells[c], totals_width(c, w) - 10.0, BODY, FIGURES, l.ink)
+                    }
+                }
+            }
+        }
+    }
+    v.end(move g)
+}
