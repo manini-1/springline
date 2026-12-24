@@ -9,6 +9,15 @@
 @property BOOL following;
 @end
 
+// Blood gives every key to the page, so this list never takes the keyboard. It would only turn the chosen
+// row into the accent colour until the next click on the page. The View menu has a key for each screen.
+@interface HeadroomPages : NSTableView
+@end
+
+@implementation HeadroomPages
+- (BOOL)acceptsFirstResponder { return NO; }
+@end
+
 // A screen's name, its symbol and the command that opens it.
 typedef struct { NSString *name, *symbol; HeadroomCommand open; } Page;
 static const Page PAGES[] = {
@@ -20,7 +29,7 @@ static const NSInteger PAGE_COUNT = sizeof PAGES / sizeof *PAGES;
 
 @implementation HeadroomSidebar
 - (void)loadView {
-    self.table = [NSTableView new];
+    self.table = [HeadroomPages new];
     [self.table addTableColumn:[[NSTableColumn alloc] initWithIdentifier:@"page"]];
     self.table.headerView = nil;
     self.table.style = NSTableViewStyleSourceList;
