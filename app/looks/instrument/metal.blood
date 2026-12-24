@@ -34,6 +34,8 @@ pub fn Metal.make(pal: Palette, strong: bool) -> Metal {
     }
 }
 
+pub fn Metal.rows(m: Metal) -> RowInks { RowInks { ink: m.ink, mute: m.mute, warn: m.warn, dark: m.dark } }
+
 pub fn State.metal(s: State, pal: Palette) -> Metal { Metal.make(pal, s.system.contrast) }
 
 /// From light above to dark below, or the other way round for an edge that turns inwards.
