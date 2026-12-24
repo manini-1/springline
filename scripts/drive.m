@@ -5,7 +5,7 @@
 //   windows | click X Y | down X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
 //   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | frames | size W H | tree | press LABEL | close | front | quit |
 //   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | notes |
-//   back [pop|settings] | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still|
+//   other-space | other-app | back [pop|settings] | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still|
 //   no-apps [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
@@ -390,6 +390,16 @@ static void act(NSArray<NSString *> *a) {
             [NSApp postEvent:e atStart:NO];
         }
     if ([c isEqual:@"tray"]) click_item(item());
+    // What macOS tells every app when someone goes to another app or Space, told to this one only.
+    NSNotificationCenter *workspace = NSWorkspace.sharedWorkspace.notificationCenter;
+    if ([c isEqual:@"other-space"])
+        [workspace postNotificationName:NSWorkspaceActiveSpaceDidChangeNotification object:nil];
+    if ([c isEqual:@"other-app"]) {
+        NSRunningApplication *finder =
+            [NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.apple.finder"].firstObject;
+        [workspace postNotificationName:NSWorkspaceDidActivateApplicationNotification object:nil
+                               userInfo:finder ? @{NSWorkspaceApplicationKey: finder} : @{}];
+    }
     if ([c isEqual:@"title"]) fprintf(g_out, "%s\n", item().title.UTF8String);
     if ([c isEqual:@"lit"]) lit(item().window, a.count > 1 ? a[1] : nil);
     if ([c isEqual:@"film"]) film(a[1], a[2].intValue);

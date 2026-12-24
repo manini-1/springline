@@ -80,6 +80,11 @@ static HeadroomTarget *g_target;
 }
 - (void)active:(id)sender { HeadroomHappened(HEADROOM_OPENED); }
 - (void)outside:(NSNotification *)note { HeadroomHappened(HEADROOM_OUTSIDE); }
+// The panel can be open while another app is active, which then gives way to a third one.
+- (void)switched:(NSNotification *)note {
+    NSRunningApplication *app = note.userInfo[NSWorkspaceApplicationKey];
+    if (![app isEqual:NSRunningApplication.currentApplication]) HeadroomHappened(HEADROOM_OUTSIDE);
+}
 - (void)quit:(id)sender { HeadroomHappened(HEADROOM_QUIT); }
 - (void)refresh:(id)sender { HeadroomDo(HeadroomRefresh); }
 - (void)settings:(id)sender { HeadroomDo(HeadroomSettingsWindow); }
@@ -115,9 +120,11 @@ static void prepare(void) {
                                                name:NSApplicationDidBecomeActiveNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:g_target selector:@selector(outside:)
                                                name:NSApplicationDidResignActiveNotification object:nil];
-    [NSWorkspace.sharedWorkspace.notificationCenter addObserver:g_target selector:@selector(outside:)
-                                                           name:NSWorkspaceActiveSpaceDidChangeNotification
-                                                         object:nil];
+    NSNotificationCenter *workspace = NSWorkspace.sharedWorkspace.notificationCenter;
+    [workspace addObserver:g_target selector:@selector(outside:)
+                      name:NSWorkspaceActiveSpaceDidChangeNotification object:nil];
+    [workspace addObserver:g_target selector:@selector(switched:)
+                      name:NSWorkspaceDidActivateApplicationNotification object:nil];
     [NSApp addObserver:g_target forKeyPath:@"effectiveAppearance" options:0 context:NULL];
     [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown
                                            handler:^(NSEvent *event) {
