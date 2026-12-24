@@ -13,11 +13,12 @@ A pose says what shots/main.blood should draw. These keys change the day itself:
     first    the app opens for the first time
     reading  the agents' files aren't read to the end yet
     long     names that are longer than usual
+    case     one of the unusual days below, such as "old"
 """
 import datetime, json, math, sys
 
 # These only change the day. The rest of a pose is passed on to the picture.
-DAY_ONLY = ("first", "out", "asking", "reading", "long")
+DAY_ONLY = ("first", "out", "asking", "reading", "long", "case")
 
 NAMES = {
     "agent": ["claude", "codex", "go", "agy"],
@@ -98,7 +99,53 @@ def plans(pose, clock):
         if pose.get("down"):
             p["read_at"] = at(23, 13, 52)
         p["limits"] = [limit(p, now, *told) for told in p["limits"]]
+    if pose.get("case"):
+        CASES[pose["case"]](all_plans, now)
     return all_plans
+
+
+def old(plans, now):
+    """Every limit has reset since it was last read."""
+    for p in plans:
+        p["read_at"] = now - 3 * 86_400
+        for one in p["limits"]:
+            one.update(state="Unknown", read_at=p["read_at"], resets_at=now - 7_200, starts_at=None, elapsed=None,
+                       dry_at=None, at_reset=None)
+
+
+def unused(plans, now):
+    """No short limit has been used yet, so its window hasn't begun."""
+    for one in (one for p in plans for one in p["limits"] if one["kind"] == "five_hour"):
+        one.update(used=0, state="Fine", starts_at=now, resets_at=now + 18_000, elapsed=0, dry_at=None,
+                   at_reset=None, points=[])
+
+
+def used_up(plans, now):
+    """Nothing is left anywhere."""
+    for one in (one for p in plans for one in p["limits"]):
+        for point in one["points"]:
+            point["used"] *= 100 / one["used"]
+        one.update(used=100, state="Out", dry_at=now, at_reset=None)
+
+
+def missing(plans, now):
+    """Two plans have no limits yet, and one only its old ones."""
+    for p in plans[:2]:
+        p.update(limits=[], read_at=None)
+    plans[0]["error"] = "Codex isn't signed in."
+    plans[2]["error"] = "OpenCode didn't answer. The last limits it gave are shown."
+    plans[3].update(origin="pushed", read_at=now - 2 * 86_400)
+
+
+def one(plans, now):
+    del plans[1:]
+
+
+def none(plans, now):
+    plans.clear()
+
+
+CASES = {f.__name__: f for f in (old, unused, used_up, missing, one, none)}
 
 
 def plan(id, name, kind, read_at, limits):

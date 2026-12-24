@@ -39,7 +39,14 @@ sources-dark {"dark":true,"screen":"sources","expand":"go"}
 last-dark {"dark":true,"last":true,"out":true}
 narrow-sources {"screen":"sources","expand":"claude"} 800 740
 pop {"pop":true} 320 320
-pop-dark {"pop":true,"dark":true} 320 320'
+pop-dark {"pop":true,"dark":true} 320 320
+pop-down {"pop":true,"down":true} 320 320
+pop-long {"pop":true,"long":true} 320 320
+long {"long":true}'
+# The unusual days, in the window and in the panel.
+for day in old unused used_up missing one none; do
+  all+=$'\n'"day-$day {\"case\":\"$day\"}"$'\n'"pop-$day {\"case\":\"$day\",\"pop\":true} 320 320"
+done
 while read -r name pose w h; do
   [ $# -gt 0 ] && [[ " $* " != *" $name "* ]] && continue
   shot "$name" "$pose" ${w:-} ${h:-} &
