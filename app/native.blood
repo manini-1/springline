@@ -35,3 +35,4 @@ priv const CONTRAST: u32 = 2
 priv const SOLID: u32 = 4
 priv const STILL: u32 = 8
 priv const ACTIVE: u32 = 16
+priv const KEYS: u32 = 32

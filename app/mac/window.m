@@ -69,6 +69,24 @@ static void watch_all(NSWindow *w) {
     watch(workspace, NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification, nil);
 }
 
+// Whether the last press was on the keyboard.
+static BOOL g_keys;
+
+// Blood keeps the keys to itself, so no monitor hears of them. They are still the app's current event.
+static void notice_keys(void) {
+    NSEventType last = NSApp.currentEvent.type;
+    if (last == NSEventTypeKeyDown || last == NSEventTypeKeyUp) g_keys = YES;
+}
+
+// This hears of a click before Blood does, so a pressed row never shows the ring.
+static void watch_clicks(void) {
+    NSEventMask clicks = NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown;
+    [NSEvent addLocalMonitorForEventsMatchingMask:clicks handler:^NSEvent *(NSEvent *e) {
+        g_keys = NO;
+        return e;
+    }];
+}
+
 static void add_context_menu(NSView *drawing) {
     NSEventMask clicks = NSEventMaskRightMouseDown | NSEventMaskLeftMouseDown;
     [NSEvent addLocalMonitorForEventsMatchingMask:clicks handler:^NSEvent *(NSEvent *e) {
@@ -114,6 +132,7 @@ void headroom_dress(void) {
         [w setFrameAutosaveName:@"Headroom Main"];
         update_window();
         add_context_menu(drawing);
+        watch_clicks();
     }
 }
 
@@ -218,6 +237,8 @@ uint32_t headroom_wishes(float *side, uint32_t *accent) {
         if (ws.accessibilityDisplayShouldReduceTransparency) w |= HEADROOM_SOLID;
         if (ws.accessibilityDisplayShouldReduceMotion) w |= HEADROOM_STILL;
         if (g_window.isKeyWindow || g_window.isMainWindow) w |= HEADROOM_ACTIVE;
+        notice_keys();
+        if (g_keys) w |= HEADROOM_KEYS;
         *side = side_width();
         *accent = accent_in(now);
         return w;

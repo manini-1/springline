@@ -12,6 +12,8 @@ pub struct System {
     pub still: bool = false
     /// The window is in front. Behind others, its controls lose their colour.
     pub active: bool = true
+    /// The keyboard was used last, not the pointer. Only then does a ring show what has the focus.
+    pub keys: bool = false
     /// How much of the sidebar shows. It slides.
     pub side: f32 = 200.0
 }

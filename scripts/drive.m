@@ -2,7 +2,7 @@
 // own windows. Loaded only by scripts/drive.sh. The app never loads it by itself.
 //
 // Reads one command a line from the file HEADROOM_DRIVE (a FIFO) and answers in HEADROOM_DRIVE.out:
-//   windows | click X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
+//   windows | click X Y | down X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
 //   item [FILE light|dark] (the menu bar's) | frames | size W H | tree | press LABEL | close | front | quit |
 //   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | notes |
 //   back [pop|settings] | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still|
@@ -269,6 +269,8 @@ static void act(NSArray<NSString *> *a) {
         mouse(to, NSEventTypeLeftMouseDown, x, y);
         mouse(to, NSEventTypeLeftMouseUp, x, y);
     }
+    if ([c isEqual:@"down"]) mouse(to, NSEventTypeLeftMouseDown, x, y);
+    if ([c isEqual:@"up"]) mouse(to, NSEventTypeLeftMouseUp, x, y);
     if ([c isEqual:@"move"]) mouse(to, NSEventTypeMouseMoved, x, y);
     if ([c isEqual:@"scroll"]) {
         CGEventRef e = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 1, a[3].intValue);
@@ -290,6 +292,8 @@ static void act(NSArray<NSString *> *a) {
                               : [a[1] isEqual:@"space"]  ? @" "
                               : [a[1] isEqual:@"esc"]    ? @"\e"
                               : [a[1] isEqual:@"return"] ? @"\r"
+                              : [a[1] isEqual:@"down"]   ? @"\uF701"
+                              : [a[1] isEqual:@"up"]     ? @"\uF700"
                                                          : a[1];
             NSEvent *e = [NSEvent keyEventWithType:up ? NSEventTypeKeyUp : NSEventTypeKeyDown
                                           location:NSZeroPoint

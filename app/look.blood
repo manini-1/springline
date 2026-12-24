@@ -29,7 +29,8 @@ pub struct Look {
     pub ink: ui.Color, pub mute: ui.Color, pub line: ui.Color
     /// The Mac's accent colour. Grey while the window is behind others, as in Apple's controls.
     pub accent: ui.Color, pub off: ui.Color
-    /// A row that is pressed or has the keyboard, and the ring around whatever has it.
+    /// A row that is pressed or has the keyboard, and the ring around whatever has it. The ring is clear
+    /// after a click: only someone who uses the keyboard needs it.
     pub touch: ui.Color, pub ring: ui.Color
     /// Tracks and buttons on the panel's glass. Solid, since Blood mixes thin colours wrongly there.
     pub glass: ui.Color
@@ -45,9 +46,14 @@ pub fn Look.make(system: System) -> Look {
     let (dark, accent, contrast, active) = (system.dark, system.accent, system.contrast, system.active)
     let l = if dark { dark_look() } else { light_look() }
     l.accent = if active { rgb_color(accent) } else { l.gone }
-    l.ring = ui.Color.mix_srgb(rgb_color(accent), l.paper, 0.35)
+    if system.keys {
+        l.ring = if contrast {
+            rgb_color(accent)
+        } else {
+            ui.Color.mix_srgb(rgb_color(accent), l.paper, 0.35)
+        }
+    }
     if contrast {
-        l.ring = rgb_color(accent)
         l.ink = rgb_color(if dark { 0xffffff } else { 0x000000 })
         l.mute = rgb_color(if dark { 0xcfcfcf } else { 0x454545 })
         l.line = rgb_color(if dark { 0x7a7a7a } else { 0x9a9a9a })

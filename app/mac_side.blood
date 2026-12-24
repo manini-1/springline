@@ -12,6 +12,7 @@ priv fn obey(mut s: State) -> bool needs { Mac } {
     system.solid = w & SOLID != 0
     system.still = w & STILL != 0
     system.active = w & ACTIVE != 0
+    system.keys = w & KEYS != 0
     if system == s.system { return false }
     // An app may have been installed or thrown away meanwhile.
     if system.active && !s.system.active { s.apps = find_apps() }

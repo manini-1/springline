@@ -235,6 +235,17 @@ test "a control that says where a switch stands never flips it twice" {
     assert s.read("view table") is .None
 }
 
+test "only the keyboard brings a ring" {
+    let s = State {}
+    assert s.look().ring == ui.Color.clear()
+    s.system.keys = true
+    assert s.look().ring != ui.Color.clear()
+    s.system.contrast = true
+    assert s.look().ring != ui.Color.clear()
+    s.system.keys = false
+    assert s.look().ring == ui.Color.clear()
+}
+
 test "a row of the menu bar panel opens that limit in the window" {
     let s = State { shown: false, panel_open: true, screen: .Tokens }
     let cmds = ui.Cmds.new<Msg>()

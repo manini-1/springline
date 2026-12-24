@@ -31,6 +31,7 @@ enum {
     HEADROOM_SOLID = 4,
     HEADROOM_STILL = 8,
     HEADROOM_ACTIVE = 16, // the main window is in front
+    HEADROOM_KEYS = 32,   // the last press was on the keyboard, not with the pointer
 };
 // What the system wants. `side` is how much of the sidebar shows, `accent` the accent colour as 0xRRGGBB.
 uint32_t headroom_wishes(float *side, uint32_t *accent);
