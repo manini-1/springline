@@ -69,3 +69,60 @@ test "every choice in Settings shows the agent it names" {
     }
     assert seen == ["+60%", "+90%", "+80%", "+70%", "+60%"]
 }
+
+/// Claude is shown, with `its` limits. Codex has `limits`.
+priv fn two_agents(move its: Vec<headroom.NowLimit>, move limits: Vec<headroom.NowLimit>) -> State {
+    let claude = headroom.NowPlan { id: .Claude, name: "Claude", limits: move its }
+    let codex = headroom.NowPlan { id: .Codex, name: "Codex", limits: move limits }
+    State {
+        settings: headroom.Settings { setup: true, tray: .Claude }
+        now: .Some(headroom.Now { at: 100_000, plans: [move claude, move codex] })
+    }
+}
+
+/// Claude has plenty left.
+priv fn beside(move limits: Vec<headroom.NowLimit>) -> State {
+    two_agents([limit_of(7.0, .Fine)], move limits)
+}
+
+priv fn dry_in(minutes: i64) -> headroom.NowLimit {
+    headroom.NowLimit { dry_at: .Some(100_000 + minutes * headroom.MINUTE), ..limit_of(90.0, .Low) }
+}
+
+test "another agent that is about to run out gets its own icon and sign" {
+    let item = beside([dry_in(12)]).menu_bar_item()
+    assert (item.title, item.sign, item.letter) == ("+93%", "", "C")
+    assert item.said == "Claude, 93% left, 5-hour limit. Codex's 5-hour limit runs out soon"
+    let other = item.other ?? { assert false; return }
+    let blue = State {}.look().a1
+    assert (other.sign, other.colour) == ("low", [blue.r, blue.g, blue.b])
+}
+
+test "it isn't warned of hours before" {
+    let item = beside([dry_in(61)]).menu_bar_item()
+    assert item.other is .None
+    assert item.said == "Claude, 93% left, 5-hour limit"
+}
+
+test "what runs out next goes before what is used up already" {
+    let s = beside([limit_of(100.0, .Out)])
+    assert (s.menu_bar_item().other ?? OtherAgent {}).sign == "out"
+    assert s.menu_bar_item().said.ends_with("Codex's 5-hour limit is used up")
+    let s = beside([limit_of(100.0, .Out), dry_in(30), dry_in(5)])
+    assert (s.menu_bar_item().other ?? OtherAgent {}).sign == "low"
+    assert s.urgent_spot() == .Some(headroom.Spot { plan: 1, limit: 2 })
+}
+
+test "there is never more than one sign" {
+    let item = two_agents([limit_of(82.0, .Low)], [dry_in(5)]).menu_bar_item()
+    assert item.sign == "low"
+    assert item.other is .None
+}
+
+test "the shown agent's other limit warns with the agent's own sign" {
+    let weekly = headroom.NowLimit { kind: "weekly", ..dry_in(20) }
+    let item = two_agents([limit_of(7.0, .Fine), move weekly], []).menu_bar_item()
+    assert (item.title, item.sign) == ("+93%", "low")
+    assert item.said == "Claude, 93% left, 5-hour limit. Its weekly limit runs out soon"
+    assert item.other is .None
+}

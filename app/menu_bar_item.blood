@@ -15,6 +15,40 @@ pub struct MenuBarItem {
     pub colour: Vec<f32> = []
     /// The sign after the figure: "low", "out" or nothing.
     pub sign: str = ""
+    /// Another agent, whose warning would otherwise go unseen.
+    pub other: Option<OtherAgent> = .None
+}
+
+/// Its own small icon stands beside its sign, so that nobody takes the warning for the shown agent's.
+@derive(Eq, Show, std.Json)
+pub struct OtherAgent {
+    pub app: str = ""
+    pub letter: str = ""
+    pub colour: Vec<f32> = []
+    pub sign: str = ""
+}
+
+/// How soon a limit has to run out before the menu bar warns of it for an agent that it doesn't show.
+priv const SOON: i64 = headroom.HOUR
+
+/// The limit to warn of beside another agent's figure: what runs out next, within the hour, or else
+/// what is used up. An agent that is out for days would only hide the one that needs a word now.
+pub fn State.urgent_spot(s: State) -> Option<headroom.Spot> {
+    let now = s.now ?? return .None
+    let next: Option<(headroom.Spot, i64)> = .None
+    let out: Option<headroom.Spot> = .None
+    for plan in 0..now.plans.len() {
+        for index in 0..now.plans[plan].limits.len() {
+            let spot = headroom.Spot { plan, limit: index }
+            let limit = now.at_spot(spot)
+            if limit.state is .Out && out is .None { out = .Some(spot) }
+            if !(limit.state is .Low) { continue }
+            let dry_at = limit.dry_at ?? now.at
+            let sooner = match next { .Some((_, at)) => dry_at < at, .None => dry_at - now.at <= SOON }
+            if sooner { next = .Some((spot, dry_at)) }
+        }
+    }
+    match next { .Some((spot, _)) => .Some(spot), .None => out }
 }
 
 pub fn State.menu_bar_item(s: State) -> MenuBarItem {
@@ -31,13 +65,41 @@ pub fn State.menu_bar_item(s: State) -> MenuBarItem {
         .Out => (left.clone(), "$left left, used up", "out")
         .Unknown => ("?", "amount left unknown", "")
     }
+    let item = MenuBarItem {
+        title, said: "${plan.name}, $amount, ${which_limit(limit)} limit", sign
+        app: s.app_of(plan.id), letter: initial(plan.id), colour: s.colour_of(plan.id)
+    }
+    // One sign at a time.
+    if item.sign != "" { return item }
+    let urgent = s.urgent_spot() ?? return item
+    let its = now.at_spot(urgent)
+    let mark = if its.state is .Out { "out" } else { "low" }
+    let words = if its.state is .Out { "is used up" } else { "runs out soon" }
+    if urgent.plan == spot.plan {
+        item.sign = mark
+        item.said = "${item.said}. Its ${which_limit(its)} limit $words"
+        return item
+    }
+    let agent = now.plans[urgent.plan].id
+    item.said = "${item.said}. ${now.plans[urgent.plan].name}'s ${which_limit(its)} limit $words"
+    item.other = .Some(OtherAgent {
+        app: s.app_of(agent), letter: initial(agent), colour: s.colour_of(agent), sign: mark
+    })
+    item
+}
+
+/// Such as "5-hour" or "Gemini weekly".
+priv fn which_limit(limit: headroom.NowLimit) -> str {
     let kind = headroom.kind_text(limit.kind).lower()
     let pool = headroom.pool_short(limit.pool)
-    let which = if pool == "" { kind } else { "$pool $kind" }
-    let tint = s.look().agent_tint(plan.id)
-    MenuBarItem {
-        title, said: "${plan.name}, $amount, $which limit", sign
-        app: match s.apps.lookup(plan.id) { .Some(app) => app.clone(), .None => "" }
-        letter: initial(plan.id), colour: [tint.r, tint.g, tint.b]
-    }
+    if pool == "" { kind } else { "$pool $kind" }
+}
+
+priv fn State.app_of(s: State, agent: headroom.Agent) -> str {
+    match s.apps.lookup(agent) { .Some(app) => app.clone(), .None => "" }
+}
+
+priv fn State.colour_of(s: State, agent: headroom.Agent) -> Vec<f32> {
+    let tint = s.look().agent_tint(agent)
+    [tint.r, tint.g, tint.b]
 }

@@ -149,31 +149,32 @@ static NSImage *gauge(void) {
 }
 
 // An app's icon has air around it, a tenth of its size on each side. So its picture is larger than
-// what the eye sees, which is 16 points.
-static const CGFloat ICON = 20, SEEN = 16;
+// what the eye sees, which is 16 points for the item's own agent and 12 for another one's warning.
+static const CGFloat ICON = 20, SMALL_ICON = 15;
 
 // The icon that macOS gives for an app, unchanged and never a template, which would lose its colours.
-static NSImage *app_icon(NSString *path) {
+static NSImage *app_icon(NSString *path, CGFloat side) {
     NSImage *image = [[NSWorkspace.sharedWorkspace iconForFile:path] copy];
-    image.size = NSMakeSize(ICON, ICON);
+    image.size = NSMakeSize(side, side);
     image.template = NO;
     return image;
 }
 
 // The same stand-in as in the window: a letter on the agent's colour.
-static NSImage *letter_tile(NSString *letter, NSArray<NSNumber *> *rgb) {
+static NSImage *letter_tile(NSString *letter, NSArray<NSNumber *> *rgb, CGFloat side) {
     CGColorSpaceRef linear = CGColorSpaceCreateWithName(kCGColorSpaceLinearSRGB);
     CGFloat parts[] = {rgb[0].doubleValue, rgb[1].doubleValue, rgb[2].doubleValue, 1};
     CGColorRef fill = CGColorCreate(linear, parts);
     NSColor *colour = [NSColor colorWithCGColor:fill];
     CGColorRelease(fill);
     CGColorSpaceRelease(linear);
-    return [NSImage imageWithSize:NSMakeSize(ICON, ICON) flipped:NO drawingHandler:^BOOL(NSRect rect) {
-        NSRect tile = NSInsetRect(rect, (ICON - SEEN) / 2, (ICON - SEEN) / 2);
+    return [NSImage imageWithSize:NSMakeSize(side, side) flipped:NO drawingHandler:^BOOL(NSRect rect) {
+        CGFloat seen = side * 0.8;
+        NSRect tile = NSInsetRect(rect, side / 10, side / 10);
         [colour setFill];
-        [[NSBezierPath bezierPathWithRoundedRect:tile xRadius:SEEN / 4 yRadius:SEEN / 4] fill];
+        [[NSBezierPath bezierPathWithRoundedRect:tile xRadius:seen / 4 yRadius:seen / 4] fill];
         NSDictionary *look = @{
-            NSFontAttributeName: [NSFont systemFontOfSize:SEEN * 0.62 weight:NSFontWeightSemibold],
+            NSFontAttributeName: [NSFont systemFontOfSize:seen * 0.62 weight:NSFontWeightSemibold],
             NSForegroundColorAttributeName: NSColor.whiteColor
         };
         NSSize size = [letter sizeWithAttributes:look];
@@ -183,21 +184,46 @@ static NSImage *letter_tile(NSString *letter, NSArray<NSNumber *> *rgb) {
     }];
 }
 
+// The picture for an agent, or nil for none: its app's icon, or else the letter.
+static NSImage *agent_picture(NSDictionary<NSString *, id> *agent, CGFloat side) {
+    NSString *app = agent[@"app"], *letter = agent[@"letter"];
+    if (app.length) return app_icon(app, side);
+    return letter.length ? letter_tile(letter, agent[@"colour"], side) : nil;
+}
+
+static void append_picture(NSMutableAttributedString *text, NSImage *picture, CGFloat below) {
+    NSTextAttachment *mark = [NSTextAttachment new];
+    mark.image = picture;
+    if (below) mark.bounds = NSMakeRect(0, -below, picture.size.width, picture.size.height);
+    [text appendAttributedString:[NSAttributedString attributedStringWithAttachment:mark]];
+}
+
 // A limit that runs low has an outlined warning sign after its figure, one that is used up a filled
 // one. The shape says it, since the menu bar has no colours of its own.
-static NSAttributedString *title_with_sign(NSString *title, NSString *sign) {
+static void append_sign(NSMutableAttributedString *text, NSString *sign) {
+    BOOL out = [sign isEqualToString:@"out"];
+    NSString *name = out ? @"exclamationmark.triangle.fill" : @"exclamationmark.triangle";
+    NSImage *mark = [HeadroomSymbol(name, nil) imageWithSymbolConfiguration:
+        [NSImageSymbolConfiguration configurationWithPointSize:10 weight:NSFontWeightMedium]];
+    mark.template = YES;
+    append_picture(text, mark, 0);
+}
+
+// The figure with the shown agent's own sign, or with another agent's small icon and its sign.
+static NSAttributedString *item_title(NSDictionary<NSString *, id> *item) {
     // Digits of one width, so that the item keeps its size while the figure changes.
     NSFont *font = [NSFont monospacedDigitSystemFontOfSize:NSFont.systemFontSize weight:NSFontWeightRegular];
+    NSString *title = item[@"title"] ?: @"", *sign = item[@"sign"];
     NSMutableAttributedString *text = [[NSMutableAttributedString alloc] initWithString:title];
+    NSDictionary<NSString *, id> *other = item[@"other"];
+    NSAttributedString *thin = [[NSAttributedString alloc] initWithString:@"\u2009"];
     if (sign.length) {
-        BOOL out = [sign isEqualToString:@"out"];
-        NSString *name = out ? @"exclamationmark.triangle.fill" : @"exclamationmark.triangle";
-        NSTextAttachment *mark = [NSTextAttachment new];
-        mark.image = [HeadroomSymbol(name, nil) imageWithSymbolConfiguration:
-            [NSImageSymbolConfiguration configurationWithPointSize:10 weight:NSFontWeightMedium]];
-        mark.image.template = YES;
-        [text appendAttributedString:[[NSAttributedString alloc] initWithString:@"\u2009"]];
-        [text appendAttributedString:[NSAttributedString attributedStringWithAttachment:mark]];
+        [text appendAttributedString:thin];
+        append_sign(text, sign);
+    } else if ([other isKindOfClass:NSDictionary.class]) {
+        [text appendAttributedString:thin];
+        append_picture(text, agent_picture(other, SMALL_ICON), 3);
+        append_sign(text, other[@"sign"]);
     }
     [text addAttribute:NSFontAttributeName value:font range:NSMakeRange(0, text.length)];
     return text;
@@ -221,10 +247,9 @@ int32_t headroom_item(const uint8_t *json, uint64_t len) {
                 g_item.expandedInterfaceDelegate = g_session;
             }
         }
-        NSString *app = item[@"app"], *letter = item[@"letter"], *said = item[@"said"];
-        NSImage *stand_in = letter.length ? letter_tile(letter, item[@"colour"]) : gauge();
-        g_item.button.image = app.length ? app_icon(app) : stand_in;
-        g_item.button.attributedTitle = title_with_sign(item[@"title"], item[@"sign"]);
+        NSString *said = item[@"said"];
+        g_item.button.image = agent_picture(item, ICON) ?: gauge();
+        g_item.button.attributedTitle = item_title(item);
         g_item.button.toolTip = said.length ? said : @"Headroom";
         NSString *label = said.length ? [@"Headroom, " stringByAppendingString:said] : @"Headroom";
         g_item.button.accessibilityLabel = label;
