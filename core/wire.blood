@@ -89,6 +89,10 @@ pub struct Settings {
     pub setup: bool = false
 }
 
+/// What to add to an agent's settings so that it reports to Headroom.
+@derive(Eq, Show, std.Json)
+pub struct Lines { pub id: str, pub file: str, pub text: str }
+
 @derive(Eq, Show, std.Json)
 pub struct Alert { pub title: str, pub body: str }
 
