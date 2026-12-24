@@ -24,6 +24,16 @@ pub fn State.icon_agent(s: State, key: str) -> Option<headroom.Agent> {
 /// How much of its picture an app's icon fills on a Mac. The rest is air and a soft shadow.
 priv const FILLED: f32 = 0.805
 
+/// How many pixels wide the pictures are that macOS is asked for. One that is drawn larger than it is looks
+/// soft, and one that is drawn at less than half its size looks jagged.
+priv const ICON_SIDES: [u32; 3] = [48, 96, 192]
+
+/// Which of them to draw `points` wide: the smallest that is large enough on a sharp screen.
+priv fn icon_for(points: f32) -> u64 {
+    for i in 0..ICON_SIDES.len() { if ICON_SIDES[i].to_f32() >= points * 2.0 { return i } }
+    ICON_SIDES.len() - 1
+}
+
 /// An agent's icon, as large as `size` to the eye: the air around it reaches over the edges, so that
 /// it lines up with text. The name beside it says who it is, so it isn't read out.
 priv fn agent_icon(mut v: ui.View<Msg>, s: State, pal: Palette, agent: headroom.Agent, size: f32) {
@@ -33,7 +43,9 @@ priv fn agent_icon(mut v: ui.View<Msg>, s: State, pal: Palette, agent: headroom.
             let icons = if pal.on_panel { s.panel_icons } else { s.window_icons }
             // For a moment a new window has none yet. Blood's own way to show an app's icon would put a
             // blank document there meanwhile.
-            if icons.lookup(agent) is .Some(icon) { v.image("app", ui.Size { w: whole, h: whole }, icon) }
+            if icons.lookup(agent) is .Some(sizes) {
+                v.image("app", ui.Size { w: whole, h: whole }, sizes[icon_for(whole)])
+            }
         } else {
             letter_tile(mut v, pal, agent, size)
         }

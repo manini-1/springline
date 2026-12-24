@@ -20,7 +20,7 @@ priv extern service Mac {
     fn muted() -> u32 = "headroom_muted"
     fn open_notes() = "headroom_open_notes"
     fn app(id: [u8], mut out: [u8]) -> u64 = "headroom_app"
-    fn icon(path: [u8], mut out: [u8]) -> i32 = "headroom_icon"
+    fn icon(path: [u8], side: u32, mut out: [u8]) -> i32 = "headroom_icon"
 }
 
 /// The one call that any thread may make.
@@ -43,5 +43,3 @@ priv const SOLID: u32 = 4
 priv const STILL: u32 = 8
 priv const ACTIVE: u32 = 16
 priv const KEYS: u32 = 32
-
-priv const ICON_SIDE: u32 = 64

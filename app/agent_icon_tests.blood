@@ -36,3 +36,13 @@ test "only agents have icons, not a model or a project of the same name" {
     assert State { by: .Project }.icon_agent("codex") == .None
     assert State { by: .Model }.icon_agent("codex") == .None
 }
+
+test "an icon is never drawn larger than its picture, nor at much less than half of it" {
+    // From the smallest one, beside a name in Tokens, to the largest one, in Air's window.
+    for size in 14..73u64 {
+        let points = size.to_f32() / FILLED
+        let side = ICON_SIDES[icon_for(points)].to_f32()
+        assert side >= points * 2.0
+        assert side <= points * 4.2 || side == ICON_SIDES[0].to_f32()
+    }
+}

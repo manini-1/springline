@@ -75,8 +75,7 @@ void headroom_open_notes(void);
 // Where the app with this bundle id is, such as /Applications/Claude.app. Returns the length of the
 // path, or 0 when this Mac has no such app.
 uint64_t headroom_app(const uint8_t *id, uint64_t len, uint8_t *out, uint64_t cap);
-enum { HEADROOM_ICON_SIDE = 64 };
-// The icon of the app at `path`: rows of red, green, blue and alpha, HEADROOM_ICON_SIDE pixels each way.
-int32_t headroom_icon(const uint8_t *path, uint64_t len, uint8_t *out, uint64_t cap);
+// The icon of the app at `path`, `side` pixels each way: rows of red, green, blue and alpha.
+int32_t headroom_icon(const uint8_t *path, uint64_t len, uint32_t side, uint8_t *out, uint64_t cap);
 
 #pragma clang assume_nonnull end

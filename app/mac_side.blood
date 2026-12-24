@@ -34,15 +34,19 @@ priv fn find_apps() -> Map<headroom.Agent, str> needs { Mac } {
 /// Gives a window the agents' icons. Says whether it has them now: there may be no window yet.
 priv fn hand_icons(
     mut runner: ui.app.Runner<Win, Msg>, win: Win, apps: Map<headroom.Agent, str>
-    mut icons: Map<headroom.Agent, ui.ImageId>
+    mut icons: Map<headroom.Agent, Vec<ui.ImageId>>
 ) -> bool needs { ui.WindowHost, Mac } {
-    let side = ICON_SIDE.to_u64()
     runner.with_window(win, { mut w =>
         for agent in headroom.AGENTS {
             let path = apps.lookup(agent) ?? continue
-            let pixels: Vec<u8> = Vec.filled(side * side * 4, 0)
-            if Mac.icon(path, mut pixels) == 0 { continue }
-            icons.insert(agent, w.upload_image(pixels, side, side))
+            let sizes: Vec<ui.ImageId> = []
+            for wanted in ICON_SIDES {
+                let side = wanted.to_u64()
+                let pixels: Vec<u8> = Vec.filled(side * side * 4, 0)
+                if Mac.icon(path, wanted, mut pixels) == 0 { break }
+                sizes.push(w.upload_image(pixels, side, side))
+            }
+            if sizes.len() == ICON_SIDES.len() { icons.insert(agent, move sizes) }
         }
     })
 }

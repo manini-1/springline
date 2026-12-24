@@ -12,9 +12,9 @@ uint64_t headroom_app(const uint8_t *id, uint64_t len, uint8_t *out, uint64_t ca
     }
 }
 
-int32_t headroom_icon(const uint8_t *path, uint64_t len, uint8_t *out, uint64_t cap) {
-    const NSInteger side = HEADROOM_ICON_SIDE, row = side * 4;
-    if (cap < (uint64_t)(row * side)) return 0;
+int32_t headroom_icon(const uint8_t *path, uint64_t len, uint32_t wanted, uint8_t *out, uint64_t cap) {
+    const NSInteger side = wanted, row = side * 4;
+    if (!side || side > 1024 || cap < (uint64_t)(row * side)) return 0;
     @autoreleasepool {
         NSImage *icon = [NSWorkspace.sharedWorkspace iconForFile:HeadroomString(path, len)];
         NSMutableData *drawn = [NSMutableData dataWithLength:(NSUInteger)(row * side)];
