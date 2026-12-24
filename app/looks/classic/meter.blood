@@ -122,3 +122,11 @@ priv fn swatch(mut v: ui.View<Msg>, pal: Palette, key: str) {
         }
     }
 }
+
+/// How much of a limit is used, beside its bar.
+priv fn used_label(mut v: ui.View<Msg>, pal: Palette, limit: LimitView, w: f32, size: f32) {
+    let known = !(limit.state is .Unknown)
+    right_label(
+        mut v, "p", limit.used_text, w, size, if known { SEMIBOLD } else { SANS }, if known { pal.ink } else { pal.mute }
+    )
+}

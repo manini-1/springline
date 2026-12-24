@@ -2,7 +2,8 @@
 namespace headroom.app
 
 priv const NAME_W: f32 = 72.0
-priv const PERCENT_W: f32 = 48.0
+/// `82% used`, right beside the bar, and then the time.
+priv const USED_W: f32 = 72.0
 priv const WHEN_W: f32 = 168.0
 
 priv fn limit_row(
@@ -14,7 +15,7 @@ priv fn limit_row(
         pad: ui.Insets.xy(12.0, 0.0)
     }))
     let tip = ""
-    let long = width - 24.0 - 10.0 - NAME_W - PERCENT_W - WHEN_W - 48.0
+    let long = width - 24.0 - 10.0 - NAME_W - USED_W - WHEN_W - 48.0
     v.row("row", ui.Box { style: st, min_h: 36.0, gap: 12.0, align: .Center }) { mut v =>
         if is_rested(mut v, s) { tip = if s.shows_time { limit.pace_in_time.clone() } else { limit.pace.clone() } }
         v.on_click(.Open { id: limit.id.clone() })
@@ -27,7 +28,7 @@ priv fn limit_row(
             v.decorative()
         }
         meter(mut v, pal, limit, s.shows_time, long, pal.card)
-        right_label(mut v, "p", limit.percent, PERCENT_W, BODY, SEMIBOLD, pal.ink)
+        used_label(mut v, pal, limit, USED_W, BODY)
         // The row says all of this in one go.
         v.decorative()
         let ink = match limit.state { .Out => pal.bad, .Low => pal.warn, _ => pal.mute }

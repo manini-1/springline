@@ -50,6 +50,7 @@ priv fn pose(p: Pose) -> headroom.app.State {
             .Some(headroom.app.Toast { text: p.toast.clone(), until: p.at + 3 })
         }
         screen: match p.screen { "tokens" => .Tokens, "sources" => .Sources, _ => .Limits }
+        panel_has_icon: true
         server: if p.down { .Down { since: p.at - 1_680, why: .None } } else { .Up }
     }
     for id in headroom.AGENTS {

@@ -99,6 +99,7 @@ test "a limit that runs out says so in words and as a part of its time" {
     assert limit.passed == .Some(0.5)
     assert limit.dry == 0.75
     assert limit.used == 0.8
+    assert limit.used_text == "80% used"
     assert limit.brief == "5-hour, Gemini"
     assert limit.aloud == "Antigravity, Gemini 5-hour: 80% used. Runs out 1:15 AM"
     // The heading stands once above the limits that share it.
@@ -108,7 +109,7 @@ test "a limit that runs out says so in words and as a part of its time" {
 
 test "a limit without a reading since its reset claims nothing" {
     let limit = one_plan([half_way("", .Unknown, 80.0)]).limits[0].clone()
-    assert limit.percent == "?"
+    assert limit.used_text == "unknown"
     assert limit.passed == .None
     assert limit.pace == ""
     assert limit.when == "Reset at 2:30 AM, no reading since"
