@@ -5,7 +5,7 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 
 - Run one `blood` build at a time in this folder: a second one cancels the first.
 - `HEADROOM_HOME` and `HEADROOM_PORT` keep a test away from the real data. Always set both.
-- Never put a real answer from an agent into `fixtures/` without taking out names, ids and addresses.
+- Never put a real answer from an agent into `fixtures/` as it is. Keep its form, and make up every name, id, count and time.
 - `http.ClientFetch` waits for a whole answer. Only `http.Client.Reactor` can follow the server's stream.
 - A second window, even a hidden one, makes Blood wake 60 times a second. Declare the popover only while it is open.
 - Blood reports Cmd-Q as a closed window, so `app/mac/menu_bar.m` takes the Quit item over.
