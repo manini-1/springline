@@ -23,15 +23,27 @@ pub fn Site.find() -> Site needs { std.sys.Env } {
     }
 }
 
-pub fn request(s: Site, token: str, method: http.Method, path: str, timeout: http.ClientTimeout) -> http.ClientRequest fails { Failed } {
-    http.ClientRequest.new(method, "http://127.0.0.1:${s.port}$path").with_timeout(timeout).with_bearer(token) catch { _ => fail Failed { text: "the token file is damaged" } }
+pub fn request(s: Site, token: str, method: http.Method, path: str, timeout: http.ClientTimeout) -> http.ClientRequest
+    fails { Failed } {
+    http.ClientRequest.new(
+        method, "http://127.0.0.1:${s.port}$path"
+    ).with_timeout(timeout).with_bearer(token) catch {
+        _ => fail Failed { text: "the token file is damaged" }
+    }
 }
 
 /// Asks the server. The answer is the body, or a reason in words.
-pub fn call(s: Site, token: str, method: http.Method, path: str, body: Option<str>, ms: u64) -> str needs { http.Client } fails { Failed } {
-    let req = request(s, token, method, path, http.ClientTimeout { connect_ms: ms, headers_ms: ms, total_ms: ms })?
+pub fn call(s: Site, token: str, method: http.Method, path: str, body: Option<str>, ms: u64) -> str
+    needs { http.Client } fails { Failed } {
+    let req = request(s, token, method, path, http.ClientTimeout {
+        connect_ms: ms, headers_ms: ms, total_ms: ms
+    })?
     if body is .Some(b) { req = req.with_json_body(b) }
-    let res = http.Client.execute(req) catch { _ => fail Failed { text: "the server isn't running. Open the Headroom app, or run: headroom serve", down: true } }
+    let res = http.Client.execute(req) catch {
+        _ => fail Failed {
+            text: "the server isn't running. Open the Headroom app, or run: headroom serve", down: true
+        }
+    }
     let text = std.text.from_utf8_lossy(res.body)
     if res.status >= 300 {
         let why = std.json.Cursor.new(text).str_or("message", "") ?? ""

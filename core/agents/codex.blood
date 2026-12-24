@@ -1,6 +1,7 @@
 namespace headroom
 
-priv fn codex_window(limit: std.json.Cursor, key: str, pool: str, now: i64) -> Option<Reading> fails { std.json.Bad } {
+priv fn codex_window(limit: std.json.Cursor, key: str, pool: str, now: i64) -> Option<Reading>
+    fails { std.json.Bad } {
     let w = limit.opt_field(key)? ?? return .None
     if w.kind()? is .Null { return .None }
     let used = w.opt_f64("usedPercent")? ?? return .None
@@ -47,20 +48,28 @@ pub struct CodexFile {
 }
 
 /// All of it in one text, for going on in the middle of a file later.
-pub fn CodexFile.note(f: CodexFile) -> str { "${f.project}\t${f.model}\t${f.thread}\t${if f.records { "1" } else { "" }}\t${f.total}" }
+pub fn CodexFile.note(f: CodexFile) -> str {
+    "${f.project}\t${f.model}\t${f.thread}\t${if f.records { "1" } else { "" }}\t${f.total}"
+}
 
 pub fn CodexFile.resume(note: str) -> CodexFile {
     let p = note.split("\t")
     if p.len() != 5 { return CodexFile { project: p[0].clone() } }
-    CodexFile { project: p[0].clone(), model: p[1].clone(), thread: p[2].clone(), records: p[3] == "1", total: p[4].clone() }
+    CodexFile {
+        project: p[0].clone(), model: p[1].clone(), thread: p[2].clone(), records: p[3] == "1"
+        total: p[4].clone()
+    }
 }
 
 /// What Codex says about one reply. Its input holds the cached tokens and the ones it wrote to the
 /// cache, and its output holds the reasoning.
-pub struct CodexCounts { pub input: i64, pub cached: i64, pub cache_write: i64, pub output: i64, pub reasoning: i64 }
+pub struct CodexCounts {
+    pub input: i64, pub cached: i64, pub cache_write: i64, pub output: i64, pub reasoning: i64
+}
 
 /// The same counts as in the other agents' replies, where nothing overlaps.
-pub fn CodexCounts.usage(c: CodexCounts, thread: str, model: str, project: str, at: i64) -> Usage fails { Strange } {
+pub fn CodexCounts.usage(c: CodexCounts, thread: str, model: str, project: str, at: i64) -> Usage
+    fails { Strange } {
     Usage {
         id: "codex:$thread:${c.input}:${c.cached}:${c.output}", source: .Codex, at: moment(at)?
         session: thread.clone(), model: model.clone(), project: project.clone()
@@ -98,7 +107,9 @@ pub fn CodexFile.line(mut f: CodexFile, line: [u8]) -> Option<Usage> fails { std
         f.records = true
         let u = p.opt_field("usage")? ?? fail Strange {}
         let at = parse_time(c.str_or("timestamp", "")?) ?? fail Strange {}
-        return .Some(read_counts(u)?.usage(p.str_or("thread_id", "")?, p.str_or("model", "")?, f.project, at)?)
+        return .Some(
+            read_counts(u)?.usage(p.str_or("thread_id", "")?, p.str_or("model", "")?, f.project, at)?
+        )
     }
     if kind != "event_msg" || f.records || p.str_or("type", "")? != "token_count" { return .None }
     let info = p.opt_field("info")? ?? return .None

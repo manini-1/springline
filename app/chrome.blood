@@ -4,7 +4,8 @@ namespace headroom.app
 /// What the toolbar, the menus and the settings window need to know.
 @derive(std.Json)
 pub struct Chrome {
-    pub title: str, pub subtitle: str, pub screen: str, pub first: bool, pub up: bool, pub asking: bool, pub muted: bool
+    pub title: str, pub subtitle: str, pub screen: str
+    pub first: bool, pub up: bool, pub asking: bool, pub muted: bool
     pub mode: str, pub days: str, pub by: str, pub view: str, pub cache: str
     pub status: str, pub light: str, pub server: str, pub address: str, pub file: str
     pub settings: headroom.Settings
@@ -28,7 +29,12 @@ pub fn State.subtitle(s: State) -> str {
             for p in n.plans { at = std.num.max(at, p.read_at ?? 0) }
             if at == 0 { "" } else { "Updated ${headroom.ago_text(std.num.max(s.at - at, 0))}" }
         }
-        .Tokens => match s.range { .Today => "Today", .Last7 => "Last 7 days", .Last30 => "Last 30 days", .All => "All of the history" }
+        .Tokens => match s.range {
+            .Today => "Today"
+            .Last7 => "Last 7 days"
+            .Last30 => "Last 30 days"
+            .All => "All of the history"
+        }
         .Sources => "Where each number comes from"
     }
 }
@@ -37,18 +43,36 @@ pub fn State.chrome(s: State) -> Chrome {
     let trays: Vec<Vec<str>> = []
     for t in TRAY_CHOICES { trays.push([t.0.clone(), t.1.clone()]) }
     Chrome {
-        title: if s.first() { "Welcome" } else { match s.screen { .Limits => "Limits", .Tokens => "Tokens", .Sources => "Sources" } }
+        title: if s.first() {
+            "Welcome"
+        } else {
+            match s.screen { .Limits => "Limits", .Tokens => "Tokens", .Sources => "Sources" }
+        }
         subtitle: State.subtitle(s), first: s.first(), up: s.up(), muted: s.muted
         screen: match s.screen { .Limits => "limits", .Tokens => "tokens", .Sources => "sources" }
         asking: match s.now { .Some(n) => n.asking, .None => false }
-        mode: if s.last { "last" } else { "used" }, days: "${s.range.days() ?? 0}", by: s.by.id(), view: if s.table { "table" } else { "chart" }, cache: if s.cache { "1" } else { "0" }
+        mode: if s.last { "last" } else { "used" }, days: "${s.range.days() ?? 0}", by: s.by.id()
+        view: if s.table { "table" } else { "chart" }, cache: if s.cache { "1" } else { "0" }
         status: match s.server {
-            .Up => if s.first() { "Waiting for a source" } else { let n = s.count_on(); if n == 1 { "Reading 1 source" } else { "Reading $n sources" } }
+            .Up => if s.first() {
+                "Waiting for a source"
+            } else {
+                let n = s.count_on()
+                if n == 1 { "Reading 1 source" } else { "Reading $n sources" }
+            }
             .Starting => "Server starting"
-            .Down { since, .. } => if since > 0 { "Stopped since ${headroom.time_text(s.zone, since)}" } else { "Server stopped" }
+            .Down { since, .. } => if since > 0 {
+                "Stopped since ${headroom.time_text(s.zone, since)}"
+            } else {
+                "Server stopped"
+            }
         }
         light: match s.server { .Up => "up", .Starting => "starting", .Down { .. } => "down" }
-        server: match s.server { .Up => "Running on this Mac", .Starting => "Starting", .Down { .. } => "Stopped" }
+        server: match s.server {
+            .Up => "Running on this Mac"
+            .Starting => "Starting"
+            .Down { .. } => "Stopped"
+        }
         address: s.address.clone(), file: s.data_file.clone(), settings: s.settings.clone(), trays
     }
 }
@@ -58,15 +82,19 @@ pub fn State.as_text(s: State) -> str {
     let out: Vec<str> = []
     if s.screen is .Limits {
         let now = s.now ?? return ""
-        for p in now.plans { for n in p.limits {
-            let kind = headroom.kind_text(n.kind)
-            out.push("${p.name}\t${if n.pool == "" { kind } else { "${headroom.pool_text(n.pool)} $kind" }}\t${headroom.percent_text(n.used)}\t${n.when(s.zone, s.at)}")
-        } }
+        for p in now.plans {
+            for n in p.limits {
+                out.push("${p.name}\t${n.title()}\t${headroom.percent_text(n.used)}\t${n.when(s.zone, s.at)}")
+            }
+        }
     }
     if s.screen is .Tokens {
         let u = s.usage ?? return ""
         out.push("Name\tFresh input\tCache writes\tOutput\tCache reads")
-        for g in u.groups { out.push("${group_name(s.by, g.key)}\t${g.sum.fresh}\t${g.sum.cache_write}\t${g.sum.output}\t${g.sum.cache_read}") }
+        for g in u.groups {
+            let t = g.sum
+            out.push("${group_name(s.by, g.key)}\t${t.fresh}\t${t.cache_write}\t${t.output}\t${t.cache_read}")
+        }
     }
     std.text.join(out, "\n")
 }
@@ -80,7 +108,15 @@ pub fn State.read(s: State, line: str) -> Option<Msg> {
     match verb {
         "go" => .Some(.Go { screen: match rest { "tokens" => .Tokens, "sources" => .Sources, _ => .Limits } })
         "mode" => .Some(.Mode { last: rest == "last" })
-        "days" => .Some(.Days { range: match rest { "1" => .Today, "7" => .Last7, "30" => .Last30, "0" => .All, _ => return .None } })
+        "days" => .Some(.Days {
+            range: match rest {
+                "1" => .Today
+                "7" => .Last7
+                "30" => .Last30
+                "0" => .All
+                _ => return .None
+            }
+        })
         "by" => .Some(.By { by: headroom.GroupBy.from_id(rest) ?? return .None })
         "view" => if (rest == "table") == s.table { .None } else { .Some(.Table) }
         "cache" => .Some(.Cache)
@@ -90,9 +126,16 @@ pub fn State.read(s: State, line: str) -> Option<Msg> {
         "dry" => if on == s.settings.alert_dry { .None } else { .Some(.AlertDry) }
         "near" => if on == s.settings.alert_near { .None } else { .Some(.AlertNear) }
         "back" => if on == s.settings.alert_back { .None } else { .Some(.AlertBack) }
-        "level" => { let level = std.num.parse_i64(rest) catch { _ => return .None }; .Some(.Level { level }) }
-        "tray" => .Some(.Tray { tray: std.json.decode<headroom.TrayChoice>("\"$rest\"") catch { _ => return .None } })
-        "appearance" => .Some(.Appearance { to: std.json.decode<headroom.Appearance>("\"$rest\"") catch { _ => return .None } })
+        "level" => {
+            let level = std.num.parse_i64(rest) catch { _ => return .None }
+            .Some(.Level { level })
+        }
+        "tray" => .Some(.Tray {
+            tray: std.json.decode<headroom.TrayChoice>("\"$rest\"") catch { _ => return .None }
+        })
+        "appearance" => .Some(.Appearance {
+            to: std.json.decode<headroom.Appearance>("\"$rest\"") catch { _ => return .None }
+        })
         "restart" => .Some(if s.up() { .Restart } else { .Start })
         "notes" => .Some(.AllowAlerts)
         _ => .None

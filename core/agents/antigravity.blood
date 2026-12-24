@@ -4,12 +4,16 @@ namespace headroom
 /// another form is a pool whose window isn't known.
 priv fn split_bucket(id: str) -> (str, Option<i64>) {
     let ends: [(str, i64); 6] = [
-        ("weekly", ONE_WEEK), ("5h", FIVE_HOURS), ("5hr", FIVE_HOURS), ("5-hour", FIVE_HOURS), ("five-hour", FIVE_HOURS)
+        ("weekly", ONE_WEEK), ("5h", FIVE_HOURS), ("5hr", FIVE_HOURS), ("5-hour", FIVE_HOURS), (
+            "five-hour", FIVE_HOURS
+        )
         ("daily", ONE_DAY)
     ]
     for (end, minutes) in ends {
         if id == end { return ("", .Some(minutes)) }
-        if id.ends_with("-$end") || id.ends_with("_$end") { return (id[0..id.len() - end.len() - 1].clone(), .Some(minutes)) }
+        if id.ends_with("-$end") || id.ends_with("_$end") {
+            return (id[0..id.len() - end.len() - 1].clone(), .Some(minutes))
+        }
     }
     (id.clone(), .None)
 }
@@ -18,7 +22,10 @@ priv fn split_bucket(id: str) -> (str, Option<i64>) {
 priv fn bucket_reading(id: str, left: f64, resets_at: Option<i64>, now: i64, origin: Origin) -> Reading {
     let (pool, minutes) = split_bucket(id)
     Reading {
-        source: .Antigravity, kind: match minutes { .Some(m) => kind_of_minutes(m), .None => "limit" }, pool, minutes
+        source: .Antigravity, kind: match minutes {
+            .Some(m) => kind_of_minutes(m)
+            .None => "limit"
+        }, pool, minutes
         used: (1.0 - left) * 100.0, resets_at, at: now, origin
     }
 }
@@ -34,7 +41,9 @@ pub fn parse_antigravity_status(body: [u8], now: i64) -> Status fails { std.json
         while fields.next_field()? is .Some(f) {
             if f.value.bool_or("disabled", false)? { continue }
             let left = f.value.opt_f64("remaining_fraction")? ?? continue
-            out.add(bucket_reading(f.key_str()?, left, begun(f.value.str_or("reset_time", "")?), now, .Pushed))
+            out.add(
+                bucket_reading(f.key_str()?, left, begun(f.value.str_or("reset_time", "")?), now, .Pushed)
+            )
         }
     }
     out
@@ -67,7 +76,9 @@ pub fn parse_agy_usage(body: [u8], now: i64) -> Status fails { std.json.Bad } {
 /// Whether a version such as `1.6.4` has `agy usage`, which came with 1.5.22.
 pub fn agy_can_tell(version: str) -> bool {
     let n: Vec<i64> = []
-    for part in version.trim().split(".") { n.push(try { std.num.parse_i64(part)? } catch { _ => return false }) }
+    for part in version.trim().split(".") {
+        n.push(try { std.num.parse_i64(part)? } catch { _ => return false })
+    }
     if n.len() < 3 { return false }
     n[0] > 1 || (n[0] == 1 && (n[1] > 5 || (n[1] == 5 && n[2] >= 22)))
 }

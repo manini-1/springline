@@ -9,7 +9,9 @@ priv fn send_news(news: std.sync.Channel<News>, move n: News) needs { Bell } {
     Bell.wake()
 }
 
-priv fn read_token(s: headroom.client.Site) -> str needs { std.sys.Fs } { (std.sys.Fs.read_text("${s.dir}/client-token") ?? "").trim() }
+priv fn read_token(s: headroom.client.Site) -> str needs { std.sys.Fs } {
+    (std.sys.Fs.read_text("${s.dir}/client-token") ?? "").trim()
+}
 
 /// The folder a file lies in.
 pub fn folder_of(path: str) -> str {
@@ -22,9 +24,13 @@ pub fn folder_of(path: str) -> str {
 priv fn start_server(s: headroom.client.Site) needs { std.sys.Fs, std.sys.Process } {
     let me = std.sys.Process.self_path() ?? return
     let program = "${folder_of(me)}/headroom"
-    if !(std.sys.Fs.exists(s.dir) ?? false) { let _ = try std.sys.Fs.create_dir_mode(s.dir, headroom.client.OWN_FOLDER) }
+    if !(std.sys.Fs.exists(s.dir) ?? false) {
+        let _ = try std.sys.Fs.create_dir_mode(s.dir, headroom.client.OWN_FOLDER)
+    }
     let cmd = std.sys.command("/bin/sh")
-    cmd.args = ["-c", "umask 077; nohup \"$$0\" serve >\"$$1\" 2>&1 </dev/null &", program, "${s.dir}/server.log"]
+    cmd.args = [
+        "-c", "umask 077; nohup \"$$0\" serve >\"$$1\" 2>&1 </dev/null &", program, "${s.dir}/server.log"
+    ]
     let _ran: Option<std.sys.Output> = try std.sys.Process.run(cmd)
 }
 
@@ -41,10 +47,14 @@ pub fn stop_server(s: headroom.client.Site) needs { http.Client, std.sys.Fs, std
 
 /// Starts the server unless it runs, and waits until it answers. `gate` keeps the two threads from
 /// doing so at once. The reason it didn't is the last line it wrote.
-priv fn ensure_server(s: headroom.client.Site, news: std.sync.Channel<News>) -> str needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } {
+priv fn ensure_server(s: headroom.client.Site, news: std.sync.Channel<News>) -> str
+    needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } {
     if server_answers(s) { return "" }
     start_server(s)
-    for _ in 0..60u64 { if server_answers(s) { send_news(news, .Mine); return "" }; std.sys.Clock.sleep(std.time.millis(100)) }
+    for _ in 0..60u64 {
+        if server_answers(s) { send_news(news, .Mine); return "" }
+        std.sys.Clock.sleep(std.time.millis(100))
+    }
     let log = (std.sys.Fs.read_text("${s.dir}/server.log") ?? "").trim()
     let why = ""
     for l in log.split("\n") { why = l.clone() }
@@ -53,7 +63,9 @@ priv fn ensure_server(s: headroom.client.Site, news: std.sync.Channel<News>) -> 
 }
 
 /// A question to the server, as it goes over the wire.
-pub struct Question { pub method: http.Method = .Get, pub path: str, pub body: Option<str> = .None, pub ms: u64 = 5_000 }
+pub struct Question {
+    pub method: http.Method = .Get, pub path: str, pub body: Option<str> = .None, pub ms: u64 = 5_000
+}
 
 /// What to send for an ask. Nothing for those that start or end the server itself.
 pub fn Ask.question(a: Ask, now: i64, z: headroom.Zone) -> Option<Question> {
@@ -63,7 +75,9 @@ pub fn Ask.question(a: Ask, now: i64, z: headroom.Zone) -> Option<Question> {
         .Settings => .Some(Question { path: "/v1/settings" })
         .Connect { id } => .Some(Question { path: "/v1/connect/$id" })
         .Refresh => .Some(Question { method: .Post, path: "/v1/refresh" })
-        .Save { settings } => .Some(Question { method: .Put, path: "/v1/settings", body: .Some(std.json.encode(settings)) })
+        .Save { settings } => .Some(Question {
+            method: .Put, path: "/v1/settings", body: .Some(std.json.encode(settings))
+        })
         .Switch { id, on } => {
             let body = std.json.encode(headroom.SourcePatch { enabled: .Some(on) })
             .Some(Question { method: .Patch, path: "/v1/sources/$id", body: .Some(body) })
@@ -87,7 +101,9 @@ pub fn Ask.question(a: Ask, now: i64, z: headroom.Zone) -> Option<Question> {
 priv fn Ask.answered(a: Ask, body: str) -> Option<News> fails { std.json.Bad } {
     match a {
         .Now => .Some(.Now { now: std.json.decode<headroom.Now>(body)? })
-        .Usage { range, by } => .Some(.Usage { range, by, usage: std.json.decode<headroom.UsageReply>(body)? })
+        .Usage { range, by } => .Some(.Usage {
+            range, by, usage: std.json.decode<headroom.UsageReply>(body)?
+        })
         .Sources => .Some(.Sources { sources: std.json.decode<Vec<headroom.SourceInfo>>(body)? })
         .Settings => .Some(.Settings { settings: std.json.decode<headroom.Settings>(body)? })
         .Connect { .. } => .Some(.Lines { lines: std.json.decode<headroom.Lines>(body)? })
@@ -99,11 +115,15 @@ priv fn Ask.answered(a: Ask, body: str) -> Option<News> fails { std.json.Bad } {
 }
 
 priv fn carry_out(s: headroom.client.Site, news: std.sync.Channel<News>, gate: std.sync.Mutex<bool>, a: Ask)
-    needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } fails { headroom.client.Failed, std.json.Bad } {
+    needs {
+        http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process
+    } fails { headroom.client.Failed, std.json.Bad } {
     let now = headroom.client.seconds_now()
     let zone = if a is .Usage { .. } { headroom.client.local_zone(now) } else { headroom.Zone.fixed(0) }
     let q = a.question(now, zone) ?? {
-        let why = std.sync.Mutex.with<bool, str>(gate, { (mut _busy: bool) -> str => { if a is .Restart { stop_server(s) }; ensure_server(s, news) } })
+        let why = std.sync.Mutex.with<bool, str>(gate, {
+            (mut _busy: bool) -> str => { if a is .Restart { stop_server(s) }; ensure_server(s, news) }
+        })
         let done: News = .Said { text: if a is .Restart { "Server restarted" } else { "Server started" } }
         send_news(news, if why == "" { done } else { .Down { text: why } })
         return
@@ -115,11 +135,21 @@ priv fn carry_out(s: headroom.client.Site, news: std.sync.Channel<News>, gate: s
 
 /// Whether `b` makes an earlier `a` pointless.
 pub fn covers(b: Ask, a: Ask) -> bool {
-    match (a, b) { (.Now, .Now) => true, (.Usage { .. }, .Usage { .. }) => true, (.Sources, .Sources) => true, (.Settings, .Settings) => true, (.Save { .. }, .Save { .. }) => true, _ => false }
+    match (a, b) {
+        (.Now, .Now) => true
+        (.Usage { .. }, .Usage { .. }) => true
+        (.Sources, .Sources) => true
+        (.Settings, .Settings) => true
+        (.Save { .. }, .Save { .. }) => true
+        _ => false
+    }
 }
 
 /// Answers the window's questions in turn, until the window closes the channel.
-pub fn answer_asks(s: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.Channel<News>, gate: std.sync.Mutex<bool>) needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } {
+pub fn answer_asks(
+    s: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.Channel<News>,
+    gate: std.sync.Mutex<bool>
+) needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } {
     loop {
         let first = asks.recv() catch { _ => return }
         let list: Vec<Ask> = [first]
@@ -133,16 +163,23 @@ pub fn answer_asks(s: headroom.client.Site, asks: std.sync.Channel<Ask>, news: s
                     // A server that is gone is the listener's news, and it says so once. But a change
                     // that was shown as done has to be taken back.
                     let changes = list[i] is .Save { .. } | .Switch { .. } | .Key { .. } | .Refresh
-                    if !down || changes { send_news(news, .Refused { ask: list[i].clone(), why: if down { "the server isn't running" } else { text } }) }
+                    if !down || changes {
+                        send_news(news, .Refused {
+                            ask: list[i].clone(), why: if down { "the server isn't running" } else { text }
+                        })
+                    }
                 }
-                _ => send_news(news, .Refused { ask: list[i].clone(), why: "the server's answer wasn't understood" })
+                _ => send_news(news, .Refused {
+                    ask: list[i].clone(), why: "the server's answer wasn't understood"
+                })
             }
         }
     }
 }
 
 /// Follows the server's stream. Starts the server when nothing answers, once now and then.
-pub fn follow_server(s: headroom.client.Site, news: std.sync.Channel<News>, gate: std.sync.Mutex<bool>) needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } {
+pub fn follow_server(s: headroom.client.Site, news: std.sync.Channel<News>, gate: std.sync.Mutex<bool>)
+    needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } {
     let tried: u64 = 0
     let fresh = true
     loop {
@@ -151,7 +188,9 @@ pub fn follow_server(s: headroom.client.Site, news: std.sync.Channel<News>, gate
         let now = std.sys.Clock.now()
         if tried == 0 || (fresh && now - tried > 300 * SECOND) {
             tried = now
-            let why = std.sync.Mutex.with<bool, str>(gate, { (mut _busy: bool) -> str => ensure_server(s, news) })
+            let why = std.sync.Mutex.with<bool, str>(gate, {
+                (mut _busy: bool) -> str => ensure_server(s, news)
+            })
             if why == "" { continue }
             send_news(news, .Down { text: why })
         } else if fresh {
@@ -163,7 +202,8 @@ pub fn follow_server(s: headroom.client.Site, news: std.sync.Channel<News>, gate
 }
 
 /// Reads the stream until it ends. Says whether there was one.
-priv fn read_stream(s: headroom.client.Site, news: std.sync.Channel<News>) -> bool needs { http.Client, Bell, std.sys.Fs } {
+priv fn read_stream(s: headroom.client.Site, news: std.sync.Channel<News>) -> bool
+    needs { http.Client, Bell, std.sys.Fs } {
     let t = read_token(s)
     if t == "" { return false }
     let limits = http.ClientTimeout { connect_ms: 1_000, headers_ms: 3_000, total_ms: 0, idle_ms: 60_000 }
@@ -199,5 +239,8 @@ pub fn news_in(event: str) -> Option<News> {
     }
     if kind == "changed" { return .Some(.Changed) }
     if kind != "alert" { return .None }
-    match try std.json.decode<headroom.Alert>(data) { .Ok(alert) => .Some(.Alert { alert }), .Err(_) => .None }
+    match try std.json.decode<headroom.Alert>(data) {
+        .Ok(alert) => .Some(.Alert { alert })
+        .Err(_) => .None
+    }
 }

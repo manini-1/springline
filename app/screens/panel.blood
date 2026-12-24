@@ -21,7 +21,12 @@ pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
     v.col("pop", ui.Box { style: st, w: .Fill, h: .Fill, pad: ui.Insets.all(14.0) }) { mut v =>
         let now = match s.now { .Some(n) => n.clone(), .None => headroom.Now { at: s.at } }
         let (head, _) = now.say(s.zone)
-        v.col("head", ui.Box { h: .Fixed(38.0), justify: .Center }) { mut v => paragraph(mut v, "h", if s.first() { "Nothing is being read yet." } else { head }, 14.0, SEMIBOLD, l.ink) }
+        v.col("head", ui.Box { h: .Fixed(38.0), justify: .Center }) { mut v =>
+            paragraph(
+                mut v, "h", if s.first() { "Nothing is being read yet." } else { head }, 14.0, SEMIBOLD,
+                l.ink
+            )
+        }
         v.spacer("s", .Fill, .Fixed(8.0))
         for p in now.plans {
             let i = p.most_pressing() ?? continue
@@ -40,11 +45,19 @@ pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
                 let name = fit_text(mut v, p.name, BODY, SEMIBOLD, free * 0.7)
                 let left = free - v.measure_text(name, ui.Font.sized(BODY, SEMIBOLD))
                 v.stack("names", ui.Box { h: .Fixed(16.0) }) { mut v =>
-                    spoken(mut v, "${p.name}, ${if pool == "" { "" } else { "${headroom.pool_text(n.pool)} " }}$kind: ${headroom.percent_text(n.used)} used. $when", 200.0, 16.0)
+                    spoken(
+                        mut v,
+                        "${p.name}, ${n.title()}: ${headroom.percent_text(n.used)} used. $when",
+                        200.0, 16.0
+                    )
                     v.row("t", ui.Box { gap: 5.0, align: .Baseline }) { mut v =>
                         label(mut v, "n", name, BODY, SEMIBOLD, l.ink)
                         v.decorative()
-                        label(mut v, "k", fit_text(mut v, if pool == "" { kind } else { "$pool $kind" }, SMALL, SANS, left), SMALL, SANS, l.mute)
+                        label(
+                            mut v, "k",
+                            fit_text(mut v, if pool == "" { kind } else { "$pool $kind" }, SMALL, SANS, left),
+                            SMALL, SANS, l.mute
+                        )
                         v.decorative()
                         v.space()
                         label(mut v, "w", when, SMALL, SANS, ink)
@@ -60,7 +73,12 @@ pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
         v.row("do", ui.Box { gap: 4.0, align: .Center }) { mut v =>
             button(mut v, l, "open", "Open Headroom", false, .Show, true)
             v.space()
-            if s.up() && !now.plans.is_empty() { tool_button(mut v, l, "again", "arrow.clockwise", if now.asking { "Asking every source" } else { "Refresh limits" }, .Refresh) }
+            if s.up() && !now.plans.is_empty() {
+                tool_button(
+                    mut v, l, "again", "arrow.clockwise",
+                    if now.asking { "Asking every source" } else { "Refresh limits" }, .Refresh
+                )
+            }
             tool_button(mut v, l, "set", "gearshape", "Settings", .Settings)
         }
     }

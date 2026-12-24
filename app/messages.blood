@@ -7,7 +7,9 @@ namespace headroom.app
 @derive(Copy, Eq) pub enum Range { Today, Last7, Last30, All }
 
 /// The number of days, today included. Nothing for the whole history.
-pub fn Range.days(r: Range) -> Option<i64> { match r { .Today => .Some(1), .Last7 => .Some(7), .Last30 => .Some(30), .All => .None } }
+pub fn Range.days(r: Range) -> Option<i64> {
+    match r { .Today => .Some(1), .Last7 => .Some(7), .Last30 => .Some(30), .All => .None }
+}
 
 /// The opened limit. The tightest opens by itself until a person picks one or closes it.
 @derive(Eq) pub enum Opened { Tightest, Nothing, Limit { id: str } }

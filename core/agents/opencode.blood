@@ -44,7 +44,9 @@ pub fn parse_go_usage(body: [u8], now: i64) -> Status fails { std.json.Bad } {
     let out = Status { plan: "Go" }
     let u = std.json.Cursor.new(body).opt_field("usage")? ?? return out
     // Its month is a calendar month, which has no fixed length.
-    let windows: [(str, Option<i64>); 3] = [("rolling", .Some(FIVE_HOURS)), ("weekly", .Some(ONE_WEEK)), ("monthly", .None)]
+    let windows: [(str, Option<i64>); 3] = [
+        ("rolling", .Some(FIVE_HOURS)), ("weekly", .Some(ONE_WEEK)), ("monthly", .None)
+    ]
     for (key, minutes) in windows {
         let m = u.opt_field(key)? ?? continue
         let used = m.opt_f64("percent")? ?? continue

@@ -26,9 +26,21 @@ pub fn meter_tip(mut v: ui.View<Msg>, l: Look, n: headroom.NowLimit, text: str, 
     let wide = v.measure_text(text, ui.Font.sized(SMALL, SANS)) + 17.0
     v.col("hint", ui.Box { h: .Fixed(0.0) }) { mut v =>
         let float = v.style(ui.Style { overlay: true, blocks_input: false, fade_enter: true })
-        v.row("f", ui.Box { style: float, w: .Hug, pad: ui.Insets { left: std.num.clamp(mid - wide / 2.0, 0.0, std.num.max(from + w - wide, 0.0)), top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-            let st = v.style(l.shadow(ui.Style { bg: .Some(l.raise), radius: 6.0, border_w: 0.5, border: .Some(l.line) }, 2.0, 10.0, 0.18, 0.5))
-            v.row("b", ui.Box { style: st, w: .Hug, pad: ui.Insets.xy(8.0, 4.0) }) { mut v => label(mut v, "t", text, SMALL, SANS, l.ink); v.decorative() }
+        v.row("f", ui.Box {
+            style: float, w: .Hug
+            pad: ui.Insets {
+                left: std.num.clamp(mid - wide / 2.0, 0.0, std.num.max(from + w - wide, 0.0)), top: 0.0
+                right: 0.0, bottom: 0.0
+            }
+        }) { mut v =>
+            let st = v.style(l.shadow(
+                ui.Style { bg: .Some(l.raise), radius: 6.0, border_w: 0.5, border: .Some(l.line) }, 2.0, 10.0,
+                0.18, 0.5
+            ))
+            v.row("b", ui.Box { style: st, w: .Hug, pad: ui.Insets.xy(8.0, 4.0) }) { mut v =>
+                label(mut v, "t", text, SMALL, SANS, l.ink)
+                v.decorative()
+            }
         }
     }
 }
@@ -42,7 +54,11 @@ pub fn meter(mut v: ui.View<Msg>, l: Look, n: headroom.NowLimit, last: bool, w: 
     // New numbers slide into place.
     let shown = v.spring("used", used, ui.motion.SETTLE)
     let dry: f32 = match (n.starts_at, n.resets_at, n.dry_at) {
-        (.Some(a), .Some(b), .Some(d)) => if b > a { ((d - a).to_f64() / (b - a).to_f64()).to_f32() } else { 1.0 }
+        (.Some(a), .Some(b), .Some(d)) => if b > a {
+            ((d - a).to_f64() / (b - a).to_f64()).to_f32()
+        } else {
+            1.0
+        }
         _ => if n.state is .Out { gone } else { 1.0 }
     }
     let track = if back == ui.Color.clear() { l.glass } else { l.soft }
@@ -53,22 +69,36 @@ pub fn meter(mut v: ui.View<Msg>, l: Look, n: headroom.NowLimit, last: bool, w: 
             let until = std.num.clamp(dry, gone, 1.0)
             let round: f32 = if until >= 1.0 { 4.0 } else { 0.0 }
             let from = w * gone
-            let _ = v.paint_rect(ui.PaintRect { at: meter_bar(from, w * until - from), fill: l.a1, radius: round })
-            if round > 0.0 && w * until - from > 4.0 { let _ = v.paint_rect(ui.PaintRect { at: meter_bar(from, 4.0), fill: l.a1 }) }
+            let _ = v.paint_rect(ui.PaintRect {
+                at: meter_bar(from, w * until - from), fill: l.a1, radius: round
+            })
+            if round > 0.0 && w * until - from > 4.0 {
+                let _ = v.paint_rect(ui.PaintRect { at: meter_bar(from, 4.0), fill: l.a1 })
+            }
         } else {
             let _ = v.paint_rect(ui.PaintRect { at: meter_bar(0.0, w), fill: track, radius: 4.0 })
-            if shown > 0.001 { let _ = v.paint_rect(ui.PaintRect { at: meter_bar(0.0, std.num.max(w * shown, 8.0)), fill, radius: 4.0 }) }
+            if shown > 0.001 {
+                let _ = v.paint_rect(ui.PaintRect {
+                    at: meter_bar(0.0, std.num.max(w * shown, 8.0)), fill, radius: 4.0
+                })
+            }
         }
         if known {
             let x = std.num.clamp(w * gone, 1.0, w - 1.0) - 1.0
             if last && dry < 1.0 {
-                v.row("dry", ui.Box { pad: ui.Insets { left: w * std.num.max(dry, gone), top: 6.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                v.row("dry", ui.Box {
+                    pad: ui.Insets { left: w * std.num.max(dry, gone), top: 6.0, right: 0.0, bottom: 0.0 }
+                }) { mut v =>
                     stripes(mut v, l, "s", w * (1.0 - std.num.max(dry, gone)))
                 }
             }
             v.stack("tick", ui.Box { w: .Fixed(w), h: .Fixed(20.0) }) { mut v =>
-                let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x - 1.5, 2.0, 5.0, 16.0), fill: back, radius: 2.5 })
-                let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x, 3.0, 2.0, 14.0), fill: l.ink, radius: 1.0 })
+                let _ = v.paint_rect(ui.PaintRect {
+                    at: ui.Rect.new(x - 1.5, 2.0, 5.0, 16.0), fill: back, radius: 2.5
+                })
+                let _ = v.paint_rect(ui.PaintRect {
+                    at: ui.Rect.new(x, 3.0, 2.0, 14.0), fill: l.ink, radius: 1.0
+                })
             }
         }
     }

@@ -14,6 +14,8 @@ test "weeks start on Monday and months on the first" {
     let day = z.day(1_798_024_800)
     assert span_text(z, z.day_start(first_day(day, .Week)), .Week, 9) == "Week of Dec 21, 2026"
     let m = first_day(day, .Month)
-    assert span_text(z, z.day_start(m), .Month, 9) == "Dec 2026" && span_text(z, z.day_start(next_day(m, .Month)), .Month, 9) == "Jan 2027"
+    assert span_text(z, z.day_start(m), .Month, 9) == "Dec 2026" && span_text(
+        z, z.day_start(next_day(m, .Month)), .Month, 9
+    ) == "Jan 2027"
     assert period_for(30) == .Day && period_for(400) == .Week && period_for(800) == .Month
 }

@@ -31,17 +31,47 @@ priv fn token_table(mut v: ui.View<Msg>, s: State, l: Look, u: headroom.UsageRep
     let col = std.num.min((w - 110.0) / (ix.len() + 1).to_f32(), 130.0)
     let head = w - col * (ix.len() + 1).to_f32()
     v.row("h", ui.Box { h: .Fixed(28.0), align: .Center }) { mut v =>
-        v.row("k", ui.Box { w: .Fixed(head), pad: ui.Insets.xy(10.0, 0.0) }) { mut v => label(mut v, "t", match u.bucket { .Hour => "Hour", .Day => "Day", .Week => "Week", .Month => "Month" }, SMALL, MEDIUM, l.mute) }
-        for g in ix { v.row_ix(g, ui.Box { w: .Fixed(col) }) { mut v => right_label(mut v, "t", group_name(s.by, u.groups[g].key), col - 10.0, SMALL, MEDIUM, l.mute) } }
+        v.row("k", ui.Box { w: .Fixed(head), pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+            label(
+                mut v, "t",
+                match u.bucket { .Hour => "Hour", .Day => "Day", .Week => "Week", .Month => "Month" }, SMALL,
+                MEDIUM, l.mute
+            )
+        }
+        for g in ix {
+            v.row_ix(g, ui.Box { w: .Fixed(col) }) { mut v =>
+                right_label(mut v, "t", group_name(s.by, u.groups[g].key), col - 10.0, SMALL, MEDIUM, l.mute)
+            }
+        }
         right_label(mut v, "sum", "Total", col - 10.0, SMALL, MEDIUM, l.mute)
     }
     for b in 0..u.buckets.len() {
         v.col_at("b", b, ui.Box {}) { mut v =>
             v.col("line", ui.Box { pad: ui.Insets.xy(10.0, 0.0) }) { mut v => divider(mut v, l, "l") }
             v.row("r", ui.Box { h: .Fixed(28.0), align: .Center }) { mut v =>
-                v.row("k", ui.Box { w: .Fixed(head), pad: ui.Insets.xy(10.0, 0.0) }) { mut v => label(mut v, "t", if u.bucket == .Week { headroom.full_date_text(s.zone, u.buckets[b]) } else { headroom.span_text(s.zone, u.buckets[b], u.bucket, u.buckets.len()) }, BODY, SANS, l.ink) }
-                for g in ix { v.row_ix(g, ui.Box { w: .Fixed(col) }) { mut v => right_label(mut v, "t", headroom.num_text(u.cells[g][b].total(s.cache)), col - 10.0, BODY, FIGURES, l.ink) } }
-                right_label(mut v, "sum", headroom.num_text(bucket_total(u, b, s.cache)), col - 10.0, BODY, FIGURES, l.ink)
+                v.row("k", ui.Box { w: .Fixed(head), pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+                    label(
+                        mut v, "t",
+                        if u.bucket == .Week {
+                            headroom.full_date_text(s.zone, u.buckets[b])
+                        } else {
+                            headroom.span_text(s.zone, u.buckets[b], u.bucket, u.buckets.len())
+                        },
+                        BODY, SANS, l.ink
+                    )
+                }
+                for g in ix {
+                    v.row_ix(g, ui.Box { w: .Fixed(col) }) { mut v =>
+                        right_label(
+                            mut v, "t", headroom.num_text(u.cells[g][b].total(s.cache)), col - 10.0, BODY,
+                            FIGURES, l.ink
+                        )
+                    }
+                }
+                right_label(
+                    mut v, "sum", headroom.num_text(bucket_total(u, b, s.cache)), col - 10.0, BODY, FIGURES,
+                    l.ink
+                )
             }
         }
     }
@@ -59,30 +89,54 @@ priv fn totals_width(c: u64, w: f32) -> f32 {
     rest
 }
 
-priv fn totals_table(mut v: ui.View<Msg>, s: State, l: Look, u: headroom.UsageReply, ix: Vec<u64>, all: i64, w: f32) {
+priv fn totals_table(
+    mut v: ui.View<Msg>, s: State, l: Look, u: headroom.UsageReply, ix: Vec<u64>, all: i64, w: f32
+) {
     let g = card(mut v, l, "totals", ui.Insets { left: 2.0, top: 2.0, right: 2.0, bottom: 4.0 })
-    let heads: [str; 6] = [match s.by { .Agent => "Agent", .Model => "Model", .Project => "Project" }, "Fresh input", "Cache writes", "Output", "Cache reads", "Share"]
+    let heads: [str; 6] = [
+        match s.by { .Agent => "Agent", .Model => "Model", .Project => "Project" }, "Fresh input",
+        "Cache writes", "Output", "Cache reads", "Share"
+    ]
     v.row("h", ui.Box { h: .Fixed(28.0), align: .Center }) { mut v =>
-        v.row("k", ui.Box { w: .Fixed(totals_width(0, w)), pad: ui.Insets.xy(10.0, 0.0) }) { mut v => label(mut v, "t", heads[0], SMALL, MEDIUM, l.mute) }
-        for c in 1..6u64 { v.row_ix(c, ui.Box { w: .Fixed(totals_width(c, w)) }) { mut v => right_label(mut v, "t", heads[c], totals_width(c, w) - 10.0, SMALL, MEDIUM, l.mute) } }
+        v.row("k", ui.Box { w: .Fixed(totals_width(0, w)), pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+            label(mut v, "t", heads[0], SMALL, MEDIUM, l.mute)
+        }
+        for c in 1..6u64 {
+            v.row_ix(c, ui.Box { w: .Fixed(totals_width(c, w)) }) { mut v =>
+                right_label(mut v, "t", heads[c], totals_width(c, w) - 10.0, SMALL, MEDIUM, l.mute)
+            }
+        }
     }
     for i in ix {
         let r = u.groups[i]
         let t = r.sum
         let share = if all > 0 { (t.total(s.cache) * 100 + all / 2) / all } else { 0 }
-        let cells: [str; 6] = ["", headroom.num_text(t.fresh), headroom.num_text(t.cache_write), headroom.num_text(t.output), headroom.num_text(t.cache_read), if share == 0 { "<1%" } else { "$share%" }]
+        let cells: [str; 6] = [
+            "", headroom.num_text(t.fresh), headroom.num_text(t.cache_write), headroom.num_text(t.output),
+            headroom.num_text(t.cache_read), if share == 0 { "<1%" } else { "$share%" }
+        ]
         let dim = v.style(ui.Style { opacity: if s.is_faint(r.key) { 0.45 } else { 1.0 } })
         v.col_at("r", i, ui.Box { style: dim }) { mut v =>
             v.col("line", ui.Box { pad: ui.Insets.xy(10.0, 0.0) }) { mut v => divider(mut v, l, "l") }
             v.row("r", ui.Box { h: .Fixed(32.0), align: .Center }) { mut v =>
-                let st = v.style(l.ringed(ui.Style { pad: ui.Insets.xy(10.0, 0.0), radius: 6.0, bg: .Some(if s.only == .Some(r.key.clone()) { l.soft } else { l.card }), pressed_bg: .Some(l.touch) }))
-                v.row("k", ui.Box { style: st, w: .Fixed(totals_width(0, w)), h: .Fixed(26.0), gap: 8.0, align: .Center }) { mut v =>
+                let st = v.style(l.ringed(ui.Style {
+                    pad: ui.Insets.xy(10.0, 0.0), radius: 6.0
+                    bg: .Some(if s.only == .Some(r.key.clone()) { l.soft } else { l.card })
+                    pressed_bg: .Some(l.touch)
+                }))
+                v.row("k", ui.Box {
+                    style: st, w: .Fixed(totals_width(0, w)), h: .Fixed(26.0), gap: 8.0, align: .Center
+                }) { mut v =>
                     v.on_click(.Only { key: r.key.clone() })
                     v.describe(if s.only == .Some(r.key.clone()) { ui.SELECTED } else { 0 }, "")
                     colour_dot(mut v, s.tint(l, r.key))
                     paragraph(mut v, "n", group_name(s.by, r.key), BODY, SANS, l.ink)
                 }
-                for c in 1..6u64 { v.row_ix(c, ui.Box { w: .Fixed(totals_width(c, w)) }) { mut v => right_label(mut v, "t", cells[c], totals_width(c, w) - 10.0, BODY, FIGURES, l.ink) } }
+                for c in 1..6u64 {
+                    v.row_ix(c, ui.Box { w: .Fixed(totals_width(c, w)) }) { mut v =>
+                        right_label(mut v, "t", cells[c], totals_width(c, w) - 10.0, BODY, FIGURES, l.ink)
+                    }
+                }
             }
         }
     }
@@ -114,19 +168,35 @@ pub fn draw_tokens(mut v: ui.View<Msg>, s: State, l: Look, r: Room) {
     for g in u.groups { sum.add(g.sum) }
     let all = sum.total(s.cache)
     if ix.is_empty() {
-        paragraph(mut v, "none", if s.count_on() == 0 { "No sources are on. Turn one on in Sources to count its tokens." } else { "No tokens in this period." }, BODY, SANS, l.mute)
+        paragraph(
+            mut v, "none",
+            if s.count_on() == 0 {
+                "No sources are on. Turn one on in Sources to count its tokens."
+            } else {
+                "No tokens in this period."
+            },
+            BODY, SANS, l.mute
+        )
         return
     }
     let input = sum.fresh + sum.cache_write + sum.cache_read
     v.row("fig", ui.Box { gap: 40.0, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
-        figure(mut v, l, "a", headroom.num_text(all), if s.cache { "Tokens, cache reads included" } else { "New tokens" })
+        figure(
+            mut v, l, "a", headroom.num_text(all),
+            if s.cache { "Tokens, cache reads included" } else { "New tokens" }
+        )
         figure(mut v, l, "b", headroom.num_text(sum.output), "Written by models")
-        figure(mut v, l, "c", "${if input > 0 { (sum.cache_read * 100 + input / 2) / input } else { 0 }}%", "Of input read from cache")
+        figure(
+            mut v, l, "c", "${if input > 0 { (sum.cache_read * 100 + input / 2) / input } else { 0 }}%",
+            "Of input read from cache"
+        )
     }
     let since = history_note(s, u)
     if since != "" {
         v.spacer("s6", .Fill, .Fixed(10.0))
-        v.col("since", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v => paragraph(mut v, "t", since, SMALL, SANS, l.mute) }
+        v.col("since", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+            paragraph(mut v, "t", since, SMALL, SANS, l.mute)
+        }
     }
     v.spacer("s2", .Fill, .Fixed(18.0))
     if s.table {
@@ -166,5 +236,15 @@ priv fn cache_switch(mut v: ui.View<Msg>, s: State, l: Look) {
     }
     v.end(move c)
     v.spacer("s8", .Fill, .Fixed(8.0))
-    v.col("foot", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v => paragraph(mut v, "t", if s.table { "Cache reads are input that the model had seen before and took from its cache." } else { "Click a name in the table to pick it out in the chart." }, SMALL, SANS, l.mute) }
+    v.col("foot", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+        paragraph(
+            mut v, "t",
+            if s.table {
+                "Cache reads are input that the model had seen before and took from its cache."
+            } else {
+                "Click a name in the table to pick it out in the chart."
+            },
+            SMALL, SANS, l.mute
+        )
+    }
 }

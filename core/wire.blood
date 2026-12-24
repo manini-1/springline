@@ -66,7 +66,9 @@ pub struct UsageGroup { pub key: str, pub sum: Tokens = Tokens {} }
 @derive(Copy, Eq, std.Json) @std.Json(rename_all: "lowercase")
 pub enum GroupBy { Agent, Model, Project }
 
-pub fn GroupBy.id(by: GroupBy) -> str { match by { .Agent => "agent", .Model => "model", .Project => "project" } }
+pub fn GroupBy.id(by: GroupBy) -> str {
+    match by { .Agent => "agent", .Model => "model", .Project => "project" }
+}
 impl std.Show for GroupBy { fn show(by: GroupBy, mut out: str) { out.push(by.id()) } }
 
 pub fn GroupBy.from_id(id: str) -> Option<GroupBy> {
@@ -128,7 +130,13 @@ pub enum TrayChoice {
 
 /// The agent whose limit it is, unless it's the tightest of all.
 pub fn TrayChoice.agent(t: TrayChoice) -> Option<Agent> {
-    match t { .Tightest => .None, .Claude => .Some(.Claude), .Codex => .Some(.Codex), .OpenCode => .Some(.OpenCode), .Antigravity => .Some(.Antigravity) }
+    match t {
+        .Tightest => .None
+        .Claude => .Some(.Claude)
+        .Codex => .Some(.Codex)
+        .OpenCode => .Some(.OpenCode)
+        .Antigravity => .Some(.Antigravity)
+    }
 }
 
 @derive(Copy, Eq, Show, std.Json) @std.Json(rename_all: "lowercase")

@@ -39,7 +39,10 @@ pub fn Store.cursors() -> Vec<CursorRow> needs { sql.Db } fails { sql.Error } {
 }
 
 pub fn Store.put_cursor(c: CursorRow) needs { sql.Db } fails { sql.Error } {
-    let _ = sql"INSERT OR REPLACE INTO file_cursor (path, offset, note, strange) VALUES (${c.path}, ${c.offset}, ${c.note}, ${c.strange})".exec()?
+    let _ = sql"""
+        INSERT OR REPLACE INTO file_cursor (path, offset, note, strange)
+        VALUES (${c.path}, ${c.offset}, ${c.note}, ${c.strange})
+        """.exec()?
 }
 
 @derive(sql.Row)
@@ -48,8 +51,14 @@ priv struct SumRow { b: i64, k: str, fresh: i64, cache_write: i64, output: i64, 
 /// Quarter hours are the finest step that lines up with every time zone's midnight.
 priv const SLOT: i64 = 900
 
-pub fn Store.usage(from: i64, to: i64, by: headroom.GroupBy, bucket: headroom.Period, z: headroom.Zone) -> headroom.UsageReply needs { sql.Db } fails { sql.Error } {
-    let col = match by { .Model => sql.frag("model"), .Project => sql.frag("project"), .Agent => sql.frag("source_id") }
+pub fn Store.usage(
+    from: i64, to: i64, by: headroom.GroupBy, bucket: headroom.Period, z: headroom.Zone
+) -> headroom.UsageReply needs { sql.Db } fails { sql.Error } {
+    let col = match by {
+        .Model => sql.frag("model")
+        .Project => sql.frag("project")
+        .Agent => sql.frag("source_id")
+    }
     let rows = sql"""
         SELECT at / $SLOT AS b, $col AS k, sum(input_fresh) AS fresh, sum(cache_write) AS cache_write,
           sum(output) AS output, sum(cache_read) AS cache_read
@@ -79,7 +88,9 @@ pub fn Store.usage(from: i64, to: i64, by: headroom.GroupBy, bucket: headroom.Pe
                 g
             }
         }
-        let t = headroom.Tokens { fresh: r.fresh, cache_write: r.cache_write, output: r.output, cache_read: r.cache_read }
+        let t = headroom.Tokens {
+            fresh: r.fresh, cache_write: r.cache_write, output: r.output, cache_read: r.cache_read
+        }
         out.groups[g].sum.add(t)
         out.cells[g][b].add(t)
     }

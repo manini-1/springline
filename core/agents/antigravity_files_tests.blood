@@ -52,7 +52,18 @@ test "a call in both tables is counted once, with its model, time and folder" {
 
 test "each try of a call counts once, though its row adds them up" {
     // The row says 300, which is both tries. The second one is only among the step's tries.
-    let rows = row("g", [msg(1, [use(4, "r2", 300, 30, 0), msg(17, [use(2, "r1", 100, 10, 0)]), msg(17, [use(2, "r2", 200, 20, 0)]), txt(19, "gemini-neon")])])
+    let rows = row(
+        "g",
+        [
+            msg(
+                1,
+                [
+                    use(4, "r2", 300, 30, 0), msg(17, [use(2, "r1", 100, 10, 0)]),
+                    msg(17, [use(2, "r2", 200, 20, 0)]), txt(19, "gemini-neon")
+                ]
+            )
+        ]
+    )
     rows.push(step(1_798_000_000, [use(9, "r2", 200, 20, 0), msg(28, [use(2, "r1", 100, 10, 0)])]))
     let f = parse_agy_rows("c1", rows, 5, mut Map.new())
     let fresh: i64 = 0
@@ -70,7 +81,9 @@ test "a call that no step has still counts, and one without an id doesn't" {
 
 test "a model's number is enough once its name is known" {
     let models: Map<i64, str> = Map.new()
-    let _ = parse_agy_rows("c1", row("g", [msg(1, [use(4, "r1", 1, 1, 0), txt(19, "gemini-neon")])]), 5, mut models)
+    let _ = parse_agy_rows(
+        "c1", row("g", [msg(1, [use(4, "r1", 1, 1, 0), txt(19, "gemini-neon")])]), 5, mut models
+    )
     let f = parse_agy_rows("c2", step(1_798_000_000, [use(9, "r2", 1, 1, 0)]), 5, mut models)
     assert f.usages[0].model == "gemini-neon"
 }
@@ -82,6 +95,8 @@ test "a conversation in an unknown form is told, not counted as nothing" {
     let moved = parse_agy_rows("c", row("g", [msg(1, [use(44, "r1", 1, 1, 0)])]), 5, mut Map.new())
     assert moved.strange == 1 && moved.usages.is_empty()
     // A call that ended in an error has no counts, which is known.
-    assert parse_agy_rows("c", row("g", [msg(1, [num(3, 1535)]), txt(5, "refused")]), 5, mut Map.new()).strange == 0
+    assert parse_agy_rows(
+        "c", row("g", [msg(1, [num(3, 1535)]), txt(5, "refused")]), 5, mut Map.new()
+    ).strange == 0
     assert parse_agy_rows("c", "", 5, mut Map.new()).strange == 0
 }

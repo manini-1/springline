@@ -61,18 +61,28 @@ pub fn Zone.day_start(z: Zone, day: i64) -> i64 {
 @derive(Copy, Eq, std.Json) @std.Json(rename_all: "lowercase")
 pub enum Period { Hour, Day, Week, Month }
 
-pub fn Period.id(p: Period) -> str { match p { .Hour => "hour", .Day => "day", .Week => "week", .Month => "month" } }
+pub fn Period.id(p: Period) -> str {
+    match p { .Hour => "hour", .Day => "day", .Week => "week", .Month => "month" }
+}
 impl std.Show for Period { fn show(p: Period, mut out: str) { out.push(p.id()) } }
 
 pub fn Period.from_id(id: str) -> Option<Period> {
-    match id { "hour" => .Some(.Hour), "day" => .Some(.Day), "week" => .Some(.Week), "month" => .Some(.Month), _ => .None }
+    match id {
+        "hour" => .Some(.Hour)
+        "day" => .Some(.Day)
+        "week" => .Some(.Week)
+        "month" => .Some(.Month)
+        _ => .None
+    }
 }
 
 /// The first day of the week, which is a Monday, or of the month that a day is in.
 pub fn first_day(day: i64, period: Period) -> i64 {
     match period {
         .Week => day - (day + 3) % 7
-        .Month => day - std.time.utc(std.time.Timestamp { ns: day * 86_400_000_000_000 }).date.day.to_i64() + 1
+        .Month => day - std.time.utc(std.time.Timestamp {
+            ns: day * 86_400_000_000_000
+        }).date.day.to_i64() + 1
         .Hour | .Day => day
     }
 }
@@ -83,4 +93,6 @@ pub fn next_day(day: i64, period: Period) -> i64 {
 }
 
 /// How wide the columns are for a whole history, so that they stay wide enough to see.
-pub fn period_for(days: i64) -> Period { if days <= 62 { .Day } else if days <= 420 { .Week } else { .Month } }
+pub fn period_for(days: i64) -> Period {
+    if days <= 62 { .Day } else if days <= 420 { .Week } else { .Month }
+}

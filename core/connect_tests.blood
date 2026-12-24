@@ -2,8 +2,12 @@ namespace headroom
 
 test "a status line that was there is kept" {
     assert status_command("/Apps/headroom", .Claude, "") == "/Apps/headroom statusline"
-    assert status_command("/Apps/headroom", .Claude, "bash \"/Users/ada/line.sh\"") == "/Apps/headroom statusline -- bash \"/Users/ada/line.sh\""
-    assert status_command("/Apps/headroom", .Antigravity, "") == "/Apps/headroom statusline --from antigravity"
+    assert status_command(
+        "/Apps/headroom", .Claude, "bash \"/Users/ada/line.sh\""
+    ) == "/Apps/headroom statusline -- bash \"/Users/ada/line.sh\""
+    assert status_command(
+        "/Apps/headroom", .Antigravity, ""
+    ) == "/Apps/headroom statusline --from antigravity"
 }
 
 test "a status line that uses the shell gets a shell" {
@@ -17,7 +21,9 @@ test "connecting twice doesn't wrap twice" {
 }
 
 test "the settings' own command is found" {
-    assert own_status_line("{\"model\":\"x\",\"statusLine\":{\"type\":\"command\",\"command\":\"bash a.sh\"}}") == "bash a.sh"
+    assert own_status_line(
+        "{\"model\":\"x\",\"statusLine\":{\"type\":\"command\",\"command\":\"bash a.sh\"}}"
+    ) == "bash a.sh"
     assert own_status_line("{\"model\":\"x\"}") == ""
     assert own_status_line("not json") == ""
 }

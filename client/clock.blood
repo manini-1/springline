@@ -3,8 +3,12 @@ namespace headroom.client
 
 priv fn offset_at(at: i64) -> i64 needs { std.sys.Clock } {
     let d = std.time.local(std.time.Timestamp { ns: at * 1_000_000_000 }) ?? return 0
-    std.time.days_from_civil(d.date) * 86_400 + d.time.hour.to_i64() * 3_600 + d.time.minute.to_i64() * 60 + d.time.second.to_i64() - at
+    let t = d.time
+    let of_day = t.hour.to_i64() * 3_600 + t.minute.to_i64() * 60 + t.second.to_i64()
+    std.time.days_from_civil(d.date) * 86_400 + of_day - at
 }
 
 pub fn seconds_now() -> i64 needs { std.sys.Clock } { std.time.wall_ns() / 1_000_000_000 }
-pub fn local_zone(now: i64) -> headroom.Zone needs { std.sys.Clock } { headroom.Zone.scan(now, { at => offset_at(at) }) }
+pub fn local_zone(now: i64) -> headroom.Zone needs { std.sys.Clock } {
+    headroom.Zone.scan(now, { at => offset_at(at) })
+}

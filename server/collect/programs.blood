@@ -8,7 +8,10 @@ priv const SECOND: u64 = 1_000_000_000
 /// Folders that agents install themselves into. An app opened from the Dock gets a bare PATH.
 priv fn search_path(p: Places) -> Vec<str> {
     let dirs = p.path.split(":")
-    for d in [".local/bin", ".vite-plus/bin", ".opencode/bin", ".bun/bin", ".volta/bin", ".cargo/bin", ".npm-global/bin"] { dirs.push("${p.home}/$d") }
+    for d in [
+        ".local/bin", ".vite-plus/bin", ".opencode/bin", ".bun/bin", ".volta/bin", ".cargo/bin",
+        ".npm-global/bin"
+    ] { dirs.push("${p.home}/$d") }
     for d in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"] { dirs.push(d.clone()) }
     dirs
 }
@@ -41,8 +44,12 @@ priv struct Printed { bytes: std.bytes.Bytes, next: u64 = 0 }
 /// Starts a program that answers questions, and asks them. `name` is for the reason when it fails.
 priv fn start_and_ask(cmd: std.sys.Command, questions: str, name: str) -> std.sys.IoChild
     needs { std.sys.Process, std.sys.Clock } fails { Silent } {
-    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch { _ => fail Silent { text: "$name didn't start" } }
-    child.write_all(questions) catch { _ => { std.sys.IoChild.abort(move child); fail Silent { text: "$name stopped early" } } }
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch {
+        _ => fail Silent { text: "$name didn't start" }
+    }
+    child.write_all(questions) catch {
+        _ => { std.sys.IoChild.abort(move child); fail Silent { text: "$name stopped early" } }
+    }
     child
 }
 
@@ -56,7 +63,9 @@ priv fn next_line(mut child: std.sys.IoChild, mut printed: Printed, name: str) -
             printed.next = end + 1
             return line
         }
-        let got = child.read_stdout_within(mut printed.bytes, 25 * SECOND) catch { _ => fail Silent { text: "$name didn't answer in time" } }
+        let got = child.read_stdout_within(mut printed.bytes, 25 * SECOND) catch {
+            _ => fail Silent { text: "$name didn't answer in time" }
+        }
         if got == 0 { fail Silent { text: "$name stopped before answering" } }
     }
 }
@@ -65,9 +74,14 @@ priv fn next_line(mut child: std.sys.IoChild, mut printed: Printed, name: str) -
 /// must not reach another one through this server.
 priv fn bare_command(p: Places, more: Vec<str>) -> std.sys.Command needs { std.sys.Fs } {
     let here = "${p.dir}/agents"
-    if !(std.sys.Fs.exists(here) ?? false) { let _ = try std.sys.Fs.create_dir_mode(here, headroom.client.OWN_FOLDER) }
+    if !(std.sys.Fs.exists(here) ?? false) {
+        let _ = try std.sys.Fs.create_dir_mode(here, headroom.client.OWN_FOLDER)
+    }
     let cmd = std.sys.command("/usr/bin/env")
-    cmd.args = ["-i", "HOME=${p.home}", "USER=${p.user}", "LOGNAME=${p.user}", "TMPDIR=${p.temp}", "LANG=en_US.UTF-8", "PATH=${std.text.join(search_path(p), ":")}"]
+    cmd.args = [
+        "-i", "HOME=${p.home}", "USER=${p.user}", "LOGNAME=${p.user}", "TMPDIR=${p.temp}", "LANG=en_US.UTF-8",
+        "PATH=${std.text.join(search_path(p), ":")}"
+    ]
     for m in more { cmd.args.push(m.clone()) }
     cmd.cwd = here
     cmd

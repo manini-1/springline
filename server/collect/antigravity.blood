@@ -3,26 +3,37 @@ namespace headroom.server
 
 /// Runs Antigravity's own command for its limits, as a person would in a terminal. Only a press of
 /// the Refresh button leads here.
-pub fn ask_agy(p: Places, now: i64) -> headroom.Status needs { std.sys.Fs, std.sys.Process } fails { Silent } {
-    let program = find_program(p, "agy") ?? fail Silent { text: "Antigravity's limits come from its command line tool, agy, which isn't on this Mac" }
+pub fn ask_agy(p: Places, now: i64) -> headroom.Status
+    needs { std.sys.Fs, std.sys.Process } fails { Silent } {
+    let program = find_program(p, "agy") ?? fail Silent {
+        text: "Antigravity's limits come from its command line tool, agy, which isn't on this Mac"
+    }
     let first = bare_command(p, [program.clone(), "--version"])
     first.timeout_ns = 10 * SECOND
     let version = std.sys.Process.run_status(first) catch { _ => fail Silent { text: "agy didn't start" } }
     // An older one would take the word for a prompt.
-    if !headroom.agy_can_tell(version.stdout) { fail Silent { text: "This agy can't tell its limits. Update it to 1.5.22 or newer" } }
+    if !headroom.agy_can_tell(version.stdout) {
+        fail Silent { text: "This agy can't tell its limits. Update it to 1.5.22 or newer" }
+    }
     let cmd = bare_command(p, [program, "usage", "--json"])
     cmd.timeout_ns = 30 * SECOND
     let out = std.sys.Process.run_status(cmd) catch { _ => fail Silent { text: "agy didn't answer in time" } }
     let told = try { headroom.parse_agy_usage(out.stdout, now)? } catch { _ => headroom.Status {} }
     if !told.is_empty() { return told }
     let said = "${out.stdout} ${out.stderr}".lower()
-    if said.contains("sign in") || said.contains("not signed in") { fail Silent { text: "agy isn't signed in. Run agy in a terminal to sign in" } }
+    if said.contains("sign in") || said.contains("not signed in") {
+        fail Silent { text: "agy isn't signed in. Run agy in a terminal to sign in" }
+    }
     fail Silent { text: "agy gave no limits this time" }
 }
 
 /// The desktop app and the command line tool keep the same kind of files in folders of their own.
 priv fn agy_dirs(p: Places) -> Vec<str> needs { std.sys.Fs } {
-    [d.clone() for d in ["${p.home}/.gemini/antigravity", "${p.home}/.gemini/antigravity-cli"] if std.sys.Fs.exists(d) ?? false]
+    [
+        d.clone() for d in [
+            "${p.home}/.gemini/antigravity", "${p.home}/.gemini/antigravity-cli"
+        ] if std.sys.Fs.exists(d) ?? false
+    ]
 }
 
 /// A file's size and time in one text, which changes whenever the file does.
@@ -45,7 +56,10 @@ priv fn agy_rows(path: str, waiting: bool) -> AgyRows needs { std.sys.Process } 
         SELECT 's', hex(metadata) FROM steps WHERE metadata IS NOT NULL ORDER BY idx;
         """
     let cmd = std.sys.command("/usr/bin/sqlite3")
-    cmd.args = ["-readonly", "-list", "-separator", "|", "-cmd", ".timeout 3000", "file:$path?mode=ro${if waiting { "" } else { "&immutable=1" }}", query]
+    cmd.args = [
+        "-readonly", "-list", "-separator", "|", "-cmd", ".timeout 3000",
+        "file:$path?mode=ro${if waiting { "" } else { "&immutable=1" }}", query
+    ]
     cmd.timeout_ns = 30 * SECOND
     let out = std.sys.Process.run_status(cmd) catch { _ => return .InUse }
     if out.status is .Code(0) { return .Read(out.stdout) }
@@ -62,7 +76,8 @@ struct AgyNotes {
 }
 
 /// Reads the conversations that changed, newest first, and says how many its turn left over.
-priv fn read_agy(p: Places, mut cursors: Map<str, CursorRow>, mut notes: AgyNotes, out: std.sync.Channel<Found>) -> i64 needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+priv fn read_agy(p: Places, mut cursors: Map<str, CursorRow>, mut notes: AgyNotes, out: std.sync.Channel<Found>) -> i64
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
     let files: Vec<(str, str, i64)> = []
     let sealed: i64 = 0
     let marks: Map<str, bool> = Map.new()
@@ -79,10 +94,14 @@ priv fn read_agy(p: Places, mut cursors: Map<str, CursorRow>, mut notes: AgyNote
             let now_mark = "$a/$wal"
             marks.insert(path.clone(), true)
             let known = match cursors.lookup(path) { .Some(c) => c.note, .None => "" }
-            if known != now_mark && notes.strange.lookup(path) != .Some(now_mark.clone()) { files.push((path, now_mark, changed)) }
+            if known != now_mark && notes.strange.lookup(path) != .Some(now_mark.clone()) {
+                files.push((path, now_mark, changed))
+            }
         }
     }
-    for path in [k.clone() for k in notes.strange.keys_view()] { if !marks.contains(path) { let _ = notes.strange.remove(path) } }
+    for path in [k.clone() for k in notes.strange.keys_view()] {
+        if !marks.contains(path) { let _ = notes.strange.remove(path) }
+    }
     notes.sealed = sealed
     files.sort_by { a, b => b.2.cmp(a.2) }
     let until = std.sys.Clock.now() + TURN
@@ -96,8 +115,15 @@ priv fn read_agy(p: Places, mut cursors: Map<str, CursorRow>, mut notes: AgyNote
                 let session = headroom.folder_name(path).replace(".db", "")
                 let file = headroom.parse_agy_rows(session, rows, changed, mut notes.models)
                 // What could be read counts. The rest is told, and tried again when the file changes.
-                let cursor = CursorRow { path: path.clone(), offset: changed, note: if file.strange > 0 { "" } else { now_mark.clone() } }
-                if file.strange > 0 { notes.strange.insert(path.clone(), now_mark) } else { let _ = notes.strange.remove(path) }
+                let cursor = CursorRow {
+                    path: path.clone(), offset: changed
+                    note: if file.strange > 0 { "" } else { now_mark.clone() }
+                }
+                if file.strange > 0 {
+                    notes.strange.insert(path.clone(), now_mark)
+                } else {
+                    let _ = notes.strange.remove(path)
+                }
                 let before = cursors.lookup(path) ?? CursorRow { path: path.clone() }
                 cursors.insert(path, cursor.clone())
                 hand_over(.Antigravity, file.usages, before, cursor, out)

@@ -60,11 +60,15 @@ pub fn Look.make(system: System) -> Look {
 priv fn light_look() -> Look {
     Look {
         dark: false
-        paper: rgb_color(0xffffff), card: rgb_color(0xf7f7f7), soft: rgb_color(0xe6e6e6), press: rgb_color(0xd8d8d8), raise: rgb_color(0xffffff)
+        paper: rgb_color(0xffffff), card: rgb_color(0xf7f7f7), soft: rgb_color(0xe6e6e6)
+        press: rgb_color(0xd8d8d8), raise: rgb_color(0xffffff)
         ink: rgb_color(0x262626), mute: rgb_color(0x757575), line: rgb_color(0xe6e6e6)
-        accent: rgb_color(0x0088ff), off: rgb_color(0xdcdcdc), glass: rgb_color(0xd9d9dc), touch: rgb_color(0xefefef), ring: ui.Color.clear()
-        a1: rgb_color(0x037fed), a2: rgb_color(0xe56c46), a3: rgb_color(0xdc9e12), a4: rgb_color(0x0f9f8f), a5: rgb_color(0x8a63d2)
-        warn: rgb_color(0xb85a00), bad: rgb_color(0xb3261e), badbg: rgb_color(0xfbe3e0), red: rgb_color(0xd0453a)
+        accent: rgb_color(0x0088ff), off: rgb_color(0xdcdcdc), glass: rgb_color(0xd9d9dc)
+        touch: rgb_color(0xefefef), ring: ui.Color.clear()
+        a1: rgb_color(0x037fed), a2: rgb_color(0xe56c46), a3: rgb_color(0xdc9e12)
+        a4: rgb_color(0x0f9f8f), a5: rgb_color(0x8a63d2)
+        warn: rgb_color(0xb85a00), bad: rgb_color(0xb3261e)
+        badbg: rgb_color(0xfbe3e0), red: rgb_color(0xd0453a)
         gone: rgb_color(0xb4b4b4), mint: rgb_color(0xd3efd9), pale: rgb_color(0xdbedfe)
     }
 }
@@ -72,11 +76,15 @@ priv fn light_look() -> Look {
 priv fn dark_look() -> Look {
     Look {
         dark: true
-        paper: rgb_color(0x1e1e1e), card: rgb_color(0x262626), soft: rgb_color(0x393939), press: rgb_color(0x474747), raise: rgb_color(0x303030)
+        paper: rgb_color(0x1e1e1e), card: rgb_color(0x262626), soft: rgb_color(0x393939)
+        press: rgb_color(0x474747), raise: rgb_color(0x303030)
         ink: rgb_color(0xdfdfdf), mute: rgb_color(0x9e9e9e), line: rgb_color(0x353535)
-        accent: rgb_color(0x0091ff), off: rgb_color(0x3f3f3f), glass: rgb_color(0x4c4c50), touch: rgb_color(0x2e2e2e), ring: ui.Color.clear()
-        a1: rgb_color(0x3295f6), a2: rgb_color(0xdd6d49), a3: rgb_color(0xd19b2c), a4: rgb_color(0x1f9f8e), a5: rgb_color(0x9b7be0)
-        warn: rgb_color(0xf0a04b), bad: rgb_color(0xf2857b), badbg: rgb_color(0x4a2521), red: rgb_color(0xe0675c)
+        accent: rgb_color(0x0091ff), off: rgb_color(0x3f3f3f), glass: rgb_color(0x4c4c50)
+        touch: rgb_color(0x2e2e2e), ring: ui.Color.clear()
+        a1: rgb_color(0x3295f6), a2: rgb_color(0xdd6d49), a3: rgb_color(0xd19b2c)
+        a4: rgb_color(0x1f9f8e), a5: rgb_color(0x9b7be0)
+        warn: rgb_color(0xf0a04b), bad: rgb_color(0xf2857b)
+        badbg: rgb_color(0x4a2521), red: rgb_color(0xe0675c)
         gone: rgb_color(0x5e5e5e), mint: rgb_color(0x234230), pale: rgb_color(0x1c3a56)
     }
 }
@@ -86,7 +94,9 @@ pub fn Look.tint(l: Look, i: u64) -> ui.Color {
     match i { 0 => l.a1, 1 => l.a2, 2 => l.a4, 3 => l.a3, 4 => l.a5, _ => l.gone }
 }
 
-pub fn font(size: f32, face: u8, color: ui.Color) -> ui.Style { ui.Style { font: ui.Font.sized(size, face), color: .Some(color) } }
+pub fn font(size: f32, face: u8, color: ui.Color) -> ui.Style {
+    ui.Style { font: ui.Font.sized(size, face), color: .Some(color) }
+}
 
 /// A CSS shadow in Blood's terms. Blood blurs by the spread itself, which is half of CSS's number,
 /// and mixes in linear light, where the same opacity looks fainter.
@@ -97,5 +107,8 @@ pub fn Look.shadow(l: Look, base: ui.Style, dy: f32, blur: f32, light: f32, dark
 
 /// Blood paints what has the keyboard as if it were pressed, so the ring is a pressed border.
 pub fn Look.ringed(l: Look, base: ui.Style) -> ui.Style {
-    ui.Style { border_w: 2.0, border: .Some(ui.Color.clear()), hover_border: .Some(ui.Color.clear()), pressed_border: .Some(l.ring), ..base }
+    ui.Style {
+        border_w: 2.0, border: .Some(ui.Color.clear()), hover_border: .Some(ui.Color.clear())
+        pressed_border: .Some(l.ring), ..base
+    }
 }

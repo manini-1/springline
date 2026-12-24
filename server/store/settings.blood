@@ -10,7 +10,10 @@ priv fn setting(key: str) -> Option<str> needs { sql.Db } fails { sql.Error } {
 pub fn Store.settings() -> headroom.Settings needs { sql.Db } fails { sql.Error } {
     let text = setting("settings")? ?? return headroom.Settings { setup: Store.settings_damaged()? }
     std.json.decode<headroom.Settings>(text) catch { _ => {
-        let _ = sql"INSERT INTO setting (key, value) SELECT 'damaged settings ' || (count(*) + 1), $text FROM setting WHERE key LIKE 'damaged settings %'".exec()?
+        let _ = sql"""
+            INSERT INTO setting (key, value) SELECT 'damaged settings ' || (count(*) + 1), $text
+            FROM setting WHERE key LIKE 'damaged settings %'
+            """.exec()?
         let _ = sql"DELETE FROM setting WHERE key = 'settings'".exec()?
         headroom.Settings { setup: true }
     } }
@@ -18,7 +21,9 @@ pub fn Store.settings() -> headroom.Settings needs { sql.Db } fails { sql.Error 
 
 /// The settings were put aside, and nobody has changed one since.
 pub fn Store.settings_damaged() -> bool needs { sql.Db } fails { sql.Error } {
-    sql"SELECT count(*) FROM setting WHERE key = 'settings'".scalar<i64>()? == 0 && sql"SELECT count(*) FROM setting WHERE key LIKE 'damaged settings %'".scalar<i64>()? > 0
+    let held = sql"SELECT count(*) FROM setting WHERE key = 'settings'".scalar<i64>()?
+    let aside = sql"SELECT count(*) FROM setting WHERE key LIKE 'damaged settings %'".scalar<i64>()?
+    held == 0 && aside > 0
 }
 
 priv const DAMAGED: str = "Your settings couldn't be read, so the standard ones hold until you change one. The old text is kept in the data file."
@@ -28,9 +33,12 @@ pub fn Store.put_settings(s: headroom.Settings) needs { sql.Db } fails { sql.Err
 }
 
 /// Records an alert and says whether it is the first of its kind for this window.
-pub fn Store.first_alert(window: str, resets_at: i64, rule: str) -> bool needs { sql.Db } fails { sql.Error } {
+pub fn Store.first_alert(window: str, resets_at: i64, rule: str) -> bool
+    needs { sql.Db } fails { sql.Error } {
     let slot = (resets_at + 300) / 600
-    sql"INSERT OR IGNORE INTO alert_sent (window_id, resets_at, rule) VALUES ($window, $slot, $rule)".exec()? > 0
+    sql"""
+        INSERT OR IGNORE INTO alert_sent (window_id, resets_at, rule) VALUES ($window, $slot, $rule)
+        """.exec()? > 0
 }
 
 /// Curves need the current window only, so older readings than 40 days go. Replies stay for good:

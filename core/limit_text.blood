@@ -53,6 +53,12 @@ pub fn NowLimit.unstarted(l: NowLimit) -> bool {
     l.used <= 0.0 && l.is_short() && (l.elapsed ?? 0.0) < 0.05
 }
 
+/// A limit's name within its plan, with its pool where a plan has several.
+pub fn NowLimit.title(l: NowLimit) -> str {
+    let kind = kind_text(l.kind)
+    if l.pool == "" { kind } else { "${pool_text(l.pool)} $kind" }
+}
+
 /// The text beside a meter.
 pub fn NowLimit.when(l: NowLimit, z: Zone, now: i64) -> str {
     if l.unstarted() { return "Not started" }
@@ -87,7 +93,9 @@ pub fn NowLimit.explain(l: NowLimit, z: Zone, now: i64) -> str {
     let end = l.resets_at ?? return "The provider gave no reset time, so there's no forecast."
     let at = on_text(z, end, now)
     if l.state is .Out { return "Used up. The limit opens again $at." }
-    if l.state is .Unknown { return "It reset $at and nothing has been read since, so what's left is unknown." }
+    if l.state is .Unknown {
+        return "It reset $at and nothing has been read since, so what's left is unknown."
+    }
     if l.dry_at is .Some(d) {
         return "At this pace it runs out ${when_text(z, d, now)}, ${gap_text(end - d)} before the reset $at."
     }
@@ -157,7 +165,10 @@ pub fn Now.name(n: Now, s: Spot) -> str {
 /// The headline and the line under it.
 pub fn Now.say(n: Now, z: Zone) -> (str, str) {
     if n.plans.is_empty() { return ("No sources are on.", "Turn one on in Sources to see its limits.") }
-    let t = n.tightest() ?? return ("No limits have been read yet.", "They appear after an agent's next reply, or when the server next asks.")
+    let t = n.tightest() ?? return (
+        "No limits have been read yet.",
+        "They appear after an agent's next reply, or when the server next asks."
+    )
     let l = n.at_spot(t)
     if l.state is .Out {
         let until = match l.resets_at { .Some(e) => " until ${when_text(z, e, n.at)}", .None => "" }
@@ -183,9 +194,14 @@ pub fn Now.say(n: Now, z: Zone) -> (str, str) {
     if l.state is .Low {
         if l.dry_at is .Some(d) {
             let end = l.resets_at ?? d
-            return ("${n.name(t)} runs out ${around_text(z, d, n.at)}, ${gap_text(end - d)} before it resets.", "That assumes you keep today's pace.${n.others(t)}")
+            return (
+                "${n.name(t)} runs out ${around_text(z, d, n.at)}, ${gap_text(end - d)} before it resets.",
+                "That assumes you keep today's pace.${n.others(t)}"
+            )
         }
-        return ("${n.name(t)} is almost used up.", "${left_text(l.used)} is left until it resets.${n.others(t)}")
+        return (
+            "${n.name(t)} is almost used up.", "${left_text(l.used)} is left until it resets.${n.others(t)}"
+        )
     }
     ("Every plan lasts until it resets.", "Nothing needs you to slow down.")
 }

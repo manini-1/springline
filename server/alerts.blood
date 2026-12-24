@@ -2,7 +2,8 @@
 namespace headroom.server
 
 /// Alerts that are due now, each recorded so that it comes once per window.
-pub fn due_alerts(n: headroom.Now, s: headroom.Settings, z: headroom.Zone) -> Vec<headroom.Alert> needs { sql.Db } fails { sql.Error } {
+pub fn due_alerts(n: headroom.Now, s: headroom.Settings, z: headroom.Zone) -> Vec<headroom.Alert>
+    needs { sql.Db } fails { sql.Error } {
     let out: Vec<headroom.Alert> = []
     for p in 0..n.plans.len() {
         for i in 0..n.plans[p].limits.len() {
@@ -11,7 +12,10 @@ pub fn due_alerts(n: headroom.Now, s: headroom.Settings, z: headroom.Zone) -> Ve
             let name = "${n.name(headroom.Spot { plan: p, limit: i })} ${headroom.kind_text(l.kind).lower()}"
             if l.used >= 100.0 && end <= n.at {
                 if s.alert_back && n.at - end < 6 * 3_600 && Store.first_alert(l.id, end, "back")? {
-                    out.push(headroom.Alert { title: "$name limit is open again", body: "It reset ${headroom.on_text(z, end, n.at)}." })
+                    out.push(headroom.Alert {
+                        title: "$name limit is open again"
+                        body: "It reset ${headroom.on_text(z, end, n.at)}."
+                    })
                 }
                 continue
             }
@@ -28,7 +32,10 @@ pub fn due_alerts(n: headroom.Now, s: headroom.Settings, z: headroom.Zone) -> Ve
                 }
             }
             if s.alert_near && l.used >= s.level.to_f64() && Store.first_alert(l.id, end, "near")? {
-                out.push(headroom.Alert { title: "$name limit is ${headroom.percent_text(l.used)} used", body: "It resets ${headroom.when_text(z, end, n.at)}." })
+                out.push(headroom.Alert {
+                    title: "$name limit is ${headroom.percent_text(l.used)} used"
+                    body: "It resets ${headroom.when_text(z, end, n.at)}."
+                })
             }
         }
     }

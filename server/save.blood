@@ -37,7 +37,10 @@ priv const AGAIN: u64 = 2_000_000_000
 /// Saves what the collector found, in the order it was found, until `until` on the steady clock.
 /// What can't be saved is held and tried again before anything newer. The newer batch of a file
 /// carries a later reading position, and saving that first would lose the replies in between.
-pub fn save_found(found: std.sync.Channel<Found>, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, mut held: Waiting, until: u64) -> bool needs { sql.Db, std.sys.Clock, std.sys.Stdio } {
+pub fn save_found(
+    found: std.sync.Channel<Found>, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, mut held: Waiting,
+    until: u64
+) -> bool needs { sql.Db, std.sys.Clock, std.sys.Stdio } {
     let news = false
     if held.batch.is_some() && std.sys.Clock.now() < held.again_at { return false }
     while std.sys.Clock.now() < until {
@@ -45,7 +48,9 @@ pub fn save_found(found: std.sync.Channel<Found>, wanted: std.sync.Shared<std.sy
         if held.batch is .Some(batch) {
             if batch is .Asked { std.sync.Shared.with_mutex(wanted, { mut w => w.asking = false }) }
             if save(batch) catch { e => {
-                if held.again_at == 0 { std.sys.Stdio.eprintln("headroom: a batch couldn't be saved and will be tried again: $e") }
+                if held.again_at == 0 {
+                    std.sys.Stdio.eprintln("headroom: a batch couldn't be saved and will be tried again: $e")
+                }
                 held.again_at = std.sys.Clock.now() + AGAIN
                 return news
             } } { news = true }

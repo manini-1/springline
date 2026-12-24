@@ -13,18 +13,37 @@ const HELP: str = """
 
 struct Stop { text: str }
 
-fn run(s: headroom.client.Site, args: Vec<str>) -> str needs { std.sys.Host, http.Client, std.tasks.Tasks } fails { Stop } {
+fn run(s: headroom.client.Site, args: Vec<str>) -> str
+    needs { std.sys.Host, http.Client, std.tasks.Tasks } fails { Stop } {
     let verb = if args.is_empty() { "now" } else { args[0].clone() }
     match verb {
         "now" => show_now(s, args.contains("--json"))?
         "usage" => {
-            let days: i64 = if args.len() > 1 && args[1] == "all" { 0 } else if args.len() > 1 { std.num.clamp(std.num.parse_i64(args[1]) catch { _ => fail Stop { text: "how many days? For example: headroom usage 7 model" } }, 1, 365) } else { 7 }
+            let days: i64 = if args.len() > 1 && args[1] == "all" {
+                0
+            } else if args.len() > 1 {
+                std.num.clamp(
+                    std.num.parse_i64(args[1]) catch {
+                        _ => fail Stop { text: "how many days? For example: headroom usage 7 model" }
+                    },
+                    1, 365
+                )
+            } else {
+                7
+            }
             show_usage(s, days, if args.len() > 2 { args[2].clone() } else { "agent" })?
         }
         "sources" => {
             if args.len() > 1 {
-                if args.len() != 3 || (args[2] != "on" && args[2] != "off") { fail Stop { text: "switch which source on or off? For example: headroom sources claude on" } }
-                let _ = ask(s, tokens(s)?.client, .Patch, "/v1/sources/${args[1]}", .Some("{\"enabled\":${args[2] == "on"}}"), 5_000)?
+                if args.len() != 3 || (args[2] != "on" && args[2] != "off") {
+                    fail Stop {
+                        text: "switch which source on or off? For example: headroom sources claude on"
+                    }
+                }
+                let _ = ask(
+                    s, tokens(s)?.client, .Patch, "/v1/sources/${args[1]}",
+                    .Some("{\"enabled\":${args[2] == "on"}}"), 5_000
+                )?
             }
             show_sources(s)?
         }
@@ -32,7 +51,10 @@ fn run(s: headroom.client.Site, args: Vec<str>) -> str needs { std.sys.Host, htt
             let b = std.bytes.Bytes.new()
             while (std.sys.Stdio.read_in(mut b) ?? 0) > 0 {}
             let key = std.text.from_utf8_lossy(b.view_of())
-            let _ = ask(s, tokens(s)?.client, .Patch, "/v1/sources/go", .Some(std.json.encode(headroom.SourcePatch { key: .Some(key.trim()) })), 15_000)?
+            let _ = ask(
+                s, tokens(s)?.client, .Patch, "/v1/sources/go",
+                .Some(std.json.encode(headroom.SourcePatch { key: .Some(key.trim()) })), 15_000
+            )?
             "Saved in Keychain.\n"
         }
         "connect" => {
@@ -50,7 +72,11 @@ fn run(s: headroom.client.Site, args: Vec<str>) -> str needs { std.sys.Host, htt
 }
 
 pub fn main() -> u8 needs { std.sys.Host } {
-    provide { std.tasks.PoolTasks, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }) } {
+    provide {
+        std.tasks.PoolTasks, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig {
+            allow_http: true, allow_private_ips: true
+        })
+    } {
         try { std.sys.Stdio.write_out(run(headroom.client.Site.find(), std.os.args())?)?; 0 } catch {
             Stop { text } => { std.sys.Stdio.eprintln("headroom: $text"); 1 }
             _ => 1

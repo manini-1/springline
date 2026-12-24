@@ -1,6 +1,7 @@
 namespace headroom
 
-priv fn claude_window(limits: std.json.Cursor, key: str, minutes: i64, now: i64) -> Option<Reading> fails { std.json.Bad } {
+priv fn claude_window(limits: std.json.Cursor, key: str, minutes: i64, now: i64) -> Option<Reading>
+    fails { std.json.Bad } {
     let w = limits.opt_field(key)? ?? return .None
     let used = w.opt_f64("used_percentage")? ?? return .None
     .Some(Reading {
@@ -61,7 +62,9 @@ pub fn parse_claude_usage(answer: std.json.Cursor, now: i64) -> Status fails { s
     // Claude Code may answer from what it read some minutes ago, and says when that was.
     let at = now
     if limits.opt_field("seven_day_breakdown")? is .Some(b) {
-        if b.kind()? is .Object { at = std.num.clamp(parse_time(b.str_or("as_of", "")?) ?? now, now - 3_600, now) }
+        if b.kind()? is .Object {
+            at = std.num.clamp(parse_time(b.str_or("as_of", "")?) ?? now, now - 3_600, now)
+        }
     }
     if claude_share(limits, "five_hour", FIVE_HOURS, at)? is .Some(r) { out.add(r) }
     if claude_share(limits, "seven_day", ONE_WEEK, at)? is .Some(r) { out.add(r) }
@@ -78,7 +81,8 @@ pub fn parse_claude_usage(answer: std.json.Cursor, now: i64) -> Status fails { s
     out
 }
 
-priv fn claude_share(limits: std.json.Cursor, key: str, minutes: i64, at: i64) -> Option<Reading> fails { std.json.Bad } {
+priv fn claude_share(limits: std.json.Cursor, key: str, minutes: i64, at: i64) -> Option<Reading>
+    fails { std.json.Bad } {
     let w = limits.opt_field(key)? ?? return .None
     if !(w.kind()? is .Object) { return .None }
     claude_reading(w, minutes, at)?

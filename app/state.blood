@@ -101,7 +101,9 @@ pub fn State.opened(s: State) -> Option<str> {
 }
 
 /// Another group is picked out, so this one steps back.
-pub fn State.is_faint(s: State, group: str) -> bool { match s.only { .Some(key) => key != group, .None => false } }
+pub fn State.is_faint(s: State, group: str) -> bool {
+    match s.only { .Some(key) => key != group, .None => false }
+}
 
 /// The limit the menu bar shows.
 pub fn State.tray_spot(s: State) -> Option<headroom.Spot> {
@@ -111,7 +113,9 @@ pub fn State.tray_spot(s: State) -> Option<headroom.Spot> {
             if n.plans[p].id != agent { continue }
             for i in 0..n.plans[p].limits.len() {
                 let l = n.plans[p].limits[i]
-                if l.is_short() && headroom.is_main_pool(l.pool) { return .Some(headroom.Spot { plan: p, limit: i }) }
+                if l.is_short() && headroom.is_main_pool(l.pool) {
+                    return .Some(headroom.Spot { plan: p, limit: i })
+                }
             }
             if !n.plans[p].limits.is_empty() { return .Some(headroom.Spot { plan: p, limit: 0 }) }
         }

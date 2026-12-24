@@ -14,7 +14,9 @@ pub enum Agent {
 /// Every agent, in the order they are shown.
 pub const AGENTS: [Agent; 4] = [.Claude, .Codex, .OpenCode, .Antigravity]
 
-pub fn Agent.id(a: Agent) -> str { match a { .Claude => "claude", .Codex => "codex", .OpenCode => "go", .Antigravity => "agy" } }
+pub fn Agent.id(a: Agent) -> str {
+    match a { .Claude => "claude", .Codex => "codex", .OpenCode => "go", .Antigravity => "agy" }
+}
 
 pub fn Agent.from_id(id: str) -> Option<Agent> {
     for a in AGENTS { if a.id() == id { return .Some(a) } }
@@ -22,7 +24,14 @@ pub fn Agent.from_id(id: str) -> Option<Agent> {
 }
 
 /// The name of the program that writes the tokens.
-pub fn Agent.name(a: Agent) -> str { match a { .Claude => "Claude Code", .Codex => "Codex", .OpenCode => "OpenCode", .Antigravity => "Antigravity" } }
+pub fn Agent.name(a: Agent) -> str {
+    match a {
+        .Claude => "Claude Code"
+        .Codex => "Codex"
+        .OpenCode => "OpenCode"
+        .Antigravity => "Antigravity"
+    }
+}
 
 /// In a sentence or an address an agent is its text. The derived form would be its name in the code.
 impl std.Show for Agent { fn show(a: Agent, mut out: str) { out.push(a.id()) } }

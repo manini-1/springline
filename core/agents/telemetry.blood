@@ -30,7 +30,10 @@ pub struct Logs {
 priv fn any_count(v: std.json.Cursor) -> i64 fails { std.json.Bad, Strange } {
     let raw = v.opt_field("intValue")? ?? (v.opt_field("stringValue")? ?? fail Strange {})
     let n = if raw.kind()? is .Str {
-        std.num.parse_i64(raw.as_str()?) catch { std.Malformed { .. } | std.Overflow { .. } => fail Strange {}, _ => ? }
+        std.num.parse_i64(raw.as_str()?) catch {
+            std.Malformed { .. } | std.Overflow { .. } => fail Strange {}
+            _ => ?
+        }
     } else { raw.as_i64()? }
     count(n)?
 }
@@ -90,8 +93,12 @@ pub fn parse_logs(body: [u8]) -> Logs fails { std.json.Bad } {
                         fresh: input, cache_read: r.read, cache_write: r.write, output: r.output
                     })
                 } else {
-                    let c = CodexCounts { input, cached: r.read, cache_write: r.write, output: r.output, reasoning: r.reasoning }
-                    out.usages.push(c.usage(r.session, r.model, "", at) catch { Strange {} => { out.refused += 1; continue } })
+                    let c = CodexCounts {
+                        input, cached: r.read, cache_write: r.write, output: r.output, reasoning: r.reasoning
+                    }
+                    out.usages.push(c.usage(
+                        r.session, r.model, "", at) catch { Strange {} => { out.refused += 1; continue }
+                    })
                 }
             }
         }

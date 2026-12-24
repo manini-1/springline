@@ -8,7 +8,9 @@ pub fn label(mut v: ui.View<Msg>, key: str, s: str, size: f32, face: u8, color: 
 
 /// Words for VoiceOver only, behind the ones that show. A group's name is made of the texts in it.
 pub fn spoken(mut v: ui.View<Msg>, s: str, w: f32, h: f32) {
-    let st = v.style(ui.Style { font: ui.Font.sized(4.0, SANS), color: .Some(ui.Color.clear()), clip_children: true })
+    let st = v.style(ui.Style {
+        font: ui.Font.sized(4.0, SANS), color: .Some(ui.Color.clear()), clip_children: true
+    })
     v.text_box("aloud", s, .Fixed(w), .Fixed(h), st)
 }
 
@@ -24,7 +26,9 @@ pub fn right_label(mut v: ui.View<Msg>, key: str, s: str, w: f32, size: f32, fac
 }
 
 /// One of the system's symbols. The words beside it say the same, so it isn't read out.
-pub fn symbol(mut v: ui.View<Msg>, key: str, name: str, pt: f32, w: f32, h: f32, ink: ui.Color, weight: u8 = 0) {
+pub fn symbol(
+    mut v: ui.View<Msg>, key: str, name: str, pt: f32, w: f32, h: f32, ink: ui.Color, weight: u8 = 0
+) {
     let st = v.style(ui.Style { color: .Some(ink) })
     v.icon_styled(key, name, ui.Size { w, h }, ui.IconSpec { pt_size: pt, weight }, st)
     v.decorative()
@@ -32,7 +36,9 @@ pub fn symbol(mut v: ui.View<Msg>, key: str, name: str, pt: f32, w: f32, h: f32,
 
 /// Opens a group, the flat box that System Settings puts its rows in. Close it with `v.end`.
 pub fn card(mut v: ui.View<Msg>, l: Look, key: str, pad: ui.Insets, gap: f32 = 0.0) -> ui.Group {
-    let st = v.style(ui.Style { bg: .Some(l.card), radius: 12.0, squircle: true, animate: l.glide, clip_children: l.glide })
+    let st = v.style(ui.Style {
+        bg: .Some(l.card), radius: 12.0, squircle: true, animate: l.glide, clip_children: l.glide
+    })
     v.open_col(key, ui.Box { style: st, pad, gap })
 }
 
@@ -42,16 +48,33 @@ pub fn divider(mut v: ui.View<Msg>, l: Look, key: str) {
 }
 
 /// Words on a coloured patch.
-pub fn badge(mut v: ui.View<Msg>, key: str, s: str, size: f32, face: u8, ink: ui.Color, bg: ui.Color, pad: ui.Insets) {
+pub fn badge(
+    mut v: ui.View<Msg>, key: str, s: str, size: f32, face: u8, ink: ui.Color, bg: ui.Color, pad: ui.Insets
+) {
     let st = v.style(ui.Style { bg: .Some(bg), radius: 4.0 })
     v.row(key, ui.Box { style: st, w: .Hug, pad }) { mut v => label(mut v, "t", s, size, face, ink) }
 }
 
 /// A push button in macOS's size. `main` is the one that Return presses.
-pub fn button(mut v: ui.View<Msg>, l: Look, key: str, words: str, main: bool, move msg: Msg, glass: bool = false) {
-    let (bg, press, ink) = if main { (l.accent, ui.Color.mix_srgb(l.accent, ui.Color.from_rgb(0, 1.0), 0.14), ui.Color.from_rgb(0xffffff, 1.0)) } else if glass { (l.glass, l.press, l.ink) } else { (l.soft, l.press, l.ink) }
-    let st = v.style(l.ringed(ui.Style { bg: .Some(bg), hover_bg: .Some(bg), pressed_bg: .Some(press), radius: 6.0 }))
-    v.row(key, ui.Box { style: st, w: .Hug, h: .Fixed(24.0), pad: ui.Insets.xy(12.0, 0.0), align: .Center, justify: .Center }) { mut v =>
+pub fn button(
+    mut v: ui.View<Msg>, l: Look, key: str, words: str, main: bool, move msg: Msg, glass: bool = false
+) {
+    let (bg, press, ink) = if main {
+        (
+            l.accent, ui.Color.mix_srgb(l.accent, ui.Color.from_rgb(0, 1.0), 0.14),
+            ui.Color.from_rgb(0xffffff, 1.0)
+        )
+    } else if glass {
+        (l.glass, l.press, l.ink)
+    } else {
+        (l.soft, l.press, l.ink)
+    }
+    let st = v.style(
+        l.ringed(ui.Style { bg: .Some(bg), hover_bg: .Some(bg), pressed_bg: .Some(press), radius: 6.0 })
+    )
+    v.row(key, ui.Box {
+        style: st, w: .Hug, h: .Fixed(24.0), pad: ui.Insets.xy(12.0, 0.0), align: .Center, justify: .Center
+    }) { mut v =>
         v.on_click(move msg)
         label(mut v, "t", words, BODY, SANS, ink)
     }
@@ -59,10 +82,16 @@ pub fn button(mut v: ui.View<Msg>, l: Look, key: str, words: str, main: bool, mo
 
 /// A button that is only a symbol, for the menu bar item's panel.
 pub fn tool_button(mut v: ui.View<Msg>, l: Look, key: str, name: str, words: str, move msg: Msg) {
-    let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.glass), pressed_bg: .Some(l.glass), radius: 6.0, color: .Some(ui.Color.clear()), hover_color: .Some(ui.Color.clear()), pressed_color: .Some(ui.Color.clear()), clip_children: true })
+    let st = v.style(ui.Style {
+        bg: .Some(ui.Color.clear()), hover_bg: .Some(l.glass), pressed_bg: .Some(l.glass), radius: 6.0
+        color: .Some(ui.Color.clear()), hover_color: .Some(ui.Color.clear())
+        pressed_color: .Some(ui.Color.clear()), clip_children: true
+    })
     v.stack(key, ui.Box { w: .Fixed(28.0), h: .Fixed(24.0) }) { mut v =>
         v.button_box("hit", words, .Fixed(28.0), .Fixed(24.0), st, move msg)
-        v.row("way", ui.Box { pad: ui.Insets.xy(5.0, 3.0) }) { mut v => symbol(mut v, "i", name, 14.0, 18.0, 18.0, l.ink) }
+        v.row("way", ui.Box { pad: ui.Insets.xy(5.0, 3.0) }) { mut v =>
+            symbol(mut v, "i", name, 14.0, 18.0, 18.0, l.ink)
+        }
         v.decorative()
     }
 }
@@ -70,12 +99,18 @@ pub fn tool_button(mut v: ui.View<Msg>, l: Look, key: str, name: str, words: str
 /// The small switch that System Settings uses in its rows.
 pub fn toggle(mut v: ui.View<Msg>, l: Look, key: str, words: str, on: bool, move msg: Msg) {
     let fill = if on { l.accent } else { l.off }
-    let st = v.style(ui.Style { bg: .Some(fill), hover_bg: .Some(fill), pressed_bg: .Some(if on { ui.Color.mix_srgb(fill, ui.Color.from_rgb(0, 1.0), 0.2) } else { l.press }), radius: 8.0, color: .Some(ui.Color.clear()), hover_color: .Some(ui.Color.clear()) })
+    let st = v.style(ui.Style {
+        bg: .Some(fill), hover_bg: .Some(fill)
+        pressed_bg: .Some(if on { ui.Color.mix_srgb(fill, ui.Color.from_rgb(0, 1.0), 0.2) } else { l.press })
+        radius: 8.0, color: .Some(ui.Color.clear()), hover_color: .Some(ui.Color.clear())
+    })
     let x = v.spring("$key-x", if on { 13.5 } else { 1.5 }, ui.motion.SNAP)
     v.stack(key, ui.Box { w: .Fixed(36.0), h: .Fixed(16.0) }) { mut v =>
         v.button_box("hit", words, .Fixed(36.0), .Fixed(16.0), st, move msg)
         v.describe_switch(on)
-        let knob = v.style(l.shadow(ui.Style { bg: .Some(ui.Color.from_rgb(0xffffff, 1.0)), corners: .Capsule }, 0.5, 2.0, 0.18, 0.3))
+        let knob = v.style(l.shadow(
+            ui.Style { bg: .Some(ui.Color.from_rgb(0xffffff, 1.0)), corners: .Capsule }, 0.5, 2.0, 0.18, 0.3
+        ))
         v.row("way", ui.Box { pad: ui.Insets { left: x, top: 1.5, right: 0.0, bottom: 0.0 } }) { mut v =>
             v.rect("knob", ui.Box { style: knob, w: .Fixed(21.0), h: .Fixed(13.0) })
         }
@@ -98,7 +133,9 @@ pub fn fit_text(mut v: ui.View<Msg>, s: str, size: f32, face: u8, w: f32) -> str
 }
 
 /// Waits as long as the system's tooltips do, and goes at once.
-priv const LINGER: ui.motion.Token = ui.motion.Token { enter: ui.motion.Spring { duration: 1.0, bounce: 0.0 }, exit: ui.motion.INSTANT.exit }
+priv const LINGER: ui.motion.Token = ui.motion.Token {
+    enter: ui.motion.Spring { duration: 1.0, bounce: 0.0 }, exit: ui.motion.INSTANT.exit
+}
 
 /// Whether the pointer has rested on the group this is called in for long enough to show a tooltip.
 pub fn is_rested(mut v: ui.View<Msg>) -> bool {

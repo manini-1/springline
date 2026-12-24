@@ -37,8 +37,17 @@ pub fn draw_window(mut v: ui.View<Msg>, s: State) {
                 v.decorative()
             }
             v.stack("page", ui.Box.fill()) { mut v =>
-                v.scroll(if s.first() { "first" } else { match s.screen { .Limits => "limits", .Tokens => "tokens", .Sources => "sources" } }, ui.Box.fill()) { mut v =>
-                    v.col("view", ui.Box { pad: ui.Insets { left: r.pad, top: TOP_BAR + 12.0, right: r.pad, bottom: 24.0 } }) { mut v =>
+                v.scroll(
+                    if s.first() {
+                        "first"
+                    } else {
+                        match s.screen { .Limits => "limits", .Tokens => "tokens", .Sources => "sources" }
+                    },
+                    ui.Box.fill()
+                ) { mut v =>
+                    v.col("view", ui.Box {
+                        pad: ui.Insets { left: r.pad, top: TOP_BAR + 12.0, right: r.pad, bottom: 24.0 }
+                    }) { mut v =>
                         if s.first() { draw_welcome(mut v, s, l, r) } else {
                             match s.screen {
                                 .Limits => draw_limits(mut v, s, l, r)
@@ -53,17 +62,33 @@ pub fn draw_window(mut v: ui.View<Msg>, s: State) {
                 v.col("edge", ui.Box { style: over, w: .Fill, h: .Hug }) { mut v =>
                     let solid = v.style(ui.Style { bg: .Some(l.paper) })
                     v.rect("a", ui.Box { style: solid, w: .Fill, h: .Fixed(TOP_BAR - 8.0) })
-                    let fade = v.style(ui.Style { gradient: .Some(ui.Gradient { from: l.paper, to: ui.Color.with_alpha(l.paper, 0.0), vertical: true }) })
+                    let fade = v.style(ui.Style {
+                        gradient: .Some(ui.Gradient {
+                            from: l.paper, to: ui.Color.with_alpha(l.paper, 0.0), vertical: true
+                        })
+                    })
                     v.rect("b", ui.Box { style: fade, w: .Fill, h: .Fixed(16.0) })
                 }
                 v.decorative()
             }
         }
         if s.toast != "" {
-            let over = v.style(ui.Style { overlay: true, blocks_input: false, fade_enter: true, fade_exit: true })
-            v.col("toast", ui.Box { style: over, w: .Fill, h: .Fill, align: .Center, justify: .End, pad: ui.Insets { left: s.system.side, top: 0.0, right: 0.0, bottom: 20.0 } }) { mut v =>
-                let st = v.style(l.shadow(ui.Style { bg: .Some(l.raise), corners: .Capsule, border_w: 0.5, border: .Some(l.line) }, 4.0, 18.0, 0.16, 0.5))
-                v.row("b", ui.Box { style: st, w: .Hug, h: .Fixed(32.0), pad: ui.Insets.xy(16.0, 0.0), align: .Center }) { mut v => label(mut v, "t", s.toast, BODY, SANS, l.ink) }
+            let over = v.style(ui.Style {
+                overlay: true, blocks_input: false, fade_enter: true, fade_exit: true
+            })
+            v.col("toast", ui.Box {
+                style: over, w: .Fill, h: .Fill, align: .Center, justify: .End
+                pad: ui.Insets { left: s.system.side, top: 0.0, right: 0.0, bottom: 20.0 }
+            }) { mut v =>
+                let st = v.style(l.shadow(
+                    ui.Style { bg: .Some(l.raise), corners: .Capsule, border_w: 0.5, border: .Some(l.line) },
+                    4.0, 18.0, 0.16, 0.5
+                ))
+                v.row("b", ui.Box {
+                    style: st, w: .Hug, h: .Fixed(32.0), pad: ui.Insets.xy(16.0, 0.0), align: .Center
+                }) { mut v =>
+                    label(mut v, "t", s.toast, BODY, SANS, l.ink)
+                }
             }
         }
     }

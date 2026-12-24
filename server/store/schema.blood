@@ -89,10 +89,19 @@ pub fn Store.set_aside() needs { sql.Db } fails { sql.Error } {
                     """.exec()?
             }
             // A limit without a reset time is one whose reset isn't known.
-            let _ = sql"UPDATE limit_window SET resets_at = NULL WHERE resets_at NOT BETWEEN $first AND $last".exec()?
-            let _ = sql"UPDATE limit_reading SET resets_at = NULL WHERE resets_at NOT BETWEEN $first AND $last".exec()?
-            let _ = sql"DELETE FROM limit_reading WHERE window_id IN (SELECT id FROM limit_window WHERE minutes NOT BETWEEN 1 AND ${headroom.LONGEST_WINDOW})".exec()?
-            let _ = sql"DELETE FROM limit_window WHERE minutes NOT BETWEEN 1 AND ${headroom.LONGEST_WINDOW}".exec()?
+            let _ = sql"""
+                UPDATE limit_window SET resets_at = NULL WHERE resets_at NOT BETWEEN $first AND $last
+                """.exec()?
+            let _ = sql"""
+                UPDATE limit_reading SET resets_at = NULL WHERE resets_at NOT BETWEEN $first AND $last
+                """.exec()?
+            let _ = sql"""
+                DELETE FROM limit_reading WHERE window_id IN (
+                  SELECT id FROM limit_window WHERE minutes NOT BETWEEN 1 AND ${headroom.LONGEST_WINDOW})
+                """.exec()?
+            let _ = sql"""
+                DELETE FROM limit_window WHERE minutes NOT BETWEEN 1 AND ${headroom.LONGEST_WINDOW}
+                """.exec()?
         }
     })?
 }

@@ -20,7 +20,9 @@ struct Told {
 priv fn Told.nothing() -> Told { Told { past: Map.new(), gaps: Map.new() } }
 
 /// Passes on how much of a source's past is still to be read, when that has changed.
-priv fn tell_past(mut told: Told, source: headroom.Agent, left: i64, sealed: i64, out: std.sync.Channel<Found>) {
+priv fn tell_past(
+    mut told: Told, source: headroom.Agent, left: i64, sealed: i64, out: std.sync.Channel<Found>
+) {
     if told.past.lookup(source) == .Some((left, sealed)) { return }
     told.past.insert(source, (left, sealed))
     let _ = out.send(.Past { source, left, sealed })
@@ -34,7 +36,8 @@ priv fn tell_gap(mut told: Told, source: headroom.Agent, text: str, out: std.syn
 }
 
 /// Asks each provider for its limits, until the server stops.
-pub fn watch_limits(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, out: std.sync.Channel<Found>) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
+pub fn watch_limits(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, out: std.sync.Channel<Found>)
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
     let codex_at: i64 = 0
     let go_at: i64 = 0
     let claude_at: i64 = 0
@@ -91,7 +94,10 @@ pub fn watch_limits(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, 
 
 /// Reads replies from the agents' own files, until the server stops. Each source gets a short turn,
 /// so that one with gigabytes of history never keeps the others waiting.
-pub fn watch_files(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, known: Vec<CursorRow>, out: std.sync.Channel<Found>) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
+pub fn watch_files(
+    p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, known: Vec<CursorRow>,
+    out: std.sync.Channel<Found>
+) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
     let cursors: Map<str, CursorRow> = Map.new()
     for c in known { cursors.insert(c.path.clone(), c.clone()) }
     let at: i64 = 0
@@ -130,7 +136,11 @@ pub fn watch_files(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, k
                 let left = read_agy(p, mut cursors, mut notes, out)
                 if left > 0 { more = true }
                 tell_past(mut told, .Antigravity, left, notes.sealed, out)
-                tell_gap(mut told, .Antigravity, trouble(notes.strange.len(), "Antigravity conversation", "Antigravity conversations"), out)
+                tell_gap(
+                    mut told, .Antigravity,
+                    trouble(notes.strange.len(), "Antigravity conversation", "Antigravity conversations"),
+                    out
+                )
             }
             if more { at = 0; continue }
         }

@@ -23,7 +23,9 @@ test "times read like the design" {
 
 test "numbers read like the design" {
     assert num_text(0) == "0" && num_text(950) == "950" && num_text(61_900) == "62K"
-    assert num_text(4_820_000) == "4.8M" && num_text(214_000_000) == "214M" && num_text(2_580_400_000) == "2.58B"
+    assert num_text(4_820_000) == "4.8M" && num_text(214_000_000) == "214M" && num_text(
+        2_580_400_000
+    ) == "2.58B"
     assert num_text(999_700) == "1.0M" && num_text(1_020_000_000) == "1.02B"
 }
 
@@ -35,7 +37,10 @@ test "a nearly full limit is never rounded to full" {
 
 test "the headline names the limit that runs out first" {
     let n = Now { at: T, plans: [
-        NowPlan { id: .Codex, name: "Codex", limits: [limit("five_hour", 82.0, T + 9_600, 300), limit("weekly", 27.0, T + 400_000, 10_080)] },
+        NowPlan {
+            id: .Codex, name: "Codex"
+            limits: [limit("five_hour", 82.0, T + 9_600, 300), limit("weekly", 27.0, T + 400_000, 10_080)]
+        },
         NowPlan { id: .Claude, name: "Claude", limits: [limit("weekly", 61.0, T + 100_000, 10_080)] },
     ] }
     let (a, b) = n.say(zone())
@@ -47,7 +52,10 @@ test "a used-up limit points to the plan with room, unless its longer limit is u
     let n = Now { at: T, plans: [
         NowPlan { id: .Codex, name: "Codex", limits: [limit("five_hour", 100.0, T + 9_600, 300)] },
         NowPlan { id: .Claude, name: "Claude", limits: [limit("five_hour", 10.0, T + 9_600, 300)] },
-        NowPlan { id: .Antigravity, name: "Antigravity", limits: [limit("five_hour", 4.0, T + 9_600, 300), limit("weekly", 100.0, T + 90_000, 10_080)] },
+        NowPlan {
+            id: .Antigravity, name: "Antigravity"
+            limits: [limit("five_hour", 4.0, T + 9_600, 300), limit("weekly", 100.0, T + 90_000, 10_080)]
+        },
     ] }
     let (a, b) = n.say(zone())
     assert a == "Codex is used up until 5:00 PM."
@@ -56,13 +64,19 @@ test "a used-up limit points to the plan with room, unless its longer limit is u
 }
 
 test "an unopened five-hour window has no reset time to show" {
-    let l = NowLimit { id: "x", kind: "five_hour", used: 0.0, state: .Fine, read_at: T, elapsed: .Some(0.0), resets_at: .Some(T + 18_000) }
+    let l = NowLimit {
+        id: "x", kind: "five_hour", used: 0.0, state: .Fine, read_at: T, elapsed: .Some(0.0)
+        resets_at: .Some(T + 18_000)
+    }
     assert l.when(zone(), T) == "Not started"
     assert l.pace(zone(), T, false) == ""
 }
 
 test "a meter's tooltip compares use with the time that has passed" {
-    let l = NowLimit { id: "x", kind: "five_hour", used: 38.0, state: .Fine, read_at: T, elapsed: .Some(0.6), resets_at: .Some(T + 7_200) }
+    let l = NowLimit {
+        id: "x", kind: "five_hour", used: 38.0, state: .Fine, read_at: T, elapsed: .Some(0.6)
+        resets_at: .Some(T + 7_200)
+    }
     assert l.pace(zone(), T, false) == "38% used. An even pace would be 60% by now."
     assert l.pace(zone(), T, true) == "60% of the time has passed. The rest lasts until it resets."
     l.dry_at = .Some(T + 3_600)
@@ -82,19 +96,29 @@ test "a time in a sentence takes the word its day needs" {
     assert around_text(z, T + 20 * 86_400, T).starts_with("around Jan")
 }
 
-priv fn pressing(limits: Vec<NowLimit>) -> Option<u64> { NowPlan { id: .Claude, name: "Claude", limits: limits.clone() }.most_pressing() }
+priv fn pressing(limits: Vec<NowLimit>) -> Option<u64> {
+    NowPlan { id: .Claude, name: "Claude", limits: limits.clone() }.most_pressing()
+}
 
 test "a plan's most pressing limit is used up, then running out, then the furthest ahead of its pace" {
     // A week that is nearly over is fuller, but the five hours go faster.
-    let week = NowLimit { id: "w", kind: "weekly", used: 80.0, read_at: 0, elapsed: .Some(0.95), state: .Fine }
-    let short = NowLimit { id: "s", kind: "five_hour", used: 40.0, read_at: 0, elapsed: .Some(0.2), state: .Fine }
+    let week = NowLimit {
+        id: "w", kind: "weekly", used: 80.0, read_at: 0, elapsed: .Some(0.95), state: .Fine
+    }
+    let short = NowLimit {
+        id: "s", kind: "five_hour", used: 40.0, read_at: 0, elapsed: .Some(0.2), state: .Fine
+    }
     assert pressing([week.clone(), short.clone()]) == .Some(1)
     let low = NowLimit { state: .Low, ..week.clone() }
     assert pressing([short.clone(), low.clone()]) == .Some(1)
     let out = NowLimit { state: .Out, used: 100.0, ..week.clone() }
-    assert pressing([low.clone(), out.clone()]) == .Some(1) && pressing([out.clone(), low.clone()]) == .Some(0)
+    assert pressing(
+        [low.clone(), out.clone()]
+    ) == .Some(1) && pressing([out.clone(), low.clone()]) == .Some(0)
     // One without a reading since its reset only shows when there is nothing else.
     let unknown = NowLimit { state: .Unknown, ..week.clone() }
-    assert pressing([unknown.clone(), short.clone()]) == .Some(1) && pressing([unknown.clone(), unknown.clone()]) == .Some(0)
+    assert pressing([unknown.clone(), short.clone()]) == .Some(1) && pressing(
+        [unknown.clone(), unknown.clone()]
+    ) == .Some(0)
     assert pressing([]) == .None
 }

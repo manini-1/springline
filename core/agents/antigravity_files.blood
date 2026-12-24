@@ -25,7 +25,15 @@ priv fn next(b: [u8], mut at: u64) -> (u64, Wire) fails { Strange } {
     if field == 0 { fail Strange {} }
     let kind = tag & 7
     if kind == 0 { return (field, .Num { n: varint(b, mut at)? }) }
-    let size: u64 = if kind == 2 { varint(b, mut at)? } else if kind == 1 { 8 } else if kind == 5 { 4 } else { fail Strange {} }
+    let size: u64 = if kind == 2 {
+        varint(b, mut at)?
+    } else if kind == 1 {
+        8
+    } else if kind == 5 {
+        4
+    } else {
+        fail Strange {}
+    }
     if size > b.len() - at { fail Strange {} }
     let from = at
     at += size
@@ -130,7 +138,9 @@ pub fn parse_agy_rows(session: str, rows: str, changed: i64, mut models: Map<i64
             "t|" => project = agy_project(b) catch { _ => { out.strange += 1; continue } }
             "g|" => {
                 some += 1
-                if agy_made(b, mut made, mut models) catch { _ => { out.strange += 1; continue } } { known += 1 }
+                if agy_made(b, mut made, mut models) catch {
+                    _ => { out.strange += 1; continue }
+                } { known += 1 }
             }
             "s|" => steps.push(move b)
             _ => out.strange += 1

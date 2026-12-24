@@ -21,9 +21,15 @@ test "every choice keeps the text that saved settings and the running version us
         assert std.json.encode(by) == "\"$id\"" && "$by" == id
     }
     assert Origin.Asked.id() == "asked" && Origin.Pushed.id() == "pushed"
-    for id in ["none", "official", "local"] { assert std.json.encode(std.json.decode<Basis>("\"$id\"")?) == "\"$id\"" }
-    for id in ["auto", "light", "dark"] { assert std.json.encode(std.json.decode<Appearance>("\"$id\"")?) == "\"$id\"" }
-    for id in ["tight", "claude", "codex", "go", "agy"] { assert std.json.encode(std.json.decode<TrayChoice>("\"$id\"")?) == "\"$id\"" }
+    for id in ["none", "official", "local"] {
+        assert std.json.encode(std.json.decode<Basis>("\"$id\"")?) == "\"$id\""
+    }
+    for id in ["auto", "light", "dark"] {
+        assert std.json.encode(std.json.decode<Appearance>("\"$id\"")?) == "\"$id\""
+    }
+    for id in ["tight", "claude", "codex", "go", "agy"] {
+        assert std.json.encode(std.json.decode<TrayChoice>("\"$id\"")?) == "\"$id\""
+    }
 }
 
 test "settings with a choice that doesn't exist are refused" {

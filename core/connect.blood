@@ -25,7 +25,11 @@ priv fn any(s: [u8], set: [u8]) -> bool { for b in s { if holds(set, b) { return
 
 /// A word for the shell, quoted only when it needs it, so that the lines stay easy to read.
 priv fn word(s: str) -> str {
-    if only(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-+") { s.clone() } else { std.os.shell_quote(s) }
+    if only(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-+") {
+        s.clone()
+    } else {
+        std.os.shell_quote(s)
+    }
 }
 
 /// The status line command that takes the numbers and then runs the one that was there. An agent

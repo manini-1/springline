@@ -5,8 +5,11 @@ namespace headroom.server
 /// costs nothing, and Claude Code uses its own login. The flags keep it from loading settings,
 /// hooks and MCP servers and from saving a session. It tidies its folder of plugins on each start,
 /// so it gets an empty one: with the real one it would mark versions that are in use as unused.
-pub fn ask_claude(p: Places, now: i64) -> headroom.Status needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { Silent } {
-    let program = find_program(p, "claude") ?? fail Silent { text: "Claude Code's command, claude, isn't on this Mac" }
+pub fn ask_claude(p: Places, now: i64) -> headroom.Status
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { Silent } {
+    let program = find_program(p, "claude") ?? fail Silent {
+        text: "Claude Code's command, claude, isn't on this Mac"
+    }
     let cmd = bare_command(p, [
         "CLAUDE_CODE_PLUGIN_CACHE_DIR=${p.dir}/agents/claude-plugins", program, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"
         "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config", "--tools", "", "--no-chrome"
@@ -17,7 +20,9 @@ pub fn ask_claude(p: Places, now: i64) -> headroom.Status needs { std.sys.Fs, st
         {"type":"control_request","request_id":"2","request":{"subtype":"get_usage","skip_behaviors":true}}
 
         """, "Claude Code")?
-    let told = hear_claude(mut child, now) catch { Silent { text } => { std.sys.IoChild.abort(move child); fail Silent { text } } }
+    let told = hear_claude(mut child, now) catch {
+        Silent { text } => { std.sys.IoChild.abort(move child); fail Silent { text } }
+    }
     // It ends by itself once its input does, which leaves its own files whole.
     child.close_stdin()
     let _ = try std.sys.IoChild.close(move child)
@@ -29,7 +34,9 @@ priv fn hear_claude(mut child: std.sys.IoChild, now: i64) -> headroom.Status fai
     let printed = Printed { bytes: std.bytes.Bytes.new() }
     loop {
         let line = next_line(mut child, mut printed, "Claude Code")?
-        let told = claude_answer(line, now) catch { _ => fail Silent { text: "Claude Code's answer wasn't understood" } }
+        let told = claude_answer(line, now) catch {
+            _ => fail Silent { text: "Claude Code's answer wasn't understood" }
+        }
         if told is .Some(s) { return s.clone() }
     }
 }
@@ -48,5 +55,7 @@ priv fn claude_answer(line: [u8], now: i64) -> Option<headroom.Status> fails { s
 /// The word search first: parsing every tool result in gigabytes of history would take minutes.
 priv fn claude_line(line: [u8]) -> Line {
     if !line.starts_with("{") || !has(line, "\"assistant\"") { return .Other }
-    match headroom.parse_claude_line(line) catch { _ => return .Strange } { .Some(usage) => .Reply { usage: usage.clone() }, .None => .Other }
+    match headroom.parse_claude_line(line) catch { _ => return .Strange } {
+        .Some(usage) => .Reply { usage: usage.clone() }, .None => .Other
+    }
 }

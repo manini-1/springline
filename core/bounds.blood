@@ -21,7 +21,9 @@ pub fn is_moment(at: i64) -> bool { at >= EARLIEST && at <= LATEST }
 
 /// Seconds since 1970 for an RFC 3339 time, or `None`.
 pub fn parse_time(s: str) -> Option<i64> {
-    try { Option<i64>.Some(std.time.parse_rfc3339(s)?.ns / 1_000_000_000) } catch { std.Malformed { .. } => .None }
+    try { Option<i64>.Some(std.time.parse_rfc3339(s)?.ns / 1_000_000_000) } catch {
+        std.Malformed { .. } => .None
+    }
 }
 
 pub fn moment(at: i64) -> i64 fails { Strange } { if is_moment(at) { at } else { fail Strange {} } }

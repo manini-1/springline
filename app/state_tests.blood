@@ -30,7 +30,11 @@ test "a setting that wasn't saved goes back, and says why" {
 }
 
 test "a source that wasn't switched shows its true state again" {
-    let s = State { sources: [headroom.SourceInfo { id: .Codex, name: "Codex", enabled: true, limits: .None, tokens: .None }] }
+    let s = State {
+        sources: [
+            headroom.SourceInfo { id: .Codex, name: "Codex", enabled: true, limits: .None, tokens: .None }
+        ]
+    }
     told(mut s, .Switch { id: .Codex, on: false })
     assert !s.sources[0].enabled
     s.hear(.Refused { ask: .Switch { id: .Codex, on: false }, why: "the server isn't running" })
@@ -66,7 +70,12 @@ test "a stop keeps the time it was first noticed" {
 test "an answer to an older question is dropped" {
     let s = State { screen: .Tokens }
     told(mut s, .Days { range: .Last30 })
-    s.hear(.Usage { range: .Last7, by: .Agent, usage: headroom.UsageReply { from: 0, to: 1, by: .Agent, bucket: .Day, buckets: [], groups: [], cells: [] } })
+    s.hear(.Usage {
+        range: .Last7, by: .Agent
+        usage: headroom.UsageReply {
+            from: 0, to: 1, by: .Agent, bucket: .Day, buckets: [], groups: [], cells: []
+        }
+    })
     assert s.usage is .None
 }
 
@@ -85,7 +94,14 @@ test "an agent that isn't on this Mac isn't picked" {
     // Until the settings arrive the window takes setup for done, so that its page never flashes by.
     let s = State {}
     s.hear(.Settings { settings: headroom.Settings {} })
-    s.hear(.Sources { sources: [headroom.SourceInfo { id: .Antigravity, name: "Antigravity", enabled: false, found: false, limits: .Official, tokens: .None }] })
+    s.hear(.Sources {
+        sources: [
+            headroom.SourceInfo {
+                id: .Antigravity, name: "Antigravity", enabled: false, found: false, limits: .Official
+                tokens: .None
+            }
+        ]
+    })
     let picked = ""
     for p in s.picks { picked = "$picked$p " }
     assert picked == "true true true false "
@@ -133,9 +149,13 @@ test "All asks for everything, and an answer for some days is dropped" {
     let s = State { screen: .Tokens }
     told(mut s, .Days { range: .All })
     assert s.asks.len() == 1 && s.asks[0] is .Usage { range: .All, .. }
-    s.hear(.Usage { range: .Last30, by: .Agent, usage: headroom.UsageReply { from: 0, to: 1, by: .Agent, bucket: .Day } })
+    s.hear(.Usage {
+        range: .Last30, by: .Agent, usage: headroom.UsageReply { from: 0, to: 1, by: .Agent, bucket: .Day }
+    })
     assert s.usage is .None
-    s.hear(.Usage { range: .All, by: .Agent, usage: headroom.UsageReply { from: 0, to: 1, by: .Agent, bucket: .Week } })
+    s.hear(.Usage {
+        range: .All, by: .Agent, usage: headroom.UsageReply { from: 0, to: 1, by: .Agent, bucket: .Week }
+    })
     assert s.usage is .Some(_)
 }
 
@@ -149,7 +169,11 @@ test "what the toolbar and the menus send is understood" {
     assert s.range == .All && s.by == .Model && s.last
     told(mut s, s.read("level 70") ?? .Woke)
     assert s.settings.level == 70
-    assert s.read("days many") is .None && s.read("days 5") is .None && s.read("level") is .None && s.read("") is .None && s.read("nonsense 1") is .None
+    assert s.read(
+        "days many"
+    ) is .None && s.read("days 5") is .None && s.read("level") is .None && s.read("") is .None && s.read(
+        "nonsense 1"
+    ) is .None
 }
 
 test "a control that says where a switch stands never flips it twice" {
@@ -200,11 +224,16 @@ test "what the Mac should do waits in one list, in order" {
     told(mut s, .Copy { id: .Claude })
     told(mut s, .PasteKey)
     s.hear(.Alert { alert: headroom.Alert { title: "a", body: "b" } })
-    assert s.errands.len() == 3 && s.errands[0] == .Copy { text: "the lines" } && s.errands[1] is .PasteKey && s.errands[2] is .Notify { .. }
+    assert s.errands.len() == 3 && s.errands[0] == .Copy {
+        text: "the lines"
+    } && s.errands[1] is .PasteKey && s.errands[2] is .Notify { .. }
 }
 
 test "the chart's scale ends at a round number that holds the highest column" {
-    for (most, top) in [(1i64, 1i64), (9, 10), (10, 10), (11, 15), (16, 20), (81, 100), (1_234, 1_500), (4_000_001, 5_000_000)] {
+    for (most, top) in [
+        (1i64, 1i64), (9, 10), (10, 10), (11, 15), (16, 20), (81, 100), (1_234, 1_500),
+        (4_000_001, 5_000_000)
+    ] {
         assert scale_top(most) == top
     }
 }
@@ -212,7 +241,9 @@ test "the chart's scale ends at a round number that holds the highest column" {
 test "the toolbar and the menus are told what the window shows" {
     let s = State { at: 1_000, server: .Up }
     s.settings.setup = true
-    s.sources = [headroom.SourceInfo { id: .Codex, name: "Codex", enabled: true, limits: .None, tokens: .None }]
+    s.sources = [
+        headroom.SourceInfo { id: .Codex, name: "Codex", enabled: true, limits: .None, tokens: .None }
+    ]
     let c = s.chrome()
     assert !c.first && c.up && c.screen == "limits" && c.title == "Limits" && c.mode == "used"
     assert c.status == "Reading 1 source" && c.light == "up"

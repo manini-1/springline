@@ -16,10 +16,16 @@ priv fn same_reset(a: Option<i64>, b: Option<i64>) -> bool {
 /// agent that redraws its status line every second doesn't fill the file.
 pub fn Store.put_reading(r: headroom.Reading) -> bool needs { sql.Db } fails { sql.Error } {
     let id = r.window_id()
-    let held = sql"SELECT used, resets_at, read_at, (SELECT max(at) FROM limit_reading WHERE window_id = $id) AS last FROM limit_window WHERE id = $id".query_opt<Held>()?
+    let held = sql"""
+        SELECT used, resets_at, read_at, (SELECT max(at) FROM limit_reading WHERE window_id = $id) AS last
+        FROM limit_window WHERE id = $id
+        """.query_opt<Held>()?
     // Claude Code can answer with what it knew some minutes ago, when its status line has told more since.
     if held is .Some(h) { if h.read_at > r.at && h.read_at - r.at < 3_600 { return false } }
-    let changed = match held { .None => true, .Some(h) => h.used != r.used || !same_reset(h.resets_at, r.resets_at) }
+    let changed = match held {
+        .None => true
+        .Some(h) => h.used != r.used || !same_reset(h.resets_at, r.resets_at)
+    }
     let _ = sql"""
         INSERT INTO limit_window (id, source_id, kind, pool, minutes, used, resets_at, read_at, origin)
         VALUES ($id, ${r.source.id()}, ${r.kind}, ${r.pool}, ${r.minutes}, ${r.used}, ${r.resets_at}, ${r.at}, ${r.origin.id()})
@@ -28,7 +34,10 @@ pub fn Store.put_reading(r: headroom.Reading) -> bool needs { sql.Db } fails { s
         """.exec()?
     let last: Option<i64> = match held { .None => .None, .Some(h) => h.last }
     if changed || last is .None || r.at - (last ?? 0) >= 300 {
-        let _ = sql"INSERT OR REPLACE INTO limit_reading (window_id, at, used, resets_at) VALUES ($id, ${r.at}, ${r.used}, ${r.resets_at})".exec()?
+        let _ = sql"""
+            INSERT OR REPLACE INTO limit_reading (window_id, at, used, resets_at)
+            VALUES ($id, ${r.at}, ${r.used}, ${r.resets_at})
+            """.exec()?
     }
     let _ = sql"UPDATE source SET last_limits = ${r.at} WHERE id = ${r.source.id()}".exec()?
     changed
@@ -66,11 +75,15 @@ priv struct PointRow { at: i64, used: f64 }
 priv const CURVE_POINTS: u64 = 120
 
 priv fn curve(id: str, from: i64) -> Vec<headroom.Point> needs { sql.Db } fails { sql.Error } {
-    let rows = sql"SELECT at, used FROM limit_reading WHERE window_id = $id AND at >= $from ORDER BY at".query_as<PointRow>()?
+    let rows = sql"""
+        SELECT at, used FROM limit_reading WHERE window_id = $id AND at >= $from ORDER BY at
+        """.query_as<PointRow>()?
     let step = rows.len() / CURVE_POINTS + 1
     let out: Vec<headroom.Point> = []
     for i in 0..rows.len() {
-        if i % step == 0 || i + 1 == rows.len() { out.push(headroom.Point { at: rows[i].at, used: rows[i].used }) }
+        if i % step == 0 || i + 1 == rows.len() {
+            out.push(headroom.Point { at: rows[i].at, used: rows[i].used })
+        }
     }
     out
 }
@@ -82,17 +95,25 @@ priv fn window_rank(w: WindowRow) -> i64 {
 }
 
 pub fn Store.now(at: i64) -> headroom.Now needs { sql.Db } fails { sql.Error } {
-    let rows = sql"SELECT id, source_id, kind, pool, minutes, used, resets_at, read_at, origin FROM limit_window".query_as<WindowRow>()?
+    let rows = sql"""
+        SELECT id, source_id, kind, pool, minutes, used, resets_at, read_at, origin FROM limit_window
+        """.query_as<WindowRow>()?
     rows.sort_by { a, b => window_rank(a).cmp(window_rank(b)) }
     let out = headroom.Now { at, setup: Store.settings()?.setup }
     if Store.settings_damaged()? { out.notice = DAMAGED.clone() }
     for s in Store.sources()? {
         if !s.enabled { continue }
-        let p = headroom.NowPlan { id: s.agent()?, name: s.name.clone(), plan: headroom.plan_text(s.agent()?, s.plan), error: s.error.clone() }
+        let p = headroom.NowPlan {
+            id: s.agent()?, name: s.name.clone(), plan: headroom.plan_text(s.agent()?, s.plan)
+            error: s.error.clone()
+        }
         for w in rows {
             if w.source_id != s.id { continue }
             let f = headroom.forecast(w.used, w.resets_at, w.minutes, at)
-            let starts: Option<i64> = match w.resets_at { .Some(e) => .Some(headroom.window_start(e, w.minutes)), .None => .None }
+            let starts: Option<i64> = match w.resets_at {
+                .Some(e) => .Some(headroom.window_start(e, w.minutes))
+                .None => .None
+            }
             p.origin = w.origin.clone()
             p.read_at = .Some(std.num.max(p.read_at ?? 0, w.read_at))
             p.limits.push(headroom.NowLimit {
