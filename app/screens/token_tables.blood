@@ -22,6 +22,17 @@ priv fn group_mark(mut v: ui.View<Msg>, s: State, look: Look, key: str) {
     }
 }
 
+priv fn bucket_word(bucket: headroom.Period) -> str {
+    match bucket { .Hour => "Hour", .Day => "Day", .Week => "Week", .Month => "Month" }
+}
+
+priv fn row_name(zone: headroom.Zone, usage: headroom.UsageReply, row: u64) -> str {
+    let from = usage.buckets[row]
+    // The heading says already that it is a week.
+    if usage.bucket == .Week { return headroom.full_date_text(zone, from) }
+    headroom.span_text(zone, from, usage.bucket)
+}
+
 priv fn token_table(
     mut v: ui.View<Msg>, s: State, look: Look, usage: headroom.UsageReply, order: Vec<u64>, width: f32
 ) {
@@ -29,13 +40,7 @@ priv fn token_table(
     let name_w = width - cell_w * (order.len() + 1).to_f32()
     v.row("h", ui.Box { h: .Fixed(28.0), align: .Center }) { mut v =>
         v.row("k", ui.Box { w: .Fixed(name_w), pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
-            let words = match usage.bucket {
-                .Hour => "Hour"
-                .Day => "Day"
-                .Week => "Week"
-                .Month => "Month"
-            }
-            label(mut v, "t", words, SMALL, MEDIUM, look.mute)
+            label(mut v, "t", bucket_word(usage.bucket), SMALL, MEDIUM, look.mute)
         }
         for group in order {
             v.row_ix(group, ui.Box { w: .Fixed(cell_w) }) { mut v =>
@@ -52,13 +57,7 @@ priv fn token_table(
             v.col("line", ui.Box { pad: ui.Insets.xy(10.0, 0.0) }) { mut v => divider(mut v, look, "l") }
             v.row("r", ui.Box { h: .Fixed(28.0), align: .Center }) { mut v =>
                 v.row("k", ui.Box { w: .Fixed(name_w), pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
-                    let from = usage.buckets[row]
-                    let words = if usage.bucket == .Week {
-                        headroom.full_date_text(s.zone, from)
-                    } else {
-                        headroom.span_text(s.zone, from, usage.bucket)
-                    }
-                    label(mut v, "t", words, BODY, SANS, look.ink)
+                    label(mut v, "t", row_name(s.zone, usage, row), BODY, SANS, look.ink)
                 }
                 for group in order {
                     v.row_ix(group, ui.Box { w: .Fixed(cell_w) }) { mut v =>

@@ -1,7 +1,7 @@
 /// Copy, in the menu: the screen as text.
 namespace headroom.app
 
-/// What is on screen as lines with tabs, which paste into a table.
+/// What is on screen, in its order, as lines with tabs, which paste into a table.
 pub fn State.as_text(s: State) -> str {
     let out: Vec<str> = []
     if s.screen is .Limits {
@@ -15,8 +15,23 @@ pub fn State.as_text(s: State) -> str {
     }
     if s.screen is .Tokens {
         let usage = s.usage ?? return ""
+        let order = largest_first(usage, s.cache)
+        if s.table {
+            let names: Vec<str> = [bucket_word(usage.bucket)]
+            for at in order { names.push(group_name(s.by, usage.groups[at].key)) }
+            names.push("Total")
+            out.push(std.text.join(names, "\t"))
+            for row in 0..usage.buckets.len() {
+                let line: Vec<str> = [row_name(s.zone, usage, row)]
+                for at in order { line.push("${usage.cells[at][row].total(s.cache)}") }
+                line.push("${bucket_total(usage, row, s.cache)}")
+                out.push(std.text.join(line, "\t"))
+            }
+            out.push("")
+        }
         out.push("Name\tFresh input\tCache writes\tOutput\tCache reads")
-        for group in usage.groups {
+        for at in order {
+            let group = usage.groups[at]
             let (name, sum) = (group_name(s.by, group.key), group.sum)
             out.push("$name\t${sum.fresh}\t${sum.cache_write}\t${sum.output}\t${sum.cache_read}")
         }
