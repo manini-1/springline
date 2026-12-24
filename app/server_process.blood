@@ -37,14 +37,14 @@ priv fn stop_server(site: headroom.client.Site) needs { http.Client, std.sys.Fs,
 /// Why the server didn't start, in words for the window.
 priv struct NotStarted { why: str }
 
-/// Starts the server unless it runs, and waits until it answers. The reason it didn't is the last
-/// line it wrote.
-priv fn ensure_server(site: headroom.client.Site, news: std.sync.Channel<News>)
-    needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } fails { NotStarted } {
-    if server_answers(site) { return }
+/// Starts the server unless it runs, and waits until it answers. Says whether it had to. The reason
+/// it didn't start is the last line it wrote.
+priv fn ensure_server(site: headroom.client.Site) -> bool
+    needs { http.Client, std.sys.Fs, std.sys.Clock, std.sys.Process } fails { NotStarted } {
+    if server_answers(site) { return false }
     start_server(site)
     for _ in 0..60u64 {
-        if server_answers(site) { send_news(news, .ServerStarted); return }
+        if server_answers(site) { return true }
         std.sys.Clock.sleep(std.time.millis(100))
     }
     let log = (std.sys.Fs.read_text("${site.dir}/server.log") ?? "").trim()

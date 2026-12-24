@@ -91,7 +91,6 @@ pub fn State.hear(mut s: State, move news: News) {
         .Refused { ask, why } => s.undo(ask, why)
         .Alert { alert } => s.errands.push(.Notify { alert })
         .Said { text } => s.say(text)
-        .ServerStarted => s.started_server = true
         .Lines { lines } => {
             for i in 0..s.lines.len() { if s.lines[i].id == lines.id { s.lines[i] = lines.clone(); return } }
             s.lines.push(move lines)

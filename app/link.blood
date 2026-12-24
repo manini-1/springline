@@ -15,7 +15,7 @@ priv fn read_token(site: headroom.client.Site) -> str needs { std.sys.Fs } {
 }
 
 priv fn carry_out(
-    site: headroom.client.Site, news: std.sync.Channel<News>, gate: std.sync.Mutex<()>, ask: Ask
+    site: headroom.client.Site, news: std.sync.Channel<News>, gate: std.sync.Mutex<bool>, ask: Ask
 )
     needs {
         http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process
@@ -24,9 +24,9 @@ priv fn carry_out(
     let zone = if ask is .Usage { .. } { headroom.client.local_zone(now) } else { headroom.Zone.fixed(0) }
     let question = ask.question(now, zone) ?? {
         try {
-            gate.with { mut _ =>
+            gate.with { mut started =>
                 if ask is .Restart { stop_server(site) }
-                ensure_server(site, news)?
+                if ensure_server(site)? { started = true }
             }
         } catch { NotStarted { why } => { send_news(news, .Down { why: .Some(why) }); return } }
         send_news(news, .Said { text: if ask is .Restart { "Server restarted" } else { "Server started" } })
@@ -42,7 +42,7 @@ priv fn carry_out(
 /// Answers the window's questions in turn, until the window closes the channel.
 priv fn answer_asks(
     site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.Channel<News>,
-    gate: std.sync.Mutex<()>
+    gate: std.sync.Mutex<bool>
 ) needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } {
     loop {
         let first = asks.recv() catch { _ => return }
@@ -72,20 +72,26 @@ priv fn answer_asks(
 }
 
 /// Follows the server's stream. Starts the server when nothing answers, once now and then.
-priv fn follow_server(site: headroom.client.Site, news: std.sync.Channel<News>, gate: std.sync.Mutex<()>)
+priv fn follow_server(site: headroom.client.Site, news: std.sync.Channel<News>, gate: std.sync.Mutex<bool>)
     needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } {
     let tried_at: Option<u64> = .None
     // There was a connection since the window last heard that there is none.
     let connected = true
     loop {
-        if read_stream(site, news) { connected = true }
+        // The window can close while the server is still starting.
         if news.is_closed() { return }
+        if read_stream(site, news) { connected = true }
         let now = std.sys.Clock.now()
         let may_start = match tried_at { .Some(at) => connected && now - at > START_REST, .None => true }
         let reason: Option<str> = .None
         if may_start {
             tried_at = .Some(now)
-            try { gate.with { mut _ => ensure_server(site, news)? }; continue } catch {
+            try {
+                gate.with { mut started =>
+                    if !news.is_closed() && ensure_server(site)? { started = true }
+                }
+                continue
+            } catch {
                 NotStarted { why } => reason = .Some(why)
             }
         }

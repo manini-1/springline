@@ -99,21 +99,6 @@ static HeadroomTarget *g_target;
 }
 @end
 
-// Blood reports quitting the app and closing its window as the same event, so the Quit menu item and
-// macOS's request to quit come here instead.
-static void take_quit(void) {
-    static __weak NSMenu *seen;
-    if (!g_target || seen == NSApp.mainMenu) return;
-    seen = NSApp.mainMenu;
-    for (NSMenuItem *item in seen.itemArray.firstObject.submenu.itemArray) {
-        if (![item.keyEquivalent isEqualToString:@"q"]) continue;
-        item.target = g_target;
-        item.action = @selector(quit:);
-    }
-    [NSAppleEventManager.sharedAppleEventManager setEventHandler:g_target andSelector:@selector(quitEvent:reply:)
-                                                   forEventClass:kCoreEventClass andEventID:kAEQuitApplication];
-}
-
 static void prepare(void) {
     if (g_target) return;
     g_target = [HeadroomTarget new];
@@ -138,6 +123,22 @@ static void prepare(void) {
         if (!item && !panel) HeadroomHappened(HEADROOM_OUTSIDE);
         return event;
     }];
+}
+
+// Blood reports quitting the app and closing its window as the same event, so the Quit menu item and
+// macOS's request to quit come here instead.
+static void take_quit(void) {
+    static __weak NSMenu *seen;
+    if (!NSApp || seen == NSApp.mainMenu) return;
+    prepare();
+    seen = NSApp.mainMenu;
+    for (NSMenuItem *item in seen.itemArray.firstObject.submenu.itemArray) {
+        if (![item.keyEquivalent isEqualToString:@"q"]) continue;
+        item.target = g_target;
+        item.action = @selector(quit:);
+    }
+    [NSAppleEventManager.sharedAppleEventManager setEventHandler:g_target andSelector:@selector(quitEvent:reply:)
+                                                   forEventClass:kCoreEventClass andEventID:kAEQuitApplication];
 }
 
 // Headroom's own gauge, for when there is no agent to show.

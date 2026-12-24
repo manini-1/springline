@@ -58,8 +58,6 @@ priv enum News {
     Lines { lines: headroom.Lines }
     /// This wasn't done, and why.
     Refused { ask: Ask, why: str }
-    /// This app started the server, so it also ends it.
-    ServerStarted
 }
 
 pub enum Msg {

@@ -80,8 +80,6 @@ pub struct State {
     /// The menu bar item's panel is open, and where.
     pub panel_open: bool = false
     pub panel_at: ui.app.Point = ui.app.Point { x: 0.0, y: 0.0 }
-    /// This app started the server, so it also ends it.
-    pub started_server: bool = false
     /// What the server should do and what the Mac should do. `main` sends both on and empties them.
     pub asks: Vec<Ask> = []
     pub errands: Vec<Errand> = []
