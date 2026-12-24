@@ -1,0 +1,39 @@
+#!/bin/bash
+# Builds build/Headroom.app: the window, the server beside it, the fonts and the icon.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+app=build/Headroom.app
+tmp=build/parts
+mkdir -p "$tmp"
+
+# One after the other: a second build in the same folder cancels the first.
+blood build headroom.app.main -o "$tmp/headroom-app" --release
+blood build headroom.main -o "$tmp/headroom" --release
+clang -fobjc-arc app/mac/icon.m -framework AppKit -o "$tmp/icon"
+"$tmp/icon" "$tmp/Headroom.iconset"
+iconutil -c icns "$tmp/Headroom.iconset" -o "$tmp/Headroom.icns"
+
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/fonts"
+cp "$tmp/headroom-app" "$tmp/headroom" "$app/Contents/MacOS/"
+cp "$tmp/Headroom.icns" "$app/Contents/Resources/"
+cp app/fonts/* "$app/Contents/Resources/fonts/"
+cat > "$app/Contents/Info.plist" <<'P'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Headroom</string>
+<key>CFBundleDisplayName</key><string>Headroom</string>
+<key>CFBundleIdentifier</key><string>local.headroom</string>
+<key>CFBundleExecutable</key><string>headroom-app</string>
+<key>CFBundleIconFile</key><string>Headroom</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.1</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>15.0</string>
+<key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+P
+codesign --force --sign - "$app/Contents/MacOS/headroom"
+codesign --force --sign - "$app"
+echo "$app"

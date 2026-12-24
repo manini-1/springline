@@ -1,0 +1,36 @@
+#!/bin/bash
+# Draws every screen into a folder, several at a time: shoot.sh BINARY FOLDER [NAME...]
+set -u
+cd "$(dirname "$0")"
+bin=$1 out=$2
+shift 2
+mkdir -p "$out"
+shot() { # NAME POSE [W H]
+  node sample.mjs "$2" > "$out/$1.json" && "$bin" "$out/$1.json" "$out/$1.png" "${3:-1060}" "${4:-740}" ../app/fonts || echo "failed: $1"
+  rm -f "$out/$1.json"
+}
+all='limits {}
+last {"last":true}
+tokens {"screen":"tokens"}
+tokens-30 {"screen":"tokens","days":30,"by":"model"}
+tokens-today {"screen":"tokens","days":1,"by":"project"}
+tokens-table {"screen":"tokens","table":true}
+tokens-tip {"screen":"tokens","hover":5}
+sources {"screen":"sources","expand":"claude"}
+settings {"screen":"settings"} 1060 1180
+first {"first":true}
+down {"down":true}
+limit {"out":true}
+limits-dark {"dark":true}
+tokens-dark {"dark":true,"screen":"tokens"}
+settings-dark {"dark":true,"screen":"settings","tray_menu":true} 1060 1180
+narrow {} 800 740
+narrow-tokens {"screen":"tokens"} 800 740
+pop {"pop":true} 340 378
+pop-dark {"pop":true,"dark":true} 340 378'
+while read -r name pose w h; do
+  [ $# -gt 0 ] && [[ " $* " != *" $name "* ]] && continue
+  shot "$name" "$pose" ${w:-} ${h:-} &
+  while [ "$(jobs -r | wc -l)" -ge 6 ]; do sleep 0.05; done
+done <<< "$all"
+wait

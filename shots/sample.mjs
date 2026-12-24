@@ -1,0 +1,71 @@
+// The sample day from the design's prototype, in the server's own format.
+//
+//     node sample.mjs '{"screen":"tokens","days":30}' > pose.json
+const H = 3600, D = 24 * H
+const ask = { screen: 'limits', days: 7, by: 'agent', ...JSON.parse(process.argv[2] ?? '{}') }
+const date = (d, h = 0, m = 0, mo = 11, y = 2026) => new Date(y, mo, d, h, m)
+const at = (...a) => date(...a) / 1000
+const NOW = at(23, 14, 20)
+
+const plan = (id, name, plan, origin, ago, ...limits) => ({ id, name, plan, origin, read_at: NOW - ago, error: '', limits })
+const plans = [
+  plan('codex', 'Codex', 'ChatGPT Plus', 'asked', 40, ['five_hour', at(23, 12), at(23, 17), 82], ['weekly', at(21, 10), at(28, 10), 27]),
+  plan('claude', 'Claude', 'Max', 'pushed', 240, ['five_hour', at(23, 11), at(23, 16), 38], ['weekly', at(18, 9), at(25, 9), 61]),
+  plan('go', 'OpenCode Go', '', 'asked', 120, ['five_hour', at(23, 13, 5), at(23, 18, 5), 12], ['weekly', at(21, 2), at(28, 2), 30], ['monthly', at(6), at(6, 0, 0, 0, 2027), 41]),
+  plan('agy', 'Antigravity', 'Google AI Pro', 'pushed', 540, ['five_hour', at(23, 12, 40), at(23, 17, 40), 24, 'gemini'], ['weekly', at(20, 8), at(27, 8), 35, 'gemini'], ['five_hour', at(23, 13, 30), at(23, 18, 30), 15, '3p'], ['weekly', at(20, 8), at(27, 8), 41, '3p']),
+]
+
+let seed = 7
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+const recs = []
+for (let d = 29; d >= 0; d--) {
+  const wk = date(23 - d).getDay(), q = wk === 5 ? 0.25 : wk === 6 ? 0.6 : 1
+  for (let h = 8; h < 24; h++) {
+    if (d === 0 && h > 14) break
+    ;[0.82, 0.5, 0.3, 0.28].forEach((p, a) => {
+      if (rnd() > p * q + 0.08) return
+      const sz = [1.5, 1.15, 0.8, 0.65][a] * (0.35 + rnd() * 1.3) * (d < 9 ? 1.25 : 1)
+      const m = a === 0 ? (rnd() < 0.62 ? 0 : 4) : a === 1 ? 1 : a === 2 ? 2 : rnd() < 0.8 ? 3 : 4, r = rnd()
+      recs.push({ d, h, agent: a, model: m, project: r < 0.42 ? 0 : r < 0.72 ? 1 : r < 0.92 ? 2 : 3, sum: { fresh: sz * 62e3, output: sz * 31e3, cache_write: sz * 88e3, cache_read: sz * 1.35e6 } })
+    })
+  }
+}
+
+if (ask.down) for (const p of plans) p.read_at = at(23, 13, 52)
+for (const p of plans) p.limits = p.limits.map(([kind, starts_at, resets_at, used, pool = ''], i) => {
+  if (ask.out && p.id === 'codex') used = [100, 30][i]
+  const past = NOW - starts_at, elapsed = past / (resets_at - starts_at)
+  const dry = used >= 100 ? NOW : elapsed < 0.1 ? null : starts_at + (past * 100) / used
+  const early = dry && dry < resets_at
+  seed = p.id.length * 97 + used
+  const steps = [0]
+  for (let k = 0; k < 14; k++) steps.push(steps[k] + 0.25 + rnd() * 1.5)
+  return {
+    id: `${p.id}.${pool}.${kind}`, kind, pool, used, state: used >= 100 ? 'Out' : early || used >= 95 ? 'Low' : 'Fine', read_at: p.read_at, starts_at, resets_at,
+    dry_at: used < 100 && early ? Math.round(dry) : null, at_reset: used >= 100 || early ? null : used / elapsed, elapsed,
+    points: steps.map((q, k) => ({ at: Math.round(starts_at + (past * k) / 14), used: (q / steps[14]) * used })),
+  }
+})
+
+const names = {
+  agent: ['claude', 'codex', 'go', 'agy'], model: ['Claude Opus', 'GPT', 'Open models', 'Gemini', 'Claude Sonnet'], project: ['storefront', 'mobile-app', 'billing-api', 'scripts'],
+}[ask.by]
+const none = () => ({ fresh: 0, cache_write: 0, output: 0, cache_read: 0 })
+const n = ask.days === 1 ? 15 : ask.days
+const cells = names.map(() => Array.from({ length: n }, none)), sums = names.map(none)
+for (const r of recs) {
+  const k = ask.days === 1 ? (r.d === 0 ? r.h : -1) : n - 1 - r.d
+  if (k < 0 || k >= n) continue
+  for (const f in r.sum) { cells[r[ask.by]][k][f] += r.sum[f]; sums[r[ask.by]][f] += r.sum[f] }
+}
+for (const t of [...cells.flat(), ...sums]) for (const f in t) t[f] = Math.round(t[f])
+const buckets = Array.from({ length: n }, (_, i) => ask.days === 1 ? at(23, i) : at(23 - (n - 1 - i)))
+
+const source = (id, name, tokens, ago) => ({ id, name, enabled: true, found: true, last_seen: NOW - ago, last_limits: null, last_tokens: null, limits: 'official', tokens, error: '', has_key: false })
+console.log(JSON.stringify({
+  at: NOW, offset: -date(23).getTimezoneOffset() * 60, settings: { alert_dry: true, alert_near: true, alert_back: true, level: 80, tray: 'tight', appearance: 'auto', setup: !ask.first },
+  sources: [source('claude', 'Claude', 'official', 240), source('codex', 'Codex', 'official', 40), source('go', 'OpenCode Go', 'local', 120), source('agy', 'Antigravity', 'partial', 540)],
+  now: { at: NOW, setup: !ask.first, plans }, open: 'auto',
+  usage: { from: buckets[0], to: NOW, by: ask.by, bucket: ask.days === 1 ? 'hour' : 'day', buckets, groups: names.map((key, i) => ({ key, sum: sums[i] })), cells },
+  ...Object.fromEntries(Object.entries(ask).filter(([k]) => !['first', 'out'].includes(k))),
+}))
