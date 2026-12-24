@@ -19,7 +19,7 @@ fn fonts() -> ui.app.FontSet {
 fn obey(mut s: State) -> bool needs { Mac } {
     let (side, accent): (f32, u32) = (200.0, 0)
     let w = Mac.wishes(mut side, mut accent)
-    let dark = match s.settings.appearance { "light" => false, "dark" => true, _ => w & 1 != 0 }
+    let dark = match s.settings.appearance { .Light => false, .Dark => true, .Auto => w & 1 != 0 }
     let (contrast, solid, still, active) = (w & 2 != 0, w & 4 != 0, w & 8 != 0, w & 16 != 0)
     if dark == s.dark && accent == s.accent && contrast == s.contrast && solid == s.solid && still == s.still && active == s.active && side == s.side { return false }
     s.dark = dark; s.accent = accent; s.contrast = contrast; s.solid = solid; s.still = still; s.active = active; s.side = side

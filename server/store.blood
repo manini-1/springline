@@ -304,15 +304,15 @@ priv struct SumRow { b: i64, k: str, fresh: i64, cache_write: i64, output: i64, 
 /// Quarter hours are the finest step that lines up with every time zone's midnight.
 priv const SLOT: i64 = 900
 
-pub fn Store.usage(from: i64, to: i64, by: str, bucket: str, z: headroom.Zone) -> headroom.UsageReply needs { sql.Db } fails { sql.Error } {
-    let col = match by { "model" => sql.frag("model"), "project" => sql.frag("project"), _ => sql.frag("source_id") }
+pub fn Store.usage(from: i64, to: i64, by: headroom.GroupBy, bucket: headroom.Period, z: headroom.Zone) -> headroom.UsageReply needs { sql.Db } fails { sql.Error } {
+    let col = match by { .Model => sql.frag("model"), .Project => sql.frag("project"), .Agent => sql.frag("source_id") }
     let rows = sql"""
         SELECT at / $SLOT AS b, $col AS k, sum(input_fresh) AS fresh, sum(cache_write) AS cache_write,
           sum(output) AS output, sum(cache_read) AS cache_read
         FROM usage_event WHERE at >= $from AND at < $to GROUP BY 1, 2 ORDER BY 1
         """.query_as<SumRow>()?
-    let out = headroom.UsageReply { from, to, by: by.clone(), bucket: bucket.clone() }
-    if bucket == "hour" {
+    let out = headroom.UsageReply { from, to, by, bucket }
+    if bucket == .Hour {
         let h = from - (from + z.offset(from)) % 3_600
         while h < to { out.buckets.push(h); h += 3_600 }
     } else {

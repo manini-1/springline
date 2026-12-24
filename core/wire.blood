@@ -54,17 +54,32 @@ pub struct Tokens {
 @derive(Eq, Show, std.Json)
 pub struct UsageGroup { pub key: str, pub sum: Tokens = Tokens {} }
 
+/// What tokens are added up by.
+@derive(Copy, Eq, Show, std.Json) @std.Json(rename_all: "lowercase")
+pub enum GroupBy { Agent, Model, Project }
+
+pub fn GroupBy.id(by: GroupBy) -> str { match by { .Agent => "agent", .Model => "model", .Project => "project" } }
+
+pub fn GroupBy.from_id(id: str) -> Option<GroupBy> {
+    match id { "agent" => .Some(.Agent), "model" => .Some(.Model), "project" => .Some(.Project), _ => .None }
+}
+
 /// `cells[g][b]` is group `g` in bucket `b`.
 @derive(Eq, Show, std.Json)
 pub struct UsageReply {
     pub from: i64
     pub to: i64
-    pub by: str
-    pub bucket: str
+    pub by: GroupBy
+    pub bucket: Period
     pub buckets: Vec<i64> = []
     pub groups: Vec<UsageGroup> = []
     pub cells: Vec<Vec<Tokens>> = []
 }
+
+/// Where a source's figures come from: from its maker's own service, from files on this Mac, or
+/// nothing has been read yet.
+@derive(Copy, Eq, Show, std.Json) @std.Json(rename_all: "lowercase")
+pub enum Basis { None, Official, Local }
 
 @derive(Eq, Show, std.Json)
 pub struct SourceInfo {
@@ -76,8 +91,8 @@ pub struct SourceInfo {
     pub last_seen: Option<i64> = .None
     pub last_limits: Option<i64> = .None
     pub last_tokens: Option<i64> = .None
-    pub limits: str
-    pub tokens: str
+    pub limits: Basis
+    pub tokens: Basis
     pub error: str = ""
     /// The oldest reply that was found.
     pub first: Option<i64> = .None
@@ -92,14 +107,32 @@ pub struct SourceInfo {
 @derive(std.Json)
 pub struct SourcePatch { pub enabled: Option<bool> = .None, pub key: Option<str> = .None }
 
+/// Which limit the menu bar shows.
+@derive(Copy, Eq, Show, std.Json) @std.Json(rename_all: "lowercase")
+pub enum TrayChoice {
+    @std.Json(rename: "tight") Tightest
+    Claude
+    Codex
+    @std.Json(rename: "go") OpenCode
+    @std.Json(rename: "agy") Antigravity
+}
+
+/// The agent whose limit it is, unless it's the tightest of all.
+pub fn TrayChoice.agent(t: TrayChoice) -> Option<Agent> {
+    match t { .Tightest => .None, .Claude => .Some(.Claude), .Codex => .Some(.Codex), .OpenCode => .Some(.OpenCode), .Antigravity => .Some(.Antigravity) }
+}
+
+@derive(Copy, Eq, Show, std.Json) @std.Json(rename_all: "lowercase")
+pub enum Appearance { Auto, Light, Dark }
+
 @derive(Eq, Show, std.Json)
 pub struct Settings {
     pub alert_dry: bool = true
     pub alert_near: bool = true
     pub alert_back: bool = true
     pub level: i64 = 80
-    pub tray: str = "tight"
-    pub appearance: str = "auto"
+    pub tray: TrayChoice = .Tightest
+    pub appearance: Appearance = .Auto
     pub setup: bool = false
 }
 
@@ -107,8 +140,6 @@ pub struct Settings {
 /// ends.
 pub fn Settings.problem(s: Settings) -> str {
     if s.level < 50 || s.level > 95 { return "level goes from 50 to 95" }
-    if s.tray != "tight" && Agent.from_id(s.tray) is .None { return "tray is tight, claude, codex, go or agy" }
-    if !["auto", "light", "dark"].to_vec().contains(s.appearance) { return "appearance is auto, light or dark" }
     ""
 }
 

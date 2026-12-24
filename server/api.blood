@@ -112,13 +112,13 @@ priv fn answer(route: u32, req: http.Request, tokens: AccessTokens, places: Plac
             // From 0 means everything there is.
             if from <= 0 { from = z.day_start(z.day(std.num.min(Store.first_reply()? ?? to - 1, to - 1))) }
             if from >= to { fail Refused { why: "from must be before to" } }
-            let by = query_text(req, "by") ?? "agent"
-            if by != "agent" && by != "model" && by != "project" { fail Refused { why: "by is agent, model or project" } }
-            let bucket = query_text(req, "bucket") ?? (if to - from <= 90_000 { "hour" } else { "auto" })
-            if bucket == "auto" { bucket = headroom.bucket_for(z.day(to - 1) - z.day(from) + 1) }
-            if bucket != "hour" && bucket != "day" && bucket != "week" && bucket != "month" { fail Refused { why: "bucket is hour, day, week, month or auto" } }
-            if bucket == "day" && to - from > 400 * 86_400 { fail Refused { why: "Days go back 400 days at most" } }
-            if bucket == "hour" && to - from > 40 * 86_400 { fail Refused { why: "Hours go back 40 days at most" } }
+            let by = headroom.GroupBy.from_id(query_text(req, "by") ?? "agent") ?? fail Refused { why: "by is agent, model or project" }
+            let asked = query_text(req, "bucket") ?? (if to - from <= 90_000 { "hour" } else { "auto" })
+            let bucket = if asked == "auto" { headroom.period_for(z.day(to - 1) - z.day(from) + 1) } else {
+                headroom.Period.from_id(asked) ?? fail Refused { why: "bucket is hour, day, week, month or auto" }
+            }
+            if bucket == .Day && to - from > 400 * 86_400 { fail Refused { why: "Days go back 400 days at most" } }
+            if bucket == .Hour && to - from > 40 * 86_400 { fail Refused { why: "Hours go back 40 days at most" } }
             http.Response.json(200, Store.usage(from, to, by, bucket, z)?)
         }
         R_SOURCES => http.Response.json(200, source_infos(places, wanted)?)
@@ -258,8 +258,8 @@ pub fn source_infos(places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wante
         out.push(headroom.SourceInfo {
             id: s.agent()?, name: s.name.clone(), enabled: s.enabled, found: is_installed(places, s.agent()?)
             last_seen: last, last_limits: s.last_limits, last_tokens: s.last_tokens
-            // The limits come from the agent or its provider. AccessTokens are counted here, from the agent's files.
-            limits: if s.last_limits is .None { "none" } else { "official" }, tokens: if s.last_tokens is .None { "none" } else { "local" }
+            // The limits come from the agent or its provider. Tokens are counted here, from the agent's files.
+            limits: if s.last_limits is .None { .None } else { .Official }, tokens: if s.last_tokens is .None { .None } else { .Local }
             error: "${s.error} ${s.token_error} ${odd_replies(s.odd)} ${if unsaved && s.enabled { UNSAVED } else { "" }}".trim().clone(), first: s.first_tokens, left: s.files_left, sealed: s.sealed
             has_key: s.agent()? == .OpenCode && Keychain.has_go_key()
         })

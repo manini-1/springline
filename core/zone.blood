@@ -57,19 +57,27 @@ pub fn Zone.day_start(z: Zone, day: i64) -> i64 {
     day * 86_400 - z.offset(guess)
 }
 
+/// What one column of the token chart covers.
+@derive(Copy, Eq, Show, std.Json) @std.Json(rename_all: "lowercase")
+pub enum Period { Hour, Day, Week, Month }
+
+pub fn Period.from_id(id: str) -> Option<Period> {
+    match id { "hour" => .Some(.Hour), "day" => .Some(.Day), "week" => .Some(.Week), "month" => .Some(.Month), _ => .None }
+}
+
 /// The first day of the week, which is a Monday, or of the month that a day is in.
-pub fn first_day(day: i64, bucket: str) -> i64 {
-    match bucket {
-        "week" => day - (day + 3) % 7
-        "month" => day - std.time.utc(std.time.Timestamp { ns: day * 86_400_000_000_000 }).date.day.to_i64() + 1
-        _ => day
+pub fn first_day(day: i64, period: Period) -> i64 {
+    match period {
+        .Week => day - (day + 3) % 7
+        .Month => day - std.time.utc(std.time.Timestamp { ns: day * 86_400_000_000_000 }).date.day.to_i64() + 1
+        .Hour | .Day => day
     }
 }
 
 /// The first day of the next day, week or month. `day` is itself a first day.
-pub fn next_day(day: i64, bucket: str) -> i64 {
-    match bucket { "week" => day + 7, "month" => first_day(day + 31, bucket), _ => day + 1 }
+pub fn next_day(day: i64, period: Period) -> i64 {
+    match period { .Week => day + 7, .Month => first_day(day + 31, period), .Hour | .Day => day + 1 }
 }
 
 /// How wide the columns are for a whole history, so that they stay wide enough to see.
-pub fn bucket_for(days: i64) -> str { if days <= 62 { "day" } else if days <= 420 { "week" } else { "month" } }
+pub fn period_for(days: i64) -> Period { if days <= 62 { .Day } else if days <= 420 { .Week } else { .Month } }

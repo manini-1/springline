@@ -41,7 +41,7 @@ pub fn State.shown(s: State) -> Shown {
         subtitle: State.subtitle(s), first: s.first(), up: s.up(), muted: s.muted
         screen: match s.screen { .Limits => "limits", .Tokens => "tokens", .Sources => "sources" }
         asking: match s.now { .Some(n) => n.asking, .None => false }
-        mode: if s.last { "last" } else { "used" }, days: "${s.days}", by: s.by.clone(), view: if s.table { "table" } else { "chart" }, cache: if s.cache { "1" } else { "0" }
+        mode: if s.last { "last" } else { "used" }, days: "${s.days}", by: s.by.id(), view: if s.table { "table" } else { "chart" }, cache: if s.cache { "1" } else { "0" }
         status: match s.server {
             .Up => if s.first() { "Waiting for a source" } else { let n = s.count_on(); if n == 1 { "Reading 1 source" } else { "Reading $n sources" } }
             .Starting => "Server starting"

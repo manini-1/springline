@@ -82,7 +82,7 @@ test "a day starts at local midnight across a clock change" {
 
 test "small groups are added up, never dropped" {
     let one = Tokens { fresh: 1, output: 1 }
-    let r = UsageReply { from: 0, to: 1, by: "model", bucket: "day", buckets: [0], groups: [], cells: [] }
+    let r = UsageReply { from: 0, to: 1, by: .Model, bucket: .Day, buckets: [0], groups: [], cells: [] }
     for i in 0..7u64 {
         r.groups.push(UsageGroup { key: "m$i", sum: one })
         r.cells.push([one])

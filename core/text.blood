@@ -76,22 +76,22 @@ pub fn ago_text(seconds: i64) -> str {
 pub fn full_date_text(z: Zone, at: i64) -> str { "${date_text(z, at)}, ${z.local(at).date.year.to_i64()}" }
 
 /// A column's name where it stands alone: `5 PM`, `Dec 17`, `Week of Dec 14, 2026` or `Dec 2026`.
-pub fn span_text(z: Zone, at: i64, bucket: str, columns: u64) -> str {
-    match bucket {
-        "week" => "Week of ${full_date_text(z, at)}"
-        "month" => "${std.time.month_short(z.local(at).date.month)} ${z.local(at).date.year.to_i64()}"
-        _ => bucket_text(z, at, bucket, columns)
+pub fn span_text(z: Zone, at: i64, period: Period, columns: u64) -> str {
+    match period {
+        .Week => "Week of ${full_date_text(z, at)}"
+        .Month => "${std.time.month_short(z.local(at).date.month)} ${z.local(at).date.year.to_i64()}"
+        .Hour | .Day => column_text(z, at, period, columns)
     }
 }
 
 /// The label under a chart column: `5 PM`, `17 Thu`, `Dec 17` or `Dec`.
-pub fn bucket_text(z: Zone, at: i64, bucket: str, columns: u64) -> str {
-    if bucket == "hour" {
+pub fn column_text(z: Zone, at: i64, period: Period, columns: u64) -> str {
+    if period == .Hour {
         let h = z.local(at).time.hour.to_i64()
         return "${if h % 12 == 0 { 12 } else { h % 12 }} ${if h < 12 { "AM" } else { "PM" }}"
     }
-    if bucket == "month" { return std.time.month_short(z.local(at).date.month).clone() }
-    if columns > 7 || bucket == "week" { return date_text(z, at) }
+    if period == .Month { return std.time.month_short(z.local(at).date.month).clone() }
+    if columns > 7 || period == .Week { return date_text(z, at) }
     "${z.local(at).date.day.to_i64()} ${weekday_text(z, at)}"
 }
 

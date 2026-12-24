@@ -9,7 +9,7 @@ namespace headroom.app
 /// Something for the server, or for the thread that talks to it.
 pub enum Ask {
     Now
-    Usage { days: i64, by: str }
+    Usage { days: i64, by: headroom.GroupBy }
     Sources
     Settings
     Save { settings: headroom.Settings }
@@ -27,7 +27,7 @@ pub enum News {
     Down { text: str }
     Changed
     Now { now: headroom.Now }
-    Usage { days: i64, by: str, usage: headroom.UsageReply }
+    Usage { days: i64, by: headroom.GroupBy, usage: headroom.UsageReply }
     Sources { sources: Vec<headroom.SourceInfo> }
     /// The settings as the server has them, after a question or a change.
     Settings { settings: headroom.Settings }
@@ -45,7 +45,7 @@ pub enum Msg {
     Mode { last: bool }
     Open { id: str }
     Days { days: i64 }
-    By { by: str }
+    By { by: headroom.GroupBy }
     Cache
     Table
     Refresh
@@ -63,8 +63,8 @@ pub enum Msg {
     AlertNear
     AlertBack
     Level { level: i64 }
-    Tray { tray: str }
-    Appearance { to: str }
+    Tray { tray: headroom.TrayChoice }
+    Appearance { to: headroom.Appearance }
     Start
     Restart
     Hide
@@ -116,7 +116,7 @@ pub struct State {
 
     /// How many days the Tokens screen shows. 0 is all of them.
     pub days: i64 = 7
-    pub by: str = "agent"
+    pub by: headroom.GroupBy = .Agent
     pub cache: bool = false
     pub table: bool = false
     pub only: str = ""
@@ -184,9 +184,9 @@ pub fn State.opened(s: State) -> str {
 /// The limit the menu bar shows.
 pub fn State.tray_spot(s: State) -> Option<headroom.Spot> {
     let n = s.now ?? return .None
-    if s.settings.tray != "tight" {
+    if s.settings.tray.agent() is .Some(agent) {
         for p in 0..n.plans.len() {
-            if n.plans[p].id.id() != s.settings.tray { continue }
+            if n.plans[p].id != agent { continue }
             for i in 0..n.plans[p].limits.len() {
                 let l = n.plans[p].limits[i]
                 if l.kind == "five_hour" && (l.pool == "" || l.pool == "gemini") { return .Some(headroom.Spot { plan: p, limit: i }) }
@@ -199,7 +199,7 @@ pub fn State.tray_spot(s: State) -> Option<headroom.Spot> {
 
 priv fn State.want_usage(mut s: State) {
     s.hover = -1
-    s.asks.push(.Usage { days: s.days, by: s.by.clone() })
+    s.asks.push(.Usage { days: s.days, by: s.by })
 }
 
 /// Asks for everything on screen again.
@@ -207,7 +207,7 @@ pub fn State.fetch(mut s: State) {
     s.asks.push(.Settings)
     s.asks.push(.Now)
     s.asks.push(.Sources)
-    if s.screen is .Tokens { s.asks.push(.Usage { days: s.days, by: s.by.clone() }) }
+    if s.screen is .Tokens { s.asks.push(.Usage { days: s.days, by: s.by }) }
 }
 
 priv fn State.save(mut s: State) { s.asks.push(.Save { settings: s.settings.clone() }) }
@@ -224,7 +224,7 @@ priv fn State.paint(mut s: State, u: headroom.UsageReply) {
 }
 
 pub fn State.tint(s: State, l: Look, key: str) -> ui.Color {
-    if s.by == "agent" { for i in 0..4u64 { if headroom.AGENTS[i].id() == key { return l.tint(i) } } }
+    if s.by == .Agent { for i in 0..4u64 { if headroom.AGENTS[i].id() == key { return l.tint(i) } } }
     for i in 0..s.tints.len() { if s.tints[i] == key { return l.tint(i) } }
     l.tint(9)
 }
@@ -297,7 +297,7 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Open { id } => { s.open = if s.opened() == id { "" } else { move id }; s.slide(mut cmds) }
         .Slid => if s.moving > 0 { s.moving -= 1 }
         .Days { days } => { s.days = days; s.want_usage() }
-        .By { by } => { s.by = move by; s.only = ""; s.want_usage() }
+        .By { by } => { s.by = by; s.only = ""; s.want_usage() }
         .Cache => { s.cache = !s.cache; s.want_usage() }
         .Table => s.table = !s.table
         .Refresh => {
@@ -343,8 +343,8 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             let to = std.num.clamp(level, 50, 95)
             if to != s.settings.level { s.settings.level = to; s.save() }
         }
-        .Tray { tray } => { s.settings.tray = move tray; s.save() }
-        .Appearance { to } => { s.settings.appearance = move to; s.save() }
+        .Tray { tray } => { s.settings.tray = tray; s.save() }
+        .Appearance { to } => { s.settings.appearance = to; s.save() }
         .Start => { s.server = .Starting; s.asks.push(.Start) }
         .Restart => { s.server = .Starting; s.asks.push(.Restart) }
         .Hide => s.shown = false
@@ -372,7 +372,7 @@ pub fn State.read(s: State, line: str) -> Option<Msg> {
         "go" => .Some(.Go { screen: match rest { "tokens" => .Tokens, "sources" => .Sources, _ => .Limits } })
         "mode" => .Some(.Mode { last: rest == "last" })
         "days" => { let days = std.num.parse_i64(rest) catch { _ => return .None }; .Some(.Days { days }) }
-        "by" => .Some(.By { by: rest.clone() })
+        "by" => .Some(.By { by: headroom.GroupBy.from_id(rest) ?? return .None })
         "view" => if (rest == "table") == s.table { .None } else { .Some(.Table) }
         "cache" => .Some(.Cache)
         "refresh" => .Some(.Refresh)
@@ -382,8 +382,8 @@ pub fn State.read(s: State, line: str) -> Option<Msg> {
         "near" => if on == s.settings.alert_near { .None } else { .Some(.AlertNear) }
         "back" => if on == s.settings.alert_back { .None } else { .Some(.AlertBack) }
         "level" => { let level = std.num.parse_i64(rest) catch { _ => return .None }; .Some(.Level { level }) }
-        "tray" => .Some(.Tray { tray: rest.clone() })
-        "appearance" => .Some(.Appearance { to: rest.clone() })
+        "tray" => .Some(.Tray { tray: std.json.decode<headroom.TrayChoice>("\"$rest\"") catch { _ => return .None } })
+        "appearance" => .Some(.Appearance { to: std.json.decode<headroom.Appearance>("\"$rest\"") catch { _ => return .None } })
         "restart" => .Some(if s.up() { .Restart } else { .Start })
         "notes" => .Some(.AllowAlerts)
         _ => .None

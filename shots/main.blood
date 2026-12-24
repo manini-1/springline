@@ -16,7 +16,7 @@ struct Pose {
     last: bool = false
     open: str = "auto"
     days: i64 = 7
-    by: str = "agent"
+    by: headroom.GroupBy = .Agent
     cache: bool = false
     table: bool = false
     only: str = ""
@@ -31,7 +31,7 @@ struct Pose {
 priv fn pose(p: Pose) -> headroom.app.State {
     let s = headroom.app.State {
         at: p.at, zone: headroom.Zone.fixed(p.offset), dark: p.dark, settings: p.settings.clone(), sources: p.sources.clone(), now: p.now.clone()
-        last: p.last, open: p.open.clone(), days: p.days, by: p.by.clone(), cache: p.cache, table: p.table, only: p.only.clone(), hover: p.hover
+        last: p.last, open: p.open.clone(), days: p.days, by: p.by, cache: p.cache, table: p.table, only: p.only.clone(), hover: p.hover
         expand: headroom.Agent.from_id(p.expand), toast: p.toast.clone(), contrast: p.contrast
         screen: match p.screen { "tokens" => .Tokens, "sources" => .Sources, _ => .Limits }
         server: if p.down { .Down { since: p.at - 1_680, text: "" } } else { .Up }
@@ -40,7 +40,7 @@ priv fn pose(p: Pose) -> headroom.app.State {
         let file = headroom.settings_file(id) ?? continue
         s.lines.push(headroom.Lines { id, file, text: headroom.connect_text(id, headroom.status_command("headroom", id, ""), "INGEST_TOKEN", 4777) ?? "" })
     }
-    if p.usage is .Some(u) { s.hear(.Usage { days: p.days, by: p.by.clone(), usage: u.clone() }) }
+    if p.usage is .Some(u) { s.hear(.Usage { days: p.days, by: p.by, usage: u.clone() }) }
     s
 }
 

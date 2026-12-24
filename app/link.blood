@@ -61,8 +61,8 @@ priv fn carry_out(s: headroom.client.Site, news: std.sync.Channel<News>, gate: s
             let z = local_zone(now)
             // 0 is everything there is, and the server picks how wide the columns are.
             let from = if days == 0 { 0 } else { z.day_start(z.day(now) - (days - 1)) }
-            let text = headroom.client.call(s, t, .Get, "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=${match days { 0 => "auto", 1 => "hour", _ => "day" }}", .None, 10_000)?
-            send_news(news, .Usage { days, by: by.clone(), usage: std.json.decode<headroom.UsageReply>(text)? })
+            let text = headroom.client.call(s, t, .Get, "/v1/usage?from=$from&to=${now + 1}&by=${by.id()}&bucket=${match days { 0 => "auto", 1 => "hour", _ => "day" }}", .None, 10_000)?
+            send_news(news, .Usage { days, by, usage: std.json.decode<headroom.UsageReply>(text)? })
         }
         .Sources => send_news(news, .Sources { sources: std.json.decode<Vec<headroom.SourceInfo>>(headroom.client.call(s, t, .Get, "/v1/sources", .None, 5_000)?)? })
         .Settings => send_news(news, .Settings { settings: std.json.decode<headroom.Settings>(headroom.client.call(s, t, .Get, "/v1/settings", .None, 5_000)?)? })

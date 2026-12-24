@@ -30,7 +30,7 @@ test "a setting that wasn't saved goes back, and says why" {
 }
 
 test "a source that wasn't switched shows its true state again" {
-    let s = State { sources: [headroom.SourceInfo { id: .Codex, name: "Codex", enabled: true, limits: "none", tokens: "none" }] }
+    let s = State { sources: [headroom.SourceInfo { id: .Codex, name: "Codex", enabled: true, limits: .None, tokens: .None }] }
     told(mut s, .Switch { id: .Codex, on: false })
     assert !s.sources[0].enabled
     s.hear(.Refused { ask: .Switch { id: .Codex, on: false }, why: "the server isn't running" })
@@ -66,7 +66,7 @@ test "a stop keeps the time it was first noticed" {
 test "an answer to an older question is dropped" {
     let s = State { screen: .Tokens }
     told(mut s, .Days { days: 30 })
-    s.hear(.Usage { days: 7, by: "agent", usage: headroom.UsageReply { from: 0, to: 1, by: "agent", bucket: "day", buckets: [], groups: [], cells: [] } })
+    s.hear(.Usage { days: 7, by: .Agent, usage: headroom.UsageReply { from: 0, to: 1, by: .Agent, bucket: .Day, buckets: [], groups: [], cells: [] } })
     assert s.usage is .None
 }
 
@@ -85,7 +85,7 @@ test "an agent that isn't on this Mac isn't picked" {
     // Until the settings arrive the window takes setup for done, so that its page never flashes by.
     let s = State {}
     s.hear(.Settings { settings: headroom.Settings {} })
-    s.hear(.Sources { sources: [headroom.SourceInfo { id: .Antigravity, name: "Antigravity", enabled: false, found: false, limits: "official", tokens: "none" }] })
+    s.hear(.Sources { sources: [headroom.SourceInfo { id: .Antigravity, name: "Antigravity", enabled: false, found: false, limits: .Official, tokens: .None }] })
     let picked = ""
     for p in s.picks { picked = "$picked$p " }
     assert picked == "true true true false "
@@ -133,9 +133,9 @@ test "All asks for everything, and an answer for some days is dropped" {
     let s = State { screen: .Tokens }
     told(mut s, .Days { days: 0 })
     assert s.asks.len() == 1 && s.asks[0] is .Usage { days: 0, .. }
-    s.hear(.Usage { days: 30, by: "agent", usage: headroom.UsageReply { from: 0, to: 1, by: "agent", bucket: "day" } })
+    s.hear(.Usage { days: 30, by: .Agent, usage: headroom.UsageReply { from: 0, to: 1, by: .Agent, bucket: .Day } })
     assert s.usage is .None
-    s.hear(.Usage { days: 0, by: "agent", usage: headroom.UsageReply { from: 0, to: 1, by: "agent", bucket: "week" } })
+    s.hear(.Usage { days: 0, by: .Agent, usage: headroom.UsageReply { from: 0, to: 1, by: .Agent, bucket: .Week } })
     assert s.usage is .Some(_)
 }
 
@@ -146,7 +146,7 @@ test "what the toolbar and the menus send is understood" {
     told(mut s, s.read("days 0") ?? .Woke)
     told(mut s, s.read("by model") ?? .Woke)
     told(mut s, s.read("mode last") ?? .Woke)
-    assert s.days == 0 && s.by == "model" && s.last
+    assert s.days == 0 && s.by == .Model && s.last
     told(mut s, s.read("level 70") ?? .Woke)
     assert s.settings.level == 70
     assert s.read("days many") is .None && s.read("level") is .None && s.read("") is .None && s.read("nonsense 1") is .None

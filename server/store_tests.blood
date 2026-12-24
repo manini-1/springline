@@ -27,7 +27,7 @@ test "one reply seen twice is counted once and gains its project" {
     provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() }) } {
         Store.put_reply(reply("claude:req_1", T))?
         Store.put_reply(reply("claude:req_1", T, "storefront"))?
-        let u = Store.usage(T - 86_400, T + 1, "project", "day", headroom.Zone.fixed(0))?
+        let u = Store.usage(T - 86_400, T + 1, .Project, .Day, headroom.Zone.fixed(0))?
         assert u.groups.len() == 1 && u.groups[0].key == "storefront"
         assert u.groups[0].sum.new_total() == 35 && u.groups[0].sum.cache_read == 100
     }
@@ -47,7 +47,7 @@ test "usage falls in the reader's own day" {
         // 23:30 UTC on 23 December is already 24 December at UTC+3.
         let late = T - T % 86_400 + 84_600
         Store.put_reply(reply("a", late))?
-        let there = Store.usage(late - 86_400, late + 86_400, "agent", "day", headroom.Zone.fixed(10_800))?
+        let there = Store.usage(late - 86_400, late + 86_400, .Agent, .Day, headroom.Zone.fixed(10_800))?
         let day: u64 = 0
         for b in 0..there.buckets.len() { if there.cells[0][b].output == 5 { assert there.buckets[b] == late + 1_800 - 10_800; day += 1 } }
         assert day == 1
@@ -136,12 +136,12 @@ test "replies never expire, and limits do" {
 test "a long history adds up in weeks and in months" {
     provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() }) } {
         for i in 0..40i64 { Store.put_reply(reply("r$i", T - i * 9 * 86_400))? }
-        for bucket in ["week", "month"] {
-            let u = Store.usage(T - 400 * 86_400, T + 1, "agent", bucket, headroom.Zone.fixed(7_200))?
+        for bucket in [headroom.Period.Week, .Month] {
+            let u = Store.usage(T - 400 * 86_400, T + 1, .Agent, bucket, headroom.Zone.fixed(7_200))?
             let n: i64 = 0
             for c in u.cells[0] { n += c.output }
             assert n == 200 && u.groups[0].sum.output == 200
-            assert u.buckets.len() == (if bucket == "week" { 58 } else { 14 })
+            assert u.buckets.len() == (if bucket == .Week { 58 } else { 14 })
         }
     }
 }
@@ -157,7 +157,7 @@ test "figures stored before they were checked neither stop the server nor count"
         // The time in milliseconds, for a limit that has to be shown and may bring an alert.
         let _ = Store.put_reading(headroom.Reading { resets_at: .Some((T + 9_600) * 1_000), ..reading(90.0, T) })?
         Store.set_aside()?
-        let u = Store.usage(T - 86_400, T + 1, "agent", "day", headroom.Zone.fixed(0))?
+        let u = Store.usage(T - 86_400, T + 1, .Agent, .Day, headroom.Zone.fixed(0))?
         assert u.groups[0].sum.output == 5 && u.groups[0].sum.cache_read == 100
         assert Store.sources()?[0].odd == 2
         let n = Store.now(T + 60)?

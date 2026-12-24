@@ -117,8 +117,8 @@ test "a Codex file with records doesn't count its totals too" {
 test "weeks start on Monday and months on the first" {
     let z = Zone.fixed(0)
     let day = z.day(1_798_024_800)
-    assert span_text(z, z.day_start(first_day(day, "week")), "week", 9) == "Week of Dec 21, 2026"
-    let m = first_day(day, "month")
-    assert span_text(z, z.day_start(m), "month", 9) == "Dec 2026" && span_text(z, z.day_start(next_day(m, "month")), "month", 9) == "Jan 2027"
-    assert bucket_for(30) == "day" && bucket_for(373) == "week" && bucket_for(800) == "month"
+    assert span_text(z, z.day_start(first_day(day, .Week)), .Week, 9) == "Week of Dec 21, 2026"
+    let m = first_day(day, .Month)
+    assert span_text(z, z.day_start(m), .Month, 9) == "Dec 2026" && span_text(z, z.day_start(next_day(m, .Month)), .Month, 9) == "Jan 2027"
+    assert period_for(30) == .Day && period_for(400) == .Week && period_for(800) == .Month
 }

@@ -31,8 +31,8 @@ priv fn source_past(s: State, x: headroom.SourceInfo) -> str {
     std.text.join(out, " ")
 }
 
-priv fn source_tag(mut v: ui.View<Msg>, l: Look, key: str, head: str, kind: str) {
-    let (word, bg) = match kind { "official" => ("Official", l.mint), "local" => ("Local files", l.pale), "none" => ("Not read yet", l.soft), _ => (kind.clone(), l.soft) }
+priv fn source_tag(mut v: ui.View<Msg>, l: Look, key: str, head: str, basis: headroom.Basis) {
+    let (word, bg) = match basis { .Official => ("Official", l.mint), .Local => ("Local files", l.pale), .None => ("Not read yet", l.soft) }
     v.col(key, ui.Box {}) { mut v =>
         label(mut v, "h", head, SMALL, SANS, l.mute)
         v.spacer("g", .Fill, .Fixed(3.0))

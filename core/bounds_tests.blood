@@ -106,7 +106,6 @@ test "no bytes stop the reader of Antigravity's files" (seed: u64) {
 }
 
 test "settings outside their choices are named" {
-    assert Settings {}.problem() == "" && Settings { level: 95, tray: "agy", appearance: "dark" }.problem() == ""
-    assert Settings { level: -5 }.problem().starts_with("level") && Settings { tray: "grok" }.problem().starts_with("tray")
-    assert Settings { appearance: "" }.problem().starts_with("appearance")
+    assert Settings {}.problem() == "" && Settings { level: 95 }.problem() == ""
+    assert Settings { level: -5 }.problem().starts_with("level") && Settings { level: 100 }.problem().starts_with("level")
 }
