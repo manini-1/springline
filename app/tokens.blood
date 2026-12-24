@@ -244,5 +244,5 @@ pub fn draw(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, r: frame.Ro
     parts.switch_row(mut v, l, "cache", "Count cache reads", s.cache, .Cache)
     totals(mut v, s, l, u, ix, all, r.w)
     v.spacer("s5", .Fill, .Fixed(10.0))
-    parts.para(mut v, "foot", "Click a name to pick it out in the chart. Antigravity's count is a minimum, because it reports only its latest call.", 14.0, look.SANS, l.mute)
+    parts.para(mut v, "foot", "Click a name to pick it out in the chart.", 14.0, look.SANS, l.mute)
 }

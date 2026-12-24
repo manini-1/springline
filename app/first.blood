@@ -2,10 +2,10 @@
 namespace first
 
 priv const WHAT: [(str, str); 4] = [
-    ("Claude Code", "Limits and tokens. Its settings need a few lines, shown first")
+    ("Claude Code", "Limits and tokens. Uses Claude Code's own login")
     ("Codex", "Limits and tokens. Uses Codex's own login")
     ("OpenCode", "Tokens from its local database, limits with your Go key")
-    ("Antigravity", "Limits and part of its tokens. Needs a status line, shown first")
+    ("Antigravity", "Tokens from its files on this Mac, limits when you press Refresh")
 ]
 
 pub fn draw(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, r: frame.Room) {

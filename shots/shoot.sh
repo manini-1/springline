@@ -17,10 +17,12 @@ tokens-today {"screen":"tokens","days":1,"by":"project"}
 tokens-table {"screen":"tokens","table":true}
 tokens-tip {"screen":"tokens","hover":5}
 sources {"screen":"sources","expand":"claude"}
+sources-agy {"screen":"sources","expand":"agy"}
 settings {"screen":"settings"} 1060 1180
 first {"first":true}
 down {"down":true}
 limit {"out":true}
+asking {"asking":true}
 limits-dark {"dark":true}
 tokens-dark {"dark":true,"screen":"tokens"}
 settings-dark {"dark":true,"screen":"settings","tray_menu":true} 1060 1180

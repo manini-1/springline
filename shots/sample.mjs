@@ -10,9 +10,9 @@ const NOW = at(23, 14, 20)
 const plan = (id, name, plan, origin, ago, ...limits) => ({ id, name, plan, origin, read_at: NOW - ago, error: '', limits })
 const plans = [
   plan('codex', 'Codex', 'ChatGPT Plus', 'asked', 40, ['five_hour', at(23, 12), at(23, 17), 82], ['weekly', at(21, 10), at(28, 10), 27]),
-  plan('claude', 'Claude', 'Max', 'pushed', 240, ['five_hour', at(23, 11), at(23, 16), 38], ['weekly', at(18, 9), at(25, 9), 61]),
+  plan('claude', 'Claude', 'Max', 'asked', 240, ['five_hour', at(23, 11), at(23, 16), 38], ['weekly', at(18, 9), at(25, 9), 61]),
   plan('go', 'OpenCode Go', '', 'asked', 120, ['five_hour', at(23, 13, 5), at(23, 18, 5), 12], ['weekly', at(21, 2), at(28, 2), 30], ['monthly', at(6), at(6, 0, 0, 0, 2027), 41]),
-  plan('agy', 'Antigravity', 'Google AI Pro', 'pushed', 540, ['five_hour', at(23, 12, 40), at(23, 17, 40), 24, 'gemini'], ['weekly', at(20, 8), at(27, 8), 35, 'gemini'], ['five_hour', at(23, 13, 30), at(23, 18, 30), 15, '3p'], ['weekly', at(20, 8), at(27, 8), 41, '3p']),
+  plan('agy', 'Antigravity', 'Google AI Pro', 'asked', 540, ['five_hour', at(23, 12, 40), at(23, 17, 40), 24, 'gemini'], ['weekly', at(20, 8), at(27, 8), 35, 'gemini'], ['five_hour', at(23, 13, 30), at(23, 18, 30), 15, '3p'], ['weekly', at(20, 8), at(27, 8), 41, '3p']),
 ]
 
 let seed = 7
@@ -31,6 +31,7 @@ for (let d = 29; d >= 0; d--) {
   }
 }
 
+if (ask.asking) Object.assign(plans[3], { limits: [], error: "agy isn't signed in. Run agy in a terminal to sign in" })
 if (ask.down) for (const p of plans) p.read_at = at(23, 13, 52)
 for (const p of plans) p.limits = p.limits.map(([kind, starts_at, resets_at, used, pool = ''], i) => {
   if (ask.out && p.id === 'codex') used = [100, 30][i]
@@ -61,11 +62,11 @@ for (const r of recs) {
 for (const t of [...cells.flat(), ...sums]) for (const f in t) t[f] = Math.round(t[f])
 const buckets = Array.from({ length: n }, (_, i) => ask.days === 1 ? at(23, i) : at(23 - (n - 1 - i)))
 
-const source = (id, name, tokens, ago) => ({ id, name, enabled: true, found: true, last_seen: NOW - ago, last_limits: null, last_tokens: null, limits: 'official', tokens, error: '', has_key: false })
+const source = (id, name, ago, limits = 'official', tokens = 'local') => ({ id, name, enabled: true, found: true, last_seen: NOW - ago, last_limits: null, last_tokens: null, limits, tokens, error: '', has_key: false })
 console.log(JSON.stringify({
   at: NOW, offset: -date(23).getTimezoneOffset() * 60, settings: { alert_dry: true, alert_near: true, alert_back: true, level: 80, tray: 'tight', appearance: 'auto', setup: !ask.first },
-  sources: [source('claude', 'Claude', 'official', 240), source('codex', 'Codex', 'official', 40), source('go', 'OpenCode Go', 'local', 120), source('agy', 'Antigravity', 'partial', 540)],
-  now: { at: NOW, setup: !ask.first, plans }, open: 'auto',
+  sources: [source('claude', 'Claude', 240), source('codex', 'Codex', 40), source('go', 'OpenCode Go', 120), source('agy', 'Antigravity', 540, 'none')],
+  now: { at: NOW, setup: !ask.first, asking: !!ask.asking, plans }, open: 'auto',
   usage: { from: buckets[0], to: NOW, by: ask.by, bucket: ask.days === 1 ? 'hour' : 'day', buckets, groups: names.map((key, i) => ({ key, sum: sums[i] })), cells },
-  ...Object.fromEntries(Object.entries(ask).filter(([k]) => !['first', 'out'].includes(k))),
+  ...Object.fromEntries(Object.entries(ask).filter(([k]) => !['first', 'out', 'asking'].includes(k))),
 }))

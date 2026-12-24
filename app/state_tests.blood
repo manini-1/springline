@@ -52,7 +52,7 @@ test "an agent that isn't on this Mac isn't picked" {
     // Until the settings arrive the window takes setup for done, so that its page never flashes by.
     let s = State {}
     s.hear(.Settings { settings: hr.Settings {} })
-    s.hear(.Sources { sources: [hr.SourceInfo { id: "agy", name: "Antigravity", enabled: false, found: false, limits: "official", tokens: "partial" }] })
+    s.hear(.Sources { sources: [hr.SourceInfo { id: "agy", name: "Antigravity", enabled: false, found: false, limits: "official", tokens: "none" }] })
     let picked = ""
     for p in s.picks { picked = "$picked$p " }
     assert picked == "true true true false "
@@ -81,4 +81,17 @@ test "a message goes away after a few seconds" {
     let s = State { at: 10 }
     s.hear(.Said { text: "Key saved in Keychain" })
     assert s.toast == "Key saved in Keychain" && s.toast_until == 13
+}
+
+test "Refresh asks once until the server says it's done" {
+    let s = State {}
+    told(mut s, .Refresh)
+    assert s.asks.is_empty()
+    s.hear(.Now { now: hr.Now { at: 1 } })
+    told(mut s, .Refresh)
+    told(mut s, .Refresh)
+    assert s.asks.len() == 1 && s.asks[0] is .Refresh
+    s.hear(.Now { now: hr.Now { at: 2 } })
+    told(mut s, .Refresh)
+    assert s.asks.len() == 2
 }

@@ -9,10 +9,24 @@ priv fn origin(s: state.State, p: hr.NowPlan) -> str {
     if p.id == "claude" { "From your last Claude Code reply, $ago" } else { "From its status line, $ago" }
 }
 
-/// Old enough to say so: twice as long as the server waits, or an hour for figures agents push.
+/// Old enough to say so: well past the server's own next question, or a day for figures that only
+/// come when an agent is used or someone presses Refresh.
 priv fn stale(s: state.State, p: hr.NowPlan) -> bool {
     let age = s.at - (p.read_at ?? s.at)
-    !s.up() || (p.origin == "asked" && age > 600) || age > 24 * 3_600
+    let wait: i64 = if p.origin != "asked" || p.id == "agy" { 24 * 3_600 } else if p.id == "claude" { 1_500 } else { 600 }
+    !s.up() || age > wait
+}
+
+/// One width for both, so that the words beside it stay where they are.
+priv const REFRESH: f32 = 86.0
+
+/// Asks every source that is on. While it does, it takes no more presses.
+priv fn refresh(mut v: ui.View<state.Msg>, l: look.Look, asking: bool) {
+    if !asking { parts.button(mut v, l, "refresh", "Refresh", false, .Refresh, l.paper, .Fixed(REFRESH)); return }
+    let st = v.style(l.flat(ui.Style { corners: .Capsule }, ui.Color.clear()))
+    v.row("asking", ui.Box { style: st, w: .Fixed(REFRESH), h: .Fixed(40.0), align: .Center, justify: .Center }) { mut v =>
+        parts.text(mut v, "t", "Asking…", 14.0, look.MEDIUM, l.mute)
+    }
 }
 
 /// Where a moment and a percentage fall on the curve.
@@ -133,7 +147,7 @@ pub fn banner(mut v: ui.View<state.Msg>, s: state.State, l: look.Look) {
     v.row("banner", ui.Box { style: st, gap: 16.0, align: .Center }) { mut v =>
         v.col("w", ui.Box {}) { mut v =>
             parts.text(mut v, "a", "The server isn't running. These are the last numbers it saved.", 14.0, look.SEMIBOLD, l.ink)
-            parts.para(mut v, "b", if text != "" { text.clone() } else { "When it's back it can fill in missed tokens from the other agents' files, but not Antigravity's." }, 14.0, look.SANS, l.ink)
+            parts.para(mut v, "b", if text != "" { text.clone() } else { "When it's back it fills in the tokens it missed from the agents' own files." }, 14.0, look.SANS, l.ink)
         }
         parts.button(mut v, l, "go", "Start server", true, .Start, l.badbg)
     }
@@ -147,8 +161,11 @@ pub fn draw(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, r: frame.Ro
         return
     } }
     let (a, b) = now.say(s.zone)
-    frame.title(mut v, l, r, a, b)
-    if now.plans.is_empty() { return }
+    if now.plans.is_empty() { frame.title(mut v, l, r, a, b); return }
+    v.row("top", ui.Box { gap: 16.0 }) { mut v =>
+        v.col("words", ui.Box {}) { mut v => frame.title(mut v, l, r, a, b) }
+        if s.up() { limits.refresh(mut v, l, now.asking) }
+    }
     v.row("head", ui.Box { align: .Center }) { mut v =>
         parts.segments(mut v, l, "mode", [
             parts.Seg { label: "Used so far", on: !s.last, msg: .Mode { last: false } }
@@ -192,8 +209,8 @@ pub fn draw(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, r: frame.Ro
 /// Why a plan has no limits yet, and what brings them.
 priv fn waiting(s: state.State, id: str) -> str {
     match id {
-        "claude" => "No limits yet. Claude Code hands them over after a reply, once its status line is set up in Sources."
-        "agy" => "No limits yet. Antigravity hands them over once its status line is set up in Sources."
+        "claude" => "Asking Claude Code for its limits."
+        "agy" => "Tokens are counted. Press Refresh to ask Antigravity's command line tool for its limits."
         "go" => match s.source("go") {
             .Some(g) => if g.has_key { "Asking OpenCode for your Go limits." } else { "Tokens are counted. Limits need your OpenCode Go key, which you can save in Sources." }
             .None => "No limits read yet."

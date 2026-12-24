@@ -4,10 +4,10 @@ priv fn title(id: str) -> str { match id { "claude" => "Claude Code", "codex" =>
 
 priv fn about(id: str) -> str {
     match id {
-        "claude" => "Claude Code hands its limits to a status line command and sends token counts after each reply. Prompts stay out of both. Older sessions are read from its own files on this Mac."
-        "codex" => "The server starts Codex's own local server and asks for the limits. Codex uses its own login, so no token passes through here. Token counts come from its session files, and sooner with the lines below."
+        "claude" => "The server asks Claude Code for your limits every 10 minutes. No prompt is sent, so asking costs nothing. Claude Code uses its own login. Token counts come from its session files on this Mac. The lines below are optional: they bring both in sooner while you work."
+        "codex" => "The server starts Codex's own local server every 2 minutes and asks for the limits, which Codex gets from OpenAI with its own login. Token counts come from its session files on this Mac, and sooner with the lines below."
         "go" => "Limits come from OpenCode's usage address with your Go key, kept in Keychain. Tokens are read from OpenCode's database on this Mac, without changing it."
-        _ => "Antigravity's command line tool hands its limits and its latest model call to a status line command. Calls between two updates can be missed, so its token count is a minimum. The desktop app has no such route."
+        _ => "Token counts come from the conversations that the desktop app and the command line tool, agy, keep on this Mac. For the limits, Refresh on the Limits screen runs agy once. With the lines below, agy also hands them over while you use it."
     }
 }
 
@@ -17,11 +17,11 @@ priv fn seen(s: state.State, x: hr.SourceInfo) -> str {
     if x.error != "" { return "Needs a look" }
     let at = x.last_seen ?? return "Nothing yet"
     let ago = hr.ago_text(std.num.max(s.at - at, 0))
-    match x.id { "claude" => "Last event $ago", "agy" => "Last update $ago", "go" => (if x.has_key { "Asked $ago" } else { "Last reply $ago" }), _ => "Asked $ago" }
+    match x.id { "claude" | "agy" => "Last update $ago", "go" => (if x.has_key { "Asked $ago" } else { "Last reply $ago" }), _ => "Asked $ago" }
 }
 
 priv fn tag(mut v: ui.View<state.Msg>, l: look.Look, key: str, head: str, kind: str) {
-    let (word, bg) = match kind { "official" => ("Official", l.mint), "local" => ("Local file", l.warnbg), "partial" => ("Partial", l.warnbg), _ => (kind.clone(), l.soft) }
+    let (word, bg) = match kind { "official" => ("Official", l.mint), "local" => ("Local files", l.pale), "none" => ("Not read yet", l.soft), _ => (kind.clone(), l.soft) }
     v.col(key, ui.Box {}) { mut v =>
         parts.text(mut v, "h", head, 13.0, look.SANS, l.mute)
         parts.patch(mut v, "t", word, 13.0, look.MEDIUM, l.ink, bg, ui.Insets.xy(8.0, 2.0))

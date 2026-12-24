@@ -45,6 +45,7 @@ pub enum Msg {
     By { by: str }
     Cache
     Table
+    Refresh
     Only { key: str }
     Hover { bar: i64 }
     Step { by: i64 }
@@ -250,6 +251,14 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .By { by } => { s.by = move by; s.only = ""; s.want_usage() }
         .Cache => { s.cache = !s.cache; s.want_usage() }
         .Table => s.table = !s.table
+        .Refresh => {
+            // Shown at once. The server's next answer says how it really is.
+            let n = match s.now { .Some(n) => n.clone(), .None => return }
+            if n.asking { return }
+            n.asking = true
+            s.now = .Some(move n)
+            s.asks.push(.Refresh)
+        }
         .Only { key } => { s.only = if s.only == key { "" } else { move key } }
         .Hover { bar } => s.hover = bar
         .Step { by } => {

@@ -38,8 +38,21 @@ Blood is pinned in `workspace.blood`. Its language still changes, so move the pi
 
 ## What leaves this Mac
 
-One request, and only if you save an OpenCode Go key: `curl` asks OpenCode for that plan's limits.
-Codex is asked through its own local server, with its own login.
+Headroom sends one request of its own, and only if you save an OpenCode Go key: `curl` asks OpenCode
+for that plan's limits. For the others it asks the agent's own program, which uses its own login and
+contacts its maker:
+
+| Agent | How its limits are asked | When |
+| --- | --- | --- |
+| Codex | `codex app-server`, which asks OpenAI | every 2 minutes |
+| Claude Code | a `get_usage` request to `claude`, which asks Anthropic. No prompt is sent | every 10 minutes |
+| Antigravity | `agy usage --json`, which asks Google | only when you press Refresh |
+
+Headroom never reads an agent's login. `get_usage` is experimental, so it can stop working.
+
+Tokens are counted from the agents' own files on this Mac. Antigravity's are SQLite files in a form
+that nobody documents. `core/agy_files.blood` says what is known about it, and a file that doesn't fit
+shows as an error in Sources.
 
 ## What is kept
 
