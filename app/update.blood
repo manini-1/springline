@@ -29,9 +29,9 @@ priv fn State.fetch(mut s: State) {
 
 priv fn State.save(mut s: State) { s.asks.push(.Save { settings: s.settings.clone() }) }
 
-/// Gives each group a colour, keeping the ones that groups already have.
+/// Gives each group a colour. An agent has one of its own. The others keep what they already have.
 priv fn State.paint(mut s: State, usage: headroom.UsageReply) {
-    if s.by == .Agent { s.group_colours = [a.id() for a in headroom.AGENTS]; return }
+    if s.by == .Agent { s.group_colours = [a.id() for a in AGENT_COLOURS]; return }
     let next: Vec<str> = ["" for _ in 0..CHART_COLOURS]
     for g in usage.groups {
         for i in 0..CHART_COLOURS {

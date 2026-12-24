@@ -20,6 +20,16 @@ test "the letter lies on the colour that the agent has in the chart" {
     for agent in headroom.AGENTS { assert look.agent_tint(agent) == s.tint(look, agent.id()) }
 }
 
+test "each agent keeps its own colour in the chart" {
+    for dark in [false, true] {
+        let look = Look.make(System { dark })
+        assert look.agent_tint(.Codex) == look.a1
+        assert look.agent_tint(.Claude) == look.a2
+        assert look.agent_tint(.OpenCode) == look.a4
+        assert look.agent_tint(.Antigravity) == look.a3
+    }
+}
+
 test "only agents have icons, not a model or a project of the same name" {
     assert State { by: .Agent }.icon_agent("codex") == .Some(.Codex)
     assert State { by: .Agent }.icon_agent("Other") == .None

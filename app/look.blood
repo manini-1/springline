@@ -96,9 +96,13 @@ pub fn Look.tint(look: Look, i: u64) -> ui.Color {
     match i { 0 => look.a1, 1 => look.a2, 2 => look.a4, 3 => look.a3, 4 => look.a5, _ => look.gone }
 }
 
+/// The agents in the order of the chart's colours: Codex is blue, Claude coral, OpenCode teal and
+/// Antigravity butter, whatever else is in the chart.
+priv const AGENT_COLOURS: [headroom.Agent; 4] = [.Codex, .Claude, .OpenCode, .Antigravity]
+
 /// The colour that stands for an agent, also in the chart.
 pub fn Look.agent_tint(look: Look, agent: headroom.Agent) -> ui.Color {
-    for i in 0..headroom.AGENTS.len() { if headroom.AGENTS[i] == agent { return look.tint(i) } }
+    for i in 0..AGENT_COLOURS.len() { if AGENT_COLOURS[i] == agent { return look.tint(i) } }
     look.gone
 }
 
