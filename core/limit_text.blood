@@ -74,6 +74,20 @@ pub fn NowLimit.when(limit: NowLimit, zone: Zone, now: i64) -> str {
     }
 }
 
+/// The same in two or three words, for under a name.
+pub fn NowLimit.when_day(limit: NowLimit, zone: Zone, now: i64) -> str {
+    if limit.unstarted() { return "Not started" }
+    let end = limit.resets_at ?? return "No reset time"
+    match limit.state {
+        .Out => "Back ${day_text(zone, end, now)}"
+        .Unknown => "No reading"
+        .Low | .Fine => match limit.dry_at {
+            .Some(dry_at) => "Runs out ${day_text(zone, dry_at, now)}"
+            .None => "Resets ${day_text(zone, end, now)}"
+        }
+    }
+}
+
 /// What a meter's tooltip says. `last` is for the meters that show time.
 pub fn NowLimit.pace(limit: NowLimit, zone: Zone, now: i64, shows_time: bool) -> str {
     let gone = limit.elapsed ?? return ""
@@ -87,8 +101,8 @@ pub fn NowLimit.pace(limit: NowLimit, zone: Zone, now: i64, shows_time: bool) ->
     }
 }
 
-/// The sentence under an opened limit.
-pub fn NowLimit.explain(limit: NowLimit, zone: Zone, now: i64) -> str {
+/// The sentence that goes with a limit's history. `of_left` is for the looks that count what is left.
+pub fn NowLimit.explain(limit: NowLimit, zone: Zone, now: i64, of_left: bool) -> str {
     if limit.unstarted() { return "This window opens with your next message." }
     let end = limit.resets_at ?? return "The provider gave no reset time, so there's no forecast."
     let at = on_text(zone, end, now)
@@ -97,10 +111,12 @@ pub fn NowLimit.explain(limit: NowLimit, zone: Zone, now: i64) -> str {
         return "It reset $at and nothing has been read since, so what's left is unknown."
     }
     if limit.dry_at is .Some(dry_at) {
-        return "At this pace it runs out ${when_text(zone, dry_at, now)}, ${gap_text(end - dry_at)} before the reset $at."
+        let gap = gap_text(end - dry_at)
+        return "At this pace it runs out ${when_text(zone, dry_at, now)}, $gap before the reset $at."
     }
     if limit.at_reset is .Some(at_reset) {
         let whole = std.num.min((at_reset + 0.5).to_i64(), 99)
+        if of_left { return "At this pace about ${100 - whole}% is left when it resets." }
         return "At this pace about $whole% is used when it resets."
     }
     "Too early in this window for a forecast."

@@ -30,6 +30,15 @@ pub fn when_text(zone: Zone, at: i64, now: i64) -> str {
     date_text(zone, at)
 }
 
+/// The same with only the day when it isn't today: `5:00 PM`, `tomorrow`, `Sat` or `Jan 6`.
+pub fn day_text(zone: Zone, at: i64, now: i64) -> str {
+    let days = zone.day(at) - zone.day(now)
+    if days == 0 { return time_text(zone, at) }
+    if days == 1 { return "tomorrow" }
+    if days > 1 && days < 7 { return weekday_text(zone, at) }
+    date_text(zone, at)
+}
+
 priv fn round_div(a: i64, b: i64) -> i64 { (a + b / 2) / b }
 
 /// The same with the word it needs in a sentence: `at 5:00 PM`, `tomorrow 9:00 AM`, `on Sat 2:00 AM`.

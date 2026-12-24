@@ -107,6 +107,44 @@ test "a limit that runs out says so in words and as a part of its time" {
     assert plan.limits[2].dry == 1.0
 }
 
+test "the looks that count what is left never say how much is used" {
+    let fine = half_way("", .Fine, 41.0)
+    fine.at_reset = .Some(82.0)
+    let limit = one_plan([fine]).limits[0].clone()
+    assert limit.left_text == "59% left"
+    assert std.f32.abs(limit.left - 0.59) < 0.001
+    assert limit.aloud_left == "Antigravity, 5-hour: 59% left. Resets 2:30 AM"
+    assert limit.story == "At this pace about 82% is used when it resets."
+    assert limit.story_left == "At this pace about 18% is left when it resets."
+    let beyond = one_plan([half_way("", .Out, 130.0)]).limits[0].clone()
+    assert beyond.left == 0.0 && beyond.left_text == "0% left"
+}
+
+test "a narrow place gets the day of a reset, and its time only for today" {
+    for (end, words) in [
+        (DAWN + 9_000, "Resets 2:30 AM"), (DAWN + 90_000, "Resets tomorrow")
+        (DAWN + 3 * 86_400, "Resets Sun"), (DAWN + 14 * 86_400, "Resets Jan 7")
+    ] {
+        let limit = half_way("", .Fine, 20.0)
+        limit.resets_at = .Some(end)
+        assert one_plan([limit]).limits[0].when_day == words
+    }
+}
+
+test "the panel cheers up only when the other plans allow it" {
+    let now = low_plan()
+    assert State { server: .Up, now: .Some(now.clone()) }.overview().cheer == ""
+    now.plans.push(headroom.NowPlan { id: .Claude, name: "Claude", limits: [half_way("", .Fine, 20.0)] })
+    assert State { server: .Up, now: .Some(now.clone()) }.overview().cheer == "The others have plenty of room."
+    // Lasting is not the same as plenty.
+    now.plans[1].limits[0].used = 90.0
+    assert State { server: .Up, now: .Some(now.clone()) }.overview().cheer == "The others last until they reset."
+    let _ = now.plans.remove(0)?
+    assert State { server: .Up, now: .Some(now.clone()) }.overview().cheer == ""
+    now.plans.push(headroom.NowPlan { id: .OpenCode, name: "Go", limits: [half_way("", .Unknown, 0.0)] })
+    assert State { server: .Up, now: .Some(now.clone()) }.overview().cheer == ""
+}
+
 test "a limit without a reading since its reset claims nothing" {
     let limit = one_plan([half_way("", .Unknown, 80.0)]).limits[0].clone()
     assert limit.used_text == "unknown"
