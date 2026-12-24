@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Checks the packaged app itself: its window, menus, menu bar item and what it asks the server.
+
+    python3 scripts/check-window.py [build/next/Headroom.app]
+
+The app runs on a made-up day from sample-server.mjs, behind other windows and without taking the
+keyboard. A second menu bar item shows for the few seconds that it takes. The app in build/ and its
+server stay as they are.
+"""
+import os, pathlib, re, socket, subprocess, sys, tempfile, time
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+APP = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "build/next/Headroom.app").resolve()
+failures = 0
+
+
+def check(name, ok, seen=""):
+    global failures
+    print(("ok    " if ok else "FAIL  ") + name + ("" if ok else f"\n      saw {seen!r}"))
+    failures += not ok
+
+
+def drive(*commands):
+    return subprocess.run(["scripts/drive.sh", "do", *commands], cwd=ROOT, capture_output=True, text=True).stdout
+
+
+def until(ask, seconds=6):
+    """The first answer that isn't empty, or the last one."""
+    end = time.time() + seconds
+    while not (got := ask()) and time.time() < end:
+        time.sleep(0.1)
+    return got
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def walk(log):
+    asked = lambda what: until(lambda: what in log.read_text().splitlines())
+    shows = lambda *words: until(lambda: all(w in (tree := drive("tree")) for w in words) and tree)
+
+    check("the window opens on Limits", shows("Codex, 5-hour: 82% used", "Reading 4 sources"), drive("tree"))
+    check("the menu bar shows the tightest limit", "Codex 18% left" in drive("title"), drive("title"))
+
+    drive("menu Tokens")
+    check("Tokens asks for seven days, by agent", until(lambda: re.search(r"GET /v1/usage\?from=\d+&to=\d+&by=agent&bucket=day", log.read_text())))
+    check("Tokens shows its chart", shows("Tokens over time", "Written by models"), drive("tree"))
+    drive("menu As Table")
+    check("the menu turns the chart into a table", shows("Total") and "Tokens over time" not in drive("tree"), drive("tree"))
+
+    drive("menu Sources")
+    row = until(lambda: re.search(r'AXButton "(Claude Code .*?)" =', drive("tree")))
+    drive(f"press {row[1]}" if row else "tree")
+    check("an opened source asks for its lines", asked("GET /v1/connect/claude"), log.read_text()[-400:])
+    check("and shows them", shows("~/.agent/settings.json"), drive("tree"))
+    drive("press Codex on")
+    check("a switch reaches the server", asked('PATCH /v1/sources/codex {"enabled":false,"key":null}'), log.read_text()[-400:])
+    check("and is counted", shows("Reading 3 sources"), drive("tree"))
+
+    drive("tray")
+    check("the menu bar item opens its panel", until(lambda: re.search(r'"Headroom limits" visible 1', drive("windows"))), drive("windows"))
+    drive("menu Settings…")
+    check("Settings opens and the panel closes", until(lambda: '"Headroom Settings" visible 1' in (w := drive("windows")) and '"Headroom limits" visible 1' not in w), drive("windows"))
+
+    drive("menu Refresh Limits")
+    check("Refresh asks once", asked("POST /v1/refresh"), log.read_text()[-400:])
+
+
+def main():
+    port = free_port()
+    with tempfile.TemporaryDirectory(prefix="headroom-window-") as d:
+        log = pathlib.Path(d) / "asked.log"
+        with log.open("w") as out:
+            server = subprocess.Popen(["node", "scripts/sample-server.mjs", d, str(port)], cwd=ROOT, stdout=out)
+        until((pathlib.Path(d) / "client-token").exists)
+        env = {**os.environ, "APP": str(APP)}
+        try:
+            opened = subprocess.run(["scripts/drive.sh", "open", d, str(port)], cwd=ROOT, env=env, capture_output=True, text=True)
+            check("the app starts", opened.returncode == 0, opened.stdout + opened.stderr)
+            pid = int((ROOT / "build/parts/app.pid").read_text())
+            walk(log)
+            drive("quit")
+            gone = lambda: subprocess.run(["kill", "-0", str(pid)], capture_output=True).returncode != 0
+            check("Quit ends the app", until(gone))
+            if not gone():
+                subprocess.run(["kill", str(pid)])
+        finally:
+            server.kill()
+            server.wait()
+    print(f"\n{failures} failed" if failures else "\nall passed")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

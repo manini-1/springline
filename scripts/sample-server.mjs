@@ -23,6 +23,8 @@ createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x')
   let body = ''
   for await (const part of req) body += part
+  // For check-window.py, which looks at what the app asks for.
+  console.log(`${req.method} ${req.url} ${body}`.trim())
   const send = (value) => res.writeHead(value === undefined ? 204 : 200, { 'content-type': 'application/json' }).end(value === undefined ? undefined : JSON.stringify(value))
   switch (url.pathname) {
     case '/v1/now': return send(state.now)
