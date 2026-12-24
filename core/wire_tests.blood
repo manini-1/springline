@@ -45,6 +45,12 @@ test "settings with a choice that doesn't exist are refused" {
     assert (try std.json.decode<Settings>(r#"{"appearance":""}"#)) is .Err(_)
 }
 
+test "older settings know nothing of counting by itself, so it's off" {
+    let old = std.json.decode<Settings>(r#"{"alert_dry":true,"level":80,"look":"air","setup":true}"#)?
+    assert !old.counts_by_itself && old == Settings { look: "air", setup: true }
+    assert std.json.encode(old).contains(r#""counts_by_itself":false"#)
+}
+
 test "a look that doesn't exist is Classic, and its name is kept" {
     for (look, name) in LOOKS { assert Look.named(name) == look && look.name() == name }
     let s = std.json.decode<Settings>(r#"{"look":"hologram"}"#)?

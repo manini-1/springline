@@ -41,7 +41,11 @@ def usage(query):
     days = 0
     if start:
         days = (datetime.date.today() - datetime.date.fromtimestamp(start)).days + 1
-    return sample_day({**POSE, "days": days, "by": query["by"][0]}, time.time())["usage"]
+    day = sample_day({**POSE, "days": days, "by": query["by"][0]}, time.time())["usage"]
+    for _ in range(POSE.get("more", 0)):
+        day["cells"][0][-1]["output"] += 400_000
+        day["groups"][0]["sum"]["output"] += 400_000
+    return day
 
 
 def refresh():
@@ -56,6 +60,19 @@ def refresh():
         CHANGES.tell()
 
     DAY["now"]["asking"] = True
+    CHANGES.tell()
+    threading.Timer(1.5, done).start()
+
+
+def count():
+    """Looks busy for as long. Then the newest hour has a few more tokens."""
+
+    def done():
+        DAY["now"].update(counting=False, counted_at=int(time.time()))
+        POSE["more"] = POSE.get("more", 0) + 1
+        CHANGES.tell()
+
+    DAY["now"]["counting"] = True
     CHANGES.tell()
     threading.Timer(1.5, done).start()
 
@@ -95,7 +112,7 @@ class Answers(http.server.BaseHTTPRequestHandler):
             CHANGES.tell(news.get("alert"))
             self.send(None, 204)
         elif what == "refresh":
-            refresh()
+            count() if id == "tokens" else refresh()
             self.send(None, 204)
         elif what == "stream":
             self.stream()

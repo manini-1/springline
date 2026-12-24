@@ -19,7 +19,7 @@
 
 @interface HeadroomSettings : NSObject
 @property NSWindow *window;
-@property NSSwitch *dry, *near, *back;
+@property NSSwitch *dry, *near, *back, *count;
 @property NSSlider *level;
 @property NSTextField *percent, *status, *address, *file;
 @property NSPopUpButton *tray;
@@ -47,9 +47,22 @@ static void add(NSView *to, NSArray<NSView *> *views) {
 }
 
 // One line of a group: words on the left, a control on the right, and a thin line below unless it's the last.
-static NSView *row(NSString *text, NSView *control, BOOL last) {
+// The note is smaller and goes below the words.
+static NSView *noted_row(NSString *text, NSString *note, NSView *control, BOOL last) {
     NSView *row = [NSView new];
-    NSTextField *words = label(text);
+    NSView *words = label(text);
+    if (note) {
+        NSTextField *small = [NSTextField wrappingLabelWithString:note];
+        small.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+        small.textColor = NSColor.secondaryLabelColor;
+        small.selectable = NO;
+        small.preferredMaxLayoutWidth = 390;
+        NSStackView *both = [NSStackView stackViewWithViews:@[words, small]];
+        both.orientation = NSUserInterfaceLayoutOrientationVertical;
+        both.alignment = NSLayoutAttributeLeading;
+        both.spacing = 2;
+        words = both;
+    }
     [words setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
                                     forOrientation:NSLayoutConstraintOrientationHorizontal];
     if ([control isKindOfClass:NSControl.class]) {
@@ -60,6 +73,7 @@ static NSView *row(NSString *text, NSView *control, BOOL last) {
     [NSLayoutConstraint activateConstraints:@[
         [row.heightAnchor constraintGreaterThanOrEqualToConstant:38],
         [row.heightAnchor constraintGreaterThanOrEqualToAnchor:control.heightAnchor constant:16],
+        [row.heightAnchor constraintGreaterThanOrEqualToAnchor:words.heightAnchor constant:16],
         [words.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:10],
         [words.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
         [control.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-10],
@@ -78,6 +92,8 @@ static NSView *row(NSString *text, NSView *control, BOOL last) {
     ]];
     return row;
 }
+
+static NSView *row(NSString *text, NSView *control, BOOL last) { return noted_row(text, nil, control, last); }
 
 static NSView *group(NSArray<NSView *> *rows) {
     HeadroomGroup *g = [HeadroomGroup new];
@@ -105,6 +121,9 @@ static NSTextField *value(void) {
                                 forOrientation:NSLayoutConstraintOrientationHorizontal];
     return f;
 }
+
+static NSString *const COUNT_NOTE = @"Looks for them every 10 seconds. When this is off, Headroom counts when it "
+                                     "starts and when you press Refresh on the Tokens page.";
 
 @implementation HeadroomSettings
 - (void)press:(NSButton *)b { HeadroomDo(b.tag); }
@@ -166,6 +185,12 @@ static NSTextField *value(void) {
     ]);
 }
 
+- (NSView *)tokens {
+    self.count = [self toggle:HeadroomCount];
+    self.count.accessibilityHelp = COUNT_NOTE;
+    return group(@[noted_row(@"Count new tokens automatically", COUNT_NOTE, self.count, YES)]);
+}
+
 // The looks, side by side. They are radio buttons, so the arrow keys and VoiceOver know what to do.
 - (NSView *)pictures {
     NSMutableArray<HeadroomLookTile *> *tiles = [NSMutableArray new];
@@ -215,6 +240,7 @@ static void add_section(NSStackView *all, NSString *title, NSView *group) {
     all.spacing = 8;
     add_section(all, @"Alerts", self.alerts);
     add_section(all, @"Display", self.display);
+    add_section(all, @"Tokens", self.tokens);
     add_section(all, @"Server", self.server);
     self.muted.hidden = !HeadroomYes(@"muted");
 
@@ -246,6 +272,7 @@ static void set(NSSwitch *s, id on) {
     set(self.dry, settings[@"alert_dry"]);
     set(self.near, settings[@"alert_near"]);
     set(self.back, settings[@"alert_back"]);
+    set(self.count, settings[@"counts_by_itself"]);
     NSInteger level = [settings[@"level"] integerValue];
     if (self.level.integerValue != level) self.level.integerValue = level;
     self.level.enabled = [settings[@"alert_near"] boolValue];

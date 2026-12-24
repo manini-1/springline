@@ -17,6 +17,8 @@ def main():
     # Beside the rest, because it takes more than a minute.
     longer = threading.Thread(target=as_after_a_recount)
     longer.start()
+    asked = threading.Thread(target=on_request)
+    asked.start()
     with tempfile.TemporaryDirectory() as d:
         home = pathlib.Path(d)
         logs = home / ".claude/projects/-Users-ada-work-storefront"
@@ -47,7 +49,102 @@ def main():
             # An agent that the server had just started still writes into the folder for a moment.
             until(lambda: subprocess.run(["pgrep", "-f", d], capture_output=True).returncode != 0, 10)
     longer.join()
+    asked.join()
     return result()
+
+
+def on_request():
+    """Without counting by itself, the agents' files stay untouched until someone wishes it."""
+    with tempfile.TemporaryDirectory() as d:
+        home = pathlib.Path(d)
+        log = home / ".claude/projects/p/s.jsonl"
+        codex = home / ".codex/sessions/2026/12/24/a.jsonl"
+        chats = home / ".gemini/antigravity/conversations"
+        for p in (log, codex):
+            p.parent.mkdir(parents=True)
+        whole = {"input": 300, "output": 40, "reasoning": 10, "cache": {"read": 700, "write": 0}}
+        log.write_text(claude_line("r1", NOW - 900))
+        codex.write_text("".join(codex_lines(NOW - 800)))
+        opencode(home, [("m1", NOW - 700, whole)])
+        conversation(chats / "a1.db", [("g1", NOW - 600, 100, 20, 900)])
+        install_agents(home)
+        srv = Server(home, free_port())
+        now = lambda: srv.ask("GET", "/v1/now")[1]
+        fresh = lambda s=srv: {i: t[0] for i, t in s.totals(every=True).items()}
+        runs = lambda: [len(p.read_text().splitlines()) if (p := home / f"{n}.log").exists() else 0 for n in ("agy", "claude")]
+        done = lambda: until(lambda: not now()["counting"], 20)
+
+        def more(n):
+            with log.open("a") as f:
+                f.write(claude_line(f"r{n}", NOW - n))
+            codex.with_name(f"b{n}.jsonl").write_text("".join(codex_lines(NOW - 100 - n)).replace('"t1"', f'"t{n}"'))
+            opencode(home, [(f"m{n}", NOW - n, whole)])
+            conversation(chats / f"a{n}.db", [(f"g{n}", NOW - n, 100, 20, 900)])
+
+        try:
+            for i in ("claude", "codex", "go", "agy"):
+                srv.ask("PATCH", f"/v1/sources/{i}", {"enabled": True})
+            one = {"claude": 10, "codex": 100, "go": 300, "agy": 100}
+            until(lambda: fresh() == one and not now()["counting"])
+            check("a source that is switched on is read at once", fresh(), one)
+
+            time.sleep(1)
+            more(2)
+            files = [p for p in (log, codex, *chats.iterdir()) if p.is_file()]
+            # A time long ago, so that macOS writes down the next time that someone reads the file.
+            for p in files:
+                os.utime(p, (NOW - 9 * 86400, p.stat().st_mtime))
+            touched = lambda: [p.name for p in files if p.stat().st_atime > NOW - 86400]
+            before = now()["counted_at"]
+            time.sleep(35)
+            check("then no file is read by itself", (fresh(), touched(), now()["counted_at"]), (one, [], before))
+            asked = runs()
+            check("an agent's token can't count", srv.ask("POST", "/v1/refresh/tokens", token=srv.ingest)[0], 401)
+            for _ in range(3):
+                srv.ask("POST", "/v1/refresh/tokens")
+            done()
+            two = {i: n * 2 for i, n in one.items()}
+            check("a wish finds what is new in all four", (fresh(), now()["counted_at"] > before), (two, True))
+            check("and reads the files, as this test can tell", log.name in touched(), True)
+            check("but asks no agent for its limits", (runs(), now()["asking"]), (asked, False))
+
+            log.chmod(0)
+            broken = chats / "bad.db"
+            broken.write_bytes(b"not a database")
+            srv.ask("POST", "/v1/refresh/tokens")
+            done()
+            told = {s["id"]: s["token_error"] for s in srv.ask("GET", "/v1/sources")[1]}
+            check(
+                "what can't be read is told, and the wish ends", (told["agy"][:26], told["codex"], now()["counting"]),
+                ("One Antigravity conversati", "", False),
+            )
+            log.chmod(0o600)
+            broken.unlink()
+
+            more(3)
+            srv.count_by_itself()
+            three = {i: n * 3 for i, n in one.items()}
+            until(lambda: fresh() == three, 5)
+            check("switching it on counts at once", fresh(), three)
+            more(4)
+            four = {i: n * 4 for i, n in one.items()}
+            until(lambda: fresh() == four, 15)
+            check("and goes on", fresh(), four)
+            srv.count_by_itself(False)
+            time.sleep(1)
+            more(5)
+            time.sleep(13)
+            check("switching it off ends it", fresh(), four)
+            srv.stop()
+            srv.start()
+            until(lambda: now()["counted_at"])
+            five = {i: n * 5 for i, n in one.items()}
+            until(lambda: fresh() == five, 5)
+            check("Headroom's start counts once", fresh(), five)
+        finally:
+            srv.proc.kill()
+            srv.proc.wait()
+            until(lambda: subprocess.run(["pgrep", "-f", d], capture_output=True).returncode != 0, 10)
 
 
 def as_after_a_recount():
@@ -78,6 +175,7 @@ def as_after_a_recount():
         used = projects / "-Users-ada-p0/used.jsonl"
         reply(used)
         srv = Server(home, free_port())
+        srv.count_by_itself()
         srv.ask("PATCH", "/v1/sources/claude", {"enabled": True})
         total = lambda s=srv: s.totals(every=True).get("claude", (0,))[0] // 10
         try:
@@ -162,6 +260,8 @@ def run(srv, home, log, last):
         [(i, True, False) for i in ("claude", "codex", "go", "agy")],
     )
 
+    check("tokens aren't counted by themselves at first", srv.ask("GET", "/v1/settings")[1]["counts_by_itself"], False)
+    srv.count_by_itself()
     claude = (ROOT / "fixtures/claude-status.json").read_bytes()
     check(
         "a source that is off keeps nothing",

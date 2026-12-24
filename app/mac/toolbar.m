@@ -66,7 +66,9 @@ static NSToolbarItemIdentifier const REFRESH = @"headroom.refresh";
         NSArray *right = HeadroomIs(@"mode", @"") ? @[REFRESH] : @[MODE, space, REFRESH];
         return [left arrayByAddingObjectsFromArray:right];
     }
-    if (HeadroomIs(@"screen", @"tokens")) return [left arrayByAddingObjectsFromArray:@[DAYS, space, BY, VIEW]];
+    if (HeadroomIs(@"screen", @"tokens")) {
+        return [left arrayByAddingObjectsFromArray:@[DAYS, space, BY, VIEW, space, REFRESH]];
+    }
     return left;
 }
 - (NSArray<NSToolbarItemIdentifier> *)toolbarDefaultItemIdentifiers:(NSToolbar *)bar { return self.wanted; }
@@ -132,8 +134,14 @@ static NSToolbarItemIdentifier const REFRESH = @"headroom.refresh";
         return [self button:ident symbol:@"sidebar.leading" label:@"Sidebar" tip:@"Hide or show the sidebar"
                      action:@selector(side:)];
     }
-    return [self button:ident symbol:@"arrow.clockwise" label:@"Refresh" tip:@"Ask every source for its limits now"
-                 action:@selector(refresh:)];
+    // The items are made anew for each page.
+    NSString *tip = HeadroomRefreshHere() == HeadroomRefreshTokens ? @"Count new tokens in the agents’ files now"
+                                                                   : @"Ask every source for its limits now";
+    NSToolbarItem *refresh = [self button:ident symbol:@"arrow.clockwise" label:@"Refresh" tip:tip
+                                   action:@selector(refresh:)];
+    // In a narrow window the others go into the overflow menu first.
+    refresh.visibilityPriority = NSToolbarItemVisibilityPriorityHigh;
+    return refresh;
 }
 
 - (void)segment:(NSSegmentedControl *)s {
@@ -141,10 +149,10 @@ static NSToolbarItemIdentifier const REFRESH = @"headroom.refresh";
     if (from) HeadroomDo(from.commands[(NSUInteger)s.selectedSegment].integerValue);
 }
 - (void)side:(id)sender { HeadroomToggleSidebar(); }
-- (void)refresh:(id)sender { HeadroomDo(HeadroomRefresh); }
+- (void)refresh:(id)sender { HeadroomDo(HeadroomRefreshHere()); }
 
 - (BOOL)validateToolbarItem:(NSToolbarItem *)i {
-    return ![i.itemIdentifier isEqual:REFRESH] || HeadroomCanRefresh();
+    return ![i.itemIdentifier isEqual:REFRESH] || HeadroomCanRefresh(HeadroomRefreshHere());
 }
 
 - (void)update {

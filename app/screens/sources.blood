@@ -23,7 +23,7 @@ priv fn source_state(s: State, source: headroom.SourceInfo) -> str {
     let ago = headroom.ago_text(std.num.max(s.at - at, 0))
     match source.id {
         .Claude | .Antigravity => "Last update $ago"
-        .OpenCode => (if source.has_key { "Asked $ago" } else { "Last reply $ago" })
+        .OpenCode => (if source.has_key { "Asked $ago" } else { "Last counted reply $ago" })
         .Codex => "Asked $ago"
     }
 }

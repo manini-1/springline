@@ -171,6 +171,7 @@ def real_clicks(is_open, is_lit):
 def walk(log):
     asked = lambda what: until(lambda: what in log.read_text().splitlines())
     sent = lambda part: until(lambda: part in log.read_text())
+    says = lambda words: until(lambda: drive("subtitle").strip() == words)
     shows = lambda *words: until(lambda: all(w in (tree := drive("tree")) for w in words) and tree)
 
     check(
@@ -201,6 +202,17 @@ def walk(log):
         until(lambda: re.search(r"GET /v1/usage\?from=\d+&to=\d+&by=agent&bucket=day", log.read_text())),
     )
     check("Tokens shows its chart", shows("Tokens over time", "Written by models"), drive("tree"))
+    check("and how old they are", says("Updated 3 hours ago"), drive("subtitle"))
+    drive("use Refresh")
+    check("the toolbar's Refresh counts the tokens", asked("POST /v1/refresh/tokens"), log.read_text()[-400:])
+    check("it says so meanwhile", says("Counting new tokens…"), drive("subtitle"))
+    drive("menu Refresh Tokens")
+    check("and then that they are new", says("Updated just now"), drive("subtitle"))
+    lines = log.read_text().splitlines()
+    check(
+        "a second press meanwhile does nothing, and no agent was asked for its limits",
+        (lines.count("POST /v1/refresh/tokens"), lines.count("POST /v1/refresh")) == (1, 0), log.read_text()[-400:],
+    )
     drive("menu As Table")
     check(
         "the menu turns the chart into a table", shows("Total") and "Tokens over time" not in drive("tree"),
@@ -241,6 +253,9 @@ def walk(log):
     check("a choice in Settings is saved", sent('"appearance":"dark"'), log.read_text()[-400:])
     drive("use When a used-up limit opens again")
     check("and so is a switch", sent('"alert_back":false'), log.read_text()[-400:])
+
+    drive("use Count new tokens automatically")
+    check("and the one for the tokens", sent('"counts_by_itself":true'), log.read_text()[-400:])
 
     drive("use Auto")
     clicks_on_looks()

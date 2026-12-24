@@ -23,6 +23,7 @@
     line(HeadroomViewTable, "view table")        \
     line(HeadroomCache, "cache")                 \
     line(HeadroomRefresh, "refresh")             \
+    line(HeadroomRefreshTokens, "refresh-tokens") \
     line(HeadroomCopy, "copy")                   \
     line(HeadroomSettingsWindow, "settings")     \
     line(HeadroomAutoLook, "appearance auto")    \
@@ -34,6 +35,7 @@
     line(HeadroomAlertDry, "dry")                \
     line(HeadroomAlertNear, "near")              \
     line(HeadroomAlertBack, "back")              \
+    line(HeadroomCount, "count")                 \
     line(HeadroomLevel, "level")                 \
     line(HeadroomTray, "tray")                   \
     line(HeadroomLook, "look")

@@ -13,6 +13,7 @@ priv const R_PUT_SETTINGS: u32 = 9
 priv const R_REFRESH: u32 = 10
 priv const R_STOP: u32 = 11
 priv const R_CONNECT: u32 = 12
+priv const R_REFRESH_TOKENS: u32 = 13
 
 priv fn store_failed() -> http.Response {
     http.Response.error_json(500, "store", "The data file can't be used right now")
@@ -52,6 +53,7 @@ priv layer Api(
         b.add(.Get, "/v1/settings", R_SETTINGS)?
         b.add(.Put, "/v1/settings", R_PUT_SETTINGS)?
         b.add(.Post, "/v1/refresh", R_REFRESH)?
+        b.add(.Post, "/v1/refresh/tokens", R_REFRESH_TOKENS)?
         b.add(.Post, "/v1/stop", R_STOP)?
         b.add(.Get, "/v1/connect/{id}", R_CONNECT)?
         b.add(.Post, "/v1/logs", R_LOGS)?
@@ -89,6 +91,8 @@ priv fn answer(
             let wishes = current_wishes(wanted)
             // While nothing can be saved, the end of a round can't be taken in either.
             reply.asking = wishes.asking && wishes.unsaved_since.is_none()
+            reply.counting = wishes.counting && wishes.unsaved_since.is_none()
+            reply.counted_at = wishes.counted_at
             if wishes.unsaved_since is .Some(since) { reply.notice = unsaved_text(since, now) }
             http.Response.json(200, reply)
         }
@@ -96,12 +100,18 @@ priv fn answer(
         R_SOURCES => http.Response.json(200, source_infos(places, wanted)?)
         R_SOURCE => patch_source(req, places, wanted)?
         R_SETTINGS => http.Response.json(200, Store.settings()?)
-        R_PUT_SETTINGS => change_settings(req)?
+        R_PUT_SETTINGS => change_settings(req, wanted)?
         R_REFRESH => {
             // One round at a time. A press during one is part of it.
             std.sync.Shared.with_mutex(wanted, { mut wishes =>
-                if !wishes.asking { wishes.asking = true; wishes.refreshes += 1; wishes.presses += 1 }
+                if !wishes.asking { wishes.asking = true; wishes.presses += 1; Wanted.look_now(mut wishes) }
             })
+            tell_windows()
+            http.Response.no_content()
+        }
+        R_REFRESH_TOKENS => {
+            // Only the files on this Mac are read. No agent is asked for anything.
+            std.sync.Shared.with_mutex(wanted, { mut wishes => if !wishes.counting { Wanted.look_now(mut wishes) } })
             tell_windows()
             http.Response.no_content()
         }
@@ -144,11 +154,16 @@ priv fn usage_answer(req: http.Request, now: i64) -> http.Response
     http.Response.json(200, Store.usage(from, to, by, bucket, zone)?)
 }
 
-priv fn change_settings(req: http.Request) -> http.Response
+priv fn change_settings(req: http.Request, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> http.Response
     needs { sql.Db, http.SseHub } fails { sql.Error, Refused } {
     let settings = std.json.decode_bytes<headroom.Settings>(req.body_bytes()) catch { _ => return bad_json() }
     if settings.problem() is .Some(why) { fail Refused { why } }
     Store.put_settings(settings)?
+    std.sync.Shared.with_mutex(wanted, { mut w =>
+        // It begins with what has come in since the last time.
+        if settings.counts_by_itself && !w.counts_by_itself { Wanted.look_now(mut w) }
+        w.counts_by_itself = settings.counts_by_itself
+    })
     tell_windows()
     http.Response.json(200, settings)
 }
@@ -253,7 +268,7 @@ priv fn read_switches(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) needs { s
     for agent in headroom.AGENTS { if Store.enabled(agent)? { on.push(agent) } }
     std.sync.Shared.with_mutex(wanted, { mut w =>
         w.on = on
-        w.refreshes += 1
+        Wanted.look_now(mut w)
     })
 }
 
@@ -284,6 +299,7 @@ priv fn source_infos(
             limits: if row.last_limits is .None { .None } else { .Official }
             tokens: if row.last_tokens is .None { .None } else { .Local }
             error: "${row.error} ${row.token_error} ${odd_replies(row.odd)} ${if row.enabled { waits } else { "" }}".trim().clone()
+            token_error: "${row.token_error} ${odd_replies(row.odd)}".trim().clone()
             first: row.first_tokens, left: row.files_left, sealed: row.sealed
             has_key: row.agent()? == .OpenCode && wishes.go_key.is_some()
         })

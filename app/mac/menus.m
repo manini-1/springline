@@ -49,7 +49,7 @@
 }
 
 - (void)choose:(NSMenuItem *)item { HeadroomDo(item.tag); }
-- (void)refresh:(id)sender { HeadroomDo(HeadroomRefresh); }
+- (void)refresh:(id)sender { HeadroomDo(HeadroomRefreshHere()); }
 - (void)settings:(id)sender { HeadroomDo(HeadroomSettingsWindow); }
 - (void)side:(id)sender { HeadroomToggleSidebar(); }
 
@@ -76,7 +76,10 @@
         return !HeadroomYes(@"first");
     }
     if (i.action == @selector(side:)) i.title = HeadroomSidebarIsHidden() ? @"Show Sidebar" : @"Hide Sidebar";
-    if (i.action == @selector(refresh:)) return HeadroomCanRefresh();
+    if (i.action == @selector(refresh:)) {
+        i.title = HeadroomRefreshHere() == HeadroomRefreshTokens ? @"Refresh Tokens" : @"Refresh Limits";
+        return HeadroomCanRefresh(HeadroomRefreshHere());
+    }
     return YES;
 }
 
@@ -141,6 +144,8 @@ static void put(NSMenu *menu, NSArray<NSMenuItem *> *items) {
         }
         [m addItem:[self choice:@"Copy Limits" does:HeadroomCopy]];
     } else if (HeadroomIs(@"screen", @"tokens")) {
+        [m addItem:[self item:@"Refresh Tokens" action:@selector(refresh:) key:@""]];
+        [m addItem:NSMenuItem.separatorItem];
         for (NSMenuItem *i in self.groups.itemArray.copy) { [i.menu removeItem:i]; [m addItem:i]; }
         [m addItem:NSMenuItem.separatorItem];
         for (NSMenuItem *i in self.views) [m addItem:i];

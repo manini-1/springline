@@ -14,6 +14,7 @@ pub fn Ask.question(ask: Ask, now: i64, zone: headroom.Zone) -> Option<Question>
         .Settings => .Some(Question { path: "/v1/settings" })
         .Connect { id } => .Some(Question { path: "/v1/connect/$id" })
         .Refresh => .Some(Question { method: .Post, path: "/v1/refresh" })
+        .RefreshTokens => .Some(Question { method: .Post, path: "/v1/refresh/tokens" })
         .Save { settings } => .Some(Question {
             method: .Put, path: "/v1/settings", body: .Some(std.json.encode(settings))
         })
@@ -52,7 +53,7 @@ pub fn Ask.answered(ask: Ask, body: str) -> Option<News> fails { std.json.Bad } 
         .Save { settings } => .Some(.Settings { settings: settings.clone() })
         .Switch { .. } => .Some(.Changed)
         .Key { key } => .Some(.Said { text: if key == "" { "Key removed" } else { "Key saved in Keychain" } })
-        .Refresh | .Start | .Restart => .None
+        .Refresh | .RefreshTokens | .Start | .Restart => .None
     }
 }
 

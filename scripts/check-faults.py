@@ -25,6 +25,7 @@ class Case:
         self.claude.mkdir(parents=True)
         self.codex.mkdir(parents=True)
         self.srv = Server(self.home, free_port())
+        self.srv.count_by_itself()
 
     def on(self, *ids):
         for i in ids:

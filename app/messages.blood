@@ -39,6 +39,7 @@ pub enum Ask {
     Start
     Restart
     Refresh
+    RefreshTokens
     Connect { id: headroom.Agent }
 }
 
@@ -69,7 +70,9 @@ pub enum Msg {
     By { by: headroom.GroupBy }
     Cache
     Table
+    /// Asks the agents for their limits. The other one only reads their files on this Mac.
     Refresh
+    RefreshTokens
     PickGroup { key: str }
     Hover { column: Option<u64> }
     /// The arrow keys: the next column, or the one before.
@@ -83,6 +86,7 @@ pub enum Msg {
     AlertDry
     AlertNear
     AlertBack
+    CountByItself
     Level { level: i64 }
     Tray { tray: headroom.TrayChoice }
     Appearance { to: headroom.Appearance }

@@ -46,6 +46,9 @@ pub struct Now {
     pub setup: bool = true
     /// Every source is being asked, because someone pressed Refresh.
     pub asking: bool = false
+    /// The agents' files are being read, because someone wished it. And when that was last done, to the end.
+    pub counting: bool = false
+    pub counted_at: Option<i64> = .None
     /// Something about Headroom's own data that a person should know, in words.
     pub notice: str = ""
     pub plans: Vec<NowPlan> = []
@@ -105,6 +108,8 @@ pub struct SourceInfo {
     pub limits: Basis
     pub tokens: Basis
     pub error: str = ""
+    /// The part of `error` that is about its tokens.
+    pub token_error: str = ""
     /// The oldest reply that was found.
     pub first: Option<i64> = .None
     /// Older files that are still to be read.
@@ -171,6 +176,8 @@ pub struct Settings {
     pub appearance: Appearance = .Auto
     /// The name of a `Look`. As text, so that a name from a newer version is kept and does no harm.
     pub look: str = "classic"
+    /// New tokens are looked for every few seconds. Otherwise only at the start and when someone asks for it.
+    pub counts_by_itself: bool = false
     pub setup: bool = false
 }
 

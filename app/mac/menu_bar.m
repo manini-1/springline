@@ -144,7 +144,7 @@ static HeadroomTarget *g_target;
 - (void)quit:(id)sender { HeadroomHappened(HEADROOM_QUIT); }
 - (void)refresh:(id)sender { HeadroomDo(HeadroomRefresh); }
 - (void)settings:(id)sender { HeadroomDo(HeadroomSettingsWindow); }
-- (BOOL)validateMenuItem:(NSMenuItem *)item { return item.action != @selector(refresh:) || HeadroomCanRefresh(); }
+- (BOOL)validateMenuItem:(NSMenuItem *)item { return item.action != @selector(refresh:) || HeadroomCanRefresh(HeadroomRefresh); }
 - (void)quitEvent:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply {
     HeadroomHappened(HEADROOM_QUIT);
 }

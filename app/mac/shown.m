@@ -24,8 +24,13 @@ static NSString *line_of(HeadroomCommand command) {
 #undef HEADROOM_LINE
 }
 
-BOOL HeadroomCanRefresh(void) {
-    return HeadroomYes(@"up") && !HeadroomYes(@"asking") && !HeadroomYes(@"first");
+HeadroomCommand HeadroomRefreshHere(void) {
+    return HeadroomIs(@"screen", @"tokens") ? HeadroomRefreshTokens : HeadroomRefresh;
+}
+
+BOOL HeadroomCanRefresh(HeadroomCommand which) {
+    BOOL busy = which == HeadroomRefreshTokens ? HeadroomYes(@"counting") : HeadroomYes(@"asking");
+    return HeadroomYes(@"up") && !busy && !HeadroomYes(@"first");
 }
 
 BOOL HeadroomHolds(HeadroomCommand command) {

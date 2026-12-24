@@ -75,9 +75,11 @@ Tokens are counted from the agents' own files on this Mac. Antigravity's are SQL
 that nobody documents. `core/agents/antigravity_files.blood` says what is known about it, and a file that doesn't fit
 shows as an error in Sources. Its oldest conversations, in `.pb` files, are encrypted and can't be counted.
 
-The first run reads every file there is, and after that only what is new in them. Codex's files changed
-their form in late 2026. The older ones give a reply's tokens and the thread's total, and a fork repeats
-its parent's, so `core/agents/codex.blood` tells replies apart by those figures.
+The first run reads every file there is, and after that only what is new in them. That happens when
+Headroom starts and when you press Refresh on the Tokens page. In Settings you can have it look every 10
+seconds instead. Codex's files changed their form in late 2026. The older ones give a reply's tokens and
+the thread's total, and a fork repeats its parent's, so `core/agents/codex.blood` tells replies apart by
+those figures.
 
 ## Names and icons
 

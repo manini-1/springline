@@ -136,6 +136,8 @@ priv fn prepare(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> Vec<CursorRo
         let _ = sql.migrate(Store.migrations())?
         Store.set_aside()?
         read_switches(wanted)?
+        let settings = Store.settings()?
+        std.sync.Shared.with_mutex(wanted, { mut w => w.counts_by_itself = settings.counts_by_itself })
         Store.cursors()?
     } catch { e => fail Stop { text: "the data file couldn't be prepared: $e" } }
 }

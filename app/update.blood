@@ -102,6 +102,10 @@ priv fn State.set_asking(mut s: State, asking: bool) {
     if move std.mem.replace(mut s.now, .None) is .Some(now) { now.asking = asking; s.now = .Some(move now) }
 }
 
+priv fn State.set_counting(mut s: State, counting: bool) {
+    if move std.mem.replace(mut s.now, .None) is .Some(now) { now.counting = counting; s.now = .Some(move now) }
+}
+
 /// Puts back what was shown as done before the server refused it, and says why.
 priv fn State.undo(mut s: State, ask: Ask, why: str) {
     match ask {
@@ -114,6 +118,10 @@ priv fn State.undo(mut s: State, ask: Ask, why: str) {
         .Refresh => {
             s.set_asking(false)
             s.say("That didn't work: $why")
+        }
+        .RefreshTokens => {
+            s.set_counting(false)
+            s.say("The tokens weren't counted: $why")
         }
         _ => s.say("That didn't work: $why")
     }
@@ -139,6 +147,11 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             if s.now is .Some(now) { if now.asking { return } } else { return }
             s.set_asking(true)
             s.asks.push(.Refresh)
+        }
+        .RefreshTokens => {
+            if s.now is .Some(now) { if now.counting { return } } else { return }
+            s.set_counting(true)
+            s.asks.push(.RefreshTokens)
         }
         .PickGroup { key } => {
             s.picked = if s.picked == .Some(key.clone()) { .None } else { .Some(move key) }
@@ -180,6 +193,7 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .AlertDry => { s.settings.alert_dry = !s.settings.alert_dry; s.save() }
         .AlertNear => { s.settings.alert_near = !s.settings.alert_near; s.save() }
         .AlertBack => { s.settings.alert_back = !s.settings.alert_back; s.save() }
+        .CountByItself => { s.settings.counts_by_itself = !s.settings.counts_by_itself; s.save() }
         .Level { level } => {
             let to = std.num.clamp(level, headroom.LOWEST_LEVEL, headroom.HIGHEST_LEVEL)
             if to != s.settings.level { s.settings.level = to; s.save() }

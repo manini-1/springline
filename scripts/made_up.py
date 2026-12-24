@@ -199,6 +199,10 @@ class Server:
         r = subprocess.run([BINARY, *args], env=self.env, input=stdin, capture_output=True, timeout=15)
         return r.returncode, r.stdout.decode()
 
+    def count_by_itself(self, on=True):
+        """New tokens are looked for every ten seconds. Without this only at the start and on request."""
+        self.ask("PUT", "/v1/settings", {**self.ask("GET", "/v1/settings")[1], "counts_by_itself": on})
+
     def totals(self, by="agent", every=False):
         days = "from=0" if every else f"from={NOW - 86400 * 30}&bucket=day"
         _, u = self.ask("GET", f"/v1/usage?{days}&to={NOW + 3600}&by={by}")

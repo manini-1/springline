@@ -5,7 +5,7 @@ namespace headroom.app
 @derive(std.Json)
 priv struct Chrome {
     pub title: str, pub subtitle: str, pub screen: str
-    pub first: bool, pub up: bool, pub asking: bool, pub muted: bool
+    pub first: bool, pub up: bool, pub asking: bool, pub counting: bool, pub muted: bool
     /// Named like the commands that change them, so that `days 7` is ticked while `days` is 7. The mode is
     /// empty when the look has only one.
     pub mode: str, pub days: str, pub by: str, pub view: str, pub cache: str, pub appearance: str
@@ -37,11 +37,19 @@ pub fn State.subtitle(s: State) -> str {
             let at = latest ?? return ""
             "Updated ${headroom.ago_text(std.num.max(s.at - at, 0))}"
         }
-        .Tokens => match s.range {
-            .Today => "Today"
-            .Last7 => "Last 7 days"
-            .Last30 => "Last 30 days"
-            .All => "All of the history"
+        .Tokens => {
+            let period = match s.range {
+                .Today => "Today"
+                .Last7 => "Last 7 days"
+                .Last30 => "Last 30 days"
+                .All => "All of the history"
+            }
+            let now = s.now ?? return period
+            if now.counting { return "Counting new tokens…" }
+            // While Headroom counts by itself they are never older than a few seconds.
+            if s.settings.counts_by_itself { return period }
+            let at = now.counted_at ?? return period
+            "Updated ${headroom.ago_text(std.num.max(s.at - at, 0))}"
         }
         .Sources => "Where each number comes from"
     }
@@ -59,6 +67,7 @@ pub fn State.chrome(s: State) -> Chrome {
         subtitle: State.subtitle(s), first: s.is_first_start(), up: s.is_up(), muted: s.muted
         screen: match s.screen { .Limits => "limits", .Tokens => "tokens", .Sources => "sources" }
         asking: match s.now { .Some(now) => now.asking, .None => false }
+        counting: match s.now { .Some(now) => now.counting, .None => false }
         mode: if !has_two_ways(s.look()) { "" } else if s.shows_time { "last" } else { "used" }
         days: "${s.range.days() ?? 0}", by: s.by.id()
         view: if s.table { "table" } else { "chart" }, cache: if s.cache { "1" } else { "0" }
@@ -117,6 +126,7 @@ pub fn State.read(s: State, line: str) -> Option<Msg> {
         "view table" => if s.table { .None } else { .Some(.Table) }
         "cache" => .Some(.Cache)
         "refresh" => .Some(.Refresh)
+        "refresh-tokens" => .Some(.RefreshTokens)
         "copy" => .Some(.CopyAll)
         "settings" => .Some(.Settings)
         "appearance auto" => .Some(.Appearance { to: .Auto })
@@ -137,6 +147,7 @@ priv fn State.read_value(s: State, line: str) -> Option<Msg> {
         "dry" => if on == s.settings.alert_dry { .None } else { .Some(.AlertDry) }
         "near" => if on == s.settings.alert_near { .None } else { .Some(.AlertNear) }
         "back" => if on == s.settings.alert_back { .None } else { .Some(.AlertBack) }
+        "count" => if on == s.settings.counts_by_itself { .None } else { .Some(.CountByItself) }
         "level" => {
             let level = std.num.parse_i64(value) catch { _ => return .None }
             .Some(.Level { level })

@@ -64,3 +64,11 @@ test "an OpenCode reply that can't be read counts for good once it isn't read ag
     let old = T - 5 * headroom.HOUR
     assert next_position(before, [row(old), row(T)], [old, T]).strange == 3
 }
+
+test "the files are only looked at when that was wished, unless Headroom counts by itself" {
+    for later in [0i64, 10, 3_600, 90 * headroom.DAY, -headroom.DAY] {
+        assert !is_time_to_look(.Some(T), false, T + later)
+        assert is_time_to_look(.None, false, T + later)
+        assert is_time_to_look(.Some(T), true, T + later) == (later != 0)
+    }
+}

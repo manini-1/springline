@@ -277,12 +277,12 @@ def sample_day(pose, around=None):
         "at": clock.now, "offset": int(offset.total_seconds()), "open": "auto",
         "settings": {
             "alert_dry": True, "alert_near": True, "alert_back": True, "level": 80, "tray": "tight",
-            "appearance": "auto", "setup": started,
+            "appearance": "auto", "counts_by_itself": False, "setup": started,
         },
         "sources": sources(pose, clock),
         "now": {
             "at": clock.now, "setup": started, "asking": bool(pose.get("asking")),
-            "plans": plans(pose, clock),
+            "counting": False, "counted_at": clock.now - 3 * 3600, "plans": plans(pose, clock),
         },
         "usage": usage(pose, clock),
         **{key: value for key, value in pose.items() if key not in DAY_ONLY},

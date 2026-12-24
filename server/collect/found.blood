@@ -13,6 +13,8 @@ priv enum Found {
     Looked { source: headroom.Agent, look: Look }
     /// Everything was asked once, as someone wished.
     Asked
+    /// Every agent's files were read to the end. `wished` when someone waits for that.
+    Counted { at: i64, wished: bool }
 }
 
 /// What one look through an agent's files came to.
@@ -33,6 +35,11 @@ priv struct Wanted {
     pub go_key: Option<str> = .None
     /// Counts the times the files should be looked through at once: after a press or a switch.
     pub refreshes: u64 = 0
+    /// New replies are looked for all the time, not only then.
+    pub counts_by_itself: bool = false
+    /// Such a look isn't over yet, and when the last one was.
+    pub counting: bool = true
+    pub counted_at: Option<i64> = .None
     /// Counts the presses of the Refresh button, the only thing that makes `agy` run.
     pub presses: u64 = 0
     /// A press is being answered.
@@ -42,6 +49,9 @@ priv struct Wanted {
     /// Since when what was found can't be saved, and waits.
     pub unsaved_since: Option<i64> = .None
 }
+
+/// Has the agents' files looked through at once.
+pub fn Wanted.look_now(mut w: Wanted) { w.refreshes += 1; w.counting = true }
 
 /// A copy of what is wanted right now.
 priv fn current_wishes(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> Wanted {

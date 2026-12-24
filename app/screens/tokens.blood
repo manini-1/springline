@@ -20,11 +20,14 @@ priv const TOTALS_SHARE: [f32; 6] = [0.262, 0.14, 0.19, 0.1175, 0.1845, 0.106]
 /// What each number column needs for its heading to stay on one line.
 priv const TOTALS_LEAST: [f32; 6] = [0.0, 94.0, 100.0, 66.0, 100.0, 56.0]
 
-/// How far back the numbers go, and whether older ones are still being read.
+/// How far back the numbers go, whether older ones are still being read, and what couldn't be.
 priv fn history_note(s: State, usage: headroom.UsageReply) -> str {
     let out: Vec<str> = []
     let left: i64 = 0
     for source in s.sources { if source.enabled { left += source.left } }
+    for source in s.sources {
+        if source.enabled && source.token_error != "" { out.push(source.token_error.clone()) }
+    }
     if left > 0 { out.push("Still reading older files, so these numbers will grow.") }
     if s.range == .All {
         let from: Vec<str> = []
@@ -51,15 +54,14 @@ priv fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     for group in usage.groups { sum.add(group.sum) }
     let all = sum.total(s.cache)
     if order.is_empty() {
-        paragraph(
-            mut v, "none",
-            if s.count_on() == 0 {
-                "No sources are on. Turn one on in Sources to count its tokens."
-            } else {
-                "No tokens in this period."
-            },
-            BODY, SANS, pal.mute
-        )
+        let words = if s.count_on() == 0 {
+            "No sources are on. Turn one on in Sources to count its tokens."
+        } else if s.settings.counts_by_itself {
+            "No tokens in this period."
+        } else {
+            "No tokens in this period so far. Refresh counts the ones since the last time."
+        }
+        paragraph(mut v, "none", "$words ${history_note(s, usage)}".trim(), BODY, SANS, pal.mute)
         return
     }
     let input = sum.fresh + sum.cache_write + sum.cache_read

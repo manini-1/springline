@@ -88,8 +88,9 @@ priv fn watch_limits(
 /// How often the two loops look at what is wanted, so that a press or a switch works at once.
 priv const WISHES_EVERY: std.time.Duration = std.time.millis(500)
 
-/// In seconds: how often the agents' files are looked at, and how often every single one of them is. In between
-/// it's only the recent ones, see `find_logs`. The second is a little under a minute, because a look can be late.
+/// In seconds, for when Headroom counts by itself: how often the agents' files are looked at, and how often every
+/// single one of them is. In between it's only the recent ones, see `find_logs`. The second is a little under a
+/// minute, because a look can be late.
 priv const FILES_EVERY: i64 = 10
 priv const EVERYTHING_EVERY: i64 = 50
 
@@ -144,6 +145,12 @@ priv fn look_through(
     }
 }
 
+/// Whether the files should be looked at now: when that was wished or isn't finished, and otherwise only while
+/// Headroom counts by itself.
+priv fn is_time_to_look(looked_at: Option<i64>, by_itself: bool, now: i64) -> bool {
+    looked_at.is_none() || (by_itself && has_passed(FILES_EVERY, looked_at, now))
+}
+
 /// Reads replies from the agents' own files, until the server stops. Each agent gets a short turn,
 /// so that one with gigabytes of history never keeps the others waiting.
 priv fn watch_files(
@@ -153,17 +160,19 @@ priv fn watch_files(
     let progress = read_from(known)
     let looked_at: Option<i64> = .None
     let refreshes: u64 = 0
+    let wished = false
     while !out.is_closed() {
         let wishes = current_wishes(wanted)
         // Switching an agent counts as a refresh too, and clears what was stored about it.
         if wishes.refreshes != refreshes {
             refreshes = wishes.refreshes
+            wished = true
             looked_at = .None
             progress.folders_since = .None
             progress.told = Map.new()
         }
         let now = headroom.client.seconds_now()
-        if has_passed(FILES_EVERY, looked_at, now) {
+        if is_time_to_look(looked_at, wishes.counts_by_itself, now) {
             looked_at = .Some(now)
             if has_passed(EVERYTHING_EVERY, progress.folders_since, now) {
                 progress.folders_since = .Some(now)
@@ -179,6 +188,8 @@ priv fn watch_files(
                 let _ = out.send(.Looked { source: agent, look })
             }
             if looked_at.is_none() { continue }
+            let _ = out.send(.Counted { at: now, wished })
+            wished = false
         }
         std.tasks.sleep(WISHES_EVERY) catch { _ => return }
     }

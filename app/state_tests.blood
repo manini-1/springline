@@ -411,3 +411,21 @@ test "the figures wait to arrive until someone can see the window" {
     assert s.follow_page() && s.page_waits
     assert s.follow_page() && !s.page_waits
 }
+
+test "refreshing the tokens asks once until the server says it's done, and never for the limits" {
+    let s = State { server: .Up, screen: .Tokens, at: 20_000 }
+    s.hear(.Now { now: headroom.Now { at: 1, counted_at: .Some(20_000 - 3 * headroom.HOUR) } })
+    assert State.subtitle(s) == "Updated 3 hours ago"
+    told(mut s, .RefreshTokens)
+    told(mut s, .RefreshTokens)
+    assert s.asks.len() == 1 && s.asks[0] is .RefreshTokens
+    assert State.subtitle(s) == "Counting new tokens…"
+    s.hear(.Now { now: headroom.Now { at: 1, counted_at: .Some(20_000) } })
+    assert State.subtitle(s) == "Updated just now"
+    told(mut s, .RefreshTokens)
+    s.hear(.Refused { ask: .RefreshTokens, why: "the server isn't running" })
+    assert said(s) == "The tokens weren't counted: the server isn't running"
+    assert State.subtitle(s) == "Updated just now"
+    s.settings.counts_by_itself = true
+    assert State.subtitle(s) == "Last 7 days"
+}

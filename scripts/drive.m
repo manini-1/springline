@@ -5,7 +5,7 @@
 //   windows | item-menu (its right button's) | click X Y | down X Y | drag X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
 //   real-click [MS [eager]] (on the item, as macOS 27 tells of it) | control-press (on it)
 //   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | watch FOLDER MS (the window) | icon (where the item's is) | frames | alerts | size W H | tree | press LABEL | close [settings] | front | quit [MS] |
-//   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | notes |
+//   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | subtitle | notes |
 //   other-space | other-app | back [[white|black] pop|settings] | cover [off] | minimise | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still|
 //   no-apps [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
 #import <AppKit/AppKit.h>
@@ -573,6 +573,7 @@ static void act(NSArray<NSString *> *a) {
         [workspace postNotificationName:NSWorkspaceDidActivateApplicationNotification object:nil
                                userInfo:finder ? @{NSWorkspaceApplicationKey: finder} : @{}];
     }
+    if ([c isEqual:@"subtitle"]) fprintf(g_out, "%s\n", window(NO).subtitle.UTF8String);
     if ([c isEqual:@"title"]) fprintf(g_out, "%s\n", item().title.UTF8String);
     if ([c isEqual:@"lit"]) lit(item().window, a.count > 1 ? a[1] : nil);
     if ([c isEqual:@"film"]) film(a[1], a[2].intValue);
@@ -697,7 +698,10 @@ static void act(NSArray<NSString *> *a) {
     if ([c isEqual:@"use"]) {
         NSString *label = [[a subarrayWithRange:NSMakeRange(1, a.count - 1)] componentsJoinedByString:@" "];
         BOOL used = settings() && use(settings().contentView, label);
-        for (NSToolbarItem *i in window(NO).toolbar.items) used = used || (i.view && use(i.view, label));
+        for (NSToolbarItem *i in window(NO).toolbar.items) {
+            if (used) break;
+            used = i.view ? use(i.view, label) : i.enabled && [i.label isEqual:label] && [NSApp sendAction:i.action to:i.target from:i];
+        }
         if (!used) fprintf(g_out, "no control named %s\n", label.UTF8String);
     }
     if ([c isEqual:@"press"]) g_pressed = NO;
