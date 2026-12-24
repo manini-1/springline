@@ -6,7 +6,7 @@ priv fn opencode_db(p: Places) -> str { "${p.home}/.local/share/opencode/opencod
 /// The one call that leaves this Mac with a key. macOS's own curl makes it, because Blood's TLS is
 /// unaudited, and the key goes in through standard input so that it never shows in `ps`.
 pub fn ask_go(key: str, now: i64) -> headroom.Status needs { std.sys.Process } fails { Silent } {
-    for c in key.chars() { if c <= ' ' || c == '"' || c == '\\' { fail Silent { text: "That doesn't look like an OpenCode Go key" } } }
+    if !headroom.can_be_go_key(key) { fail Silent { text: "That doesn't look like an OpenCode Go key" } }
     let cmd = std.sys.command("/usr/bin/curl")
     cmd.args = ["--silent", "--max-time", "15", "--proto", "=https", "--write-out", "\n%{http_code}", "--config", "-"]
     cmd.timeout_ns = 20 * SECOND

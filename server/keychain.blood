@@ -14,14 +14,17 @@ priv fn security(args: Vec<str>) -> Option<str> needs { std.sys.Process } {
     if out.status is .Code(0) { .Some(out.stdout.trim()) } else { .None }
 }
 
-pub fn Keychain.go_key() -> str needs { std.sys.Process } { security(["find-generic-password", "-s", SERVICE.clone(), "-a", "headroom", "-w"]) ?? "" }
-
-pub fn Keychain.has_go_key() -> bool needs { std.sys.Process } { security(["find-generic-password", "-s", SERVICE.clone(), "-a", "headroom"]).is_some() }
+pub fn Keychain.go_key() -> str needs { std.sys.Process } {
+    security(["find-generic-password", "-s", SERVICE.clone(), "-a", "headroom", "-w"]) ?? ""
+}
 
 /// Saves the key, or removes it when it is empty.
 pub fn Keychain.put_go_key(key: str) -> bool needs { std.sys.Process } {
-    if key == "" { let _ = security(["delete-generic-password", "-s", SERVICE.clone(), "-a", "headroom"]); return true }
-    for c in key.chars() { if c <= ' ' || c == '"' || c == '\\' || c == '\'' { return false } }
+    if key == "" {
+        let _ = security(["delete-generic-password", "-s", SERVICE.clone(), "-a", "headroom"])
+        return true
+    }
+    if !headroom.can_be_go_key(key) { return false }
     // `security -i` takes the command on standard input, which keeps the key out of `ps`.
     let cmd = std.sys.command("/usr/bin/security")
     cmd.args = ["-i"]

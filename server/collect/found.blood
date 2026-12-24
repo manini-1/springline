@@ -23,6 +23,7 @@ pub struct Wanted {
     pub codex: bool = false
     pub go: bool = false
     pub agy: bool = false
+    /// From Keychain, which is read once, when the server starts.
     pub go_key: str = ""
     /// Counts the times someone asked for fresh figures.
     pub refreshes: u64 = 0

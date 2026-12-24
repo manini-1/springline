@@ -203,7 +203,7 @@ priv const UNSAVED: str = "What was read can't be saved right now, and waits. Is
 
 pub fn source_infos(places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> Vec<headroom.SourceInfo> needs { sql.Db, std.sys.Fs, std.sys.Process } fails { sql.Error } {
     let out: Vec<headroom.SourceInfo> = []
-    let unsaved = std.sync.Shared.with_mutex(wanted, { mut w => w.unsaved })
+    let (unsaved, has_key) = std.sync.Shared.with_mutex(wanted, { mut w => (w.unsaved, w.go_key != "") })
     for s in Store.sources()? {
         let last: Option<i64> = if s.last_limits is .None { s.last_tokens } else { .Some(std.num.max(s.last_limits ?? 0, s.last_tokens ?? 0)) }
         out.push(headroom.SourceInfo {
@@ -212,7 +212,7 @@ pub fn source_infos(places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wante
             // The limits come from the agent or its provider. Tokens are counted here, from the agent's files.
             limits: if s.last_limits is .None { .None } else { .Official }, tokens: if s.last_tokens is .None { .None } else { .Local }
             error: "${s.error} ${s.token_error} ${odd_replies(s.odd)} ${if unsaved && s.enabled { UNSAVED } else { "" }}".trim().clone(), first: s.first_tokens, left: s.files_left, sealed: s.sealed
-            has_key: s.agent()? == .OpenCode && Keychain.has_go_key()
+            has_key: s.agent()? == .OpenCode && has_key
         })
     }
     out
