@@ -29,7 +29,7 @@ pub fn draw_window(mut v: ui.View<Msg>, s: State) {
             }
             v.stack("page", ui.Box.fill()) { mut v =>
                 v.scroll(
-                    if s.first() {
+                    if s.is_first_start() {
                         "first"
                     } else {
                         match s.screen { .Limits => "limits", .Tokens => "tokens", .Sources => "sources" }
@@ -39,7 +39,7 @@ pub fn draw_window(mut v: ui.View<Msg>, s: State) {
                     v.col("view", ui.Box {
                         pad: ui.Insets { left: r.pad, top: TOP_BAR + 12.0, right: r.pad, bottom: 24.0 }
                     }) { mut v =>
-                        if s.first() { draw_welcome(mut v, s, l, r) } else {
+                        if s.is_first_start() { draw_welcome(mut v, s, l, r) } else {
                             match s.screen {
                                 .Limits => draw_limits(mut v, s, l, r)
                                 .Tokens => draw_tokens(mut v, s, l, r)
@@ -63,7 +63,7 @@ pub fn draw_window(mut v: ui.View<Msg>, s: State) {
                 v.decorative()
             }
         }
-        if s.toast != "" {
+        if s.toast is .Some(toast) {
             let over = v.style(ui.Style {
                 overlay: true, blocks_input: false, fade_enter: true, fade_exit: true
             })
@@ -78,7 +78,7 @@ pub fn draw_window(mut v: ui.View<Msg>, s: State) {
                 v.row("b", ui.Box {
                     style: st, w: .Hug, h: .Fixed(32.0), pad: ui.Insets.xy(16.0, 0.0), align: .Center
                 }) { mut v =>
-                    label(mut v, "t", s.toast, BODY, SANS, l.ink)
+                    label(mut v, "t", toast.text, BODY, SANS, l.ink)
                 }
             }
         }

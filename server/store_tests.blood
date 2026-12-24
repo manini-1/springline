@@ -286,7 +286,7 @@ test "a batch that can't be saved waits, and nothing newer overtakes it" {
         let _ = sql"ALTER TABLE gone RENAME TO usage_event".exec()?
         // Not at once: a try can wait for a lock while a window waits for its answer.
         assert !save_found(queue, wanted, mut held, soon)
-        held.again_at = 0
+        held.again_at = .None
         assert save_found(queue, wanted, mut held, soon)
         assert held.batch.is_none() && Store.cursors()?[0].offset == 20
         assert sql"SELECT count(*) FROM usage_event".scalar<i64>()? == 2

@@ -34,17 +34,18 @@ priv fn pose(p: Pose) -> headroom.app.State {
         at: p.at, zone: headroom.Zone.fixed(p.offset)
         system: headroom.app.System { dark: p.dark, contrast: p.contrast }
         settings: p.settings.clone(), sources: p.sources.clone(), now: p.now.clone()
-        last: p.last, range
+        shows_time: p.last, range
         open: match p.open { "auto" => .Tightest, "" => .Nothing, _ => .Limit { id: p.open.clone() } }
-        by: p.by, cache: p.cache, table: p.table, only: if p.only == "" {
+        by: p.by, cache: p.cache, table: p.table, picked: if p.only == "" {
             .None
         } else {
             .Some(p.only.clone())
         }
         hover: if p.hover < 0 { .None } else { .Some(p.hover.to_u64()) }
-        expand: headroom.Agent.from_id(p.expand), toast: p.toast.clone()
+        open_source: headroom.Agent.from_id(p.expand)
+        toast: if p.toast == "" { .None } else { .Some(headroom.app.Toast { text: p.toast.clone(), until: p.at + 3 }) }
         screen: match p.screen { "tokens" => .Tokens, "sources" => .Sources, _ => .Limits }
-        server: if p.down { .Down { since: p.at - 1_680, text: "" } } else { .Up }
+        server: if p.down { .Down { since: p.at - 1_680, why: .None } } else { .Up }
     }
     for id in headroom.AGENTS {
         let file = headroom.settings_file(id) ?? continue

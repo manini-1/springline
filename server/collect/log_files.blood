@@ -70,8 +70,8 @@ priv fn take_lines(
         let end = std.bytes.find_byte(buf, seen, buf.len(), '\n')
         if end == buf.len() { break }
         let line = buf[start..end]
-        match if source == .Claude { claude_line(line) } else { codex_line(mut codex, line) } {
-            .Reply { usage } => usages.push(usage.clone())
+        match move if source == .Claude { claude_line(line) } else { codex_line(mut codex, line) } {
+            .Reply { usage } => usages.push(usage)
             .Strange => strange += 1
             .Other => {}
         }
@@ -185,8 +185,8 @@ priv fn read_new_files(
         let log = fresh[i]
         if std.sys.Clock.now() >= until || out.is_closed() { return (fresh.len() - i).to_i64() }
         if log.path.ends_with(".zst") {
-            match read_packed(source, log, out) catch { _ => { gaps.couldnt_open(log.path); continue } } {
-                .Some(next) => { cursors.insert(log.path.clone(), next.clone()) }
+            match move (read_packed(source, log, out) catch { _ => { gaps.couldnt_open(log.path); continue } }) {
+                .Some(next) => { cursors.insert(log.path.clone(), next) }
                 .None => { gaps.damaged.insert(log.path.clone(), log.len) }
             }
             let _ = gaps.closed.remove(log.path)

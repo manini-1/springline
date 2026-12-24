@@ -124,8 +124,8 @@ test "no bytes stop the reader of Antigravity's files" (seed: u64) {
 }
 
 test "settings outside their choices are named" {
-    assert Settings {}.problem() == "" && Settings { level: 95 }.problem() == ""
-    assert Settings { level: -5 }.problem().starts_with("level") && Settings {
-        level: 100
-    }.problem().starts_with("level")
+    assert Settings {}.problem() is .None
+    assert Settings { level: 95 }.problem() is .None
+    assert Settings { level: -5 }.problem() == .Some("level goes from 50 to 95")
+    assert Settings { level: 100 }.problem() is .Some(_)
 }

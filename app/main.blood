@@ -1,7 +1,7 @@
 /// The Mac app: a window, a menu bar item and its popover, on top of the server.
 namespace headroom.app
 
-@derive(Copy, Eq) priv enum Win { Main, Pop }
+@derive(Copy, Eq) priv enum Win { Main, Panel }
 
 fn fonts() -> ui.app.FontSet {
     let set = ui.app.FontSet.new()
@@ -20,16 +20,16 @@ priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>, bell: i32) {
     sh.window_with(.Main, "Headroom", spec)
     sh.on_close(.Hide)
     // Only while it is open: with a second window, even a hidden one, Blood wakes 60 times a second.
-    if s.pop {
+    if s.panel_open {
         let size = ui.app.Size { w: PANEL_W, h: panel_height(s) }
-        sh.window_with(.Pop, "Headroom limits", ui.app.WindowSpec {
-            kind: .FloatingPanel { size, origin: .Some(s.pop_at) }, theme
+        sh.window_with(.Panel, "Headroom limits", ui.app.WindowSpec {
+            kind: .FloatingPanel { size, origin: .Some(s.panel_at) }, theme
         })
-        sh.on_close(.PopLeft)
+        sh.on_close(.PanelClosed)
     }
     sh.fd(bell, .Woke)
     sh.every("tick", std.time.seconds(10), .Tick)
-    if s.toast != "" { sh.every("toast", std.time.seconds(1), .Tick) }
+    if s.toast.is_some() { sh.every("toast", std.time.seconds(1), .Tick) }
     sh.every("poll", std.time.seconds(60), .Poll)
 }
 
@@ -54,7 +54,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
     let chrome = ""
     let shown = true
     let zoned = start
-    let left: u64 = 0
+    let panel_closed_at: Option<u64> = .None
     while r.next(
         mut s
         { s, mut sh => declare(s, mut sh, bell) }
@@ -63,18 +63,18 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
     ) {
         Mac.drain()
         Mac.dress()
-        if s.pop { Mac.dress_panel() }
+        if s.panel_open { Mac.dress_panel() }
         let changed = take_in(mut s, news)
         let (x, y): (f32, f32) = (0.0, 0.0)
         let events = Mac.events(mut x, mut y)
         if events & QUIT != 0 { r.request_quit(); continue }
-        if take_clicks(mut s, mut left, events, x, y) { changed = true }
+        if take_clicks(mut s, mut panel_closed_at, events, x, y) { changed = true }
 
         let at = headroom.client.seconds_now()
         let tick = at / 10 != s.at / 10
         if tick { changed = true }
         s.at = at
-        if s.toast != "" && at > s.toast_until { s.toast = ""; changed = true }
+        if s.toast is .Some(toast) { if at > toast.until { s.toast = .None; changed = true } }
         // The Mac can travel to another time zone while the app runs.
         if at - zoned > headroom.HOUR { s.zone = headroom.client.local_zone(at); zoned = at }
         if tick || s.errands.contains(.OpenSettings) {
@@ -91,7 +91,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         show_tray(s, mut tray)
         if changed { r.invalidate_all(); r.wake_now() }
     }
-    s.mine
+    s.started_server
 }
 
 /// Starts the threads that talk to the server, then the window.
@@ -101,8 +101,8 @@ fn start() needs { std.sys.Host, std.tasks.Tasks, http.Client, ui.WindowHost, Ma
     defer std.sync.Channel.release(move asks)
     let news = std.sync.Channel.new<News>(256)
     defer std.sync.Channel.release(move news)
-    let gate = std.sync.Mutex.new<bool>(false)
-    defer { let _ = std.sync.Mutex.into_inner<bool>(move gate) }
+    let gate = std.sync.Mutex.new(())
+    defer { let _ = std.sync.Mutex.into_inner(move gate) }
     scope {
         let answering = fork { answer_asks(site, asks, news, gate) }
         let listening = fork { follow_server(site, news, gate) }

@@ -103,14 +103,14 @@ priv fn totals_table(
             v.row("r", ui.Box { h: .Fixed(32.0), align: .Center }) { mut v =>
                 let st = v.style(l.ringed(ui.Style {
                     pad: ui.Insets.xy(10.0, 0.0), radius: 6.0
-                    bg: .Some(if s.only == .Some(r.key.clone()) { l.soft } else { l.card })
+                    bg: .Some(if s.picked == .Some(r.key.clone()) { l.soft } else { l.card })
                     pressed_bg: .Some(l.touch)
                 }))
                 v.row("k", ui.Box {
                     style: st, w: .Fixed(totals_width(0, w)), h: .Fixed(26.0), gap: 8.0, align: .Center
                 }) { mut v =>
-                    v.on_click(.Only { key: r.key.clone() })
-                    v.describe(if s.only == .Some(r.key.clone()) { ui.SELECTED } else { 0 }, "")
+                    v.on_click(.PickGroup { key: r.key.clone() })
+                    v.describe(if s.picked == .Some(r.key.clone()) { ui.SELECTED } else { 0 }, "")
                     colour_dot(mut v, s.tint(l, r.key))
                     paragraph(mut v, "n", group_name(s.by, r.key), BODY, SANS, l.ink)
                 }

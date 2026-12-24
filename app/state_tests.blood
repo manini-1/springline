@@ -21,7 +21,7 @@ test "a setting that wasn't saved goes back, and says why" {
     s.hear(.Settings { settings: headroom.Settings { level: 80, setup: true } })
     assert s.settings.level == 60
     s.hear(.Refused { ask: .Save { settings: s.settings.clone() }, why: "the disk is full" })
-    assert s.settings.level == 80 && s.toast == "That setting wasn't saved: the disk is full"
+    assert s.settings.level == 80 && said(s) == "That setting wasn't saved: the disk is full"
     told(mut s, .Level { level: 65 })
     s.hear(.Settings { settings: s.settings.clone() })
     // Saved, so another window's change shows here from now on.
@@ -38,7 +38,7 @@ test "a source that wasn't switched shows its true state again" {
     told(mut s, .Switch { id: .Codex, on: false })
     assert !s.sources[0].enabled
     s.hear(.Refused { ask: .Switch { id: .Codex, on: false }, why: "the server isn't running" })
-    assert s.sources[0].enabled && s.toast == "That source is still on: the server isn't running"
+    assert s.sources[0].enabled && said(s) == "That source is still on: the server isn't running"
 }
 
 test "a Refresh that failed can be pressed again" {
@@ -53,18 +53,18 @@ test "a Refresh that failed can be pressed again" {
 test "a restart isn't shown as a stop, but a failed start is" {
     let s = State { at: 100 }
     told(mut s, .Restart)
-    s.hear(.Down { text: "" })
+    s.hear(.Down { why: .None })
     assert s.server is .Starting
-    s.hear(.Down { text: "It didn't start." })
-    assert s.server == .Down { since: 100, text: "It didn't start." }
+    s.hear(.Down { why: .Some("It didn't start.") })
+    assert s.server == .Down { since: 100, why: .Some("It didn't start.") }
 }
 
 test "a stop keeps the time it was first noticed" {
     let s = State { at: 100, server: .Up }
-    s.hear(.Down { text: "" })
+    s.hear(.Down { why: .None })
     s.at = 200
-    s.hear(.Down { text: "" })
-    assert s.server == .Down { since: 100, text: "" }
+    s.hear(.Down { why: .None })
+    assert s.server == .Down { since: 100, why: .None }
 }
 
 test "an answer to an older question is dropped" {
@@ -81,7 +81,7 @@ test "an answer to an older question is dropped" {
 
 test "the first run turns on only what was picked" {
     let s = State {}
-    told(mut s, .Pick { i: 1 })
+    told(mut s, .Choose { id: .Codex, on: false })
     told(mut s, .Begin)
     let on = ""
     for a in s.asks { if a is .Switch { id, on: true } { on = "$on ${id.id()}" } }
@@ -102,19 +102,19 @@ test "an agent that isn't on this Mac isn't picked" {
             }
         ]
     })
-    let picked = ""
-    for p in s.picks { picked = "$picked$p " }
-    assert picked == "true true true false "
+    assert s.unticked.items_view() == [.Antigravity]
 }
+
+priv fn said(s: State) -> str { match s.toast { .Some(toast) => toast.text.clone(), .None => "" } }
 
 test "opening an agent asks for its lines, except OpenCode, which has none" {
     let s = State {}
-    told(mut s, .Expand { id: .Claude })
+    told(mut s, .OpenSource { id: .Claude })
     assert s.asks.len() == 1 && s.asks[0] is .Connect { id: .Claude }
     s.asks.clear()
-    told(mut s, .Expand { id: .Claude })
-    assert s.expand is .None
-    told(mut s, .Expand { id: .OpenCode })
+    told(mut s, .OpenSource { id: .Claude })
+    assert s.open_source is .None
+    told(mut s, .OpenSource { id: .OpenCode })
     assert s.asks.is_empty()
 }
 
@@ -129,7 +129,7 @@ test "the alert level stays between 50 and 95" {
 test "a message goes away after a few seconds" {
     let s = State { at: 10 }
     s.hear(.Said { text: "Key saved in Keychain" })
-    assert s.toast == "Key saved in Keychain" && s.toast_until == 13
+    assert s.toast == .Some(Toast { text: "Key saved in Keychain", until: 13 })
 }
 
 test "Refresh asks once until the server says it's done" {
@@ -176,7 +176,7 @@ test "what the toolbar and the menus send is understood" {
     told(mut s, s.read("days 0") ?? .Woke)
     told(mut s, s.read("by model") ?? .Woke)
     told(mut s, s.read("mode last") ?? .Woke)
-    assert s.range == .All && s.by == .Model && s.last
+    assert s.range == .All && s.by == .Model && s.shows_time
     told(mut s, s.read("level 70") ?? .Woke)
     assert s.settings.level == 70
     assert s.read(
@@ -209,10 +209,10 @@ test "rows slide only while one opens, and never with Reduce Motion" {
 }
 
 test "a row of the menu bar panel opens that limit in the window" {
-    let s = State { shown: false, pop: true, screen: .Tokens }
+    let s = State { shown: false, panel_open: true, screen: .Tokens }
     let cmds = ui.Cmds.new<Msg>()
     State.on(mut s, .ShowLimit { id: "codex..weekly" }, mut cmds)
-    assert s.shown && !s.pop && s.screen is .Limits && s.opened() == .Some("codex..weekly")
+    assert s.shown && !s.panel_open && s.screen is .Limits && s.opened() == .Some("codex..weekly")
 }
 
 test "the arrow keys start at the newest column and stop at both ends" {
@@ -264,7 +264,7 @@ test "the toolbar and the menus are told what the window shows" {
     s.table = true
     let t = s.chrome()
     assert t.title == "Tokens" && t.subtitle == "All of the history" && t.days == "0" && t.by == "project" && t.view == "table"
-    s.server = .Down { text: "", since: 0 }
+    s.server = .Down { since: 0, why: .None }
     assert s.chrome().subtitle == "Server stopped" && s.chrome().light == "down"
     // Every line that the app hands out is one that it understands.
     for choice in TRAY_CHOICES { assert s.read("tray ${choice.0}") is .Some(_) }

@@ -153,11 +153,18 @@ pub struct Settings {
     pub setup: bool = false
 }
 
-/// What is wrong with some settings, or nothing. `level` is where the settings window's own control
-/// ends.
-pub fn Settings.problem(s: Settings) -> str {
-    if s.level < 50 || s.level > 95 { return "level goes from 50 to 95" }
-    ""
+/// How full a limit can be asked to be before an alert, in percent. The settings window's own control
+/// ends at the same two.
+pub const LOWEST_LEVEL: i64 = 50
+pub const HIGHEST_LEVEL: i64 = 95
+
+/// What is wrong with some settings, if anything is.
+pub fn Settings.problem(s: Settings) -> Option<str> {
+    if s.level < LOWEST_LEVEL || s.level > HIGHEST_LEVEL {
+        .Some("level goes from $LOWEST_LEVEL to $HIGHEST_LEVEL")
+    } else {
+        .None
+    }
 }
 
 /// What to add to an agent's settings so that it reports to Headroom.

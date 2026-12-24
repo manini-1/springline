@@ -89,7 +89,9 @@ priv fn dark_look() -> Look {
     }
 }
 
-/// Chart colour `i`. Past the fifth everything is grey, which only `Other` uses.
+/// How many colours a chart has for its groups. The rest is added up as `Other`, which is grey.
+priv const CHART_COLOURS: u64 = 5
+
 pub fn Look.tint(l: Look, i: u64) -> ui.Color {
     match i { 0 => l.a1, 1 => l.a2, 2 => l.a4, 3 => l.a3, 4 => l.a5, _ => l.gone }
 }

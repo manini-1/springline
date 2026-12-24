@@ -31,19 +31,22 @@ priv fn stop_server(s: headroom.client.Site) needs { http.Client, std.sys.Fs, st
     for _ in 0..30u64 { if !server_answers(s) { return }; std.sys.Clock.sleep(std.time.millis(100)) }
 }
 
-/// Starts the server unless it runs, and waits until it answers. `gate` keeps the two threads from
-/// doing so at once. The reason it didn't is the last line it wrote.
-priv fn ensure_server(s: headroom.client.Site, news: std.sync.Channel<News>) -> str
-    needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } {
-    if server_answers(s) { return "" }
+/// Why the server didn't start, in words for the window.
+priv struct NotStarted { why: str }
+
+/// Starts the server unless it runs, and waits until it answers. The reason it didn't is the last
+/// line it wrote.
+priv fn ensure_server(s: headroom.client.Site, news: std.sync.Channel<News>)
+    needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } fails { NotStarted } {
+    if server_answers(s) { return }
     start_server(s)
     for _ in 0..60u64 {
-        if server_answers(s) { send_news(news, .Mine); return "" }
+        if server_answers(s) { send_news(news, .ServerStarted); return }
         std.sys.Clock.sleep(std.time.millis(100))
     }
     let log = (std.sys.Fs.read_text("${s.dir}/server.log") ?? "").trim()
     let why = ""
     for l in log.split("\n") { why = l.clone() }
     if why.starts_with("headroom: ") { why = why[10..].clone() }
-    if why == "" { "It didn't start." } else { "It didn't start: $why." }
+    fail NotStarted { why: if why == "" { "It didn't start." } else { "It didn't start: $why." } }
 }

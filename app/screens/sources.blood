@@ -16,7 +16,7 @@ priv fn source_about(id: headroom.Agent) -> str {
 
 priv fn source_state(s: State, x: headroom.SourceInfo) -> str {
     if !x.enabled { return if x.found { "Off" } else { "Not found on this Mac" } }
-    if !s.up() { return "Server stopped" }
+    if !s.is_up() { return "Server stopped" }
     if x.error != "" { return "Needs a look" }
     if x.left > 0 { return "Reading older files" }
     let at = x.last_seen ?? return "Nothing yet"
@@ -133,10 +133,10 @@ priv fn draw_sources(mut v: ui.View<Msg>, s: State, l: Look, r: Room) {
                     pad: ui.Insets.xy(12.0, 0.0)
                 }))
                 v.row("b", ui.Box { style: st, h: .Fixed(54.0), gap: 12.0, align: .Center }) { mut v =>
-                    v.on_click(.Expand { id: x.id })
-                    v.describe(if s.expand == .Some(x.id) { ui.EXPANDED } else { 0 }, "")
+                    v.on_click(.OpenSource { id: x.id })
+                    v.describe(if s.open_source == .Some(x.id) { ui.EXPANDED } else { 0 }, "")
                     symbol(
-                        mut v, "c", if s.expand == .Some(x.id) { "chevron.down" } else { "chevron.right" },
+                        mut v, "c", if s.open_source == .Some(x.id) { "chevron.down" } else { "chevron.right" },
                         10.0, 10.0, 12.0, l.mute, 2
                     )
                     v.col("n", ui.Box { min_w: (r.w - 130.0) * 0.4, gap: 2.0 }) { mut v =>
@@ -153,7 +153,7 @@ priv fn draw_sources(mut v: ui.View<Msg>, s: State, l: Look, r: Room) {
                     id: x.id, on: !x.enabled
                 })
             }
-            if s.expand == .Some(x.id) { source_details(mut v, s, l, x) }
+            if s.open_source == .Some(x.id) { source_details(mut v, s, l, x) }
         }
     }
     v.end(move g)

@@ -7,47 +7,48 @@ priv const TICK_MS: u64 = 250
 /// window's questions wait behind it, and after five seconds they take the server for gone.
 priv const LOCK_WAIT_MS: u64 = 250
 
+/// How long saving may go on before the window's questions get their turn again.
+priv const SAVE_FOR: u64 = 60_000_000
+
+/// In seconds: how often alerts are looked for, and old readings cleared.
+priv const ALERTS_EVERY: i64 = 25
+priv const PRUNE_EVERY: i64 = headroom.DAY
+
 /// Takes in what the collector found, then looks for alerts about twice a minute.
 priv layer Ticks(
     found: view std.sync.Channel<Found>, held: view std.sync.Shared<std.sync.Mutex<Waiting>>,
     wanted: view std.sync.Shared<std.sync.Mutex<Wanted>>
 ): http.Ticker needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Stdio } {
-    let last: std.cell.Cell<u64> = std.cell.Cell.new(0u64)
-    let day: std.cell.Cell<u64> = std.cell.Cell.new(0u64)
-    fn on_tick(now_ms: u64) -> http.TickAction {
-        // For a moment only, so that a long first import never holds up a window's question.
-        let until = std.sys.Clock.now() + 60_000_000
-        let now = std.sync.Shared.with_mutex(held, { mut h => std.mem.replace(mut h, Waiting {}) })
-        let news = save_found(found, wanted, mut now, until)
-        let waits = now.batch.is_some()
-        std.sync.Shared.with_mutex(held, { mut h => { h = now.clone() } })
+    let alerted_at: std.cell.Cell<Option<i64>> = std.cell.Cell.new(Option<i64>.None)
+    let pruned_at: std.cell.Cell<Option<i64>> = std.cell.Cell.new(Option<i64>.None)
+    fn on_tick(_now_ms: u64) -> http.TickAction {
+        let now = headroom.client.seconds_now()
+        // Saving can't happen inside the lock, so what waits is taken out and put back.
+        let waiting = Waiting {}
+        std.sync.Shared.with_mutex(held, { mut h => std.mem.swap(mut h, mut waiting) })
+        let news = save_found(found, wanted, mut waiting, std.sys.Clock.now() + SAVE_FOR)
+        let waits = waiting.batch.is_some()
+        std.sync.Shared.with_mutex(held, { mut h => std.mem.swap(mut h, mut waiting) })
         let turned = std.sync.Shared.with_mutex(wanted, { mut w =>
             let waited = w.unsaved_since.is_some()
-            if waits != waited {
-                w.unsaved_since = if waits { .Some(headroom.client.seconds_now()) } else { .None }
-            }
+            if waits != waited { w.unsaved_since = if waits { .Some(now) } else { .None } }
             waits != waited
         })
         if news || turned { tell_windows() }
-        if now_ms - last.get() >= 25_000 {
-            last.set(now_ms)
-            alert_now() catch { e => std.sys.Stdio.eprintln("headroom: alerts weren't checked: $e") }
+        if has_passed(ALERTS_EVERY, alerted_at.get(), now) {
+            alerted_at.set(.Some(now))
+            alert_now(now) catch { e => std.sys.Stdio.eprintln("headroom: alerts weren't checked: $e") }
         }
-        if day.get() == 0 || now_ms - day.get() >= 86_400_000 {
-            day.set(now_ms)
-            Store.prune(std.time.wall_ns() / 1_000_000_000) catch {
-                e => std.sys.Stdio.eprintln("headroom: old readings weren't cleared: $e")
-            }
+        if has_passed(PRUNE_EVERY, pruned_at.get(), now) {
+            pruned_at.set(.Some(now))
+            Store.prune(now) catch { e => std.sys.Stdio.eprintln("headroom: old readings weren't cleared: $e") }
         }
-        let stop = false
-        std.sync.Shared.with_mutex(wanted, { mut w => stop = w.stop })
-        if stop { .Stop } else { .Continue }
+        if current_wishes(wanted).stop { .Stop } else { .Continue }
     }
 }
 
-priv fn alert_now() needs { sql.Db, http.SseHub, std.sys.Clock } fails { sql.Error } {
+priv fn alert_now(now: i64) needs { sql.Db, http.SseHub, std.sys.Clock } fails { sql.Error } {
     if http.SseHub.subscriber_count("live") == 0 { return }
-    let now = std.time.wall_ns() / 1_000_000_000
     let n = Store.now(now)?
     for a in due_alerts(n, Store.settings()?, headroom.client.local_zone(now))? {
         let _ = http.SseHub.publish("live", http.SseFrame { event: "alert", data: std.json.encode(a) })

@@ -37,7 +37,7 @@ priv fn hear_claude(mut child: std.sys.IoChild, now: i64) -> headroom.Status fai
         let told = claude_answer(line, now) catch {
             _ => fail Silent { text: "Claude Code's answer wasn't understood" }
         }
-        if told is .Some(s) { return s.clone() }
+        if move told is .Some(status) { return status }
     }
 }
 
@@ -57,7 +57,8 @@ priv fn claude_dirs(places: Places) -> Vec<str> { ["${places.home}/.claude/proje
 /// The word search first: parsing every tool result in gigabytes of history would take minutes.
 priv fn claude_line(line: [u8]) -> Line {
     if !line.starts_with("{") || !has(line, "\"assistant\"") { return .Other }
-    match headroom.parse_claude_line(line) catch { _ => return .Strange } {
-        .Some(usage) => .Reply { usage: usage.clone() }, .None => .Other
+    match move (headroom.parse_claude_line(line) catch { _ => return .Strange }) {
+        .Some(usage) => .Reply { usage }
+        .None => .Other
     }
 }

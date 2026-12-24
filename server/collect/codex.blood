@@ -21,15 +21,13 @@ priv fn ask_codex(p: Places, now: i64) -> headroom.Status
     loop {
         let line = next_line(mut child, mut printed, "Codex")?
         // A line in another form isn't the answer.
-        match codex_answer(line, now) catch {
+        let told: Option<headroom.Status> = codex_answer(line, now) catch {
             std.json.Bad { .. } => .None
             Silent { text } => fail Silent { text }
-        } {
-            .Some(told) => {
-                if told.is_empty() { fail Silent { text: "Codex gave no limits" } }
-                return told.clone()
-            }
-            .None => {}
+        }
+        if move told is .Some(status) {
+            if status.is_empty() { fail Silent { text: "Codex gave no limits" } }
+            return status
         }
     }
 }
@@ -55,7 +53,8 @@ priv fn codex_line(mut f: headroom.CodexFile, line: [u8]) -> Line {
     if !line.starts_with("{") { return .Other }
     let counts = has(head, "token_usage_record") || has(head, "token_count")
     if !counts && !has(head, "session_meta") && !has(head, "turn_context") { return .Other }
-    match f.line(line) catch { _ => return if counts { .Strange } else { .Other } } {
-        .Some(usage) => .Reply { usage: usage.clone() }, .None => .Other
+    match move (f.line(line) catch { _ => return if counts { .Strange } else { .Other } }) {
+        .Some(usage) => .Reply { usage }
+        .None => .Other
     }
 }

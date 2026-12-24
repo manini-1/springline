@@ -25,7 +25,7 @@ pub fn Range.days(r: Range) -> Option<i64> {
     Notify { alert: headroom.Alert }
 }
 
-@derive(Eq) priv enum Server { Starting, Up, Down { since: i64, text: str } }
+@derive(Eq) priv enum Server { Starting, Up, Down { since: i64, why: Option<str> } }
 
 /// Something for the server, or for the thread that talks to it.
 pub enum Ask {
@@ -45,7 +45,8 @@ pub enum Ask {
 /// What came back.
 priv enum News {
     Up
-    Down { text: str }
+    /// The connection is gone, with why when the app knows.
+    Down { why: Option<str> }
     Changed
     Now { now: headroom.Now }
     Usage { range: Range, by: headroom.GroupBy, usage: headroom.UsageReply }
@@ -58,27 +59,29 @@ priv enum News {
     /// This wasn't done, and why.
     Refused { ask: Ask, why: str }
     /// This app started the server, so it also ends it.
-    Mine
+    ServerStarted
 }
 
 pub enum Msg {
     Go { screen: Screen }
-    Mode { last: bool }
+    /// The meters show the time that is left, or else the use.
+    ShowTime { on: bool }
     Open { id: str }
     Days { range: Range }
     By { by: headroom.GroupBy }
     Cache
     Table
     Refresh
-    Only { key: str }
+    PickGroup { key: str }
     Hover { column: Option<u64> }
     /// The arrow keys: the next column, or the one before.
     Step { back: bool }
-    Expand { id: headroom.Agent }
+    OpenSource { id: headroom.Agent }
     /// A row has finished opening or closing.
     Slid
     Switch { id: headroom.Agent, on: bool }
-    Pick { i: u64 }
+    /// Ticks an agent on the first start's page, or takes the tick away.
+    Choose { id: headroom.Agent, on: bool }
     Begin
     Copy { id: headroom.Agent }
     AlertDry
@@ -99,7 +102,7 @@ pub enum Msg {
     Woke
     Tick
     Poll
-    PopLeft
+    PanelClosed
     AllowAlerts
     /// Opens the settings window, which is the system's own.
     Settings

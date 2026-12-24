@@ -23,7 +23,7 @@ pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
         let (head, _) = now.say(s.zone)
         v.col("head", ui.Box { h: .Fixed(38.0), justify: .Center }) { mut v =>
             paragraph(
-                mut v, "h", if s.first() { "Nothing is being read yet." } else { head }, 14.0, SEMIBOLD,
+                mut v, "h", if s.is_first_start() { "Nothing is being read yet." } else { head }, 14.0, SEMIBOLD,
                 l.ink
             )
         }
@@ -73,7 +73,7 @@ pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
         v.row("do", ui.Box { gap: 4.0, align: .Center }) { mut v =>
             button(mut v, l, "open", "Open Headroom", false, .Show, true)
             v.space()
-            if s.up() && !now.plans.is_empty() {
+            if s.is_up() && !now.plans.is_empty() {
                 tool_button(
                     mut v, l, "again", "arrow.clockwise",
                     if now.asking { "Asking every source" } else { "Refresh limits" }, .Refresh
@@ -82,5 +82,5 @@ pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
             tool_button(mut v, l, "set", "gearshape", "Settings", .Settings)
         }
     }
-    v.key(ui.KeyIn.Escape, ui.Mods {}, .PopLeft)
+    v.key(ui.KeyIn.Escape, ui.Mods {}, .PanelClosed)
 }

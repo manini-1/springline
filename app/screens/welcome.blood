@@ -49,7 +49,7 @@ priv fn draw_welcome(mut v: ui.View<Msg>, s: State, l: Look, r: Room) {
                                 SMALL, SANS, l.mute
                             )
                         }
-                        toggle(mut v, l, "s", agent.name(), s.picks[i], .Pick { i })
+                        toggle(mut v, l, "s", agent.name(), !s.unticked.contains(agent), .Choose { id: agent, on: s.unticked.contains(agent) })
                     }
                 }
             }

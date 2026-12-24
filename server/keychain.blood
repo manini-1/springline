@@ -9,7 +9,7 @@ priv const SERVICE: str = "headroom.opencode-go"
 priv fn security(args: Vec<str>) -> Option<str> needs { std.sys.Process } {
     let cmd = std.sys.command("/usr/bin/security")
     cmd.args = args.clone()
-    cmd.timeout_ns = 10_000_000_000
+    cmd.timeout_ns = 10 * SECOND
     let out = std.sys.Process.run_status(cmd) ?? return .None
     if out.status is .Code(0) { .Some(out.stdout.trim()) } else { .None }
 }
@@ -28,7 +28,7 @@ pub fn Keychain.put_go_key(key: Option<str>) -> bool needs { std.sys.Process } {
     // `security -i` takes the command on standard input, which keeps the key out of `ps`.
     let cmd = std.sys.command("/usr/bin/security")
     cmd.args = ["-i"]
-    cmd.timeout_ns = 10_000_000_000
+    cmd.timeout_ns = 10 * SECOND
     let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch { _ => return false }
     let _ = try child.write_all("add-generic-password -U -s ${SERVICE} -a headroom -w \"$key\"\n")
     child.close_stdin()

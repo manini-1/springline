@@ -20,15 +20,16 @@ priv const TRAY_CHOICES: [(str, str); 5] = [
 
 /// The small line under the title.
 pub fn State.subtitle(s: State) -> str {
-    if s.first() { return "" }
-    if !s.up() { return "Server stopped" }
+    if s.is_first_start() { return "" }
+    if !s.is_up() { return "Server stopped" }
     match s.screen {
         .Limits => {
             let n = s.now ?? return ""
             if n.asking { return "Asking every source…" }
-            let at: i64 = 0
-            for p in n.plans { at = std.num.max(at, p.read_at ?? 0) }
-            if at == 0 { "" } else { "Updated ${headroom.ago_text(std.num.max(s.at - at, 0))}" }
+            let latest: Option<i64> = .None
+            for p in n.plans { if p.read_at is .Some(at) { latest = .Some(std.num.max(latest ?? at, at)) } }
+            let at = latest ?? return ""
+            "Updated ${headroom.ago_text(std.num.max(s.at - at, 0))}"
         }
         .Tokens => match s.range {
             .Today => "Today"
@@ -44,30 +45,26 @@ pub fn State.chrome(s: State) -> Chrome {
     let trays: Vec<Vec<str>> = []
     for t in TRAY_CHOICES { trays.push([t.0.clone(), t.1.clone()]) }
     Chrome {
-        title: if s.first() {
+        title: if s.is_first_start() {
             "Welcome"
         } else {
             match s.screen { .Limits => "Limits", .Tokens => "Tokens", .Sources => "Sources" }
         }
-        subtitle: State.subtitle(s), first: s.first(), up: s.up(), muted: s.muted
+        subtitle: State.subtitle(s), first: s.is_first_start(), up: s.is_up(), muted: s.muted
         screen: match s.screen { .Limits => "limits", .Tokens => "tokens", .Sources => "sources" }
         asking: match s.now { .Some(n) => n.asking, .None => false }
-        mode: if s.last { "last" } else { "used" }, days: "${s.range.days() ?? 0}", by: s.by.id()
+        mode: if s.shows_time { "last" } else { "used" }, days: "${s.range.days() ?? 0}", by: s.by.id()
         view: if s.table { "table" } else { "chart" }, cache: if s.cache { "1" } else { "0" }
         appearance: match s.settings.appearance { .Auto => "auto", .Light => "light", .Dark => "dark" }
         status: match s.server {
-            .Up => if s.first() {
+            .Up => if s.is_first_start() {
                 "Waiting for a source"
             } else {
                 let n = s.count_on()
                 if n == 1 { "Reading 1 source" } else { "Reading $n sources" }
             }
             .Starting => "Server starting"
-            .Down { since, .. } => if since > 0 {
-                "Stopped since ${headroom.time_text(s.zone, since)}"
-            } else {
-                "Server stopped"
-            }
+            .Down { since, .. } => "Stopped since ${headroom.time_text(s.zone, since)}"
         }
         light: match s.server { .Up => "up", .Starting => "starting", .Down { .. } => "down" }
         server: match s.server {
@@ -87,8 +84,8 @@ pub fn State.read(s: State, line: str) -> Option<Msg> {
         "screen limits" => .Some(.Go { screen: .Limits })
         "screen tokens" => .Some(.Go { screen: .Tokens })
         "screen sources" => .Some(.Go { screen: .Sources })
-        "mode used" => .Some(.Mode { last: false })
-        "mode last" => .Some(.Mode { last: true })
+        "mode used" => .Some(.ShowTime { on: false })
+        "mode last" => .Some(.ShowTime { on: true })
         "days 1" => .Some(.Days { range: .Today })
         "days 7" => .Some(.Days { range: .Last7 })
         "days 30" => .Some(.Days { range: .Last30 })
@@ -105,7 +102,7 @@ pub fn State.read(s: State, line: str) -> Option<Msg> {
         "appearance auto" => .Some(.Appearance { to: .Auto })
         "appearance light" => .Some(.Appearance { to: .Light })
         "appearance dark" => .Some(.Appearance { to: .Dark })
-        "restart" => .Some(if s.up() { .Restart } else { .Start })
+        "restart" => .Some(if s.is_up() { .Restart } else { .Start })
         "notes" => .Some(.AllowAlerts)
         _ => s.read_value(line)
     }

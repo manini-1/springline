@@ -16,7 +16,11 @@ pub struct System {
     pub side: f32 = 200.0
 }
 
+/// A message at the bottom of the window, and the time it goes away.
+@derive(Eq) pub struct Toast { pub text: str, pub until: i64 }
+
 pub struct State {
+    /// The time that the screens go by, in seconds.
     pub at: i64 = 0
     pub zone: headroom.Zone = headroom.Zone.fixed(0)
     pub system: System = System {}
@@ -26,14 +30,14 @@ pub struct State {
     pub sources: Vec<headroom.SourceInfo> = []
     pub settings: headroom.Settings = headroom.Settings { setup: true }
     /// The settings as the server has them. They differ while a change is on its way.
-    pub kept: headroom.Settings = headroom.Settings { setup: true }
+    pub saved: headroom.Settings = headroom.Settings { setup: true }
     /// The setup lines of the agents opened so far.
     pub lines: Vec<headroom.Lines> = []
     pub address: str = "127.0.0.1:4777"
     pub data_file: str = "~/.headroom/headroom.db"
 
     /// The meters show time instead of use.
-    pub last: bool = false
+    pub shows_time: bool = false
     pub open: Opened = .Tightest
 
     pub range: Range = .Last7
@@ -41,39 +45,38 @@ pub struct State {
     pub cache: bool = false
     pub table: bool = false
     /// The one group that someone picked out in the chart.
-    pub only: Option<str> = .None
+    pub picked: Option<str> = .None
     /// The column under the pointer, or the one that the arrow keys are on.
     pub hover: Option<u64> = .None
     pub usage: Option<headroom.UsageReply> = .None
     /// Which chart colour each group has. A group keeps its colour while it is on screen.
-    pub tints: Vec<str> = []
+    pub group_colours: Vec<str> = []
 
     /// The source whose details are open.
-    pub expand: Option<headroom.Agent> = .None
+    pub open_source: Option<headroom.Agent> = .None
     /// How many rows are still sliding open or shut.
     pub moving: u64 = 0
-    pub picks: Vec<bool> = [true, true, true, true]
+    /// The agents without a tick on the first start's page.
+    pub unticked: Set<headroom.Agent> = Set.new()
     /// macOS holds the alerts back.
     pub muted: bool = false
-    pub toast: str = ""
-    /// When the message at the bottom goes away.
-    pub toast_until: i64 = 0
+    pub toast: Option<Toast> = .None
     /// The source whose setup lines were just copied.
     pub copied: Option<headroom.Agent> = .None
 
     pub shown: bool = true
     /// The menu bar item's panel is open, and where.
-    pub pop: bool = false
-    pub pop_at: ui.app.Point = ui.app.Point { x: 0.0, y: 0.0 }
+    pub panel_open: bool = false
+    pub panel_at: ui.app.Point = ui.app.Point { x: 0.0, y: 0.0 }
     /// This app started the server, so it also ends it.
-    pub mine: bool = false
+    pub started_server: bool = false
     /// What the server should do and what the Mac should do. `main` sends both on and empties them.
     pub asks: Vec<Ask> = []
     pub errands: Vec<Errand> = []
 }
 
-pub fn State.first(s: State) -> bool { !s.settings.setup }
-pub fn State.up(s: State) -> bool { !(s.server is .Down { .. }) }
+pub fn State.is_first_start(s: State) -> bool { !s.settings.setup }
+pub fn State.is_up(s: State) -> bool { !(s.server is .Down { .. }) }
 pub fn State.look(s: State) -> Look { Look { glide: s.moving > 0 && !s.system.still, ..Look.make(s.system) } }
 
 pub fn State.source(s: State, id: headroom.Agent) -> Option<headroom.SourceInfo> {
@@ -102,7 +105,7 @@ pub fn State.opened(s: State) -> Option<str> {
 
 /// Another group is picked out, so this one steps back.
 pub fn State.is_faint(s: State, group: str) -> bool {
-    match s.only { .Some(key) => key != group, .None => false }
+    match s.picked { .Some(key) => key != group, .None => false }
 }
 
 /// The limit the menu bar shows.
@@ -124,7 +127,6 @@ pub fn State.tray_spot(s: State) -> Option<headroom.Spot> {
 }
 
 pub fn State.tint(s: State, l: Look, key: str) -> ui.Color {
-    if s.by == .Agent { for i in 0..4u64 { if headroom.AGENTS[i].id() == key { return l.tint(i) } } }
-    for i in 0..s.tints.len() { if s.tints[i] == key { return l.tint(i) } }
-    l.tint(9)
+    for i in 0..s.group_colours.len() { if s.group_colours[i] == key { return l.tint(i) } }
+    l.gone
 }

@@ -143,7 +143,7 @@ priv fn usage_answer(req: http.Request, now: i64) -> http.Response
 priv fn change_settings(req: http.Request) -> http.Response
     needs { sql.Db, http.SseHub } fails { sql.Error, Refused } {
     let s = std.json.decode_bytes<headroom.Settings>(req.body_bytes()) catch { _ => return bad_json() }
-    if s.problem() != "" { fail Refused { why: s.problem() } }
+    if s.problem() is .Some(why) { fail Refused { why } }
     Store.put_settings(s)?
     tell_windows()
     http.Response.json(200, s)

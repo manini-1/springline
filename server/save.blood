@@ -27,12 +27,12 @@ priv fn take_logs(logs: headroom.Logs) needs { sql.Db } fails { sql.Error } {
 
 priv const ODD_LIMITS: str = "Some limit figures from it can't be right, so they're left out."
 
-/// Something that was found and couldn't be saved, with when to try again.
-pub struct Waiting { pub batch: Option<Found> = .None, pub again_at: u64 = 0 }
+/// Something that was found and couldn't be saved, with when to try again on the steady clock.
+priv struct Waiting { batch: Option<Found> = .None, again_at: Option<u64> = .None }
 
 /// The wait after a failure. Each try may itself wait for a lock, on the thread that also answers
 /// the window.
-priv const AGAIN: u64 = 2_000_000_000
+priv const AGAIN: u64 = 2 * SECOND
 
 /// Saves what the collector found, in the order it was found, until `until` on the steady clock.
 /// What can't be saved is held and tried again before anything newer. The newer batch of a file
@@ -42,16 +42,16 @@ priv fn save_found(
     until: u64
 ) -> bool needs { sql.Db, std.sys.Clock, std.sys.Stdio } {
     let news = false
-    if held.batch.is_some() && std.sys.Clock.now() < held.again_at { return false }
+    if held.again_at is .Some(at) { if std.sys.Clock.now() < at { return false } }
     while std.sys.Clock.now() < until {
         if held.batch is .None { held.batch = .Some(found.try_recv() catch { _ => return news }) }
         if held.batch is .Some(batch) {
             if batch is .Asked { std.sync.Shared.with_mutex(wanted, { mut w => w.asking = false }) }
             if save(batch) catch { e => {
-                if held.again_at == 0 {
+                if held.again_at.is_none() {
                     std.sys.Stdio.eprintln("headroom: a batch couldn't be saved and will be tried again: $e")
                 }
-                held.again_at = std.sys.Clock.now() + AGAIN
+                held.again_at = .Some(std.sys.Clock.now() + AGAIN)
                 return news
             } } { news = true }
         }
@@ -62,7 +62,7 @@ priv fn save_found(
 
 /// Takes in what the collector found. Each batch and its reading position are saved together, so
 /// a stop in between can neither lose replies nor count them twice.
-pub fn save(f: Found) -> bool needs { sql.Db } fails { sql.Error } {
+priv fn save(f: Found) -> bool needs { sql.Db } fails { sql.Error } {
     match f {
         .Limits { source, told } => {
             if !Store.enabled(source)? { return false }

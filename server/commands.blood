@@ -60,7 +60,7 @@ priv fn show_now(s: headroom.client.Site, json: bool) -> str
 
 priv fn show_usage(s: headroom.client.Site, days: i64, by: str) -> str
     needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Clock } fails { Stop } {
-    let now = std.time.wall_ns() / 1_000_000_000
+    let now = headroom.client.seconds_now()
     let z = headroom.client.local_zone(now)
     let from = if days == 0 { 0 } else { z.day_start(z.day(now) - days + 1) }
     let text = ask(
@@ -125,7 +125,7 @@ fn statusline(s: headroom.client.Site, args: Vec<str>)
     if own.is_empty() { return }
     let cmd = std.sys.command(own[0])
     for a in own[1..] { cmd.args.push(a.clone()) }
-    cmd.timeout_ns = 4_000_000_000
+    cmd.timeout_ns = 4 * SECOND
     let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch { _ => return }
     let _ = try child.write_all(input.view_of())
     child.close_stdin()
