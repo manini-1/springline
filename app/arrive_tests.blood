@@ -183,3 +183,32 @@ test "answers in which only the time has moved on hardly make anything glide, in
         }
     }
 }
+
+priv fn used_today(today: i64, by: headroom.GroupBy) -> headroom.UsageReply {
+    let days = [headroom.Tokens { fresh: 900_000 }, headroom.Tokens { fresh: today }]
+    headroom.UsageReply {
+        from: 0, to: 9_000, by, bucket: .Day, buckets: [0, 86_400], cells: [[days[0], days[1]]]
+        groups: [headroom.UsageGroup { key: "claude", sum: headroom.Tokens { fresh: 900_000 + today } }]
+    }
+}
+
+/// How often the window is drawn until these numbers show.
+priv fn Stage.frames_for(mut t: Stage, usage: headroom.UsageReply) -> u64 {
+    t.s.usage = .Some(usage.clone())
+    t.send(.Tick)
+    let frames: u64 = 0
+    while t.scene.wants_frame_now() && frames < 300 { t.frame(); frames += 1 }
+    frames
+}
+
+test "new tokens let their column grow, a few of them don't, and another grouping is there at once" {
+    let s = still_state()
+    s.screen = .Tokens
+    s.page_waits = false
+    s.usage = .Some(used_today(100_000, .Agent))
+    let t = Stage.open(move s)
+    while t.scene.wants_frame_now() { t.frame() }
+    assert t.frames_for(used_today(500_000, .Agent)) > 20
+    assert t.frames_for(used_today(500_500, .Agent)) <= 2
+    assert t.frames_for(used_today(100_000, .Project)) <= 2
+}

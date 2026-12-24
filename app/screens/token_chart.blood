@@ -58,11 +58,21 @@ priv fn draw_scale(mut v: ui.View<Msg>, pal: Palette, columns: Columns) {
     }
 }
 
+/// How much of its height a column has by now. New tokens let it grow from where it was. Another period or another
+/// grouping has columns of its own, which are there at once. It goes in whole points, so that a few tokens more
+/// don't make the window draw.
+priv fn grown(mut v: ui.View<Msg>, usage: headroom.UsageReply, columns: Columns, column: u64, cache: bool) -> f32 {
+    let height = std.f32.round(CHART_LOW - chart_y(bucket_total(usage, column, cache), columns.top))
+    let name = "column-${usage.by}-${usage.bucket}-${columns.n}-${usage.buckets[column]}"
+    v.spring(name, height, FILLING) / std.num.max(height, 1.0)
+}
+
 /// One column: a piece for each group, with a gap between them and the last one round at the top.
 priv fn draw_column(
     mut v: ui.View<Msg>, s: State, pal: Palette, usage: headroom.UsageReply, columns: Columns, column: u64
 ) {
     let x = columns.mid(column) - columns.wide / 2.0
+    let part = grown(mut v, usage, columns, column, s.cache)
     let last: Option<u64> = .None
     for group in 0..usage.groups.len() {
         if usage.cells[group][column].total(s.cache) > 0 { last = .Some(group) }
@@ -72,9 +82,9 @@ priv fn draw_column(
         let tokens = usage.cells[group][column].total(s.cache)
         if tokens <= 0 { continue }
         let gap: f32 = if sum == 0 { 0.0 } else { 2.0 }
-        let lower = chart_y(sum, columns.top)
+        let lower = CHART_LOW - (CHART_LOW - chart_y(sum, columns.top)) * part
         sum += tokens
-        let upper = chart_y(sum, columns.top)
+        let upper = CHART_LOW - (CHART_LOW - chart_y(sum, columns.top)) * part
         let height = std.num.max(lower - upper - gap, 1.0)
         let other = s.is_faint(usage.groups[group].key)
         let beside = match s.hover { .Some(hovered) => hovered != column, .None => false }
