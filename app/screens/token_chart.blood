@@ -26,87 +26,99 @@ priv fn chart_y(t: i64, top: i64) -> f32 {
     CHART_LOW - (t.to_f64() / top.to_f64()).to_f32() * (CHART_LOW - CHART_TOP)
 }
 
-priv fn token_chart(mut v: ui.View<Msg>, s: State, l: Look, u: headroom.UsageReply, w: f32) {
+/// Where the columns stand: how far apart, how wide, and what the top of the scale is.
+@derive(Copy)
+priv struct Columns { n: u64, step: f32, wide: f32, far: f32, top: i64 }
+
+priv fn Columns.of(u: headroom.UsageReply, cache: bool, w: f32) -> Columns {
     let n = u.buckets.len()
-    if n == 0 { return }
-    let on: Option<u64> = match s.hover { .Some(b) => if b < n { .Some(b) } else { .None }, .None => .None }
     let most: i64 = 1
-    for b in 0..n { most = std.num.max(most, bucket_total(u, b, s.cache)) }
-    let top = scale_top(most)
+    for b in 0..n { most = std.num.max(most, bucket_total(u, b, cache)) }
     let far = w - 4.0
     let step = (far - CHART_LEFT) / n.to_f32()
-    let wide = std.num.clamp(step * 0.66, 3.0, 24.0)
+    Columns { n, step, wide: std.num.clamp(step * 0.66, 3.0, 24.0), far, top: scale_top(most) }
+}
+
+priv fn Columns.mid(c: Columns, b: u64) -> f32 { CHART_LEFT + c.step * (b.to_f32() + 0.5) }
+
+/// The column under the pointer.
+priv fn Columns.at(c: Columns, x: f32) -> Option<u64> {
+    if x < CHART_LEFT || x > c.far { return .None }
+    .Some(std.num.min(((x - CHART_LEFT) / c.step).to_u64(), c.n - 1))
+}
+
+priv fn draw_scale(mut v: ui.View<Msg>, l: Look, c: Columns) {
+    let font = ui.Font.aligned(11.0, SANS, .Right)
+    for t in [0i64, c.top / 2, c.top] {
+        let y = chart_y(t, c.top)
+        let line = ui.Rect.new(CHART_LEFT, y - 0.5, c.far - CHART_LEFT, 1.0)
+        let _ = v.paint_rect(ui.PaintRect { at: line, fill: l.line })
+        let words = ui.Rect.new(0.0, y - 9.0, CHART_LEFT - 8.0, 18.0)
+        let _ = v.paint_text(headroom.num_text(t), ui.PaintText { at: words, color: l.mute, font })
+    }
+}
+
+/// One column: a piece for each group, with a gap between them and the last one round at the top.
+priv fn draw_column(mut v: ui.View<Msg>, s: State, l: Look, u: headroom.UsageReply, c: Columns, b: u64) {
+    let x = c.mid(b) - c.wide / 2.0
+    let last: Option<u64> = .None
+    for g in 0..u.groups.len() { if u.cells[g][b].total(s.cache) > 0 { last = .Some(g) } }
+    let sum: i64 = 0
+    for g in 0..u.groups.len() {
+        let q = u.cells[g][b].total(s.cache)
+        if q <= 0 { continue }
+        let gap: f32 = if sum == 0 { 0.0 } else { 2.0 }
+        let lower = chart_y(sum, c.top)
+        sum += q
+        let upper = chart_y(sum, c.top)
+        let h = std.num.max(lower - upper - gap, 1.0)
+        let other = s.is_faint(u.groups[g].key)
+        let beside = match s.hover { .Some(on) => on != b, .None => false }
+        let fade = if other { 0.78 } else if beside { 0.45 } else { 0.0 }
+        let fill = ui.Color.mix_srgb(s.tint(l, u.groups[g].key), l.card, fade)
+        let round = if last == .Some(g) { std.num.min(4.0, std.num.min(h, c.wide) / 2.0) } else { 0.0 }
+        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x, upper, c.wide, h), fill, radius: round })
+        // Its lower corners are square again.
+        if round > 0.0 && h > round {
+            let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x, upper + round, c.wide, h - round), fill })
+        }
+    }
+}
+
+/// A day or an hour under every column, or under some of them when there is no room for all.
+priv fn draw_dates(mut v: ui.View<Msg>, s: State, l: Look, u: headroom.UsageReply, c: Columns, w: f32) {
+    let room = w / 64.0
+    let n = c.n.to_f32()
+    let every = std.num.max((n / room).to_u64() + (if n > room { 1 } else { 0 }), 1)
+    let font = ui.Font.aligned(11.0, SANS, .Center)
+    for b in 0..c.n {
+        // Counted from the newest, which always has its date.
+        if (c.n - 1 - b) % every != 0 { continue }
+        let at = ui.Rect.new(c.mid(b) - 40.0, 211.0, 80.0, 18.0)
+        let text = headroom.column_text(s.zone, u.buckets[b], u.bucket, c.n)
+        let _ = v.paint_text(text, ui.PaintText { at, color: l.mute, font })
+    }
+}
+
+priv fn token_chart(mut v: ui.View<Msg>, s: State, l: Look, u: headroom.UsageReply, w: f32) {
+    if u.buckets.is_empty() { return }
+    let c = Columns.of(u, s.cache, w)
+    let on: Option<u64> = match s.hover { .Some(b) => if b < c.n { .Some(b) } else { .None }, .None => .None }
     v.stack("bars", ui.Box { w: .Fixed(w), h: .Fixed(CHART_H) }) { mut v =>
-        let small = ui.Font.aligned(11.0, SANS, .Right)
-        for t in [0i64, top / 2, top] {
-            let _ = v.paint_rect(ui.PaintRect {
-                at: ui.Rect.new(CHART_LEFT, chart_y(t, top) - 0.5, far - CHART_LEFT, 1.0), fill: l.line
-            })
-            let _ = v.paint_text(headroom.num_text(t), ui.PaintText {
-                at: ui.Rect.new(0.0, chart_y(t, top) - 9.0, CHART_LEFT - 8.0, 18.0), color: l.mute
-                font: small
-            })
-        }
-        let every = std.num.max(
-            (n.to_f32() / (w / 64.0)).to_u64() + (if n.to_f32() > w / 64.0 { 1 } else { 0 }), 1
-        )
-        for b in 0..n {
-            let mid = CHART_LEFT + step * (b.to_f32() + 0.5)
-            let x = mid - wide / 2.0
-            let sum: i64 = 0
-            let last: Option<u64> = .None
-            for g in 0..u.groups.len() { if u.cells[g][b].total(s.cache) > 0 { last = .Some(g) } }
-            let first = true
-            for g in 0..u.groups.len() {
-                let q = u.cells[g][b].total(s.cache)
-                if q <= 0 { continue }
-                let lower = chart_y(sum, top)
-                sum += q
-                let upper = chart_y(sum, top)
-                let h = std.num.max(lower - upper - (if first { 0.0 } else { 2.0 }), 1.0)
-                first = false
-                let other = s.is_faint(u.groups[g].key)
-                let faint = other || (match s.hover { .Some(on) => on != b, .None => false })
-                let ink = ui.Color.mix_srgb(
-                    s.tint(l, u.groups[g].key), l.card, if other { 0.78 } else if faint { 0.45 } else { 0.0 }
-                )
-                let round = if last == .Some(g) { std.num.min(4.0, std.num.min(h, wide) / 2.0) } else { 0.0 }
-                let _ = v.paint_rect(ui.PaintRect {
-                    at: ui.Rect.new(x, upper, wide, h), fill: ink, radius: round
-                })
-                if round > 0.0 && h > round {
-                    let _ = v.paint_rect(ui.PaintRect {
-                        at: ui.Rect.new(x, upper + round, wide, h - round), fill: ink
-                    })
-                }
-            }
-            if (n - 1 - b) % every == 0 {
-                let _ = v.paint_text(
-                    headroom.column_text(s.zone, u.buckets[b], u.bucket, n),
-                    ui.PaintText {
-                        at: ui.Rect.new(mid - 40.0, 211.0, 80.0, 18.0), color: l.mute
-                        font: ui.Font.aligned(11.0, SANS, .Center)
-                    }
-                )
-            }
-        }
-        if on is .Some(b) { column_tip(mut v, s, l, u, b, CHART_LEFT + step * (b.to_f32() + 0.5), w) }
+        draw_scale(mut v, l, c)
+        for b in 0..c.n { draw_column(mut v, s, l, u, c, b) }
+        draw_dates(mut v, s, l, u, c, w)
+        if on is .Some(b) { column_tip(mut v, s, l, u, b, c.mid(b), w) }
     }
     // The arrow keys move through the columns, and VoiceOver reads the one they are on.
-    v.describe(
-        0,
-        if on is .Some(b) {
-            column_in_words(s, u, b)
-        } else {
-            "Tokens over time. Use the left and right arrow keys to read each column."
-        }
-    )
+    v.describe(0, match on {
+        .Some(b) => column_in_words(s, u, b)
+        .None => "Tokens over time. Use the left and right arrow keys to read each column."
+    })
     v.on_input { move e =>
         match e.kind {
             .Move => {
-                let at: Option<u64> = if e.x < CHART_LEFT || e.x > far { .None } else {
-                    .Some(std.num.min(((e.x - CHART_LEFT) / step).to_u64(), n - 1))
-                }
+                let at = c.at(e.x)
                 if at == s.hover { .Pass } else { .Send(.Hover { column: at }) }
             }
             .Leave | .Blur => if s.hover is .None { .Pass } else { .Send(.Hover { column: .None }) }
