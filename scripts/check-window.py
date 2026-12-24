@@ -113,6 +113,34 @@ def panel():
         drive("tray")
         check("it opens again", until(is_open), drive("windows"))
         drive("wait 0.3")
+    if new:
+        real_clicks(is_open, is_lit)
+
+
+def real_clicks(is_open, is_lit):
+    """The same with the mouse, whose click on an open item macOS 27 tells the app nothing about."""
+    def stays(open_, name):
+        time.sleep(0.8)
+        check(name, is_open() == open_ and is_lit() == open_, drive("windows", "lit"))
+
+    drive("real-click")
+    stays(False, "a second click on the item closes the panel")
+    drive("real-click")
+    stays(True, "and a third opens it")
+    drive("real-click 700")
+    stays(False, "a long press closes it too")
+    drive("real-click 700")
+    stays(True, "a long press opens it, and letting go doesn't close it")
+    drive("real-click 60 eager")
+    stays(False, "the click that closes it never opens it again")
+    drive("real-click", "wait 0.15", "real-click")
+    stays(False, "a click while it opens closes it")
+    drive("real-click", "wait 0.6", "real-click", "wait 0.15", "real-click")
+    stays(True, "a click while it closes opens it again")
+    drive("control-press")
+    stays(False, "Control-click puts the panel away for the menu")
+    drive("real-click")
+    stays(True, "and it opens after that")
 
 
 def walk(log):

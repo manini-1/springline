@@ -3,6 +3,7 @@
 //
 // Reads one command a line from the file HEADROOM_DRIVE (a FIFO) and answers in HEADROOM_DRIVE.out:
 //   windows | item-menu (its right button's) | click X Y | down X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
+//   real-click [MS [eager]] (on the item, as macOS 27 tells of it) | control-press (on it)
 //   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | frames | size W H | tree | press LABEL | close | front | quit [MS] |
 //   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | notes |
 //   other-space | other-app | back [[white|black] pop|settings] | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still|
@@ -267,6 +268,54 @@ static BOOL click_item(NSStatusBarButton *button) {
     return NO;
 }
 
+// What the app does with every press of the mouse in other apps, the menu bar among them.
+static NSMutableArray<void (^)(NSEvent *)> *g_watching;
+static BOOL g_on_item;
+
+static void watched(void) {
+    g_watching = [NSMutableArray new];
+    Class c = object_getClass(NSEvent.class);
+    SEL add = @selector(addGlobalMonitorForEventsMatchingMask:handler:), place = @selector(mouseLocation);
+    id (*real)(id, SEL, NSEventMask, id) = (void *)class_getMethodImplementation(c, add);
+    swap(c, NSStringFromSelector(add), ^id(id me, NSEventMask mask, void (^heard)(NSEvent *)) {
+        [g_watching addObject:^(NSEvent *event) { if (mask & NSEventMaskFromType(event.type)) heard(event); }];
+        return real(me, add, mask, heard);
+    });
+    NSPoint (*where)(id, SEL) = (void *)class_getMethodImplementation(c, place);
+    swap(c, NSStringFromSelector(place), ^NSPoint(id me) {
+        NSRect bar = item().window.frame;
+        return g_on_item ? NSMakePoint(NSMidX(bar), NSMidY(bar)) : where(me, place);
+    });
+}
+
+static void press_item(NSEventType type, NSEventModifierFlags flags) {
+    NSEvent *event = [NSEvent mouseEventWithType:type location:NSZeroPoint modifierFlags:flags
+                                       timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:0 context:nil
+                                     eventNumber:0 clickCount:1 pressure:1];
+    g_on_item = YES;
+    for (void (^heard)(NSEvent *) in g_watching) heard(event);
+    g_on_item = NO;
+}
+
+static void ask_for_session(void) API_AVAILABLE(macos(27.0)) {
+    NSStatusItem *bar = [item().window valueForKey:@"statusItem"];
+    SEL ask = NSSelectorFromString(@"_requestExpandedInterfaceSession");
+    if (!bar.expandedInterfaceSession) ((void (*)(id, SEL))objc_msgSend)(bar, ask);
+}
+
+// A real click on the item, in the order that macOS 27 was seen to have: the app hears the press like any
+// other in another app, and the menu bar then opens a closed panel. On an open one it says nothing. `ms` is
+// how long the button stays down, and `eager` a menu bar that asks for a panel again after such a click.
+static void real_click(int ms, BOOL eager) API_AVAILABLE(macos(27.0)) {
+    BOOL open = [[item().window valueForKey:@"statusItem"] expandedInterfaceSession] != nil;
+    press_item(NSEventTypeLeftMouseDown, 0);
+    if (!open) ask_for_session();
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, ms * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        press_item(NSEventTypeLeftMouseUp, 0);
+        if (open && eager) ask_for_session();
+    });
+}
+
 // Whether the menu bar shows the item as open. With a file, also a picture of the item's own spot in it.
 static void lit(NSWindow *bar, NSString *_Nullable file) {
     BOOL on = NO;
@@ -427,6 +476,9 @@ static void act(NSArray<NSString *> *a) {
             [NSApp postEvent:e atStart:NO];
         }
     if ([c isEqual:@"tray"]) click_item(item());
+    if (@available(macOS 27.0, *))
+        if ([c isEqual:@"real-click"]) real_click(a.count > 1 ? a[1].intValue : 60, [a.lastObject isEqual:@"eager"]);
+    if ([c isEqual:@"control-press"]) press_item(NSEventTypeLeftMouseDown, NSEventModifierFlagControl);
     if ([c isEqual:@"item-menu"]) {
         list_next_menu();
         // Taken out again at once: only then does the app see it as the event that is going on.
@@ -606,6 +658,7 @@ __attribute__((constructor)) static void start(void) {
     count_frames();
     wishes();
     no_alerts();
+    watched();
     g_out = fopen([fifo stringByAppendingString:@".out"].fileSystemRepresentation, "w");
     [NSThread detachNewThreadWithBlock:^{
         // Plain reads: a waiting FILE holds a lock that the app's exit needs.

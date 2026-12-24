@@ -34,27 +34,83 @@ void HeadroomHappened(uint32_t what) {
     headroom_wake();
 }
 
+static BOOL in_session(void) {
+    if (@available(macOS 27.0, *)) return g_item.expandedInterfaceSession != nil;
+    return NO;
+}
+
+static void end_session(void) {
+    if (@available(macOS 27.0, *)) [g_item.expandedInterfaceSession cancel];
+}
+
+// The panel opens or closes. The app hears of the last of them only, however late it asks.
+static void panel_wanted(BOOL open) {
+    atomic_fetch_and(&g_events, ~(uint32_t)(HEADROOM_BEGAN | HEADROOM_OUTSIDE));
+    HeadroomHappened(open ? HEADROOM_BEGAN : HEADROOM_OUTSIDE);
+}
+
+static void close_panel(void) {
+    panel_wanted(NO);
+    end_session();
+}
+
 // On macOS 27 the menu bar itself says when the panel opens and closes. It keeps the item lit meanwhile,
 // which an app can't do for itself there. Before that, a click is all there is.
+//
+// A click on the item while the panel is open is the one thing it keeps to itself: it says nothing at all.
+// So the app watches for that click. It closes the panel when the button comes up, because the menu bar
+// would take a button that is still down for a wish to open it again.
+static NSTimeInterval g_began;    // when the menu bar last opened the panel
+static NSTimeInterval g_pressed;  // when the button last went down on the item
+static NSTimeInterval g_released; // when a click on the item last closed the panel
+static BOOL g_closing;            // the button is down for a click that closes the panel
+
+static void pressed(NSEvent *event, BOOL item) {
+    if (event.type == NSEventTypeLeftMouseUp) {
+        if (g_closing && item) {
+            g_released = event.timestamp;
+            close_panel();
+        }
+        g_closing = NO;
+        return;
+    }
+    g_closing = NO;
+    if (!item) {
+        close_panel();
+        return;
+    }
+    g_pressed = event.timestamp;
+    // The press that opened the panel can arrive after the news that it is open.
+    if (!in_session() || event.timestamp <= g_began) return;
+    BOOL menu = event.type == NSEventTypeRightMouseDown || (event.modifierFlags & NSEventModifierFlagControl);
+    if (menu) close_panel();
+    else g_closing = YES;
+}
+
+// Whether the menu bar took the click that has just closed the panel for one that opens it.
+static BOOL same_click(void) {
+    return g_released > g_pressed && NSProcessInfo.processInfo.systemUptime - g_released < 0.3;
+}
+
 API_AVAILABLE(macos(27.0))
 @interface HeadroomSession : NSObject <NSStatusItemExpandedInterfaceDelegate>
 @end
 
 @implementation HeadroomSession
 - (void)statusItem:(NSStatusItem *)item didBeginExpandedInterfaceSession:(NSStatusItemExpandedInterfaceSession *)s {
-    HeadroomHappened(HEADROOM_BEGAN);
+    if (same_click()) {
+        [s cancel];
+        return;
+    }
+    g_began = NSProcessInfo.processInfo.systemUptime;
+    panel_wanted(YES);
 }
 - (void)statusItemDidEndExpandedInterfaceSession:(NSStatusItem *)item animated:(BOOL)animated {
-    HeadroomHappened(HEADROOM_OUTSIDE);
+    panel_wanted(NO);
 }
 @end
 
 static id g_session;
-
-static BOOL in_session(void) {
-    if (@available(macOS 27.0, *)) return g_item.expandedInterfaceSession != nil;
-    return NO;
-}
 
 @interface HeadroomTarget : NSObject <NSMenuItemValidation>
 @end
@@ -79,11 +135,11 @@ static HeadroomTarget *g_target;
     [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, button.bounds.size.height + 5) inView:button];
 }
 - (void)active:(id)sender { HeadroomHappened(HEADROOM_OPENED); }
-- (void)outside:(NSNotification *)note { HeadroomHappened(HEADROOM_OUTSIDE); }
+- (void)outside:(NSNotification *)note { close_panel(); }
 // The panel can be open while another app is active, which then gives way to a third one.
 - (void)switched:(NSNotification *)note {
     NSRunningApplication *app = note.userInfo[NSWorkspaceApplicationKey];
-    if (![app isEqual:NSRunningApplication.currentApplication]) HeadroomHappened(HEADROOM_OUTSIDE);
+    if (![app isEqual:NSRunningApplication.currentApplication]) close_panel();
 }
 - (void)quit:(id)sender { HeadroomHappened(HEADROOM_QUIT); }
 - (void)refresh:(id)sender { HeadroomDo(HeadroomRefresh); }
@@ -112,15 +168,16 @@ static void prepare(void) {
     [workspace addObserver:g_target selector:@selector(switched:)
                       name:NSWorkspaceDidActivateApplicationNotification object:nil];
     [NSApp addObserver:g_target forKeyPath:@"effectiveAppearance" options:0 context:NULL];
-    [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown
+    // From macOS 27 on, the item lies in a window of the menu bar's, which is another app's.
+    [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp |
+                                                   NSEventMaskRightMouseDown
                                            handler:^(NSEvent *event) {
-        // The item answers for itself, also when it lies in the menu bar's own window.
-        if (!NSPointInRect(NSEvent.mouseLocation, g_item.button.window.frame)) HeadroomHappened(HEADROOM_OUTSIDE);
+        pressed(event, NSPointInRect(NSEvent.mouseLocation, g_item.button.window.frame));
     }];
     [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown
                                           handler:^NSEvent *(NSEvent *event) {
         BOOL item = event.window == g_item.button.window, panel = [event.window isKindOfClass:NSPanel.class];
-        if (!item && !panel) HeadroomHappened(HEADROOM_OUTSIDE);
+        if (!item && !panel) close_panel();
         return event;
     }];
 }
@@ -268,7 +325,7 @@ int32_t headroom_item(const uint8_t *json, uint64_t len) {
 
 void HeadroomLightItem(BOOL on) {
     if (@available(macOS 27.0, *)) {
-        if (!on) [g_item.expandedInterfaceSession cancel];
+        if (!on) end_session();
         return;
     }
     // After the click that opened the panel, which switches the light off when it ends.
