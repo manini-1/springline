@@ -27,7 +27,8 @@ measured on macOS 27.3. Pictures come from the real window on made-up data (`scr
 3. Tables, tips, narrow window, inactive window. Faults: panel text too faint, no focus ring.
 4. Panel tinted and its shadow fixed, wording for VoiceOver.
 5. Focus rings, new icon and menu bar gauge, menus and shortcuts tested.
-6. Release build looked at again in light and dark. Small alignment fixes only.
+6. Release build looked at again in light and dark. Small alignment fixes only. Opening the panel many
+   times showed that closed ones stayed in memory, about 2 MB each. Fixed, and level with the old build.
 
 ## Seen only off screen
 

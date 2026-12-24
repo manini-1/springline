@@ -19,9 +19,11 @@ static NSWindow *g_back;
 
 // Blood's windows hold its drawing view. The main one is no panel.
 static NSWindow *window(BOOL pop) {
+    // A closed panel can linger in the list, so one that shows goes first.
+    NSWindow *found = nil;
     for (NSWindow *w in NSApp.windows) for (NSView *v in w.contentView.subviews)
-        if ([NSStringFromClass(v.class) hasPrefix:@"UiMetal"] && [w isKindOfClass:NSPanel.class] == pop) return w;
-    return nil;
+        if ([NSStringFromClass(v.class) hasPrefix:@"UiMetal"] && [w isKindOfClass:NSPanel.class] == pop && (!found || (w.visible && !found.visible))) found = w;
+    return found;
 }
 
 static NSWindow *settings(void) {

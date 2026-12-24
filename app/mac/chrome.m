@@ -18,11 +18,13 @@ void HRDo(NSString *line) {
 
 uint64_t headroom_action(uint8_t *out, uint64_t cap) {
     if (!g_lines.count) return 0;
+    @autoreleasepool {
     NSData *d = [g_lines.firstObject dataUsingEncoding:NSUTF8StringEncoding];
     [g_lines removeObjectAtIndex:0];
     uint64_t n = MIN(d.length, cap);
     memcpy(out, d.bytes, n);
     return n;
+    }
 }
 
 static BOOL is(NSString *key, NSString *value) { return [HRShown[key] isEqual:value]; }
@@ -436,14 +438,16 @@ void headroom_dress(void) {
 }
 
 // The panel under the menu bar item: the system's own menu material, with the corners of its panels.
-void headroom_dress_panel(void) {
-    static __weak NSWindow *seen;
+// Blood's loop has no pool of its own: without one here, every closed panel would stay in memory.
+void headroom_dress_panel(void) { @autoreleasepool {
+    static char dressed;
     for (NSWindow *w in NSApp.windows) {
-        if (![w isKindOfClass:NSPanel.class] || ![NSStringFromClass(w.class) hasPrefix:@"Ui"] || w == seen) continue;
+        if (![w isKindOfClass:NSPanel.class] || ![NSStringFromClass(w.class) hasPrefix:@"Ui"] || !w.visible || objc_getAssociatedObject(w, &dressed)) continue;
         NSView *drawing = nil;
         for (NSView *v in w.contentView.subviews) if ([NSStringFromClass(v.class) hasPrefix:@"UiMetal"]) drawing = v;
         if (!drawing) continue;
-        seen = w;
+        objc_setAssociatedObject(w, &dressed, @YES, OBJC_ASSOCIATION_RETAIN);
+        __weak NSWindow *panel = w;
         for (NSView *v in w.contentView.subviews.copy) if (v != drawing) v.hidden = YES;
         NSView *back;
         if (@available(macOS 26.0, *)) {
@@ -471,9 +475,9 @@ void headroom_dress_panel(void) {
         w.contentView.layer.cornerCurve = kCACornerCurveContinuous;
         w.contentView.layer.masksToBounds = YES;
         // The shadow follows the round corners once Blood has drawn, which is a moment later.
-        for (int i = 1; i <= 4; i++) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, i * 60 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ [seen invalidateShadow]; });
+        for (int i = 1; i <= 4; i++) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, i * 60 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ [panel invalidateShadow]; });
     }
-}
+} }
 
 uint32_t headroom_wishes(float *side, uint32_t *accent) {
     @autoreleasepool {

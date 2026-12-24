@@ -12,3 +12,4 @@ Run `blood check` and `blood test` after edits (both auto-sync disk).
 - The toolbar, the sidebar, the menus and the settings window are AppKit, in `app/mac/chrome.m` and `settings.m`. Blood draws the page beside the sidebar and leaves a hole (`Style.vibrancy`) where the system's own views show. `said.shown` tells them what to show, `State.read` hears what someone did.
 - Blood paints whatever has the keyboard as if it were pressed: `Look.ringed` makes that a focus ring.
 - See the real window with `scripts/sample-server.mjs` and `scripts/drive.sh`, never with someone's own numbers. Off-screen shots show no toolbar, sidebar or material.
+- Objective-C that Blood calls needs its own `@autoreleasepool`: its loop has none, so what is left over is never freed.
