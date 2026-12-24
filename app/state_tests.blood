@@ -323,3 +323,23 @@ test "the toolbar and the menus are told what the window shows" {
     // Every line that the app hands out is one that it understands.
     for choice in TRAY_CHOICES { assert s.read("tray ${choice.0}") is .Some(_) }
 }
+
+test "a tooltip waits anew on each row, and not at all beside them" {
+    let s = State {}
+    s.follow_pointer()
+    assert !s.awaits_rest()
+    let (one, two) = (ui.key("one"), ui.key("two"))
+    s.pointed.set(one)
+    s.follow_pointer()
+    assert s.awaits_rest() && s.rests == 1
+    s.follow_pointer()
+    assert s.rests == 1
+    s.rested = true
+    assert !s.awaits_rest()
+    s.pointed.set(two)
+    s.follow_pointer()
+    assert s.awaits_rest() && s.rests == 2
+    s.pointed.set(ui.Id.none())
+    s.follow_pointer()
+    assert !s.awaits_rest()
+}

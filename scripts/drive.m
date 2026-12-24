@@ -3,7 +3,8 @@
 //
 // Reads one command a line from the file HEADROOM_DRIVE (a FIFO) and answers in HEADROOM_DRIVE.out:
 //   windows | click X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
-//   size W H | tree | press LABEL | use LABEL (a control of the toolbar or Settings) | close | front | quit | dark | light | auto | title | notes
+//   frames | size W H | tree | press LABEL | close | front | quit |
+//   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | notes |
 //   back [pop|settings] | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still|
 //   no-apps [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
 #import <AppKit/AppKit.h>
@@ -12,12 +13,15 @@
 #import <dlfcn.h>
 #import <fcntl.h>
 #import <objc/runtime.h>
+#import <stdatomic.h>
 #import <unistd.h>
 
 // Unless HEADROOM_FRONT is set, the app stays behind whatever someone is working in: its windows open
 // at the back and never take the keyboard. `key-window` then only makes them look as if they had it.
 static BOOL g_quiet, g_active;
 static NSMutableDictionary<NSString *, NSNumber *> *g_wish;
+// How many pictures Blood has drawn so far, of either window.
+static _Atomic int g_frames;
 
 static void swap(Class c, NSString *name, id block) {
     Method m = class_getInstanceMethod(c, NSSelectorFromString(name));
@@ -28,6 +32,15 @@ static void swap(Class c, NSString *name, id block) {
     class_replaceMethod(c, NSSelectorFromString(name), imp_implementationWithBlock(block),
                         method_getTypeEncoding(m));
 }
+static void count_frames(void) {
+    SEL next = @selector(nextDrawable);
+    id (*draw)(id, SEL) = (void *)class_getMethodImplementation(CAMetalLayer.class, next);
+    swap(CAMetalLayer.class, @"nextDrawable", ^id(CAMetalLayer *layer) {
+        atomic_fetch_add(&g_frames, 1);
+        return draw(layer, next);
+    });
+}
+
 static void quiet(void) {
     void (*order)(id, SEL, NSWindowOrderingMode, NSInteger) =
         (void *)class_getMethodImplementation(NSWindow.class, @selector(orderWindow:relativeTo:));
@@ -295,11 +308,13 @@ static void act(NSArray<NSString *> *a) {
             if ([NSStringFromClass(v.class) hasPrefix:@"NSStatusBar"]) {
                 NSView *b = v.contentView;
                 while (b && ![b isKindOfClass:NSStatusBarButton.class]) b = b.subviews.firstObject;
+                if (!b) continue;
                 if ([c isEqual:@"title"])
                     fprintf(g_out, "%s\n", ((NSStatusBarButton *)b).title.UTF8String);
                 else
                     [(NSStatusBarButton *)b performClick:nil];
             }
+    if ([c isEqual:@"frames"]) fprintf(g_out, "%d\n", atomic_load(&g_frames));
     if ([c isEqual:@"shot"]) {
         // Only our own two windows go into the picture.
         FromArray shot = (FromArray)dlsym(RTLD_DEFAULT, "CGWindowListCreateImageFromArray");
@@ -448,6 +463,7 @@ __attribute__((constructor)) static void start(void) {
     NSString *fifo = @(path);
     g_quiet = !getenv("HEADROOM_FRONT");
     if (g_quiet) quiet();
+    count_frames();
     wishes();
     no_alerts();
     g_out = fopen([fifo stringByAppendingString:@".out"].fileSystemRepresentation, "w");

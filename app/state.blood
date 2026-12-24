@@ -62,6 +62,13 @@ pub struct State {
     pub apps: Map<headroom.Agent, str> = Map.new()
     /// macOS holds the alerts back.
     pub muted: bool = false
+    /// The row under the pointer that has a tooltip. Drawing it sets this, since Blood says only
+    /// then what the pointer is on.
+    pub pointed: std.cell.Cell<ui.Id> = std.cell.Cell.new<ui.Id>(ui.Id.none())
+    /// The row that the wait for a tooltip is for, how many waits there were, and whether it is over.
+    pub resting: ui.Id = ui.Id.none()
+    pub rests: u64 = 0
+    pub rested: bool = false
     pub toast: Option<Toast> = .None
     /// The source whose setup lines were just copied.
     pub copied: Option<headroom.Agent> = .None
@@ -104,6 +111,18 @@ pub fn State.opened(s: State) -> Option<str> {
         }
     }
 }
+
+/// Starts the wait for a tooltip anew when the pointer is on another row.
+pub fn State.follow_pointer(mut s: State) {
+    let row = s.pointed.get()
+    if row == s.resting { return }
+    s.resting = row
+    s.rests += 1
+    s.rested = false
+}
+
+/// The pointer is on a row whose tooltip doesn't show yet.
+pub fn State.awaits_rest(s: State) -> bool { !s.resting.is_none() && !s.rested }
 
 /// Another group is picked out, so this one steps back.
 pub fn State.is_faint(s: State, group: str) -> bool {

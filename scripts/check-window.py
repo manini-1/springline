@@ -50,6 +50,17 @@ def walk(log):
     )
     check("the menu bar shows the tightest limit", "Codex 18% left" in drive("title"), drive("title"))
 
+    # An animation that times something draws the window 120 times a second for as long as it lasts.
+    drive("size 1060 740", "move 900 60", "key-window", "wait 1")
+    frames = lambda: int(drive("frames"))
+    before = frames()
+    drive("move 700 204", "move 701 204", "wait 0.3")
+    moved = frames() - before
+    check("the pointer on a row costs a few redraws, not a stream of them", 0 < moved <= 10, moved)
+    drive("wait 1.5")
+    check("its tooltip comes after a while", frames() - before > moved, frames() - before)
+    drive("move 900 60", "behind")
+
     drive("menu Tokens")
     check(
         "Tokens asks for seven days, by agent",

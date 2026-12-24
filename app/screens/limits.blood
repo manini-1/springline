@@ -39,7 +39,7 @@ priv fn limit_row(
     let tip = ""
     let long = width - 24.0 - 10.0 - NAME_W - PERCENT_W - WHEN_W - 48.0
     v.row("row", ui.Box { style: st, min_h: 36.0, gap: 12.0, align: .Center }) { mut v =>
-        if is_rested(mut v) { tip = limit.pace(s.zone, s.at, s.shows_time) }
+        if is_rested(mut v, s) { tip = limit.pace(s.zone, s.at, s.shows_time) }
         v.on_click(.Open { id: limit.id.clone() })
         v.describe(if open { ui.EXPANDED } else { 0 }, "")
         let arrow = if open { "chevron.down" } else { "chevron.right" }

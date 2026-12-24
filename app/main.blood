@@ -9,6 +9,9 @@ fn fonts() -> ui.app.FontSet {
     set
 }
 
+/// How long the pointer rests on a row before its tooltip shows, about as with the system's own.
+priv const TOOLTIP_AFTER: std.time.Duration = std.time.millis(600)
+
 /// The app's windows and the clocks that wake it, for what the state is now.
 priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>, bell: i32) {
     let theme: ui.tokens.Theme = if s.system.dark { .Dark } else { .Light }
@@ -31,6 +34,8 @@ priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>, bell: i32) {
     sh.every("tick", std.time.seconds(10), .Tick)
     if s.toast.is_some() { sh.every("toast", std.time.seconds(1), .Tick) }
     sh.every("poll", std.time.seconds(60), .Poll)
+    // A new name for each row, so that each one's wait starts from nothing.
+    if s.awaits_rest() { sh.every("rest-${s.rests}", TOOLTIP_AFTER, .Rested) }
 }
 
 /// Runs until the app quits. Says whether the server is this app's to end.
@@ -76,6 +81,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         if tick { changed = true }
         s.at = at
         if s.end_toast() { changed = true }
+        s.follow_pointer()
         // The Mac can travel to another time zone while the app runs.
         if at - zone_read_at > headroom.HOUR { s.zone = headroom.client.local_zone(at); zone_read_at = at }
         if tick || s.errands.contains(.OpenSettings) {

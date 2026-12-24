@@ -134,16 +134,13 @@ priv fn fit_text(mut v: ui.View<Msg>, s: str, size: f32, face: u8, w: f32) -> st
     "${kept.trim_end()}…"
 }
 
-/// Waits as long as the system's tooltips do, and goes at once.
-priv const LINGER: ui.motion.Token = ui.motion.Token {
-    enter: ui.motion.Spring { duration: 1.0, bounce: 0.0 }, exit: ui.motion.INSTANT.exit
-}
-
 /// Whether the pointer has rested on the group this is called in for long enough to show a tooltip.
-priv fn is_rested(mut v: ui.View<Msg>) -> bool {
+/// A timer in `main` counts the wait. As an animation it would draw the window 120 times a second.
+priv fn is_rested(mut v: ui.View<Msg>, s: State) -> bool {
     let me = v.scope_id()
-    let over = v.hover_within(me)
-    v.spring("rest", if over { 1.0 } else { 0.0 }, LINGER) > 0.9 && over
+    if v.hover_within(me) { s.pointed.set(me); return s.rested && s.resting == me }
+    if s.pointed.get() == me { s.pointed.set(ui.Id.none()) }
+    false
 }
 
 /// The big line at the top of a screen and the quiet one under it.

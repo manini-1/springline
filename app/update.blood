@@ -141,6 +141,7 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.picked = if s.picked == .Some(key.clone()) { .None } else { .Some(move key) }
         }
         .Hover { column } => s.hover = column
+        .Rested => s.rested = true
         .Step { back } => {
             let columns = match s.usage { .Some(usage) => usage.buckets.len(), .None => 0 }
             if columns == 0 { return }

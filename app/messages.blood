@@ -100,6 +100,8 @@ pub enum Msg {
     PasteKey
     DropKey
     Woke
+    /// The pointer has rested on a row for as long as a tooltip waits.
+    Rested
     Tick
     Poll
     PanelClosed
