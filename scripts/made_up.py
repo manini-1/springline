@@ -28,7 +28,9 @@ def iso(t):
     return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
 
-def claude_line(rid, t, fresh=10, write=20, out=5, read=100, cwd="/Users/ada/work/storefront", model="claude-opus-5-6"):
+def claude_line(
+    rid, t, fresh=10, write=20, out=5, read=100, cwd="/Users/ada/work/storefront", model="claude-opus-5-6",
+):
     return json.dumps({"type": "assistant", "timestamp": iso(t), "sessionId": "s1", "cwd": cwd, "requestId": rid, "message": {
         "id": "msg_" + rid, "model": model, "role": "assistant", "content": [{"type": "text", "text": "SECRET PROMPT TEXT"}],
         "usage": {"input_tokens": fresh, "cache_creation_input_tokens": write, "output_tokens": out, "cache_read_input_tokens": read}}}) + "\n"
@@ -47,7 +49,10 @@ def old_codex_lines(thread, t, replies):
     total = [0, 0, 0]
     for i, r in enumerate(replies):
         total = [a + b for a, b in zip(total, r)]
-        use = lambda n: {"input_tokens": n[0], "cached_input_tokens": n[1], "output_tokens": n[2], "total_tokens": n[0] + n[2]}
+        use = lambda n: {
+            "input_tokens": n[0], "cached_input_tokens": n[1], "output_tokens": n[2],
+            "total_tokens": n[0] + n[2],
+        }
         line = json.dumps({"timestamp": iso(t + i), "type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": use(total), "last_token_usage": use(r)}}}) + "\n"
         yield line + line
 
@@ -111,7 +116,10 @@ def opencode(home, replies):
     for rid, t, tokens in replies:
         data = {"model": {"id": "kimi-k3"}, "time": {"completed": NOW * 1000}}
         data |= {"error": {"name": "Aborted"}} if tokens is None else {"finish": "stop", "tokens": tokens}
-        db.execute("INSERT INTO session_message VALUES (?,'o1','assistant',?,?)", (rid, t * 1000, json.dumps(data)))
+        db.execute(
+            "INSERT INTO session_message VALUES (?,'o1','assistant',?,?)",
+            (rid, t * 1000, json.dumps(data)),
+        )
     db.commit()
     db.close()
 
@@ -124,10 +132,28 @@ def conversation(path, calls, wal=False):
     db.execute("CREATE TABLE IF NOT EXISTS trajectory_metadata_blob (id TEXT PRIMARY KEY, data BLOB)")
     db.execute("CREATE TABLE IF NOT EXISTS gen_metadata (idx INTEGER PRIMARY KEY, data BLOB)")
     db.execute("CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, metadata BLOB, step_payload BLOB)")
-    db.execute("INSERT OR IGNORE INTO trajectory_metadata_blob VALUES ('main', ?)", (msg(1, msg(1, "file:///Users/ada/work/garden")),))
+    db.execute(
+        "INSERT OR IGNORE INTO trajectory_metadata_blob VALUES ('main', ?)",
+        (msg(1, msg(1, "file:///Users/ada/work/garden")),),
+    )
     for rid, t, fresh, out, read in calls:
-        db.execute("INSERT INTO gen_metadata (data) VALUES (?)", (msg(1, msg(1, "SECRET PROMPT TEXT"), counts(4, rid, fresh, out, read), msg(19, "gemini-neon")),))
-        db.execute("INSERT INTO steps (metadata, step_payload) VALUES (?, 'SECRET PROMPT TEXT')", (msg(1, num(1, t)) + msg(4, "SECRET TOOL CALL ada@example.com") + counts(9, rid, fresh, out, read),))
+        db.execute(
+            "INSERT INTO gen_metadata (data) VALUES (?)",
+            (
+                msg(
+                    1, msg(1, "SECRET PROMPT TEXT"), counts(4, rid, fresh, out, read),
+                    msg(19, "gemini-neon"),
+                ),
+            ),
+        )
+        db.execute(
+            "INSERT INTO steps (metadata, step_payload) VALUES (?, 'SECRET PROMPT TEXT')",
+            (
+                msg(1, num(1, t)) + msg(
+                    4, "SECRET TOOL CALL ada@example.com",
+                ) + counts(9, rid, fresh, out, read),
+            ),
+        )
     db.commit()
     if wal:
         return db
@@ -137,7 +163,10 @@ def conversation(path, calls, wal=False):
 class Server:
     def __init__(self, home, port):
         self.home, self.port = home, port
-        self.env = {"HOME": str(home), "PATH": f"{home}/bin:/usr/bin:/bin", "HEADROOM_PORT": str(port), "TZ": "UTC", "USER": "ada", "TMPDIR": str(home), "LEAK": "leaked"}
+        self.env = {
+            "HOME": str(home), "PATH": f"{home}/bin:/usr/bin:/bin", "HEADROOM_PORT": str(port), "TZ": "UTC",
+            "USER": "ada", "TMPDIR": str(home), "LEAK": "leaked",
+        }
         self.start()
 
     def start(self):
@@ -166,8 +195,10 @@ class Server:
         return r.returncode, r.stdout.decode()
 
     def totals(self, by="agent", every=False):
-        _, u = self.ask("GET", f"/v1/usage?from=0&to={NOW + 3600}&by={by}" if every else f"/v1/usage?from={NOW - 86400 * 30}&to={NOW + 3600}&by={by}&bucket=day")
-        return {g["key"]: tuple(g["sum"][k] for k in ("fresh", "cache_write", "output", "cache_read")) for g in u["groups"]}
+        days = "from=0" if every else f"from={NOW - 86400 * 30}&bucket=day"
+        _, u = self.ask("GET", f"/v1/usage?{days}&to={NOW + 3600}&by={by}")
+        counts = ("fresh", "cache_write", "output", "cache_read")
+        return {g["key"]: tuple(g["sum"][k] for k in counts) for g in u["groups"]}
 
 
 def until(what, seconds=12):

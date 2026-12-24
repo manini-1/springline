@@ -8,10 +8,14 @@ const [folder, port, pose = '{}'] = process.argv.slice(2)
 mkdirSync(folder, { recursive: true, mode: 0o700 })
 writeFileSync(`${folder}/client-token`, 'sample', { mode: 0o600 })
 const more = JSON.parse(pose)
+const generator = new URL('../shots/sample.mjs', import.meta.url).pathname
 const kept = new Map()
 const sample = (ask) => {
   const key = JSON.stringify({ ...more, ...ask })
-  if (!kept.has(key)) kept.set(key, JSON.parse(execFileSync('node', [new URL('../shots/sample.mjs', import.meta.url).pathname, key], { env: { ...process.env, LIVE: '1' } })))
+  if (!kept.has(key)) {
+    const env = { ...process.env, LIVE: '1' }
+    kept.set(key, JSON.parse(execFileSync('node', [generator, key], { env })))
+  }
   return kept.get(key)
 }
 const state = sample({})
@@ -25,20 +29,37 @@ createServer(async (req, res) => {
   for await (const part of req) body += part
   // For check-window.py, which looks at what the app asks for.
   console.log(`${req.method} ${req.url} ${body}`.trim())
-  const send = (value) => res.writeHead(value === undefined ? 204 : 200, { 'content-type': 'application/json' }).end(value === undefined ? undefined : JSON.stringify(value))
-  switch (url.pathname) {
-    case '/v1/now': return send(state.now)
-    case '/v1/usage': {
-      const from = Number(url.searchParams.get('from')), day = new Date().setHours(0, 0, 0, 0) / 1000
-      const days = from === 0 ? 0 : Math.round((day - from) / 86400) + 1
+  const send = (value) => {
+    res.writeHead(value === undefined ? 204 : 200, { 'content-type': 'application/json' })
+    res.end(value === undefined ? undefined : JSON.stringify(value))
+  }
+  const [, , what, id] = url.pathname.split('/')
+  switch (what) {
+    case 'now': return send(state.now)
+    case 'usage': {
+      const from = Number(url.searchParams.get('from')), today = new Date().setHours(0, 0, 0, 0) / 1000
+      const days = from === 0 ? 0 : Math.round((today - from) / 86400) + 1
       return send(sample({ days, by: url.searchParams.get('by') }).usage)
     }
-    case '/v1/settings': if (req.method === 'PUT') { Object.assign(settings, JSON.parse(body)); changed() } return send(settings)
-    case '/v1/refresh': state.now.asking = true; changed(); setTimeout(() => { state.now.asking = false; changed() }, 1500); return send()
-    case '/v1/stream': res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write(': hello\n\n'); streams.add(res); req.on('close', () => streams.delete(res)); return
-    case '/v1/sources': return send(state.sources)
+    case 'settings':
+      if (req.method === 'PUT') { Object.assign(settings, JSON.parse(body)); changed() }
+      return send(settings)
+    case 'refresh':
+      state.now.asking = true
+      changed()
+      setTimeout(() => { state.now.asking = false; changed() }, 1500)
+      return send()
+    case 'stream':
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      res.write(': hello\n\n')
+      streams.add(res)
+      req.on('close', () => streams.delete(res))
+      return
+    case 'sources':
+      if (id) Object.assign(state.sources.find((s) => s.id === id), { enabled: JSON.parse(body).enabled })
+      return send(state.sources)
+    case 'connect':
+      return send({ id, file: '~/.agent/settings.json', text: '{\n  "statusLine": "headroom statusline"\n}\n' })
   }
-  if (url.pathname.startsWith('/v1/sources/')) { const s = state.sources.find((x) => url.pathname.endsWith(x.id)); Object.assign(s, { enabled: JSON.parse(body).enabled ?? s.enabled }); return send(state.sources) }
-  if (url.pathname.startsWith('/v1/connect/')) return send({ id: url.pathname.slice(12), file: '~/.agent/settings.json', text: '{\n  "statusLine": "headroom statusline"\n}\n' })
   res.writeHead(404).end()
 }).listen(Number(port), '127.0.0.1')

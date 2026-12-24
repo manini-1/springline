@@ -26,7 +26,10 @@ def main():
         codex.mkdir(parents=True)
         (codex / "rollout.jsonl").write_text("".join(codex_lines(NOW - 1800)))
         install_agents(home)
-        opencode(home, [("m1", NOW - 900, {"input": 300, "output": 40, "reasoning": 10, "cache": {"read": 700, "write": 0}})])
+        opencode(
+            home,
+            [("m1", NOW - 900, {"input": 300, "output": 40, "reasoning": 10, "cache": {"read": 700, "write": 0}})],
+        )
         # The desktop app's folder and the command line tool's. One call is in both, as in a fork.
         app, cli = (home / ".gemini" / n / "conversations" for n in ("antigravity", "antigravity-cli"))
         conversation(app / "a1.db", [("g1", NOW - 5000, 100, 20, 900), ("g2", NOW - 4000, 200, 30, 800)])
@@ -47,17 +50,27 @@ def run(srv, home, log, last):
 
     check("no token, no answer", srv.ask("GET", "/v1/now", token="")[0], 401)
     check("an agent's token can't read", srv.ask("GET", "/v1/now", token=srv.ingest)[0], 401)
-    check("an agent's token can't change sources", srv.ask("PATCH", "/v1/sources/claude", {"enabled": True}, token=srv.ingest)[0], 401)
+    check(
+        "an agent's token can't change sources",
+        srv.ask("PATCH", "/v1/sources/claude", {"enabled": True}, token=srv.ingest)[0], 401,
+    )
     check("an unknown source", srv.ask("PATCH", "/v1/sources/grok", {"enabled": True})[0], 404)
     check("a change that changes nothing", srv.ask("PATCH", "/v1/sources/claude", {"on": True})[0], 400)
 
     code, now = srv.ask("GET", "/v1/now")
     check("nothing is set up on first launch", (code, now["setup"], now["plans"]), (200, False, []))
     sources = srv.ask("GET", "/v1/sources")[1]
-    check("every agent is found", [(s["id"], s["found"], s["enabled"]) for s in sources], [(i, True, False) for i in ("claude", "codex", "go", "agy")])
+    check(
+        "every agent is found", [(s["id"], s["found"], s["enabled"]) for s in sources],
+        [(i, True, False) for i in ("claude", "codex", "go", "agy")],
+    )
 
     claude = (ROOT / "fixtures/claude-status.json").read_bytes()
-    check("a source that is off keeps nothing", (srv.ask("POST", "/v1/statusline", claude, srv.ingest)[0], srv.ask("GET", "/v1/now")[1]["plans"]), (204, []))
+    check(
+        "a source that is off keeps nothing",
+        (srv.ask("POST", "/v1/statusline", claude, srv.ingest)[0], srv.ask("GET", "/v1/now")[1]["plans"]),
+        (204, []),
+    )
 
     stream = socket.create_connection(("127.0.0.1", srv.port))
     stream.sendall(f"GET /v1/stream HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {srv.client}\r\n\r\n".encode())
@@ -68,7 +81,10 @@ def run(srv, home, log, last):
         srv.ask("PATCH", f"/v1/sources/{i}", {"enabled": True})
     check("the stream tells of a change", b"event: changed" in stream.recv(4096), True)
 
-    want = {"claude": (20, 40, 10, 200), "codex": (100, 0, 50, 900), "go": (300, 0, 50, 700), "agy": (600, 0, 90, 2400)}
+    want = {
+        "claude": (20, 40, 10, 200), "codex": (100, 0, 50, 900), "go": (300, 0, 50, 700),
+        "agy": (600, 0, 90, 2400),
+    }
     until(lambda: srv.totals() == want)
     check("tokens from the agents' files", srv.totals(), want)
     with open(log, "a") as f:
@@ -76,39 +92,86 @@ def run(srv, home, log, last):
     want["claude"] = (30, 60, 15, 300)
     until(lambda: srv.totals() == want, 15)
     check("a half-written line is read when it's whole", srv.totals(), want)
-    check("tokens by project", sorted(srv.totals("project")), ["billing-api", "garden", "mobile-app", "storefront"])
+    check(
+        "tokens by project", sorted(srv.totals("project")),
+        ["billing-api", "garden", "mobile-app", "storefront"],
+    )
     antigravity(srv, home, want)
     whole_history(srv, home, log, want)
 
     until(lambda: any(p["id"] == "codex" and p["limits"] for p in srv.ask("GET", "/v1/now")[1]["plans"]))
     plan = next(p for p in srv.ask("GET", "/v1/now")[1]["plans"] if p["id"] == "codex")
-    check("Codex's limits", (plan["plan"], [(l["kind"], l["used"]) for l in plan["limits"]]), ("ChatGPT Plus", [("five_hour", 82.0), ("weekly", 27.0)]))
+    check(
+        "Codex's limits", (plan["plan"], [(l["kind"], l["used"]) for l in plan["limits"]]),
+        ("ChatGPT Plus", [("five_hour", 82.0), ("weekly", 27.0)]),
+    )
 
-    plan = until(lambda: next((p for p in srv.ask("GET", "/v1/now")[1]["plans"] if p["id"] == "claude" and p["limits"]), None))
-    check("Claude's limits, from Claude Code", (plan["plan"], plan["origin"], [(l["kind"], l["used"]) for l in plan["limits"]]), ("Pro", "asked", [("five_hour", 41.0), ("weekly", 63.0)]))
+    plan = until(
+        lambda: next((p
+        for p in srv.ask("GET", "/v1/now")[1]["plans"] if p["id"] == "claude" and p["limits"]), None)
+    )
+    check(
+        "Claude's limits, from Claude Code",
+        (plan["plan"], plan["origin"], [(l["kind"], l["used"]) for l in plan["limits"]]),
+        ("Pro", "asked", [("five_hour", 41.0), ("weekly", 63.0)]),
+    )
     folder_, plugins, leak, args = (home / "claude.log").read_text().splitlines()[0].split("|")
-    check("Claude Code runs bare, in Headroom's folder", (pathlib.Path(folder_).resolve() == (folder / "agents").resolve(), plugins.startswith(str(folder)), leak, "--no-session-persistence" in args), (True, True, "", True))
+    check(
+        "Claude Code runs bare, in Headroom's folder",
+        (
+            pathlib.Path(folder_).resolve() == (folder / "agents").resolve(),
+            plugins.startswith(str(folder)), leak, "--no-session-persistence" in args,
+        ),
+        (True, True, "", True),
+    )
 
     own = home / "own.sh"
     own.write_text("#!/bin/sh\ncat >/dev/null\necho mine\n")
-    check("the status line runs your own", srv.cli("statusline", "--", "sh", str(own), stdin=claude), (0, "mine\n"))
-    srv.cli("statusline", "--from", "antigravity", stdin=(ROOT / "fixtures/antigravity-status.json").read_bytes())
+    check(
+        "the status line runs your own", srv.cli("statusline", "--", "sh", str(own), stdin=claude),
+        (0, "mine\n"),
+    )
+    srv.cli(
+        "statusline", "--from", "antigravity",
+        stdin=(ROOT / "fixtures/antigravity-status.json").read_bytes(),
+    )
     plans = {p["id"]: p for p in srv.ask("GET", "/v1/now")[1]["plans"]}
-    check("Claude's limits, from its status line", [l["used"] for l in plans["claude"]["limits"]], [12.0, 64.0])
+    check(
+        "Claude's limits, from its status line", [l["used"] for l in plans["claude"]["limits"]],
+        [12.0, 64.0],
+    )
     check("Antigravity's limits, turned into used", len(plans["agy"]["limits"]), 4)
     refresh(srv, home)
 
     before = srv.totals()
-    code = [srv.ask("POST", "/v1/logs", (ROOT / f"fixtures/{f}.json").read_bytes(), srv.ingest)[0] for f in ("claude-logs", "codex-logs") * 2]
+    code = [
+        srv.ask("POST", "/v1/logs", (ROOT / f"fixtures/{f}.json").read_bytes(), srv.ingest)[0]
+        for f in ("claude-logs", "codex-logs") * 2
+    ]
     after = srv.totals()
-    check("telemetry is taken", (code, after["claude"] != before["claude"], after["codex"] != before["codex"]), ([200] * 4, True, True))
+    check(
+        "telemetry is taken",
+        (code, after["claude"] != before["claude"], after["codex"] != before["codex"]),
+        ([200] * 4, True, True),
+    )
     srv.ask("POST", "/v1/logs", (ROOT / "fixtures/claude-logs.json").read_bytes(), srv.ingest)
     check("the same telemetry twice counts once", srv.totals(), after)
     check("telemetry that isn't JSON", srv.ask("POST", "/v1/logs", b"\x00\x01", srv.ingest)[0], 400)
 
-    check("settings are kept", (srv.ask("PUT", "/v1/settings", {**srv.ask("GET", "/v1/settings")[1], "level": 65})[0], srv.ask("GET", "/v1/settings")[1]["level"]), (200, 65))
+    check(
+        "settings are kept",
+        (
+            srv.ask("PUT", "/v1/settings", {**srv.ask("GET", "/v1/settings")[1], "level": 65})[0],
+            srv.ask("GET", "/v1/settings")[1]["level"],
+        ),
+        (200, 65),
+    )
     code, lines = srv.ask("GET", "/v1/connect/claude")
-    check("the lines to add for Claude", (code, lines["file"], srv.ingest in lines["text"], srv.client in lines["text"]), (200, "~/.claude/settings.json", True, False))
+    check(
+        "the lines to add for Claude",
+        (code, lines["file"], srv.ingest in lines["text"], srv.client in lines["text"]),
+        (200, "~/.claude/settings.json", True, False),
+    )
     check("OpenCode needs no lines", srv.ask("GET", "/v1/connect/go")[0], 404)
     check("an agent's token can't stop the server", srv.ask("POST", "/v1/stop", token=srv.ingest)[0], 401)
     check("the terminal shows limits", "Codex  ChatGPT Plus" in srv.cli("now")[1], True)
@@ -118,7 +181,10 @@ def run(srv, home, log, last):
     data = b"".join(p.read_bytes() for p in folder.rglob("*") if p.is_file())
     check("no prompt text in the data", b"SECRET" in data, False)
     check("no address in the data", re.findall(rb"[\w.+-]+@[\w-]+\.\w+", data), [])
-    check("the data file is sound", sqlite3.connect(folder / "headroom.db").execute("PRAGMA integrity_check").fetchone()[0], "ok")
+    check(
+        "the data file is sound",
+        sqlite3.connect(folder / "headroom.db").execute("PRAGMA integrity_check").fetchone()[0], "ok",
+    )
     check("a command with no server says so", srv.cli("now")[0], 1)
     srv.start()
     check("everything is still there after a restart", srv.totals(), after)
@@ -127,7 +193,10 @@ def run(srv, home, log, last):
 def antigravity(srv, home, want):
     app = home / ".gemini/antigravity/conversations"
     source = lambda: next(s for s in srv.ask("GET", "/v1/sources")[1] if s["id"] == "agy")
-    check("reading leaves nothing beside Antigravity's files", sorted(p.name for p in app.iterdir()), ["a1.db"])
+    check(
+        "reading leaves nothing beside Antigravity's files", sorted(p.name for p in app.iterdir()),
+        ["a1.db"],
+    )
     # Antigravity is open: its newest call is only in the -wal file.
     db = conversation(app / "a1.db", [("g4", NOW - 100, 1000, 1, 0)], wal=True)
     want["agy"] = (1600, 0, 91, 2400)
@@ -142,14 +211,20 @@ def antigravity(srv, home, want):
     strange.commit()
     strange.close()
     until(lambda: source()["error"], 15)
-    check("files that can't be read are told", (source()["error"].startswith("2 Antigravity conversations"), srv.totals() == want), (True, True))
+    check(
+        "files that can't be read are told",
+        (source()["error"].startswith("2 Antigravity conversations"), srv.totals() == want), (True, True),
+    )
     check("an encrypted one is told apart", source()["sealed"], 1)
     for n in ("old.pb", "bad.db", "new.db"):
         (app / n).unlink()
     until(lambda: not source()["error"], 15)
     check("and no longer once they're gone", source()["error"], "")
     tags = {s["id"]: (s["limits"], s["tokens"]) for s in srv.ask("GET", "/v1/sources")[1]}
-    check("the labels say what was read", (tags["agy"], tags["go"], tags["codex"][1]), (("none", "local"), ("none", "local"), "local"))
+    check(
+        "the labels say what was read", (tags["agy"], tags["go"], tags["codex"][1]),
+        (("none", "local"), ("none", "local"), "local"),
+    )
 
 
 def whole_history(srv, home, log, want):
@@ -173,9 +248,16 @@ def whole_history(srv, home, log, want):
     check("the last 30 days stay as they were", srv.totals(), want)
     check("a copy has the time of the original", first()["codex"], old)
     code, u = srv.ask("GET", f"/v1/usage?from=0&to={NOW + 1}")
-    check("all of it comes in weeks", (code, u["bucket"], 56 <= len(u["buckets"]) <= 58, u["from"] <= NOW - 390 * 86400), (200, "week", True, True))
+    check(
+        "all of it comes in weeks",
+        (code, u["bucket"], 56 <= len(u["buckets"]) <= 58, u["from"] <= NOW - 390 * 86400),
+        (200, "week", True, True),
+    )
     codex = lambda: next(s for s in srv.ask("GET", "/v1/sources")[1] if s["id"] == "codex")
-    check("a damaged file is told", (codex()["error"], codex()["left"]), ("One Codex session file couldn't be read, so its tokens are missing.", 0))
+    check(
+        "a damaged file is told", (codex()["error"], codex()["left"]),
+        ("One Codex session file couldn't be read, so its tokens are missing.", 0),
+    )
     for p in (*kept.iterdir(), ancient):
         p.unlink()
     until(lambda: not codex()["error"], 15)
@@ -199,15 +281,26 @@ def refresh(srv, home):
         srv.ask("POST", "/v1/refresh")
     check("it says that it's asking", now()["asking"], True)
     until(lambda: not now()["asking"], 20)
-    check("three presses at once ask once", (now()["asking"], lines("agy.log"), lines("claude.log") - asked), (False, 2, 1))
+    check(
+        "three presses at once ask once", (now()["asking"], lines("agy.log"), lines("claude.log") - asked),
+        (False, 2, 1),
+    )
     p = plans()
-    check("Antigravity's limits, from agy", (p["agy"]["origin"], sorted((l["pool"], l["kind"], l["used"]) for l in p["agy"]["limits"])), ("asked", [("gemini", "five_hour", 0.0), ("gemini", "weekly", 60.0)]))
+    check(
+        "Antigravity's limits, from agy",
+        (p["agy"]["origin"], sorted((l["pool"], l["kind"], l["used"]) for l in p["agy"]["limits"])),
+        ("asked", [("gemini", "five_hour", 0.0), ("gemini", "weekly", 60.0)]),
+    )
     check("Claude's limits are fresh again", [l["used"] for l in p["claude"]["limits"]], [41.0, 63.0])
     (home / "claude.out").touch()
     srv.ask("POST", "/v1/refresh")
     until(lambda: not now()["asking"], 20)
     p = plans()
-    check("one that fails keeps its numbers and says why", ([l["used"] for l in p["claude"]["limits"]], p["claude"]["error"]), ([41.0, 63.0], "Claude Code gave no limits this time"))
+    check(
+        "one that fails keeps its numbers and says why",
+        ([l["used"] for l in p["claude"]["limits"]], p["claude"]["error"]),
+        ([41.0, 63.0], "Claude Code gave no limits this time"),
+    )
     check("and doesn't hide the others", (p["codex"]["error"], len(p["codex"]["limits"])), ("", 2))
     check("agy runs once a minute at most", lines("agy.log"), 2)
 

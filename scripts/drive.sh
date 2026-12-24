@@ -5,7 +5,8 @@
 cd "$(dirname "$0")/.."
 fifo=build/parts/drive
 if [ "$1" = open ]; then
-    clang -dynamiclib -fobjc-arc -Wno-deprecated-declarations scripts/drive.m -framework AppKit -framework QuartzCore -framework UserNotifications -o build/parts/drive.dylib || exit 1
+    clang -dynamiclib -fobjc-arc -Wno-deprecated-declarations scripts/drive.m -o build/parts/drive.dylib \
+        -framework AppKit -framework QuartzCore -framework UserNotifications || exit 1
     rm -f $fifo $fifo.out; mkfifo $fifo
     # Not through nohup or env: macOS drops the DYLD setting on its way through them.
     trap '' HUP
