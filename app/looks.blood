@@ -1,0 +1,24 @@
+/// The looks to choose from in Settings. Each is a folder in `app/looks/` that draws the same `Overview` in
+/// its own way: the menu bar item's panel and the Limits page. What there is to say comes from
+/// `app/overview.blood`, so a look can't get it wrong or say something else.
+///
+/// To add one, write its folder and name it in `headroom.LOOKS`. The compiler then asks for its line in each
+/// function here, and nothing else changes.
+namespace headroom.app
+
+pub fn State.look(s: State) -> headroom.Look { headroom.Look.named(s.settings.look) }
+
+/// How large the panel is. It has to be known before anything is drawn.
+priv fn panel_size(s: State, view: Overview) -> ui.app.Size {
+    match s.look() { .Classic => classic_panel_size(view) }
+}
+
+/// What the panel shows above its row of buttons.
+priv fn panel_body(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview) {
+    match s.look() { .Classic => classic_panel(mut v, s, pal, view) }
+}
+
+/// The Limits page.
+priv fn limits_page(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, view: Overview) {
+    match s.look() { .Classic => classic_limits(mut v, s, pal, room, view) }
+}

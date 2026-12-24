@@ -77,7 +77,8 @@ priv fn take_in(mut s: State, news: std.sync.Channel<News>) -> bool needs { Mac 
 
 /// Where the panel goes when the middle of the menu bar item's lower edge is at `x` and `y`.
 priv fn panel_place(s: State, x: f32, y: f32) -> ui.app.Point {
-    ui.app.Point { x: x - PANEL_W / 2.0, y: y - 6.0 - panel_height(s) }
+    let size = panel_size(s, s.overview())
+    ui.app.Point { x: x - size.w / 2.0, y: y - 6.0 - size.h }
 }
 
 /// How long after the panel closed a click on the menu bar item is still the click that closed it.

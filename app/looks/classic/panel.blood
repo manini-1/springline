@@ -1,0 +1,53 @@
+/// Classic's panel: the headline and, for each plan, the limit to worry about first.
+namespace headroom.app
+
+priv const PANEL_W: f32 = 320.0
+priv const PANEL_ROW: f32 = 50.0
+priv const PANEL_ICON: f32 = 14.0
+
+priv fn classic_panel_size(view: Overview) -> ui.app.Size {
+    let rows = view.plans.filter({ p => p.first.is_some() }).len()
+    ui.app.Size { w: PANEL_W, h: 28.0 + 46.0 + rows.to_f32() * PANEL_ROW + 30.0 }
+}
+
+priv fn classic_panel(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview) {
+    v.col("head", ui.Box { h: .Fixed(38.0), justify: .Center }) { mut v =>
+        let fits = paragraph_height(mut v, view.glance, 14.0, SEMIBOLD, PANEL_W - 28.0) <= 38.0
+        paragraph(mut v, "h", if fits { view.glance } else { view.glance_brief }, 14.0, SEMIBOLD, pal.ink)
+    }
+    v.spacer("s", .Fill, .Fixed(8.0))
+    for plan in view.plans {
+        let limit = plan.limits[plan.first ?? continue]
+        let st = v.style(pal.ringed(ui.Style { radius: 6.0 }))
+        v.col(plan.id.id(), ui.Box { style: st, h: .Fixed(PANEL_ROW) }) { mut v =>
+            v.on_click(.ShowLimit { id: limit.id.clone() })
+            let tip = if is_rested(mut v, s) { limit.pace.clone() } else { "" }
+            let ink = match limit.state { .Out => pal.bad, .Low => pal.warn, _ => pal.mute }
+            let small = ui.Font.sized(SMALL, SANS)
+            // The time always shows whole. Long names give way to it.
+            let free = PANEL_W - 28.0 - PANEL_ICON - 21.0 - v.measure_text(limit.when_brief, small)
+            let name = fit_text(mut v, plan.name, BODY, SEMIBOLD, free * 0.7)
+            let left = free - v.measure_text(name, ui.Font.sized(BODY, SEMIBOLD))
+            v.stack("names", ui.Box { h: .Fixed(16.0) }) { mut v =>
+                spoken(mut v, limit.aloud_brief, 200.0, 16.0)
+                v.row("t", ui.Box { gap: 5.0, align: .Center }) { mut v =>
+                    agent_icon(mut v, s, pal, plan.id, PANEL_ICON)
+                    v.row("w", ui.Box { gap: 5.0, align: .Baseline }) { mut v =>
+                        label(mut v, "n", name, BODY, SEMIBOLD, pal.ink)
+                        v.decorative()
+                        label(
+                            mut v, "k", fit_text(mut v, limit.brief, SMALL, SANS, left), SMALL, SANS, pal.mute
+                        )
+                        v.decorative()
+                        v.space()
+                        label(mut v, "w", limit.when_brief, SMALL, SANS, ink)
+                        v.decorative()
+                    }
+                }
+                v.decorative()
+            }
+            meter(mut v, pal, limit, false, PANEL_W - 28.0, ui.Color.clear())
+            meter_tip(mut v, pal, limit, tip, 0.0, PANEL_W - 28.0)
+        }
+    }
+}

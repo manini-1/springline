@@ -1,0 +1,138 @@
+/// Classic's Limits page: a group for each plan and a row for each limit, which opens onto its history.
+namespace headroom.app
+
+priv const NAME_W: f32 = 72.0
+priv const PERCENT_W: f32 = 48.0
+priv const WHEN_W: f32 = 168.0
+
+priv fn limit_row(
+    mut v: ui.View<Msg>, s: State, pal: Palette, limit: LimitView, told: headroom.NowLimit, width: f32
+) {
+    let open = s.opened() == .Some(limit.id.clone())
+    let st = v.style(pal.ringed(ui.Style {
+        bg: .Some(pal.card), pressed_bg: .Some(pal.touch), radius: 9.0, squircle: true
+        pad: ui.Insets.xy(12.0, 0.0)
+    }))
+    let tip = ""
+    let long = width - 24.0 - 10.0 - NAME_W - PERCENT_W - WHEN_W - 48.0
+    v.row("row", ui.Box { style: st, min_h: 36.0, gap: 12.0, align: .Center }) { mut v =>
+        if is_rested(mut v, s) { tip = if s.shows_time { limit.pace_in_time.clone() } else { limit.pace.clone() } }
+        v.on_click(.Open { id: limit.id.clone() })
+        v.describe(if open { ui.EXPANDED } else { 0 }, "")
+        let arrow = if open { "chevron.down" } else { "chevron.right" }
+        symbol(mut v, "c", arrow, 10.0, 10.0, 12.0, pal.mute, 2)
+        v.stack("k", ui.Box { w: .Fixed(NAME_W), h: .Fixed(16.0) }) { mut v =>
+            spoken(mut v, limit.aloud, NAME_W, 16.0)
+            label(mut v, "t", limit.kind, BODY, SANS, pal.ink)
+            v.decorative()
+        }
+        meter(mut v, pal, limit, s.shows_time, long, pal.card)
+        right_label(mut v, "p", limit.percent, PERCENT_W, BODY, SEMIBOLD, pal.ink)
+        // The row says all of this in one go.
+        v.decorative()
+        let ink = match limit.state { .Out => pal.bad, .Low => pal.warn, _ => pal.mute }
+        v.row("w", ui.Box { w: .Fixed(WHEN_W) }) { mut v =>
+            // A time stays on one line when the words don't fit beside it.
+            let when = limit.when.replace(" AM", "\u{a0}AM").replace(" PM", "\u{a0}PM")
+            paragraph(mut v, "t", when, BODY, SANS, ink)
+            v.decorative()
+        }
+    }
+    meter_tip(mut v, pal, limit, tip, 12.0 + 10.0 + 12.0 + NAME_W + 12.0, long)
+    drawer(
+        mut v, "open", open
+        { mut v => 20.0 + curve_height(told) + paragraph_height(mut v, limit.story, BODY, SANS, width - 46.0) }
+    ) { mut v =>
+        v.col("in", ui.Box {
+            pad: ui.Insets { left: 34.0, top: 6.0, right: 12.0, bottom: 14.0 }, gap: CURVE_GAP
+        }) { mut v =>
+            limit_curve(mut v, s, pal, told, width - 46.0)
+            paragraph(mut v, "say", limit.story, BODY, SANS, pal.mute)
+        }
+    }
+}
+
+priv fn meter_legend(mut v: ui.View<Msg>, pal: Palette, shows_time: bool) {
+    v.row("key", ui.Box {
+        gap: 16.0, align: .Center, pad: ui.Insets { left: 12.0, top: 0.0, right: 12.0, bottom: 16.0 }
+    }) { mut v =>
+        v.row("a", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+            let mark = v.style(ui.Style { bg: .Some(pal.ink), radius: 1.0 })
+            v.rect("t", ui.Box { style: mark, w: .Fixed(2.0), h: .Fixed(12.0) })
+            let words = if shows_time { "Now" } else { "Where an even pace would be now" }
+            label(mut v, "w", words, SMALL, SANS, pal.mute)
+        }
+        if shows_time {
+            v.row("d", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                let mark = v.style(ui.Style { bg: .Some(pal.gone), radius: 4.0 })
+                v.rect("t", ui.Box { style: mark, w: .Fixed(22.0), h: .Fixed(8.0) })
+                label(mut v, "w", "Passed", SMALL, SANS, pal.mute)
+            }
+            v.row("b", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                let mark = v.style(ui.Style { bg: .Some(pal.a1), radius: 4.0 })
+                v.rect("t", ui.Box { style: mark, w: .Fixed(22.0), h: .Fixed(8.0) })
+                label(mut v, "w", "Covered", SMALL, SANS, pal.mute)
+            }
+            v.row("c", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                swatch(mut v, pal, "t")
+                label(mut v, "w", "Nothing left", SMALL, SANS, pal.mute)
+            }
+        }
+    }
+}
+
+priv fn classic_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, view: Overview) {
+    headline(mut v, pal, view.head, view.under)
+    let .Some(now) = s.now else { return }
+    if view.has_pace {
+        meter_legend(mut v, pal, s.shows_time)
+    }
+    for p in 0..view.plans.len() {
+        let plan = view.plans[p]
+        v.row("head-${plan.id.id()}", ui.Box {
+            gap: 6.0, align: .Center
+            pad: ui.Insets { left: 12.0, top: 0.0, right: 12.0, bottom: 7.0 }
+        }) { mut v =>
+            agent_icon(mut v, s, pal, plan.id, 16.0)
+            v.row("w", ui.Box { gap: 6.0, align: .Baseline }) { mut v =>
+                label(mut v, "n", plan.name, BODY, SEMIBOLD, pal.ink)
+                label(mut v, "p", plan.plan, BODY, SANS, pal.mute)
+                v.space()
+                label(mut v, "f", plan.read, SMALL, SANS, if plan.is_old { pal.warn } else { pal.mute })
+            }
+        }
+        let box = card(mut v, pal, plan.id.id(), ui.Insets.xy(0.0, 2.0))
+        if plan.limits.is_empty() {
+            v.col("none", ui.Box { pad: ui.Insets.xy(12.0, 9.0) }) { mut v =>
+                paragraph(mut v, "t", plan.why_none, BODY, SANS, pal.mute)
+            }
+        }
+        for i in 0..plan.limits.len() {
+            let limit = plan.limits[i]
+            v.col_at("limit", i, ui.Box {}) { mut v =>
+                if i > 0 {
+                    v.col("line", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+                        divider(mut v, pal, "l")
+                    }
+                }
+                if limit.part != "" {
+                    v.row("pool", ui.Box {
+                        pad: ui.Insets { left: 34.0, top: 8.0, right: 12.0, bottom: 0.0 }
+                    }) { mut v =>
+                        label(mut v, "t", limit.part, SMALL, SEMIBOLD, pal.mute)
+                    }
+                }
+                limit_row(mut v, s, pal, limit, now.plans[p].limits[i], room.w)
+            }
+        }
+        if plan.error != "" && !plan.limits.is_empty() {
+            v.col("err", ui.Box {
+                pad: ui.Insets { left: 12.0, top: 2.0, right: 12.0, bottom: 9.0 }
+            }) { mut v =>
+                paragraph(mut v, "t", plan.error, SMALL, SANS, pal.warn)
+            }
+        }
+        v.end(move box)
+        v.spacer("s-${plan.id.id()}", .Fill, .Fixed(20.0))
+    }
+}

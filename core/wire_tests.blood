@@ -45,6 +45,13 @@ test "settings with a choice that doesn't exist are refused" {
     assert (try std.json.decode<Settings>(r#"{"appearance":""}"#)) is .Err(_)
 }
 
+test "a look that doesn't exist is Classic, and its name is kept" {
+    for (look, name) in LOOKS { assert Look.named(name) == look }
+    let s = std.json.decode<Settings>(r#"{"look":"hologram"}"#)?
+    assert Look.named(s.look) == .Classic
+    assert std.json.encode(s).contains(r#""look":"hologram""#)
+}
+
 test "small groups are added up, never dropped" {
     let one = Tokens { fresh: 1, output: 1 }
     let r = UsageReply { from: 0, to: 1, by: .Model, bucket: .Day, buckets: [0], groups: [], cells: [] }

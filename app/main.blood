@@ -24,7 +24,7 @@ priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>, bell: i32) {
     sh.on_close(.Hide)
     // Only while it is open: with a second window, even a hidden one, Blood wakes 60 times a second.
     if s.panel_open {
-        let size = ui.app.Size { w: PANEL_W, h: panel_height(s) }
+        let size = panel_size(s, s.overview())
         sh.window_with(.Panel, "Headroom limits", ui.app.WindowSpec {
             kind: .FloatingPanel { size, origin: .Some(s.panel_at) }, theme
         })

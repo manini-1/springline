@@ -142,6 +142,18 @@ pub fn TrayChoice.agent(t: TrayChoice) -> Option<Agent> {
 @derive(Copy, Eq, Show, std.Json) @std.Json(rename_all: "lowercase")
 pub enum Appearance { Auto, Light, Dark }
 
+/// How the limits are drawn. `app/looks.blood` has the drawings.
+@derive(Copy, Eq, Show) pub enum Look { Classic }
+
+/// Every look with the name that is saved, in the order of Settings.
+pub const LOOKS: [(Look, str); 1] = [(.Classic, "classic")]
+
+/// The look with this name. One that this version doesn't know, from a newer one, is the first.
+pub fn Look.named(name: str) -> Look {
+    for (look, own) in LOOKS { if own == name { return look } }
+    .Classic
+}
+
 @derive(Eq, Show, std.Json)
 pub struct Settings {
     pub alert_dry: bool = true
@@ -150,6 +162,8 @@ pub struct Settings {
     pub level: i64 = 80
     pub tray: TrayChoice = .Tightest
     pub appearance: Appearance = .Auto
+    /// The name of a `Look`. As text, so that a name from a newer version is kept and does no harm.
+    pub look: str = "classic"
     pub setup: bool = false
 }
 

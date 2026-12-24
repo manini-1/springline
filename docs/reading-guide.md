@@ -197,10 +197,22 @@ pub fn draw_window(mut v: ui.View<Msg>, s: State) {
 The whole window is described again each time something changes, and Blood works out what is different.
 `v.row` and `v.col` place things beside or under each other, and the `{ mut v => ... }` after them says what
 goes inside. The text in the first place, such as `"root"`, is a name that lets Blood recognise the same
-thing next time. Start with `window.blood`, then `limits.blood`. The small shared parts are in
+thing next time. Start with `window.blood`, then `sources.blood`. The small shared parts are in
 `app/parts.blood`, the colours and sizes in `app/palette.blood`.
 
-### 11. `app/native.blood` and `app/mac/`: what Blood can't do
+### 11. `app/overview.blood`, `app/looks.blood` and `app/looks/`: one content, several looks
+
+```blood
+priv fn limits_page(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, view: Overview) {
+```
+
+The limits can be drawn in more than one look. What there is to say is the same in all of them, so it is worked
+out once: `State.overview` turns the state into plain words and parts of a whole, and `app/overview_tests.blood`
+tests it without drawing anything. A look gets that `Overview` and decides only where things go.
+`looks.blood` is the one place that knows which looks there are. Each has a folder in `app/looks/`; read
+`classic/` first.
+
+### 12. `app/native.blood` and `app/mac/`: what Blood can't do
 
 ```blood
 priv extern service Mac {
