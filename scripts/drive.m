@@ -2,11 +2,11 @@
 // own windows. Loaded only by scripts/drive.sh. The app never loads it by itself.
 //
 // Reads one command a line from the file HEADROOM_DRIVE (a FIFO) and answers in HEADROOM_DRIVE.out:
-//   windows | item-menu (its right button's) | click X Y | down X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
+//   windows | item-menu (its right button's) | click X Y | down X Y | drag X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
 //   real-click [MS [eager]] (on the item, as macOS 27 tells of it) | control-press (on it)
-//   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | icon (where the item's is) | frames | size W H | tree | press LABEL | close | front | quit [MS] |
+//   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | watch FOLDER MS (the window) | icon (where the item's is) | frames | size W H | tree | press LABEL | close [settings] | front | quit [MS] |
 //   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | notes |
-//   other-space | other-app | back [[white|black] pop|settings] | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still|
+//   other-space | other-app | back [[white|black] pop|settings] | cover [off] | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still|
 //   no-apps [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
@@ -368,6 +368,55 @@ static void film(NSString *folder, int ms) {
     });
 }
 
+// How much is drawn on a part of the page: the points that aren't like the ground at the left of their row.
+static int ink(const uint8_t *points, size_t row, NSRect part) {
+    int drawn = 0;
+    for (int y = (int)NSMinY(part); y < NSMaxY(part); y++) {
+        const uint8_t *ground = points + y * row + (int)NSMinX(part) * 4;
+        for (int x = 0; x < NSWidth(part); x++) {
+            const uint8_t *p = ground + x * 4;
+            drawn += abs(p[0] - ground[0]) + abs(p[1] - ground[1]) + abs(p[2] - ground[2]) > 90;
+        }
+    }
+    return drawn;
+}
+
+// Films the main window for this many milliseconds, with the parts that Blood doesn't draw. Only a picture that
+// differs from the one before is kept, named by its time. FOLDER/ink.txt has a line for every one that could be
+// seen: the time, how much is drawn where the headline is, and how much on the page below it.
+static void watch(NSString *folder, int ms) {
+    FromArray shot = (FromArray)dlsym(RTLD_DEFAULT, "CGWindowListCreateImageFromArray");
+    NSWindow *w = window(NO);
+    CGWindowID main = (CGWindowID)w.windowNumber;
+    CFTimeInterval start = CACurrentMediaTime();
+    dispatch_async(dispatch_queue_create("watch", DISPATCH_QUEUE_SERIAL), ^{
+        NSData *before = nil;
+        for (int now = 0; now < ms; now = (int)((CACurrentMediaTime() - start) * 1000)) @autoreleasepool {
+            const void *one[] = {(void *)(uintptr_t)main};
+            CFArrayRef list = CFArrayCreate(NULL, one, 1, NULL);
+            BOOL shows = w.visible && w.alphaValue == 1;
+            CGImageRef image = shot(CGRectNull, list, 1 | 16);
+            CFRelease(list);
+            if (!image) { usleep(2000); continue; }
+            NSData *seen = CFBridgingRelease(CGDataProviderCopyData(CGImageGetDataProvider(image)));
+            size_t wide = CGImageGetWidth(image), high = CGImageGetHeight(image), row = CGImageGetBytesPerRow(image);
+            if (shows && wide > 700 && high > 500) {
+                FILE *f = fopen([folder stringByAppendingString:@"/ink.txt"].UTF8String, "a");
+                fprintf(f, "%d %d %d\n", now, ink(seen.bytes, row, NSMakeRect(215, 70, wide - 240, 62)),
+                        ink(seen.bytes, row, NSMakeRect(215, 140, wide - 240, high - 160)));
+                fclose(f);
+            }
+            NSBitmapImageRep *rep = [seen isEqual:before] ? nil : [[NSBitmapImageRep alloc] initWithCGImage:image];
+            CGImageRelease(image);
+            before = seen;
+            if (rep) dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+                NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+                [png writeToFile:[folder stringByAppendingFormat:@"/%05d.png", now] atomically:YES];
+            });
+        }
+    });
+}
+
 // Chooses Quit `ms` after the app has it in its menu, which can be before it has started its server.
 static void quit(int ms) {
     for (NSMenuItem *i in NSApp.mainMenu.itemArray.firstObject.submenu.itemArray) {
@@ -406,9 +455,10 @@ static void act(NSArray<NSString *> *a) {
     double x = a.count > 1 ? a[1].doubleValue : 0, y = a.count > 2 ? a[2].doubleValue : 0;
     if ([c isEqual:@"windows"]) {
         for (NSWindow *v in NSApp.windows)
-            fprintf(g_out, "%ld %s \"%s\" visible %d %.0fx%.0f at %.0f,%.0f scale %.0f\n", v.windowNumber,
+            fprintf(g_out, "%ld %s \"%s\" visible %d %.0fx%.0f at %.0f,%.0f scale %.0f%s\n", v.windowNumber,
                     NSStringFromClass(v.class).UTF8String, v.title.UTF8String, v.visible, v.frame.size.width,
-                    v.frame.size.height, v.frame.origin.x, v.frame.origin.y, v.backingScaleFactor);
+                    v.frame.size.height, v.frame.origin.x, v.frame.origin.y, v.backingScaleFactor,
+                    v.occlusionState & NSWindowOcclusionStateVisible ? "" : " covered");
         fprintf(g_out, "policy %ld active %d\n", NSApp.activationPolicy, NSApp.active);
     }
     NSWindow *to = [a.lastObject isEqual:@"pop"] ? pop : [a.lastObject isEqual:@"settings"] ? settings() : w;
@@ -422,6 +472,9 @@ static void act(NSArray<NSString *> *a) {
         backdrop(w, nil);
         [g_back makeKeyWindow];
         [g_back makeMainWindow];
+    }
+    if ([c isEqual:@"cover"]) {
+        [g_back orderWindow:a.count > 1 ? NSWindowBelow : NSWindowAbove relativeTo:w.windowNumber];
     }
     if ([c isEqual:@"key-window"] && g_quiet) {
         g_active = YES;
@@ -441,6 +494,7 @@ static void act(NSArray<NSString *> *a) {
     }
     if ([c isEqual:@"down"]) mouse(to, NSEventTypeLeftMouseDown, x, y);
     if ([c isEqual:@"up"]) mouse(to, NSEventTypeLeftMouseUp, x, y);
+    if ([c isEqual:@"drag"]) mouse(to, NSEventTypeLeftMouseDragged, x, y);
     if ([c isEqual:@"move"]) mouse(to, NSEventTypeMouseMoved, x, y);
     if ([c isEqual:@"scroll"]) {
         CGEventRef e = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 1, a[3].intValue);
@@ -502,6 +556,7 @@ static void act(NSArray<NSString *> *a) {
     if ([c isEqual:@"title"]) fprintf(g_out, "%s\n", item().title.UTF8String);
     if ([c isEqual:@"lit"]) lit(item().window, a.count > 1 ? a[1] : nil);
     if ([c isEqual:@"film"]) film(a[1], a[2].intValue);
+    if ([c isEqual:@"watch"]) watch(a[1], a[2].intValue);
     if ([c isEqual:@"icon"]) fprintf(g_out, "%s\n", item().image.template ? "panel" : "menu bar");
     if ([c isEqual:@"frames"]) fprintf(g_out, "%d\n", atomic_load(&g_frames));
     if ([c isEqual:@"item"]) {
@@ -642,7 +697,7 @@ static void act(NSArray<NSString *> *a) {
     if ([c isEqual:@"front-app"])
         fprintf(g_out, "%s\n", NSWorkspace.sharedWorkspace.frontmostApplication.localizedName.UTF8String);
     if ([c isEqual:@"full"]) [w toggleFullScreen:nil];
-    if ([c isEqual:@"close"]) [w performClose:nil];
+    if ([c isEqual:@"close"]) [to performClose:nil];
     if ([c isEqual:@"front"])
         [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidBecomeActiveNotification
                                                           object:NSApp];

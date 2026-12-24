@@ -45,10 +45,14 @@ def usage(query):
 
 
 def refresh():
-    """Looks busy for a second and a half. The limits stay as they are."""
+    """Looks busy for a second and a half. Then every forecast is two minutes earlier, as with nearly every
+    answer of an agent."""
 
     def done():
         DAY["now"]["asking"] = False
+        for plan in DAY["now"]["plans"]:
+            for limit in plan["limits"]:
+                limit["dry_at"] = limit["dry_at"] and limit["dry_at"] - 120
         CHANGES.tell()
 
     DAY["now"]["asking"] = True

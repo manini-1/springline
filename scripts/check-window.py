@@ -175,6 +175,7 @@ def walk(log):
     check(
         "the window opens on Limits", shows("Codex, 5-hour: 82% used", "Reading 4 sources"), drive("tree"),
     )
+    screens_are_full()
     said = "Codex, 18% left, running low, 5-hour limit"
     check("the menu bar shows the tightest limit", drive("title").startswith("+18%"), drive("title"))
     check(
@@ -241,6 +242,7 @@ def walk(log):
     check("and so is a switch", sent('"alert_back":false'), log.read_text()[-400:])
 
     drive("use Auto")
+    clicks_on_looks()
     looks(log)
 
     drive("menu Refresh Limits")
@@ -251,9 +253,91 @@ def walk(log):
     check("and can again after it", again, drive("item-menu"))
 
 
+def filmed(ms, *commands):
+    """What `watch` in drive.m saw of the window: the time, and how much was drawn in the headline and below it."""
+    with tempfile.TemporaryDirectory(prefix="headroom-watch-") as d:
+        drive(f"watch {d} {ms}", "wait 0.2", *commands)
+        time.sleep(ms / 1000 + 0.3)
+        lines = (pathlib.Path(d) / "ink.txt").read_text().splitlines()
+        return [tuple(map(int, line.split())) for line in lines]
+
+
+def steady(look):
+    """Nothing disappears for a moment, neither when an answer comes in nor when the window opens again."""
+    seen = filmed(2600, "menu Refresh Limits")
+    heads = [head for _, head, _ in seen]
+    check(f"{look}'s headline never goes blank for a new forecast", min(heads) > 0.7 * heads[0], heads)
+    drive("close", "wait 0.8")
+    seen = filmed(2200, "menu Limits")
+    most, fallen = 0, []
+    for ms, _, page in seen:
+        most = max(most, page)
+        if page < 0.75 * most:
+            fallen.append(ms)
+    check(f"{look}'s window never empties while it opens", len(seen) > 30 and not fallen, (len(seen), fallen))
+    if look == "Companion":
+        # Its circles start small. They are full only if the picture from before the window closed is shown.
+        first, last = seen[0][2], seen[-1][2]
+        check("a window that opens again doesn't show its old picture first", first < 0.6 * last, (first, last))
+
+
+def screens_are_full():
+    """No screen is empty for a moment, not even the first time."""
+    for screen in ("Tokens", "Sources", "Limits"):
+        seen = filmed(900, f"menu {screen}")
+        empty = [ms for ms, _, page in seen if page < 300]
+        check(f"{screen} is there at once", len(seen) > 30 and not empty, (len(seen), empty))
+
+
+def tiles():
+    """The tiles of the looks in Settings: whether each is chosen, and its place on the screen."""
+    found = re.findall(r'AXRadioButton "(\w+)" =(\d) \((-?\d+),(-?\d+) (\d+)x(\d+)\)', drive("tree settings"))
+    return {name: (on == "1", *map(int, place)) for name, on, *place in found}
+
+
+def clicks_on_looks():
+    """A look is chosen by a click anywhere on its tile, however quick, slow or unsteady the hand is."""
+    drive("menu Settings…", "wait 0.6")
+    size = r'"Headroom Settings" visible 1 \d+x(\d+) at (-?\d+),(-?\d+)'
+    frame = until(lambda: re.search(size, drive("windows")))
+    high, left, top = map(int, frame.groups())
+    high -= 32  # its title bar
+    all_tiles = tiles()
+    missed = []
+    ways = {
+        "quick": "down {x} {y} settings|up {x} {y} settings",
+        "slow": "down {x} {y} settings|wait 0.4|up {x} {y} settings",
+        "unsteady": "down {x} {y} settings|wait 0.05|drag {x2} {y2} settings|wait 0.05|up {x2} {y2} settings",
+    }
+    for name in ("Air", "Instrument", "Companion"):
+        _, x, y, wide, tall = all_tiles[name]
+        for across, up, way in (
+            (0.05, 0.95, "quick"), (0.95, 0.95, "quick"), (0.5, 0.5, "quick"), (0.05, 0.05, "quick"),
+            (0.95, 0.05, "quick"), (0.2, 0.7, "slow"), (0.8, 0.3, "unsteady"),
+        ):
+            drive("use Classic", "wait 0.05")
+            at = {"x": round(x + wide * across - left), "y": round(high - (y + tall * up - top))}
+            at |= {"x2": at["x"] - 5, "y2": at["y"] - 4}
+            drive(*ways[way].format(**at).split("|"), "wait 0.1")
+            if not tiles()[name][0]:
+                missed.append((name, across, up, way))
+    check("a click anywhere on a look chooses it", not missed, missed)
+    drive("close settings")
+
+
 def looks(log):
     """The look can be changed at once, and the panel and the page of the others work like Classic's."""
     shows = lambda *words: until(lambda: all(w in drive("tree") for w in words))
+    gear = re.search(r'AXButton "Settings" =.*\((-?\d+),(-?\d+) (\d+)x(\d+)\)', drive("tree all"))
+    check("the sidebar has a button for Settings", gear, drive("tree all"))
+    if gear:
+        left, low, wide, tall = map(int, gear.groups())
+        high, x, y = map(int, re.search(r'visible 1 \d+x(\d+) at (-?\d+),(-?\d+)', drive("windows")).groups())
+        # In a window behind others the first click only brings it forward, as everywhere on the Mac.
+        drive("key-window", f"click {left + wide // 2 - x} {high - (low + tall // 2 - y)}")
+        opened = until(lambda: '"Headroom Settings" visible 1' in drive("windows"))
+        check("a click on it opens them", opened, drive("windows"))
+        drive("close settings", "behind")
     drive("menu Limits", "use Air")
     saved = until(lambda: '"look":"air"' in log.read_text())
     check("another look is saved", saved, log.read_text()[-400:])
@@ -282,6 +366,10 @@ def looks(log):
     motion(is_open, "Companion")
     drive("tray")
     until(lambda: not is_open())
+
+    for look in ("Air", "Instrument", "Companion", "Classic"):
+        drive(f"use {look}", "wait 1.5")
+        steady(look)
 
 
 def quits_while_starting(env):
@@ -323,6 +411,9 @@ def main():
             )
         until((pathlib.Path(d) / "client-token").exists)
         env = {**os.environ, "APP": str(APP)}
+        # The test copy remembers a sidebar that was hidden the last time.
+        saved = "NSSplitView Subview Frames Headroom Sidebar"
+        subprocess.run(["defaults", "delete", "local.headroom.test", saved], capture_output=True)
         try:
             opened = subprocess.run(
                 ["scripts/drive.sh", "open", d, str(port)], cwd=ROOT, env=env, capture_output=True,

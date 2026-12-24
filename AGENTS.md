@@ -22,6 +22,8 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - See the real window with `scripts/sample-server.py` and `scripts/drive.sh`, never with someone's own numbers. Off-screen shots show no toolbar, sidebar or material.
 - Objective-C that Blood calls needs its own `@autoreleasepool`: its loop has none, so what is left over is never freed.
 - `scripts/drive.sh` keeps the app behind other windows. Set `HEADROOM_FRONT=1` only when the front itself is under test.
+- `use` and `press` in `scripts/drive.sh` go round the mouse. Test a control with `down`, `up` or `click` too.
+- Words that change go through `renewed` in `app/arrive.blood`, or they are gone for a moment.
 - A row that listens with `v.on_input` gets a Tab stop and swallows clicks. For hover use `is_rested`.
 - `Style.animate` slides things to a new place but never grows a box. What a row opens onto goes in a `drawer`.
 - Never time anything with an animation: `v.spring` draws 120 times a second until it settles. Use `sh.every`.
