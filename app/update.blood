@@ -45,6 +45,13 @@ priv fn State.paint(mut s: State, usage: headroom.UsageReply) {
     s.group_colours = move next
 }
 
+/// Takes the message at the bottom away when its time is over. Says whether it did.
+pub fn State.end_toast(mut s: State) -> bool {
+    let over = match s.toast { .Some(toast) => s.at > toast.until, .None => false }
+    if over { s.toast = .None }
+    over
+}
+
 pub fn State.hear(mut s: State, move news: News) {
     match move news {
         .Up => {

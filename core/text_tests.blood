@@ -57,7 +57,15 @@ test "the headline names the limit that runs out first" {
 
 test "a used-up limit points to the plan with room, unless its longer limit is used up too" {
     let n = Now { at: T, plans: [
-        NowPlan { id: .Codex, name: "Codex", limits: [limit("five_hour", 100.0, T + 9_600, 300)] },
+        NowPlan {
+            id: .Codex, name: "Codex"
+            // Room in the plan's other pool isn't what the line is about: it names another plan.
+            limits: [
+                limit("five_hour", 100.0, T + 9_600, 300)
+                NowLimit { pool: "spare", ..limit("five_hour", 1.0, T + 9_600, 300) }
+            ]
+        },
+        NowPlan { id: .OpenCode, name: "OpenCode Go", limits: [limit("five_hour", 30.0, T + 9_600, 300)] },
         NowPlan { id: .Claude, name: "Claude", limits: [limit("five_hour", 10.0, T + 9_600, 300)] },
         NowPlan {
             id: .Antigravity, name: "Antigravity"
@@ -67,7 +75,7 @@ test "a used-up limit points to the plan with room, unless its longer limit is u
     let (a, b) = n.say(zone())
     assert a == "Codex is used up until 5:00 PM."
     assert b == "Claude has the most room now, with 90% of its 5-hour limit left."
-    assert n.blocked(2, "")
+    assert n.blocked(3, "")
 }
 
 test "an unopened five-hour window has no reset time to show" {

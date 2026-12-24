@@ -136,6 +136,29 @@ test "a message goes away after a few seconds" {
     let s = State { at: 10 }
     s.hear(.Said { text: "Key saved in Keychain" })
     assert s.toast == .Some(Toast { text: "Key saved in Keychain", until: 13 })
+    s.at = 13
+    assert !s.end_toast()
+    s.at = 14
+    assert s.end_toast()
+    assert s.toast is .None
+    assert !s.end_toast()
+}
+
+test "the chart has five colours, and the rest is Other" {
+    let s = State { by: .Project }
+    let names = ["a", "b", "c", "d", "e", "f", "g"]
+    s.hear(.Usage {
+        range: .Last7, by: .Project
+        usage: headroom.UsageReply {
+            from: 0, to: 1, by: .Project, bucket: .Day, buckets: [0]
+            groups: [headroom.UsageGroup { key: name.clone(), sum: headroom.Tokens { output: 5 } } for name in names]
+            cells: [[headroom.Tokens { output: 5 }] for _ in names]
+        }
+    })
+    let usage = s.usage ?? { assert false; return }
+    assert usage.groups.len() == 6
+    assert usage.groups[5].key == "Other"
+    assert s.group_colours == ["a", "b", "c", "d", "e"]
 }
 
 test "Refresh asks once until the server says it's done" {
