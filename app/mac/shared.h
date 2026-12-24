@@ -1,6 +1,7 @@
 // What the Objective-C files share with each other. Blood sees only headroom_mac.h.
 #pragma once
 #import <AppKit/AppKit.h>
+#import "commands.h"
 #import "headroom_mac.h"
 
 NS_ASSUME_NONNULL_BEGIN
@@ -13,8 +14,11 @@ id _Nullable HeadroomValue(NSString *key);
 NSString *HeadroomText(NSString *key);
 BOOL HeadroomYes(NSString *key);
 BOOL HeadroomIs(NSString *key, NSString *value);
-// Tells the app what someone did, as a line such as `days 7`. State.read in app/chrome.blood knows them.
-void HeadroomDo(NSString *line);
+// Whether the app says that what a command asks for is so already. `days 7` is, while it shows `days` as 7.
+BOOL HeadroomHolds(HeadroomCommand command);
+// Tells the app what someone did.
+void HeadroomDo(HeadroomCommand command);
+void HeadroomDoWith(HeadroomCommand command, NSString *value);
 NSString *HeadroomString(const uint8_t *bytes, uint64_t len);
 // One of the system's symbols. An empty picture, and a line in the log, when macOS has none of that name.
 NSImage *HeadroomSymbol(NSString *name, NSString *_Nullable description);
@@ -31,8 +35,8 @@ void HeadroomHappened(uint32_t what);
 - (NSMenu *)groups;
 // The menu of the right mouse button on the page.
 - (NSMenu *)context;
-// An item that sends `line`, ticked while the app says that `key` is `value`.
-- (NSMenuItem *)choice:(NSString *)title of:(NSString *)key value:(NSString *)value line:(NSString *)line;
+// An item that does `command`, ticked while that holds.
+- (NSMenuItem *)choice:(NSString *)title does:(HeadroomCommand)command;
 @end
 
 // toolbar.m

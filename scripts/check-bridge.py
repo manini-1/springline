@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Compares what Blood and the Objective-C in app/mac/ say to each other, in both directions.
+
+Neither can read the other's files, so names and numbers are written on both sides. Anything that only
+one side knows is named here, and fails the check.
+
+    python3 scripts/check-bridge.py
+"""
+import pathlib, re, sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+wrong = []
+
+
+def read(path):
+    """A file without its comments."""
+    return re.sub(r"//[^\n]*|/\*.*?\*/", "", (ROOT / "app" / path).read_text(), flags=re.S)
+
+
+def same(what, mac, blood):
+    if not mac or not blood:
+        wrong.append(f"{what}: nothing found, so this script no longer fits the files")
+    wrong.extend(f"{what} {x!r}: only app/mac/ has it" for x in sorted(mac - blood, key=str))
+    wrong.extend(f"{what} {x!r}: only Blood has it" for x in sorted(blood - mac, key=str))
+
+
+header, native, chrome = read("mac/headroom_mac.h"), read("native.blood"), read("chrome.blood")
+controls = "".join(read(p.relative_to(ROOT / "app")) for p in sorted((ROOT / "app/mac").glob("*.m")))
+listed = dict(re.findall(r'line\((\w+), "([^"]+)"\)', read("mac/commands.h")))
+
+# The functions that Blood calls, and the bits and levels that they exchange.
+same("function", set(re.findall(r"\b(headroom_\w+)\(", header)), set(re.findall(r'"(headroom_\w+)"', native)))
+same(
+    "number",
+    set(re.findall(r"HEADROOM_(\w+) = (\d+)", header)),
+    set(re.findall(r"^priv const (\w+): u32 = (\d+)$", native, re.M)),
+)
+
+# What someone can do in the menus, the toolbar, the sidebar and the settings window.
+understood = chrome[chrome.index("fn State.read("):]
+same("command", set(listed.values()), set(re.findall(r'^        "([^"]+)" =>', understood, re.M)))
+unused = [name for name in listed if not re.search(rf"\b{name}\b", controls)]
+wrong.extend(f"command {listed[name]!r}: no control does it" for name in unused)
+
+# What those parts show. A command such as `days 7` also asks for the value of `days`.
+shown = chrome[chrome.index("struct Chrome {"):chrome.index("}", chrome.index("struct Chrome {"))]
+asked = set(re.findall(r'Headroom(?:Value|Text|Yes|Is)\(@"(\w+)"', controls))
+held = {line.split()[0] for line in listed.values() if " " in line} | {"cache"}
+same("shown value", asked | held, set(re.findall(r"pub (\w+):", shown)))
+
+# The saved settings, which the settings window shows. It needn't show all of them.
+wire = (ROOT / "core/wire.blood").read_text()
+kept = wire[wire.index("struct Settings {"):wire.index("\n}", wire.index("struct Settings {"))]
+for key in sorted(set(re.findall(r'settings\[@"(\w+)"\]', controls)) - set(re.findall(r"pub (\w+):", kept))):
+    wrong.append(f"setting {key!r}: only app/mac/ has it")
+
+print("\n".join(wrong) or "Both sides agree.")
+sys.exit(bool(wrong))

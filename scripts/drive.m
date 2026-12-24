@@ -3,7 +3,7 @@
 //
 // Reads one command a line from the file HEADROOM_DRIVE (a FIFO) and answers in HEADROOM_DRIVE.out:
 //   windows | click X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
-//   size W H | tree | press LABEL | close | front | quit | dark | light | auto | title | notes
+//   size W H | tree | press LABEL | use LABEL (a control of the toolbar or Settings) | close | front | quit | dark | light | auto | title | notes
 //   back [pop|settings] | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still
 //   [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
 #import <AppKit/AppKit.h>
@@ -186,6 +186,23 @@ static void choose(NSMenu *m, NSString *title) {
     }
 }
 
+// Uses one of the system's own controls by its label, the way a click would.
+static BOOL use(NSView *v, NSString *label) {
+    if ([v isKindOfClass:NSSegmentedControl.class]) {
+        NSSegmentedControl *s = (id)v;
+        for (NSInteger i = 0; i < s.segmentCount; i++) {
+            if (![label isEqual:[s labelForSegment:i]] && ![label isEqual:[s toolTipForSegment:i]]) continue;
+            s.selectedSegment = i;
+            return [s sendAction:s.action to:s.target];
+        }
+    } else if ([v isKindOfClass:NSControl.class] && [v.accessibilityLabel isEqual:label]) {
+        [(NSControl *)v performClick:nil];
+        return YES;
+    }
+    for (NSView *x in v.subviews) if (use(x, label)) return YES;
+    return NO;
+}
+
 static void act(NSArray<NSString *> *a) {
     NSString *c = a[0];
     NSWindow *w = window(NO), *pop = window(YES);
@@ -361,6 +378,12 @@ static void act(NSArray<NSString *> *a) {
             fprintf(g_out, "\n");
         }
     if ([c isEqual:@"tree"]) walk(a.count > 1 && [a[1] isEqual:@"all"] ? to : to.contentView, 0, nil);
+    if ([c isEqual:@"use"]) {
+        NSString *label = [[a subarrayWithRange:NSMakeRange(1, a.count - 1)] componentsJoinedByString:@" "];
+        BOOL used = settings() && use(settings().contentView, label);
+        for (NSToolbarItem *i in window(NO).toolbar.items) used = used || (i.view && use(i.view, label));
+        if (!used) fprintf(g_out, "no control named %s\n", label.UTF8String);
+    }
     if ([c isEqual:@"press"])
         walk(to.contentView, 0,
              [[a subarrayWithRange:NSMakeRange(1, a.count - 1)] componentsJoinedByString:@" "]);

@@ -159,9 +159,19 @@ test "All asks for everything, and an answer for some days is dropped" {
     assert s.usage is .Some(_)
 }
 
+test "what the toolbar shows as chosen is named like the command that chooses it" {
+    let s = State {}
+    for line in ["screen tokens", "mode last", "days 30", "by project", "view table", "appearance dark"] {
+        told(mut s, s.read(line) ?? .Woke)
+    }
+    let c = s.chrome()
+    assert c.screen == "tokens" && c.mode == "last" && c.days == "30" && c.by == "project"
+    assert c.view == "table" && c.appearance == "dark"
+}
+
 test "what the toolbar and the menus send is understood" {
     let s = State { screen: .Limits, shown: false }
-    told(mut s, s.read("go tokens") ?? .Woke)
+    told(mut s, s.read("screen tokens") ?? .Woke)
     assert s.screen is .Tokens && s.shown
     told(mut s, s.read("days 0") ?? .Woke)
     told(mut s, s.read("by model") ?? .Woke)

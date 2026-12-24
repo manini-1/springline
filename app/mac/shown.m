@@ -18,7 +18,22 @@ BOOL HeadroomTake(const uint8_t *json, uint64_t len) {
     return YES;
 }
 
-void HeadroomDo(NSString *line) {
+static NSString *line_of(HeadroomCommand command) {
+#define HEADROOM_LINE(name, text) @text,
+    return @[HEADROOM_COMMANDS(HEADROOM_LINE)][(NSUInteger)command];
+#undef HEADROOM_LINE
+}
+
+BOOL HeadroomHolds(HeadroomCommand command) {
+    NSArray<NSString *> *words = [line_of(command) componentsSeparatedByString:@" "];
+    return HeadroomIs(words[0], words.count > 1 ? words[1] : @"1");
+}
+
+void HeadroomDo(HeadroomCommand command) { HeadroomDoWith(command, @""); }
+
+void HeadroomDoWith(HeadroomCommand command, NSString *value) {
+    NSString *line = line_of(command);
+    if (value.length) line = [NSString stringWithFormat:@"%@ %@", line, value];
     if (!g_lines) g_lines = [NSMutableArray new];
     [g_lines addObject:line];
     headroom_wake();

@@ -55,8 +55,8 @@ static HeadroomTarget *g_target;
 - (void)active:(id)sender { HeadroomHappened(HEADROOM_OPENED); }
 - (void)inactive:(NSNotification *)note { HeadroomHappened(HEADROOM_OUTSIDE); }
 - (void)quit:(id)sender { HeadroomHappened(HEADROOM_QUIT); }
-- (void)refresh:(id)sender { HeadroomDo(@"refresh"); }
-- (void)settings:(id)sender { HeadroomDo(@"settings"); }
+- (void)refresh:(id)sender { HeadroomDo(HeadroomRefresh); }
+- (void)settings:(id)sender { HeadroomDo(HeadroomSettingsWindow); }
 - (void)quitEvent:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply {
     HeadroomHappened(HEADROOM_QUIT);
 }

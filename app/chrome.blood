@@ -6,7 +6,8 @@ namespace headroom.app
 priv struct Chrome {
     pub title: str, pub subtitle: str, pub screen: str
     pub first: bool, pub up: bool, pub asking: bool, pub muted: bool
-    pub mode: str, pub days: str, pub by: str, pub view: str, pub cache: str
+    /// Named like the commands that change them, so that `days 7` is ticked while `days` is 7.
+    pub mode: str, pub days: str, pub by: str, pub view: str, pub cache: str, pub appearance: str
     pub status: str, pub light: str, pub server: str, pub address: str, pub file: str
     pub settings: headroom.Settings
     pub trays: Vec<Vec<str>>
@@ -53,6 +54,7 @@ pub fn State.chrome(s: State) -> Chrome {
         asking: match s.now { .Some(n) => n.asking, .None => false }
         mode: if s.last { "last" } else { "used" }, days: "${s.range.days() ?? 0}", by: s.by.id()
         view: if s.table { "table" } else { "chart" }, cache: if s.cache { "1" } else { "0" }
+        appearance: match s.settings.appearance { .Auto => "auto", .Light => "light", .Dark => "dark" }
         status: match s.server {
             .Up => if s.first() {
                 "Waiting for a source"
@@ -78,44 +80,53 @@ pub fn State.chrome(s: State) -> Chrome {
 }
 
 /// What someone did in the toolbar, the menus or the settings window, which are the system's own.
+/// `mac/commands.h` lists the same lines, and `scripts/check-bridge.py` compares the two.
 /// These say where a thing should go, not that it should flip, so a late one does no harm.
 pub fn State.read(s: State, line: str) -> Option<Msg> {
-    let p = std.text.split_once(line, " ") ?? std.text.Pair { before: line.clone(), after: "" }
-    let (verb, rest) = (p.before.clone(), p.after.clone())
-    let on = rest == "1"
-    match verb {
-        "go" => .Some(.Go { screen: match rest { "tokens" => .Tokens, "sources" => .Sources, _ => .Limits } })
-        "mode" => .Some(.Mode { last: rest == "last" })
-        "days" => .Some(.Days {
-            range: match rest {
-                "1" => .Today
-                "7" => .Last7
-                "30" => .Last30
-                "0" => .All
-                _ => return .None
-            }
-        })
-        "by" => .Some(.By { by: headroom.GroupBy.from_id(rest) ?? return .None })
-        "view" => if (rest == "table") == s.table { .None } else { .Some(.Table) }
+    match line {
+        "screen limits" => .Some(.Go { screen: .Limits })
+        "screen tokens" => .Some(.Go { screen: .Tokens })
+        "screen sources" => .Some(.Go { screen: .Sources })
+        "mode used" => .Some(.Mode { last: false })
+        "mode last" => .Some(.Mode { last: true })
+        "days 1" => .Some(.Days { range: .Today })
+        "days 7" => .Some(.Days { range: .Last7 })
+        "days 30" => .Some(.Days { range: .Last30 })
+        "days 0" => .Some(.Days { range: .All })
+        "by agent" => .Some(.By { by: .Agent })
+        "by model" => .Some(.By { by: .Model })
+        "by project" => .Some(.By { by: .Project })
+        "view chart" => if s.table { .Some(.Table) } else { .None }
+        "view table" => if s.table { .None } else { .Some(.Table) }
         "cache" => .Some(.Cache)
         "refresh" => .Some(.Refresh)
-        "settings" => .Some(.Settings)
         "copy" => .Some(.CopyAll)
+        "settings" => .Some(.Settings)
+        "appearance auto" => .Some(.Appearance { to: .Auto })
+        "appearance light" => .Some(.Appearance { to: .Light })
+        "appearance dark" => .Some(.Appearance { to: .Dark })
+        "restart" => .Some(if s.up() { .Restart } else { .Start })
+        "notes" => .Some(.AllowAlerts)
+        _ => s.read_value(line)
+    }
+}
+
+/// The commands that come with a value.
+pub fn State.read_value(s: State, line: str) -> Option<Msg> {
+    let p = std.text.split_once(line, " ") ?? return .None
+    let value = p.after.clone()
+    let on = value == "1"
+    match p.before {
         "dry" => if on == s.settings.alert_dry { .None } else { .Some(.AlertDry) }
         "near" => if on == s.settings.alert_near { .None } else { .Some(.AlertNear) }
         "back" => if on == s.settings.alert_back { .None } else { .Some(.AlertBack) }
         "level" => {
-            let level = std.num.parse_i64(rest) catch { _ => return .None }
+            let level = std.num.parse_i64(value) catch { _ => return .None }
             .Some(.Level { level })
         }
         "tray" => .Some(.Tray {
-            tray: std.json.decode<headroom.TrayChoice>("\"$rest\"") catch { _ => return .None }
+            tray: std.json.decode<headroom.TrayChoice>("\"$value\"") catch { _ => return .None }
         })
-        "appearance" => .Some(.Appearance {
-            to: std.json.decode<headroom.Appearance>("\"$rest\"") catch { _ => return .None }
-        })
-        "restart" => .Some(if s.up() { .Restart } else { .Start })
-        "notes" => .Some(.AllowAlerts)
         _ => .None
     }
 }

@@ -42,6 +42,7 @@ def free_port():
 
 def walk(log):
     asked = lambda what: until(lambda: what in log.read_text().splitlines())
+    sent = lambda part: until(lambda: part in log.read_text())
     shows = lambda *words: until(lambda: all(w in (tree := drive("tree")) for w in words) and tree)
 
     check(
@@ -60,6 +61,10 @@ def walk(log):
         "the menu turns the chart into a table", shows("Total") and "Tokens over time" not in drive("tree"),
         drive("tree"),
     )
+
+    drive("use All", "use Show as Chart")
+    check("the toolbar's period reaches the server", sent("from=0&"), log.read_text()[-400:])
+    check("and its view shows the chart again", shows("Tokens over time"), drive("tree"))
 
     drive("menu Sources")
     row = until(lambda: re.search(r'AXButton "(Claude Code .*?)" =', drive("tree")))
@@ -84,6 +89,11 @@ def walk(log):
         until(lambda: '"Headroom Settings" visible 1' in (w := drive("windows")) and '"Headroom limits" visible 1' not in w),
         drive("windows"),
     )
+
+    drive("use Dark")
+    check("a choice in Settings is saved", sent('"appearance":"dark"'), log.read_text()[-400:])
+    drive("use When a used-up limit opens again")
+    check("and so is a switch", sent('"alert_back":false'), log.read_text()[-400:])
 
     drive("menu Refresh Limits")
     check("Refresh asks once", asked("POST /v1/refresh"), log.read_text()[-400:])

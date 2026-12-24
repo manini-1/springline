@@ -28,18 +28,6 @@ objective_c() {
     done
 }
 
-# Blood can't read a C header's numbers, so they are written twice.
-same_numbers() {
-    python3 - <<'P'
-import re, sys
-header = dict(re.findall(r"HEADROOM_(\w+) = (\d+)", open("app/mac/headroom_mac.h").read()))
-blood = dict(re.findall(r"^priv const (\w+): u32 = (\d+)$", open("app/native.blood").read(), re.M))
-wrong = [f"{k}: {v} in native.blood, {header.get(k)} in headroom_mac.h" for k, v in blood.items() if header.get(k) != v]
-print("\n".join(wrong))
-sys.exit(bool(wrong) or len(blood) < 10)
-P
-}
-
 # Every excerpt in the reading guide has to be in the code, line by line.
 guide() {
     python3 - <<'P'
@@ -67,7 +55,7 @@ pictures() {
 
 step check blood check
 step objective-c objective_c
-step same-numbers same_numbers
+step bridge python3 scripts/check-bridge.py
 step tests blood test
 step reading-guide guide
 # One after the other: a second build in the same folder cancels the first.

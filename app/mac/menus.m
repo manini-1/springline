@@ -1,13 +1,6 @@
-// The menus in the menu bar and the one of the right mouse button. Each choice sends the line that
-// it stands for, and shows a tick when the app says that it holds.
+// The menus in the menu bar and the one of the right mouse button. Each choice has its
+// command as its tag, and a tick while the app says that it holds.
 #import "shared.h"
-
-// A menu item's line, and the value of the app's that makes it ticked.
-@interface HeadroomChoice : NSObject
-@property NSString *key, *value, *line;
-@end
-@implementation HeadroomChoice
-@end
 
 @implementation HeadroomMenus
 + (HeadroomMenus *)shared {
@@ -22,46 +15,38 @@
     return i;
 }
 
-- (NSMenuItem *)choice:(NSString *)title of:(NSString *)key value:(NSString *)value line:(NSString *)line {
+- (NSMenuItem *)choice:(NSString *)title does:(HeadroomCommand)command {
     NSMenuItem *i = [self item:title action:@selector(choose:) key:@""];
-    HeadroomChoice *c = [HeadroomChoice new];
-    c.key = key;
-    c.value = value;
-    c.line = line;
-    i.representedObject = c;
+    i.tag = command;
     return i;
 }
 
-- (NSMenuItem *)page:(NSString *)title key:(NSString *)key {
-    NSString *name = title.lowercaseString;
-    NSMenuItem *i = [self choice:title of:@"screen" value:name line:[@"go " stringByAppendingString:name]];
+- (NSMenuItem *)page:(NSString *)title key:(NSString *)key does:(HeadroomCommand)command {
+    NSMenuItem *i = [self choice:title does:command];
     i.keyEquivalent = key;
     return i;
 }
 
 - (NSArray<NSMenuItem *> *)modes {
-    return @[[self choice:@"Used So Far" of:@"mode" value:@"used" line:@"mode used"],
-             [self choice:@"Will It Last" of:@"mode" value:@"last" line:@"mode last"]];
+    return @[[self choice:@"Used So Far" does:HeadroomModeUsed], [self choice:@"Will It Last" does:HeadroomModeLast]];
 }
 
 - (NSArray<NSMenuItem *> *)views {
-    return @[[self choice:@"As Chart" of:@"view" value:@"chart" line:@"view chart"],
-             [self choice:@"As Table" of:@"view" value:@"table" line:@"view table"],
-             [self choice:@"Count Cache Reads" of:@"cache" value:@"1" line:@"cache"]];
+    return @[[self choice:@"As Chart" does:HeadroomViewChart], [self choice:@"As Table" does:HeadroomViewTable],
+             [self choice:@"Count Cache Reads" does:HeadroomCache]];
 }
 
 - (NSMenu *)groups {
     NSMenu *m = [NSMenu new];
-    for (NSString *by in @[@"agent", @"model", @"project"]) {
-        NSString *title = [@"By " stringByAppendingString:by.capitalizedString];
-        [m addItem:[self choice:title of:@"by" value:by line:[@"by " stringByAppendingString:by]]];
-    }
+    [m addItem:[self choice:@"By Agent" does:HeadroomByAgent]];
+    [m addItem:[self choice:@"By Model" does:HeadroomByModel]];
+    [m addItem:[self choice:@"By Project" does:HeadroomByProject]];
     return m;
 }
 
-- (void)choose:(NSMenuItem *)item { HeadroomDo(((HeadroomChoice *)item.representedObject).line); }
-- (void)refresh:(id)sender { HeadroomDo(@"refresh"); }
-- (void)settings:(id)sender { HeadroomDo(@"settings"); }
+- (void)choose:(NSMenuItem *)item { HeadroomDo(item.tag); }
+- (void)refresh:(id)sender { HeadroomDo(HeadroomRefresh); }
+- (void)settings:(id)sender { HeadroomDo(HeadroomSettingsWindow); }
 - (void)side:(id)sender { HeadroomToggleSidebar(); }
 
 - (void)about:(id)sender {
@@ -79,13 +64,12 @@
 }
 
 - (BOOL)validateMenuItem:(NSMenuItem *)i {
-    HeadroomChoice *c = i.representedObject;
-    if ([c isKindOfClass:HeadroomChoice.class]) {
-        i.state = HeadroomIs(c.key, c.value) ? NSControlStateValueOn : NSControlStateValueOff;
+    if (i.action == @selector(choose:)) {
+        i.state = HeadroomHolds(i.tag) ? NSControlStateValueOn : NSControlStateValueOff;
+        return !HeadroomYes(@"first");
     }
     if (i.action == @selector(side:)) i.title = HeadroomSidebarIsHidden() ? @"Show Sidebar" : @"Hide Sidebar";
     if (i.action == @selector(refresh:)) return HeadroomYes(@"up") && !HeadroomYes(@"asking") && !HeadroomYes(@"first");
-    if (i.action == @selector(choose:)) return !HeadroomYes(@"first");
     return YES;
 }
 
@@ -118,9 +102,9 @@ static void put(NSMenu *menu, NSArray<NSMenuItem *> *items) {
     [main insertItem:file atIndex:1];
 
     NSMutableArray<NSMenuItem *> *items = [NSMutableArray new];
-    [items addObject:[self page:@"Limits" key:@"1"]];
-    [items addObject:[self page:@"Tokens" key:@"2"]];
-    [items addObject:[self page:@"Sources" key:@"3"]];
+    [items addObject:[self page:@"Limits" key:@"1" does:HeadroomGoLimits]];
+    [items addObject:[self page:@"Tokens" key:@"2" does:HeadroomGoTokens]];
+    [items addObject:[self page:@"Sources" key:@"3" does:HeadroomGoSources]];
     [items addObject:NSMenuItem.separatorItem];
     [items addObjectsFromArray:self.modes];
     [items addObject:NSMenuItem.separatorItem];
@@ -145,13 +129,13 @@ static void put(NSMenu *menu, NSArray<NSMenuItem *> *items) {
         [m addItem:NSMenuItem.separatorItem];
         for (NSMenuItem *i in self.modes) [m addItem:i];
         [m addItem:NSMenuItem.separatorItem];
-        [m addItem:[self choice:@"Copy Limits" of:@"" value:@"-" line:@"copy"]];
+        [m addItem:[self choice:@"Copy Limits" does:HeadroomCopy]];
     } else if (HeadroomIs(@"screen", @"tokens")) {
         for (NSMenuItem *i in self.groups.itemArray.copy) { [i.menu removeItem:i]; [m addItem:i]; }
         [m addItem:NSMenuItem.separatorItem];
         for (NSMenuItem *i in self.views) [m addItem:i];
         [m addItem:NSMenuItem.separatorItem];
-        [m addItem:[self choice:@"Copy Tokens" of:@"" value:@"-" line:@"copy"]];
+        [m addItem:[self choice:@"Copy Tokens" does:HeadroomCopy]];
     }
     return m;
 }

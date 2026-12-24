@@ -10,7 +10,7 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - A second window, even a hidden one, makes Blood wake 60 times a second. Declare the popover only while it is open.
 - Blood reports Cmd-Q as a closed window, so `app/mac/menu_bar.m` takes the Quit item over.
 - A label drawn with `v.text` has no background.
-- The toolbar, the sidebar, the menus and the settings window are AppKit, one file each in `app/mac/`. Blood draws the page beside the sidebar and leaves a hole (`Style.vibrancy`) where the system's own views show. `State.chrome` tells them what to show, `State.read` hears what someone did.
+- The toolbar, the sidebar, the menus and the settings window are AppKit, one file each in `app/mac/`. Blood draws the page beside the sidebar and leaves a hole (`Style.vibrancy`) where the system's own views show. `State.chrome` tells them what to show, `State.read` hears what someone did. A new command goes into `app/mac/commands.h` too.
 - Blood paints whatever has the keyboard as if it were pressed: `Look.ringed` makes that a focus ring.
 - Paths between packages are always full: `core/` is the package `headroom`. A subfolder adds nothing to a name.
 - Text in the data file and in JSON never changes. `core/wire_tests.blood` pins it. A new column is a new migration.

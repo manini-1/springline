@@ -14,7 +14,7 @@ int32_t headroom_pipe(void);
 void headroom_wake(void);
 void headroom_drain(void);
 
-// The bits and values below are written again in app/native.blood. scripts/check-all.sh compares them.
+// The bits and values below are written again in app/native.blood. scripts/check-bridge.py compares them.
 enum {
     HEADROOM_CLICKED = 1, // the menu bar item
     HEADROOM_OUTSIDE = 2, // a click beside the panel, or another app came to the front
@@ -52,9 +52,8 @@ void headroom_dock(uint32_t shown);
 
 // Returns 0 when the app isn't packaged, which macOS requires for notifications.
 int32_t headroom_notify(const uint8_t *title, uint64_t title_len, const uint8_t *body, uint64_t body_len);
-enum { HEADROOM_ALERTS_UNKNOWN = 0, HEADROOM_ALERTS_ALLOWED = 1, HEADROOM_ALERTS_DENIED = 2 };
-// Whether macOS shows this app's notifications. Unknown while nobody was asked.
-uint32_t headroom_notes(void);
+// Returns 1 while macOS holds this app's notifications back. Nobody having been asked yet is not that.
+uint32_t headroom_muted(void);
 void headroom_open_notes(void);
 
 #pragma clang assume_nonnull end

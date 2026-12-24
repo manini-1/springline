@@ -29,7 +29,8 @@
 @property NSView *muted;
 @end
 
-static NSArray<NSString *> *appearances(void) { return @[@"auto", @"light", @"dark"]; }
+// In the order of the segments.
+static const HeadroomCommand LOOKS[] = {HeadroomAutoLook, HeadroomLightLook, HeadroomDarkLook};
 
 static NSTextField *label(NSString *text) {
     NSTextField *l = [NSTextField labelWithString:text];
@@ -104,41 +105,35 @@ static NSTextField *value(void) {
 }
 
 @implementation HeadroomSettings
-- (void)press:(NSButton *)b { HeadroomDo(b.identifier ?: @""); }
-- (void)changed:(NSControl *)c {
-    HeadroomDo([NSString stringWithFormat:@"%@ %ld", c.identifier, (long)c.integerValue]);
-}
-- (void)pick:(NSPopUpButton *)p {
-    HeadroomDo([NSString stringWithFormat:@"tray %@", p.selectedItem.representedObject]);
-}
-- (void)look:(NSSegmentedControl *)s {
-    HeadroomDo([@"appearance " stringByAppendingString:appearances()[(NSUInteger)s.selectedSegment]]);
-}
+- (void)press:(NSButton *)b { HeadroomDo(b.tag); }
+- (void)changed:(NSControl *)c { HeadroomDoWith(c.tag, @(c.integerValue).stringValue); }
+- (void)pick:(NSPopUpButton *)p { HeadroomDoWith(HeadroomTray, p.selectedItem.representedObject ?: @""); }
+- (void)look:(NSSegmentedControl *)s { HeadroomDo(LOOKS[s.selectedSegment]); }
 
-// A switch that sends `LINE 1` or `LINE 0`.
-- (NSSwitch *)toggle:(NSString *)line {
+// A switch whose command comes with 1 or 0.
+- (NSSwitch *)toggle:(HeadroomCommand)command {
     NSSwitch *s = [NSSwitch new];
     s.controlSize = NSControlSizeMini;
     s.target = self;
     s.action = @selector(changed:);
-    s.identifier = line;
+    s.tag = command;
     return s;
 }
 
-- (NSButton *)button:(NSString *)title line:(NSString *)line {
+- (NSButton *)button:(NSString *)title does:(HeadroomCommand)command {
     NSButton *b = [NSButton buttonWithTitle:title target:self action:@selector(press:)];
-    b.identifier = line;
+    b.tag = command;
     return b;
 }
 
 - (NSView *)alerts {
-    NSButton *open = [self button:@"Open System Settings…" line:@"notes"];
+    NSButton *open = [self button:@"Open System Settings…" does:HeadroomAlertSettings];
     self.muted = row(@"macOS isn’t letting Headroom show alerts yet.", open, NO);
-    self.dry = [self toggle:@"dry"];
-    self.near = [self toggle:@"near"];
-    self.back = [self toggle:@"back"];
+    self.dry = [self toggle:HeadroomAlertDry];
+    self.near = [self toggle:HeadroomAlertNear];
+    self.back = [self toggle:HeadroomAlertBack];
     self.level = [NSSlider sliderWithValue:80 minValue:50 maxValue:95 target:self action:@selector(changed:)];
-    self.level.identifier = @"level";
+    self.level.tag = HeadroomLevel;
     self.level.numberOfTickMarks = 10;
     self.level.allowsTickMarkValuesOnly = YES;
     self.level.accessibilityLabel = self.level.cell.accessibilityLabel = @"Level";
@@ -170,7 +165,7 @@ static NSTextField *value(void) {
     self.status = value();
     self.address = value();
     self.file = value();
-    self.restart = [self button:@"Restart" line:@"restart"];
+    self.restart = [self button:@"Restart" does:HeadroomRestart];
     return group(@[
         row(@"Status", self.status, NO), row(@"Address", self.address, NO), row(@"Data file", self.file, NO),
         row(@"Restart if something looks stuck", self.restart, YES),
@@ -239,7 +234,7 @@ static void set(NSSwitch *s, id on) {
     for (NSMenuItem *i in self.tray.itemArray) {
         if ([i.representedObject isEqual:settings[@"tray"]] && self.tray.selectedItem != i) [self.tray selectItem:i];
     }
-    self.appearance.selectedSegment = (NSInteger)[appearances() indexOfObject:settings[@"appearance"] ?: @"auto"];
+    for (NSInteger i = 0; i < 3; i++) if (HeadroomHolds(LOOKS[i])) self.appearance.selectedSegment = i;
     self.status.stringValue = HeadroomText(@"server");
     self.address.stringValue = HeadroomText(@"address");
     self.file.stringValue = HeadroomText(@"file");

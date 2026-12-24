@@ -1,5 +1,5 @@
-// The toolbar. Which controls it has depends on the screen, and each control sends the line that its
-// choice stands for.
+// The toolbar. Which controls it has depends on the screen, and each control does the
+// command that its choice stands for.
 #import "shared.h"
 
 static NSToolbarItemIdentifier const SIDE = @"headroom.side";
@@ -10,22 +10,21 @@ static NSToolbarItemIdentifier const BY = @"headroom.by";
 static NSToolbarItemIdentifier const VIEW = @"headroom.view";
 static NSToolbarItemIdentifier const REFRESH = @"headroom.refresh";
 
-// A row of segments. The app knows it as `key`, and a choice sends `KEY VALUE`.
+// A row of segments, each with its command.
 @interface HeadroomSegments : NSObject
-@property NSString *key, *name;
-@property NSArray<NSString *> *labels, *values;
+@property NSString *name;
+@property NSArray<NSString *> *labels;
+@property NSArray<NSNumber *> *commands;
 @property (nullable) NSArray<NSImage *> *symbols;
 @end
 @implementation HeadroomSegments
-+ (HeadroomSegments *)key:(NSString *)key name:(NSString *)name labels:(NSArray *)labels values:(NSArray *)values {
++ (HeadroomSegments *)name:(NSString *)name labels:(NSArray *)labels does:(NSArray *)commands {
     HeadroomSegments *s = [HeadroomSegments new];
-    s.key = key;
     s.name = name;
     s.labels = labels;
-    s.values = values;
+    s.commands = commands;
     return s;
 }
-- (NSString *)line:(NSInteger)i { return [NSString stringWithFormat:@"%@ %@", self.key, self.values[(NSUInteger)i]]; }
 @end
 
 @interface HeadroomToolbar ()
@@ -37,14 +36,14 @@ static NSToolbarItemIdentifier const REFRESH = @"headroom.refresh";
 
 @implementation HeadroomToolbar
 - (void)addTo:(NSWindow *)window split:(NSSplitView *)split {
-    HeadroomSegments *view = [HeadroomSegments key:@"view" name:@"View" labels:@[@"Show as Chart", @"Show as Table"]
-                                            values:@[@"chart", @"table"]];
+    HeadroomSegments *view = [HeadroomSegments name:@"View" labels:@[@"Show as Chart", @"Show as Table"]
+                                               does:@[@(HeadroomViewChart), @(HeadroomViewTable)]];
     view.symbols = @[HeadroomSymbol(@"chart.bar.xaxis", @"Chart"), HeadroomSymbol(@"tablecells", @"Table")];
     self.segments = @{
-        MODE: [HeadroomSegments key:@"mode" name:@"Show" labels:@[@"Used So Far", @"Will It Last"]
-                             values:@[@"used", @"last"]],
-        DAYS: [HeadroomSegments key:@"days" name:@"Period" labels:@[@"Today", @"7 Days", @"30 Days", @"All"]
-                             values:@[@"1", @"7", @"30", @"0"]],
+        MODE: [HeadroomSegments name:@"Show" labels:@[@"Used So Far", @"Will It Last"]
+                                does:@[@(HeadroomModeUsed), @(HeadroomModeLast)]],
+        DAYS: [HeadroomSegments name:@"Period" labels:@[@"Today", @"7 Days", @"30 Days", @"All"]
+                                does:@[@(HeadroomDaysToday), @(HeadroomDays7), @(HeadroomDays30), @(HeadroomDaysAll)]],
         VIEW: view,
     };
     self.split = split;
@@ -90,8 +89,7 @@ static NSToolbarItemIdentifier const REFRESH = @"headroom.refresh";
     NSMenu *choices = [NSMenu new];
     for (NSUInteger i = 0; i < from.labels.count; i++) {
         if (from.symbols) [s setToolTip:from.labels[i] forSegment:(NSInteger)i];
-        NSString *line = [from line:(NSInteger)i];
-        [choices addItem:[HeadroomMenus.shared choice:from.labels[i] of:from.key value:from.values[i] line:line]];
+        [choices addItem:[HeadroomMenus.shared choice:from.labels[i] does:from.commands[i].integerValue]];
     }
     menu.submenu = choices;
     item.menuFormRepresentation = menu;
@@ -136,10 +134,10 @@ static NSToolbarItemIdentifier const REFRESH = @"headroom.refresh";
 
 - (void)segment:(NSSegmentedControl *)s {
     HeadroomSegments *from = self.segments[s.identifier ?: @""];
-    if (from) HeadroomDo([from line:s.selectedSegment]);
+    if (from) HeadroomDo(from.commands[(NSUInteger)s.selectedSegment].integerValue);
 }
 - (void)side:(id)sender { HeadroomToggleSidebar(); }
-- (void)refresh:(id)sender { HeadroomDo(@"refresh"); }
+- (void)refresh:(id)sender { HeadroomDo(HeadroomRefresh); }
 
 - (BOOL)validateToolbarItem:(NSToolbarItem *)i {
     return ![i.itemIdentifier isEqual:REFRESH] || (HeadroomYes(@"up") && !HeadroomYes(@"asking"));
@@ -156,9 +154,8 @@ static NSToolbarItemIdentifier const REFRESH = @"headroom.refresh";
     }
     for (NSToolbarItem *i in self.bar.items) {
         HeadroomSegments *from = self.segments[i.itemIdentifier];
-        if (from) {
-            NSUInteger at = [from.values indexOfObject:HeadroomText(from.key)];
-            if (at != NSNotFound) ((NSSegmentedControl *)i.view).selectedSegment = (NSInteger)at;
+        for (NSUInteger at = 0; at < from.commands.count; at++) {
+            if (HeadroomHolds(from.commands[at].integerValue)) ((NSSegmentedControl *)i.view).selectedSegment = (NSInteger)at;
         }
         if ([i.itemIdentifier isEqual:BY]) {
             ((NSMenuToolbarItem *)i).title = [@"By " stringByAppendingString:HeadroomText(@"by").capitalizedString];

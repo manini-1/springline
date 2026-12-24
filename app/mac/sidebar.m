@@ -9,12 +9,14 @@
 @property BOOL following;
 @end
 
-// A screen's name for the app, its name for people and its symbol.
-static NSArray<NSArray<NSString *> *> *pages(void) {
-    return @[@[@"limits", @"Limits", @"gauge.with.dots.needle.33percent"],
-             @[@"tokens", @"Tokens", @"chart.bar.xaxis"],
-             @[@"sources", @"Sources", @"powerplug"]];
-}
+// A screen's name, its symbol and the command that opens it.
+typedef struct { NSString *name, *symbol; HeadroomCommand open; } Page;
+static const Page PAGES[] = {
+    {@"Limits", @"gauge.with.dots.needle.33percent", HeadroomGoLimits},
+    {@"Tokens", @"chart.bar.xaxis", HeadroomGoTokens},
+    {@"Sources", @"powerplug", HeadroomGoSources},
+};
+static const NSInteger PAGE_COUNT = sizeof PAGES / sizeof *PAGES;
 
 @implementation HeadroomSidebar
 - (void)loadView {
@@ -61,13 +63,13 @@ static NSArray<NSArray<NSString *> *> *pages(void) {
     self.view = v;
 }
 
-- (NSInteger)numberOfRowsInTableView:(NSTableView *)t { return (NSInteger)pages().count; }
+- (NSInteger)numberOfRowsInTableView:(NSTableView *)t { return PAGE_COUNT; }
 
 - (NSView *)tableView:(NSTableView *)t viewForTableColumn:(NSTableColumn *)c row:(NSInteger)row {
-    NSArray<NSString *> *page = pages()[(NSUInteger)row];
-    NSImageView *image = [NSImageView imageViewWithImage:HeadroomSymbol(page[2], nil)];
+    Page page = PAGES[row];
+    NSImageView *image = [NSImageView imageViewWithImage:HeadroomSymbol(page.symbol, nil)];
     image.symbolConfiguration = [NSImageSymbolConfiguration configurationWithPointSize:15 weight:NSFontWeightRegular];
-    NSTextField *label = [NSTextField labelWithString:page[1]];
+    NSTextField *label = [NSTextField labelWithString:page.name];
     NSTableCellView *cell = [NSTableCellView new];
     for (NSView *x in @[image, label]) {
         x.translatesAutoresizingMaskIntoConstraints = NO;
@@ -75,7 +77,7 @@ static NSArray<NSArray<NSString *> *> *pages(void) {
     }
     cell.imageView = image;
     cell.textField = label;
-    cell.accessibilityLabel = page[1];
+    cell.accessibilityLabel = page.name;
     [NSLayoutConstraint activateConstraints:@[
         [image.centerXAnchor constraintEqualToAnchor:cell.leadingAnchor constant:12],
         [image.centerYAnchor constraintEqualToAnchor:cell.centerYAnchor],
@@ -90,16 +92,14 @@ static NSArray<NSArray<NSString *> *> *pages(void) {
 
 - (void)tableViewSelectionDidChange:(NSNotification *)n {
     if (self.following || self.table.selectedRow < 0) return;
-    HeadroomDo([@"go " stringByAppendingString:pages()[(NSUInteger)self.table.selectedRow][0]]);
+    HeadroomDo(PAGES[self.table.selectedRow].open);
 }
 
 - (void)update {
     if (!HeadroomIsTold()) return;
     BOOL first = HeadroomYes(@"first");
     NSInteger want = -1;
-    for (NSUInteger i = 0; i < pages().count && !first; i++) {
-        if (HeadroomIs(@"screen", pages()[i][0])) want = (NSInteger)i;
-    }
+    for (NSInteger i = 0; i < PAGE_COUNT && !first; i++) if (HeadroomHolds(PAGES[i].open)) want = i;
     self.table.alphaValue = first ? 0.4 : 1;
     if (want != self.table.selectedRow) {
         self.following = YES;

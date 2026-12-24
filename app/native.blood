@@ -14,7 +14,7 @@ pub extern service Mac {
     fn open_settings() = "headroom_open_settings"
     fn dock(shown: u32) = "headroom_dock"
     fn notify(title: [u8], body: [u8]) -> i32 = "headroom_notify"
-    fn notes() -> u32 = "headroom_notes"
+    fn muted() -> u32 = "headroom_muted"
     fn open_notes() = "headroom_open_notes"
 }
 
@@ -23,7 +23,7 @@ pub shareable extern service Bell {
     fn wake() = "headroom_wake"
 }
 
-// The bits of `events` and `wishes`, and what `notes` answers. `mac/headroom_mac.h` has the same.
+// The bits of `events` and `wishes`. `mac/headroom_mac.h` has the same.
 priv const CLICKED: u32 = 1
 priv const OUTSIDE: u32 = 2
 priv const OPENED: u32 = 4
@@ -41,4 +41,3 @@ priv const LOW: u32 = 1
 priv const OUT: u32 = 2
 priv const UNKNOWN: u32 = 3
 
-priv const ALERTS_DENIED: u32 = 2

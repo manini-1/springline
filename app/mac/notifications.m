@@ -42,26 +42,18 @@ int32_t headroom_notify(const uint8_t *title, uint64_t title_len, const uint8_t 
     return 1;
 }
 
-static uint32_t known(UNAuthorizationStatus status) {
-    switch (status) {
-        case UNAuthorizationStatusDenied: return HEADROOM_ALERTS_DENIED;
-        case UNAuthorizationStatusNotDetermined: return HEADROOM_ALERTS_UNKNOWN;
-        default: return HEADROOM_ALERTS_ALLOWED;
-    }
-}
-
 // macOS answers later, on another thread. So this gives the last answer and wakes the app for a new one.
-uint32_t headroom_notes(void) {
+uint32_t headroom_muted(void) {
     static _Atomic uint32_t last;
-    if (!NSBundle.mainBundle.bundleIdentifier) return HEADROOM_ALERTS_UNKNOWN;
+    if (!NSBundle.mainBundle.bundleIdentifier) return 0;
     @autoreleasepool {
         UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
         [center getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *now) {
-            uint32_t is = known(now.authorizationStatus);
+            uint32_t is = now.authorizationStatus == UNAuthorizationStatusDenied;
             if (atomic_exchange(&last, is) != is) headroom_wake();
         }];
     }
-    return atomic_load(&last);
+    return last;
 }
 
 void headroom_open_notes(void) {

@@ -210,7 +210,8 @@ explains each one. Start in that header, then read `window.m`. `blood_views.m` i
 Blood's private classes. If a new Blood changes them, the log says so and that file is the one to mend.
 
 The two sides exchange text: the app sends its state as JSON, and a click comes back as a line such as
-`days 7`, which `State.read` in `app/chrome.blood` turns into a `Msg`.
+`days 7`, which `State.read` in `app/chrome.blood` turns into a `Msg`. All of those lines are listed in
+`app/mac/commands.h`. `scripts/check-bridge.py` fails when one side knows a line that the other doesn't.
 
 ## Who may use what
 
