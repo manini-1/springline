@@ -5,6 +5,7 @@
 @property NSTableView *table;
 @property NSTextField *status;
 @property NSImageView *dot;
+@property NSButton *settings;
 // The selection follows the app right now, so it isn't someone's click.
 @property BOOL following;
 @end
@@ -16,6 +17,27 @@
 
 @implementation HeadroomPages
 - (BOOL)acceptsFirstResponder { return NO; }
+@end
+
+// A plain NSButton at this place takes the press but doesn't send its action on release: scripts/check-window.py
+// clicked it and nothing opened. So this one follows the pointer itself.
+@interface HeadroomFootButton : NSButton
+@end
+
+@implementation HeadroomFootButton
+- (void)mouseDown:(NSEvent *)event {
+    __block BOOL inside = YES;
+    [self highlight:YES];
+    [self.window trackEventsMatchingMask:NSEventMaskLeftMouseUp | NSEventMaskLeftMouseDragged
+                                 timeout:NSEventDurationForever mode:NSEventTrackingRunLoopMode
+                                 handler:^(NSEvent *e, BOOL *stop) {
+        inside = NSPointInRect([self convertPoint:e.locationInWindow fromView:nil], self.bounds);
+        [self highlight:inside];
+        *stop = e.type == NSEventTypeLeftMouseUp;
+    }];
+    [self highlight:NO];
+    if (inside) [self sendAction:self.action to:self.target];
+}
 @end
 
 // A screen's name, its symbol and the command that opens it.
@@ -53,8 +75,23 @@ static const NSInteger PAGE_COUNT = sizeof PAGES / sizeof *PAGES;
     self.dot.cell.accessibilityElement = NO;
     self.dot.symbolConfiguration = [NSImageSymbolConfiguration configurationWithPointSize:7 weight:NSFontWeightRegular];
 
+    self.status.lineBreakMode = NSLineBreakByTruncatingTail;
+    [self.status setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
+                                          forOrientation:NSLayoutConstraintOrientationHorizontal];
+
+    self.settings = [HeadroomFootButton buttonWithImage:HeadroomSymbol(@"gearshape", nil) target:self action:@selector(open:)];
+    self.settings.symbolConfiguration = [NSImageSymbolConfiguration configurationWithPointSize:14
+                                                                                        weight:NSFontWeightRegular];
+    self.settings.contentTintColor = NSColor.secondaryLabelColor;
+    self.settings.bezelStyle = NSBezelStyleAccessoryBar;
+    self.settings.showsBorderOnlyWhileMouseInside = YES;
+    // Like the list: the keyboard stays with the page, and Settings has a key of its own.
+    self.settings.refusesFirstResponder = YES;
+    self.settings.toolTip = @"Settings (⌘,)";
+    self.settings.accessibilityLabel = self.settings.cell.accessibilityLabel = @"Settings";
+
     NSView *v = [NSView new];
-    for (NSView *x in @[scroll, self.dot, self.status]) {
+    for (NSView *x in @[scroll, self.dot, self.status, self.settings]) {
         x.translatesAutoresizingMaskIntoConstraints = NO;
         [v addSubview:x];
     }
@@ -66,11 +103,17 @@ static const NSInteger PAGE_COUNT = sizeof PAGES / sizeof *PAGES;
         [self.dot.leadingAnchor constraintEqualToAnchor:v.leadingAnchor constant:20],
         [self.dot.centerYAnchor constraintEqualToAnchor:self.status.centerYAnchor],
         [self.status.leadingAnchor constraintEqualToAnchor:self.dot.trailingAnchor constant:7],
-        [self.status.trailingAnchor constraintLessThanOrEqualToAnchor:v.trailingAnchor constant:-10],
+        [self.status.trailingAnchor constraintLessThanOrEqualToAnchor:self.settings.leadingAnchor constant:-6],
+        [self.settings.trailingAnchor constraintEqualToAnchor:v.trailingAnchor constant:-12],
+        [self.settings.centerYAnchor constraintEqualToAnchor:self.status.centerYAnchor],
+        [self.settings.widthAnchor constraintEqualToConstant:28],
+        [self.settings.heightAnchor constraintEqualToConstant:24],
         [self.status.bottomAnchor constraintEqualToAnchor:v.bottomAnchor constant:-14],
     ]];
     self.view = v;
 }
+
+- (void)open:(NSButton *)b { HeadroomDo(HeadroomSettingsWindow); }
 
 - (NSInteger)numberOfRowsInTableView:(NSTableView *)t { return PAGE_COUNT; }
 
