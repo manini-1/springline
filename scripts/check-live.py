@@ -8,6 +8,11 @@ into a temporary folder, and `codex`, `claude` and `agy` are small scripts that 
 """
 import datetime, json, os, pathlib, re, signal, socket, sqlite3, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
+try:
+    from compression import zstd
+except ImportError:
+    sys.exit("check-live.py needs Python 3.14 or newer, for its Zstandard packer")
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BINARY = str(pathlib.Path(sys.argv[1]).resolve())
 NOW = int(time.time())
@@ -35,6 +40,18 @@ def codex_lines(t):
     yield json.dumps({"timestamp": iso(t), "type": "session_meta", "payload": {"id": "t1", "cwd": "/Users/ada/work/mobile-app"}}) + "\n"
     yield json.dumps({"timestamp": iso(t), "type": "token_usage_record", "payload": {"thread_id": "t1", "response_id": "r1", "model": "gpt-6",
         "usage": {"input_tokens": 1000, "cached_input_tokens": 900, "cache_write_input_tokens": 0, "output_tokens": 50, "reasoning_output_tokens": 30}}}) + "\n"
+
+
+def old_codex_lines(thread, t, replies):
+    """The form before `token_usage_record`: the last reply and the total so far, each told twice."""
+    yield json.dumps({"timestamp": iso(t), "type": "session_meta", "payload": {"id": thread, "cwd": "/Users/ada/work/attic"}}) + "\n"
+    yield json.dumps({"timestamp": iso(t), "type": "turn_context", "payload": {"cwd": "/Users/ada/work/attic", "model": "gpt-5"}}) + "\n"
+    total = [0, 0, 0]
+    for i, r in enumerate(replies):
+        total = [a + b for a, b in zip(total, r)]
+        use = lambda n: {"input_tokens": n[0], "cached_input_tokens": n[1], "output_tokens": n[2], "total_tokens": n[0] + n[2]}
+        line = json.dumps({"timestamp": iso(t + i), "type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": use(total), "last_token_usage": use(r)}}}) + "\n"
+        yield line + line
 
 
 FAKE_CODEX = f"""#!/bin/sh
@@ -135,8 +152,8 @@ class Server:
         r = subprocess.run([BINARY, *args], env=self.env, input=stdin, capture_output=True, timeout=15)
         return r.returncode, r.stdout.decode()
 
-    def totals(self, by="agent"):
-        _, u = self.ask("GET", f"/v1/usage?from={NOW - 86400 * 30}&to={NOW + 3600}&by={by}&bucket=day")
+    def totals(self, by="agent", every=False):
+        _, u = self.ask("GET", f"/v1/usage?from=0&to={NOW + 3600}&by={by}" if every else f"/v1/usage?from={NOW - 86400 * 30}&to={NOW + 3600}&by={by}&bucket=day")
         return {g["key"]: tuple(g["sum"][k] for k in ("fresh", "cache_write", "output", "cache_read")) for g in u["groups"]}
 
 
@@ -230,6 +247,7 @@ def run(srv, home, log, last):
     check("a half-written line is read when it's whole", srv.totals(), want)
     check("tokens by project", sorted(srv.totals("project")), ["billing-api", "garden", "mobile-app", "storefront"])
     antigravity(srv, home, want)
+    whole_history(srv, home, log, want)
 
     until(lambda: any(p["id"] == "codex" and p["limits"] for p in srv.ask("GET", "/v1/now")[1]["plans"]))
     plan = next(p for p in srv.ask("GET", "/v1/now")[1]["plans"] if p["id"] == "codex")
@@ -293,13 +311,50 @@ def antigravity(srv, home, want):
     strange.commit()
     strange.close()
     until(lambda: source()["error"], 15)
-    check("files that can't be read are told", (source()["error"].startswith("3 Antigravity conversations"), srv.totals() == want), (True, True))
+    check("files that can't be read are told", (source()["error"].startswith("2 Antigravity conversations"), srv.totals() == want), (True, True))
+    check("an encrypted one is told apart", source()["sealed"], 1)
     for n in ("old.pb", "bad.db", "new.db"):
         (app / n).unlink()
     until(lambda: not source()["error"], 15)
     check("and no longer once they're gone", source()["error"], "")
     tags = {s["id"]: (s["limits"], s["tokens"]) for s in srv.ask("GET", "/v1/sources")[1]}
     check("the labels say what was read", (tags["agy"], tags["go"], tags["codex"][1]), (("none", "local"), ("none", "local"), "local"))
+
+
+def whole_history(srv, home, log, want):
+    first = lambda: {s["id"]: s["first"] for s in srv.ask("GET", "/v1/sources")[1]}
+    old = NOW - 200 * 86400
+    replies = [(1000, 600, 50), (2000, 1500, 70)]
+    kept = home / ".codex/archived_sessions"
+    kept.mkdir()
+    (kept / "a.jsonl.zst").write_bytes(zstd.compress("".join(old_codex_lines("t8", old, replies)).encode()))
+    # A fork: its parent's two replies, written again later, and one of its own.
+    fork = kept / "b.jsonl.zst"
+    fork.write_bytes(zstd.compress("".join(old_codex_lines("t9", old + 86400, [*replies, (500, 0, 5)])).encode()))
+    (kept / "c.jsonl.zst").write_bytes(zstd.compress(b"x" * 5000)[:-9])
+    ancient = log.with_name("s0.jsonl")
+    ancient.write_text(claude_line("req_0", NOW - 390 * 86400, out=7))
+    for p in (*kept.iterdir(), ancient):
+        os.utime(p, (old, old))
+    all_ = {**want, "codex": (100 + 400 + 500 + 500, 0, 50 + 125, 900 + 2100), "claude": (40, 80, 22, 400)}
+    until(lambda: srv.totals(every=True) == all_, 15)
+    check("files of any age count, and a fork's copies count once", srv.totals(every=True), all_)
+    check("the last 30 days stay as they were", srv.totals(), want)
+    check("a copy has the time of the original", first()["codex"], old)
+    code, u = srv.ask("GET", f"/v1/usage?from=0&to={NOW + 1}")
+    check("all of it comes in weeks", (code, u["bucket"], 56 <= len(u["buckets"]) <= 58, u["from"] <= NOW - 390 * 86400), (200, "week", True, True))
+    codex = lambda: next(s for s in srv.ask("GET", "/v1/sources")[1] if s["id"] == "codex")
+    check("a damaged file is told", (codex()["error"], codex()["left"]), ("One Codex session file couldn't be read, so its tokens are missing.", 0))
+    for p in (*kept.iterdir(), ancient):
+        p.unlink()
+    until(lambda: not codex()["error"], 15)
+    check("tokens stay when their files are gone", (codex()["error"], srv.totals(every=True)), ("", all_))
+    # Killed at once, not stopped: what is stored must still fit how far the reading got.
+    srv.proc.kill()
+    srv.proc.wait()
+    srv.start()
+    time.sleep(3)
+    check("a kill neither loses nor doubles anything", srv.totals(every=True), all_)
 
 
 def refresh(srv, home):

@@ -1,9 +1,11 @@
 #!/bin/bash
-# Builds build/Headroom.app: the window, the server beside it, the fonts and the icon.
+# Builds Headroom.app: the window, the server beside it, the fonts and the icon.
+#
+#     package.sh [FOLDER]     build/ by default. Use another one while the app in build/ is open.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-app=build/Headroom.app
-tmp=build/parts
+app=${1:-build}/Headroom.app
+tmp=${1:-build}/parts
 mkdir -p "$tmp"
 
 # One after the other: a second build in the same folder cancels the first.

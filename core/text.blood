@@ -72,13 +72,26 @@ pub fn ago_text(seconds: i64) -> str {
     "${round_div(seconds, DAY_S)} days ago"
 }
 
-/// The label under a chart column: `5 PM`, `17 Thu` or `Dec 17`.
+/// `Dec 17, 2026`, for days that can be long ago.
+pub fn full_date_text(z: Zone, at: i64) -> str { "${hr.date_text(z, at)}, ${z.local(at).date.year.to_i64()}" }
+
+/// A column's name where it stands alone: `5 PM`, `Dec 17`, `Week of Dec 14, 2026` or `Dec 2026`.
+pub fn span_text(z: Zone, at: i64, bucket: str, columns: u64) -> str {
+    match bucket {
+        "week" => "Week of ${hr.full_date_text(z, at)}"
+        "month" => "${std.time.month_short(z.local(at).date.month)} ${z.local(at).date.year.to_i64()}"
+        _ => hr.bucket_text(z, at, bucket, columns)
+    }
+}
+
+/// The label under a chart column: `5 PM`, `17 Thu`, `Dec 17` or `Dec`.
 pub fn bucket_text(z: Zone, at: i64, bucket: str, columns: u64) -> str {
     if bucket == "hour" {
         let h = z.local(at).time.hour.to_i64()
         return "${if h % 12 == 0 { 12 } else { h % 12 }} ${if h < 12 { "AM" } else { "PM" }}"
     }
-    if columns > 7 { return hr.date_text(z, at) }
+    if bucket == "month" { return std.time.month_short(z.local(at).date.month).clone() }
+    if columns > 7 || bucket == "week" { return hr.date_text(z, at) }
     "${z.local(at).date.day.to_i64()} ${hr.weekday_text(z, at)}"
 }
 

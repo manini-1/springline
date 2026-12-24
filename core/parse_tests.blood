@@ -82,3 +82,40 @@ test "OpenCode Go has a five-hour, weekly and calendar month limit" {
     let r = hr.parse_go_usage(r#"{"usage":{"rolling":{"status":"ok","percent":12,"resetsAt":"2026-12-23T18:05:00Z"},"weekly":{"percent":30,"resetsAt":"2026-12-28T00:00:00Z"},"monthly":{"percent":41,"resetsAt":"2027-01-06T00:00:00Z"}}}"#, 1)?
     assert r.len() == 3 && r[2].kind == "monthly" && r[2].minutes == .None && r[0].used == 12.0
 }
+
+priv fn count_line(at: str, last: (i64, i64, i64), total: (i64, i64, i64)) -> str {
+    "{\"timestamp\":\"$at\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":${total.0},\"cached_input_tokens\":${total.1},\"output_tokens\":${total.2},\"total_tokens\":${total.0 + total.2}},\"last_token_usage\":{\"input_tokens\":${last.0},\"cached_input_tokens\":${last.1},\"output_tokens\":${last.2},\"total_tokens\":${last.0 + last.2}}}}}"
+}
+
+test "Codex's older files count each reply once, also across forks and a pause" {
+    let f = hr.CodexFile {}
+    let _ = f.line(r#"{"type":"session_meta","payload":{"id":"t1","cwd":"/w/shop"}}"#)?
+    let _ = f.line(r#"{"type":"turn_context","payload":{"cwd":"/w/shop","model":"gpt-5"}}"#)?
+    let a = f.line(count_line("2026-03-18T20:20:44Z", (1000, 600, 50), (1000, 600, 50)))? ?? return
+    assert a.fresh == 400 && a.cache_read == 600 && a.output == 50 && a.model == "gpt-5" && a.project == "shop" && a.session == "t1"
+    let again = hr.CodexFile.resume(f.note())
+    assert again.line(count_line("2026-03-18T20:20:45Z", (1000, 600, 50), (1000, 600, 50)))? is .None
+    let b = again.line(count_line("2026-03-18T20:22:00Z", (1000, 600, 50), (2000, 1200, 100)))? ?? return
+    assert b.id != a.id
+    let fork = hr.CodexFile {}
+    let _ = fork.line(r#"{"type":"session_meta","payload":{"id":"t2","cwd":"/w/shop"}}"#)?
+    let copy = fork.line(count_line("2026-03-19T08:00:00Z", (1000, 600, 50), (1000, 600, 50)))? ?? return
+    assert copy.id == a.id
+}
+
+test "a Codex file with records doesn't count its totals too" {
+    let f = hr.CodexFile {}
+    let r = f.line(r#"{"type":"token_usage_record","timestamp":"2026-12-24T05:00:00Z","payload":{"thread_id":"t","model":"gpt","usage":{"input_tokens":1000,"cached_input_tokens":600,"output_tokens":50}}}"#)?
+    assert r.is_some()
+    let later = hr.CodexFile.resume(f.note())
+    assert later.line(count_line("2026-12-24T05:00:01Z", (1000, 600, 50), (1000, 600, 50)))? is .None
+}
+
+test "weeks start on Monday and months on the first" {
+    let z = hr.Zone.fixed(0)
+    let day = z.day(1_798_024_800)
+    assert hr.span_text(z, z.day_start(hr.first_day(day, "week")), "week", 9) == "Week of Dec 21, 2026"
+    let m = hr.first_day(day, "month")
+    assert hr.span_text(z, z.day_start(m), "month", 9) == "Dec 2026" && hr.span_text(z, z.day_start(hr.next_day(m, "month")), "month", 9) == "Jan 2027"
+    assert hr.bucket_for(30) == "day" && hr.bucket_for(373) == "week" && hr.bucket_for(800) == "month"
+}

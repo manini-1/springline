@@ -4,7 +4,7 @@ pub const PORT: u16 = 4777
 
 const HELP: str = """
     headroom now [--json]             what's left on every plan
-    headroom usage [DAYS] [BY]        tokens by agent, model or project
+    headroom usage [DAYS|all] [BY]    tokens by agent, model or project
     headroom sources [ID on|off]      what is being read
     headroom key                      save an OpenCode Go key, read from standard input
     headroom connect ID               the lines an agent's settings need
@@ -181,11 +181,13 @@ fn show_now(s: client.Site, json: bool) -> str needs { http.Client, std.sys.Fs, 
 fn show_usage(s: client.Site, days: i64, by: str) -> str needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Clock } fails { Stop } {
     let now = std.time.wall_ns() / 1_000_000_000
     let z = api.zone(now)
-    let from = z.day_start(z.day(now) - days + 1)
-    let text = ask(s, tokens(s)?.client, .Get, "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=day", .None, 10_000)?
+    let from = if days == 0 { 0 } else { z.day_start(z.day(now) - days + 1) }
+    let text = ask(s, tokens(s)?.client, .Get, "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=auto", .None, 10_000)?
     let u = std.json.decode<hr.UsageReply>(text) catch { _ => fail Stop { text: "the server's answer wasn't understood" } }
+    let since = hr.full_date_text(z, u.from)
     let r = u.top(12, false)
-    let out = "${pad("", 34)}${pad("fresh", 9)}${pad("written", 9)}${pad("output", 9)}cache reads\n"
+    let out = if days == 0 { "Since $since\n" } else { "" }
+    out.push("${pad("", 34)}${pad("fresh", 9)}${pad("written", 9)}${pad("output", 9)}cache reads\n")
     for g in r.groups {
         let name = if g.key == "" { "unknown" } else { g.key.clone() }
         out.push("${pad(name, 34)}${pad(hr.num_text(g.sum.fresh), 9)}${pad(hr.num_text(g.sum.cache_write), 9)}${pad(hr.num_text(g.sum.output), 9)}${hr.num_text(g.sum.cache_read)}\n")
@@ -238,8 +240,8 @@ fn run(s: client.Site, args: Vec<str>) -> str needs { std.sys.Host, http.Client,
     match verb {
         "now" => show_now(s, args.contains("--json"))?
         "usage" => {
-            let days = if args.len() > 1 { std.num.parse_i64(args[1]) catch { _ => fail Stop { text: "how many days? For example: headroom usage 7 model" } } } else { 7 }
-            show_usage(s, std.num.clamp(days, 1, 365), if args.len() > 2 { args[2].clone() } else { "agent" })?
+            let days: i64 = if args.len() > 1 && args[1] == "all" { 0 } else if args.len() > 1 { std.num.clamp(std.num.parse_i64(args[1]) catch { _ => fail Stop { text: "how many days? For example: headroom usage 7 model" } }, 1, 365) } else { 7 }
+            show_usage(s, days, if args.len() > 2 { args[2].clone() } else { "agent" })?
         }
         "sources" => {
             if args.len() > 2 {

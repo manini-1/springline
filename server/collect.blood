@@ -1,5 +1,5 @@
 /// Runs beside the server on two threads, because asking Codex takes seconds and a first look
-/// through a month of session files takes minutes. Neither touches the database: everything they
+/// through every session file takes minutes. Neither touches the database: everything they
 /// find goes through a channel to the thread that does.
 namespace collect
 
@@ -11,6 +11,8 @@ pub enum Found {
     Trouble { source: str, text: str }
     /// Why some tokens couldn't be read, or nothing once they can.
     TokenTrouble { source: str, text: str }
+    /// How many older files a source still has to read, and how many are encrypted.
+    Past { source: str, left: i64, sealed: i64 }
     /// Everything was asked once, as someone wished.
     Asked
 }
@@ -43,7 +45,8 @@ priv const CLAUDE_REST: i64 = 3_600
 /// `agy` runs at most this often, however often someone presses.
 priv const AGY_REST: i64 = 60
 priv const FILES_EVERY: i64 = 10
-priv const HISTORY_DAYS: i64 = 40
+/// More replies than this are handed over in parts, so that saving them never holds up a window.
+priv const PART: u64 = 400
 /// The longest one source reads files before the next one gets its turn.
 priv const TURN: u64 = 2 * SECOND
 
@@ -247,7 +250,7 @@ pub fn ask_go(key: str, now: i64) -> Result<Vec<hr.Reading>, str> needs { std.sy
 /// Reads finished replies through macOS's own sqlite3 in read-only mode. OpenCode may be writing
 /// to the file, and only the real SQLite is trusted beside it.
 pub fn read_opencode(p: Places, after: i64) -> Result<Vec<hr.OpenCodeRow>, str> needs { std.sys.Process } {
-    let query = """
+    ask_opencode(p, """
         SELECT m.id AS id, m.session_id AS session, m.time_created / 1000 AS at,
           coalesce(json_extract(m.data, '$$.model.id'), '') AS model, coalesce(s.directory, '') AS dir,
           coalesce(json_extract(m.data, '$$.tokens.input'), 0) AS input,
@@ -258,12 +261,33 @@ pub fn read_opencode(p: Places, after: i64) -> Result<Vec<hr.OpenCodeRow>, str> 
         FROM session_message m LEFT JOIN session_v2 s ON s.id = m.session_id
         WHERE m.type = 'assistant' AND m.time_created >= ${after * 1000} AND json_extract(m.data, '$$.time.completed') IS NOT NULL
         ORDER BY m.time_created LIMIT 4000;
-        """
+        """)
+}
+
+/// Replies that OpenCode left behind in its older table when it moved to the one above.
+priv fn read_older_opencode(p: Places) -> Result<Vec<hr.OpenCodeRow>, str> needs { std.sys.Process } {
+    ask_opencode(p, """
+        SELECT m.id AS id, m.session_id AS session, m.time_created / 1000 AS at,
+          coalesce(json_extract(m.data, '$$.modelID'), '') AS model, coalesce(json_extract(m.data, '$$.path.cwd'), '') AS dir,
+          coalesce(json_extract(m.data, '$$.tokens.input'), 0) AS input,
+          coalesce(json_extract(m.data, '$$.tokens.output'), 0) AS output,
+          coalesce(json_extract(m.data, '$$.tokens.reasoning'), 0) AS reasoning,
+          coalesce(json_extract(m.data, '$$.tokens.cache.read'), 0) AS cache_read,
+          coalesce(json_extract(m.data, '$$.tokens.cache.write'), 0) AS cache_write
+        FROM message m
+        WHERE json_extract(m.data, '$$.role') = 'assistant' AND json_extract(m.data, '$$.time.completed') IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM session_message s WHERE s.id = m.id);
+        """)
+}
+
+priv const OTHER_FORM: str = "This OpenCode version keeps its data in another form"
+
+priv fn ask_opencode(p: Places, query: str) -> Result<Vec<hr.OpenCodeRow>, str> needs { std.sys.Process } {
     let cmd = std.sys.command("/usr/bin/sqlite3")
-    cmd.args = ["-readonly", "-json", "-cmd", ".timeout 3000", "file:${opencode_db(p)}?mode=ro", query]
+    cmd.args = ["-readonly", "-json", "-cmd", ".timeout 3000", "file:${opencode_db(p)}?mode=ro", query.clone()]
     cmd.timeout_ns = 60 * SECOND
     let out = std.sys.Process.run_status(cmd) catch { _ => return .Err("OpenCode's database couldn't be read") }
-    if out.stderr.contains("no such table") { return .Err("This OpenCode version keeps its data in another form") }
+    if out.stderr.contains("no such table") { return .Err(OTHER_FORM.clone()) }
     if !(out.status is .Code(0)) { return .Err("OpenCode's database couldn't be read") }
     if out.stdout.trim() == "" { return .Ok([]) }
     try { Result<Vec<hr.OpenCodeRow>, str>.Ok(std.json.decode<Vec<hr.OpenCodeRow>>(out.stdout)?) } catch { _ => .Err("OpenCode's database gave rows of an unknown shape") }
@@ -273,14 +297,14 @@ pub fn read_opencode(p: Places, after: i64) -> Result<Vec<hr.OpenCodeRow>, str> 
 
 @derive(Eq) pub struct Log { pub path: str, pub len: i64, pub modified: i64 }
 
-/// Every `.jsonl` file under a folder, newest first.
+/// Every session file under a folder. Codex packs the ones it is done with.
 pub fn list_logs(dir: str, depth: u64, mut out: Vec<Log>) needs { std.sys.Fs } {
     let entries = std.sys.Fs.list(dir) ?? return
     for e in entries {
         let path = "$dir/${e.name}"
         if e.kind is .Dir {
             if depth > 0 { collect.list_logs(path, depth - 1, mut out) }
-        } else if e.name.ends_with(".jsonl") {
+        } else if e.name.ends_with(".jsonl") || e.name.ends_with(".jsonl.zst") {
             let s = std.sys.Fs.stat(path) ?? continue
             out.push(Log { path, len: s.len.to_i64(), modified: s.modified.ns / 1_000_000_000 })
         }
@@ -288,15 +312,44 @@ pub fn list_logs(dir: str, depth: u64, mut out: Vec<Log>) needs { std.sys.Fs } {
 }
 
 priv const CHUNK: u64 = 4 * 1024 * 1024
+priv const PACKED_CHUNK: u64 = 256 * 1024
 /// Longer lines than this are skipped. They hold pasted files, not token counts.
 priv const LINE_MAX: u64 = 64 * 1024 * 1024
+
+/// Hands over replies with how far the reading got. Only the last part moves the position on, so a
+/// stop in between reads the same replies again, and the same reply is never stored twice.
+priv fn hand_over(source: str, usages: Vec<hr.Usage>, before: store.CursorRow, after: store.CursorRow, out: std.sync.Channel<Found>) {
+    let i: u64 = 0
+    while usages.len() - i > PART {
+        let _ = out.send(.Replies { source: source.clone(), usages: usages[i..i + PART].to_vec(), cursor: before.clone() })
+        i += PART
+    }
+    let _ = out.send(.Replies { source: source.clone(), usages: usages[i..].to_vec(), cursor: after.clone() })
+}
+
+/// Takes the replies out of the whole lines in `buf`, from where the last look for a line's end
+/// stopped. Returns how much of it is done with.
+priv fn take_lines(source: str, mut codex: hr.CodexFile, buf: [u8], from: u64, mut usages: Vec<hr.Usage>) -> u64 {
+    let start: u64 = 0
+    let seen = from
+    while seen < buf.len() {
+        let end = std.bytes.find_byte(buf, seen, buf.len(), '\n')
+        if end == buf.len() { break }
+        let line = buf[start..end]
+        let hit = if source == hr.CLAUDE { claude_line(line) } else { codex_line(mut codex, line) }
+        if hit is .Some(u) { usages.push(u.clone()) }
+        start = end + 1
+        seen = start
+    }
+    if start == 0 && buf.len() > LINE_MAX { buf.len() } else { start }
+}
 
 /// Reads the new whole lines of one file and hands over the replies in it. It stops at `until`, on
 /// the steady clock, once it has got somewhere.
 pub fn read_log(source: str, log: Log, from: store.CursorRow, until: u64, out: std.sync.Channel<Found>) -> store.CursorRow needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
     let cur = store.CursorRow { path: log.path.clone(), offset: from.offset, note: from.note.clone() }
-    if log.len < cur.offset { cur.offset = 0 }
-    let codex = hr.CodexFile { project: cur.note.clone() }
+    if log.len < cur.offset { cur.offset = 0; cur.note = "" }
+    let codex = hr.CodexFile.resume(cur.note)
     let fd = std.sys.Fs.open(log.path, std.sys.OpenHow.Read)?
     defer std.sys.Fs.close_quiet(move fd)
     let buf = std.bytes.Bytes.new()
@@ -305,27 +358,47 @@ pub fn read_log(source: str, log: Log, from: store.CursorRow, until: u64, out: s
         let got = std.sys.Fs.read_at(fd, cur.offset.to_u64() + had, CHUNK, mut buf)?
         if got == 0 { break }
         let usages: Vec<hr.Usage> = []
-        let start: u64 = 0
-        let seen = had
-        while seen < buf.len() {
-            let end = std.bytes.find_byte(buf.view_of(), seen, buf.len(), '\n')
-            if end == buf.len() { break }
-            let line = buf.view_of()[start..end]
-            let hit = if source == hr.CLAUDE { claude_line(line) } else { codex_line(mut codex, line) }
-            if hit is .Some(u) { usages.push(u.clone()) }
-            start = end + 1
-            seen = start
-        }
-        if start == 0 && buf.len() > LINE_MAX { start = buf.len() }
-        cur.offset += start.to_i64()
-        cur.note = codex.project.clone()
-        buf.consume(start)
-        if !usages.is_empty() || cur.offset >= log.len {
-            let _ = out.send(.Replies { source: source.clone(), usages: move usages, cursor: cur.clone() })
-        }
-        if start > 0 && std.sys.Clock.now() >= until { break }
+        let done = take_lines(source, mut codex, buf.view_of(), had, mut usages)
+        let before = cur.clone()
+        cur.offset += done.to_i64()
+        cur.note = codex.note()
+        buf.consume(done)
+        if !usages.is_empty() || cur.offset >= log.len { hand_over(source, usages, before, cur, out) }
+        if done > 0 && std.sys.Clock.now() >= until { break }
     }
     cur
+}
+
+/// Reads a packed file, which never grows, in one go. Nothing when it is damaged.
+priv fn read_packed(source: str, log: Log, out: std.sync.Channel<Found>) -> Option<store.CursorRow> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let start = store.CursorRow { path: log.path.clone(), offset: 0, note: "" }
+    let codex = hr.CodexFile {}
+    let fd = std.sys.Fs.open(log.path, std.sys.OpenHow.Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let unpacker = std.compress.zstd.Decoder.with_options(std.compress.zstd.DecodeOptions { max_out: 16 * 1024 * 1024 * 1024, max_window: 128 * 1024 * 1024 })
+    let at: u64 = 0
+    let buf = std.bytes.Bytes.new()
+    let usages: Vec<hr.Usage> = []
+    loop {
+        let packed = std.bytes.Bytes.new()
+        let got = std.sys.Fs.read_at(fd, at, PACKED_CHUNK, mut packed)?
+        at += got
+        let plain: Vec<u8> = []
+        if got == 0 {
+            let _ = unpacker.finish_reuse(mut plain) catch { _ => return .None }
+        } else {
+            unpacker.push(packed.view_of(), mut plain) catch { _ => return .None }
+        }
+        let had = buf.len()
+        buf.push_bytes(plain)
+        let done = take_lines(source, mut codex, buf.view_of(), had, mut usages)
+        buf.consume(done)
+        if got == 0 || out.is_closed() { break }
+    }
+    if out.is_closed() { return .Some(start) }
+    let end = store.CursorRow { path: log.path.clone(), offset: log.len, note: "" }
+    hand_over(source, usages, start, end, out)
+    .Some(end)
 }
 
 priv fn has(line: [u8], word: [u8]) -> bool { std.bytes.find(line, 0, line.len(), word) < line.len() }
@@ -337,27 +410,39 @@ priv fn claude_line(line: [u8]) -> Option<hr.Usage> {
 }
 
 priv fn codex_line(mut f: hr.CodexFile, line: [u8]) -> Option<hr.Usage> {
-    let head = line[0..std.num.min(line.len(), 200)]
-    if !has(head, "token_usage_record") && !has(head, "session_meta") && !has(head, "turn_context") { return .None }
+    let head = line[0..std.num.min(line.len(), 300)]
+    if !has(head, "token_usage_record") && !has(head, "token_count") && !has(head, "session_meta") && !has(head, "turn_context") { return .None }
     f.line(line) catch { _ => .None }
 }
 
-/// Reads what is new in some folders. True when its turn ended before the files did.
-priv fn read_new(source: str, dirs: Vec<str>, mut cursors: Map<str, store.CursorRow>, out: std.sync.Channel<Found>) -> bool needs { std.sys.Fs, std.sys.Clock } {
+/// Reads what is new in some folders, newest first, and says how many files its turn left over.
+/// `damaged` holds packed files that can't be read, with their length.
+priv fn read_new(source: str, dirs: Vec<str>, mut cursors: Map<str, store.CursorRow>, mut damaged: Map<str, i64>, out: std.sync.Channel<Found>) -> i64 needs { std.sys.Fs, std.sys.Clock } {
     let logs: Vec<Log> = []
     for d in dirs { collect.list_logs(d, 5, mut logs) }
-    logs.sort_by { a, b => b.modified.cmp(a.modified) }
-    let oldest = now_s() - HISTORY_DAYS * 86_400
-    let until = std.sys.Clock.now() + TURN
+    let fresh: Vec<Log> = []
     for log in logs {
-        if log.modified < oldest { break }
+        let done = match cursors.lookup(log.path) { .Some(c) => c.offset, .None => -1 }
+        if done != log.len && damaged.lookup(log.path) != .Some(log.len) { fresh.push(log.clone()) }
+    }
+    for path in [k.clone() for k in damaged.keys_view()] { if !logs.any({ l => l.path == path }) { let _ = damaged.remove(path) } }
+    fresh.sort_by { a, b => b.modified.cmp(a.modified) }
+    let until = std.sys.Clock.now() + TURN
+    for i in 0..fresh.len() {
+        let log = fresh[i]
+        if std.sys.Clock.now() >= until || out.is_closed() { return (fresh.len() - i).to_i64() }
+        if log.path.ends_with(".zst") {
+            match read_packed(source, log, out) ?? continue {
+                .Some(next) => { cursors.insert(log.path.clone(), next.clone()) }
+                .None => { damaged.insert(log.path.clone(), log.len) }
+            }
+            continue
+        }
         let from = cursors.lookup(log.path) ?? store.CursorRow { path: log.path.clone(), offset: 0, note: "" }
-        if from.offset == log.len { continue }
-        if std.sys.Clock.now() >= until || out.is_closed() { return true }
         let next = collect.read_log(source, log, from, until, out) ?? continue
         cursors.insert(log.path.clone(), next)
     }
-    false
+    0
 }
 
 // Antigravity's conversations --------------------------------------------------------------
@@ -395,38 +480,39 @@ priv fn agy_rows(path: str, waiting: bool) -> Result<str, bool> needs { std.sys.
 struct AgyNotes {
     /// Files that can't be read, with the mark they had.
     strange: Map<str, str>
+    /// How many files have the older form, which is encrypted.
+    sealed: i64
     models: Map<i64, str>
 }
 
-/// Reads the conversations that changed, newest first. True when its turn ended before they did.
-priv fn read_agy(p: Places, mut cursors: Map<str, store.CursorRow>, mut notes: AgyNotes, out: std.sync.Channel<Found>) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+/// Reads the conversations that changed, newest first, and says how many its turn left over.
+priv fn read_agy(p: Places, mut cursors: Map<str, store.CursorRow>, mut notes: AgyNotes, out: std.sync.Channel<Found>) -> i64 needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
     let files: Vec<(str, str, i64)> = []
-    let oldest = now_s() - HISTORY_DAYS * 86_400
+    let sealed: i64 = 0
     let marks: Map<str, bool> = Map.new()
     for d in agy_dirs(p) {
         for e in std.sys.Fs.list("$d/conversations") ?? continue {
-            if !e.name.ends_with(".db") && !e.name.ends_with(".pb") { continue }
+            if e.name.ends_with(".pb") { sealed += 1 }
+            if !e.name.ends_with(".db") { continue }
             let path = "$d/conversations/${e.name}"
             let (a, at) = mark(path)
             let (b, later) = mark("$path-wal")
             // An empty `-wal` says nothing, and comes and goes.
             let wal = if b.starts_with("0:") { "" } else { b }
             let changed = if wal == "" { at } else { std.num.max(at, later) }
-            if changed < oldest { continue }
+            let now_mark = "$a/$wal"
             marks.insert(path.clone(), true)
-            files.push((path, "$a/$wal", changed))
+            let known = match cursors.lookup(path) { .Some(c) => c.note, .None => "" }
+            if known != now_mark && notes.strange.lookup(path) != .Some(now_mark.clone()) { files.push((path, now_mark, changed)) }
         }
     }
     for path in [k.clone() for k in notes.strange.keys_view()] { if !marks.contains(path) { let _ = notes.strange.remove(path) } }
+    notes.sealed = sealed
     files.sort_by { a, b => b.2.cmp(a.2) }
     let until = std.sys.Clock.now() + TURN
-    for f in files {
-        let (path, now_mark, changed) = f.clone()
-        let known = match cursors.lookup(path) { .Some(c) => c.note, .None => "" }
-        if known == now_mark || notes.strange.lookup(path) == .Some(now_mark.clone()) { continue }
-        if std.sys.Clock.now() >= until || out.is_closed() { return true }
-        // The older form is encrypted.
-        if path.ends_with(".pb") { notes.strange.insert(path, now_mark); continue }
+    for i in 0..files.len() {
+        let (path, now_mark, changed) = files[i].clone()
+        if std.sys.Clock.now() >= until || out.is_closed() { return (files.len() - i).to_i64() }
         match agy_rows(path, !now_mark.ends_with("/")) {
             .Err(again) => if !again { notes.strange.insert(path, now_mark) }
             .Ok(rows) => {
@@ -435,16 +521,26 @@ priv fn read_agy(p: Places, mut cursors: Map<str, store.CursorRow>, mut notes: A
                 // What could be read counts. The rest is told, and tried again when the file changes.
                 let cursor = store.CursorRow { path: path.clone(), offset: changed, note: if file.strange > 0 { "" } else { now_mark.clone() } }
                 if file.strange > 0 { notes.strange.insert(path.clone(), now_mark) } else { let _ = notes.strange.remove(path) }
+                let before = cursors.lookup(path) ?? store.CursorRow { path: path.clone(), offset: 0, note: "" }
                 cursors.insert(path, cursor.clone())
-                let _ = out.send(.Replies { source: hr.ANTIGRAVITY.clone(), usages: file.usages.clone(), cursor })
+                hand_over(hr.ANTIGRAVITY, file.usages, before, cursor, out)
             }
         }
     }
-    false
+    0
 }
 
-priv fn agy_trouble(n: u64) -> str {
-    if n == 0 { "" } else if n == 1 { "One Antigravity conversation couldn't be read, so its tokens are missing." } else { "$n Antigravity conversations couldn't be read, so their tokens are missing." }
+priv fn trouble(n: u64, one: str, many: str) -> str {
+    if n == 0 { "" } else if n == 1 { "One $one couldn't be read, so its tokens are missing." } else { "$n $many couldn't be read, so their tokens are missing." }
+}
+
+/// Passes on how much of a source's past is still to be read, when that has changed.
+priv fn tell_past(mut told: Map<str, str>, source: str, left: i64, sealed: i64, out: std.sync.Channel<Found>) {
+    let key = "past $source"
+    let now = "$left $sealed"
+    if told.lookup(key) == .Some(now.clone()) { return }
+    told.insert(key, now)
+    let _ = out.send(.Past { source: source.clone(), left, sealed })
 }
 
 /// Passes on what is wrong with a source's tokens, when that has changed.
@@ -523,21 +619,35 @@ pub fn history(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, known
     let at: i64 = 0
     let last = Wanted {}
     let told: Map<str, str> = Map.new()
-    let notes = AgyNotes { strange: Map.new(), models: Map.new() }
+    let notes = AgyNotes { strange: Map.new(), sealed: 0, models: Map.new() }
+    let damaged: Map<str, i64> = Map.new()
     while !out.is_closed() {
         let w = look(wanted)
         if w != last { at = 0; last = w.clone(); told = Map.new() }
         if now_s() - at >= FILES_EVERY {
             at = now_s()
-            if w.go { opencode(p, mut cursors, mut told, out) }
             let more = false
-            if w.codex {
-                if read_new("codex", ["${p.home}/.codex/sessions", "${p.home}/.codex/archived_sessions"], mut cursors, out) { more = true }
+            if w.go {
+                let left = opencode(p, mut cursors, mut told, out)
+                if left > 0 { more = true }
+                tell_past(mut told, hr.OPENCODE, left, 0, out)
             }
-            if w.claude && read_new("claude", ["${p.home}/.claude/projects"], mut cursors, out) { more = true }
+            if w.codex {
+                let left = read_new(hr.CODEX, ["${p.home}/.codex/sessions", "${p.home}/.codex/archived_sessions"], mut cursors, mut damaged, out)
+                if left > 0 { more = true }
+                tell_past(mut told, hr.CODEX, left, 0, out)
+                tell(mut told, hr.CODEX, trouble(damaged.len(), "Codex session file", "Codex session files"), out)
+            }
+            if w.claude {
+                let left = read_new(hr.CLAUDE, ["${p.home}/.claude/projects"], mut cursors, mut Map<str, i64>.new(), out)
+                if left > 0 { more = true }
+                tell_past(mut told, hr.CLAUDE, left, 0, out)
+            }
             if w.agy {
-                if read_agy(p, mut cursors, mut notes, out) { more = true }
-                tell(mut told, hr.ANTIGRAVITY, agy_trouble(notes.strange.len()), out)
+                let left = read_agy(p, mut cursors, mut notes, out)
+                if left > 0 { more = true }
+                tell_past(mut told, hr.ANTIGRAVITY, left, notes.sealed, out)
+                tell(mut told, hr.ANTIGRAVITY, trouble(notes.strange.len(), "Antigravity conversation", "Antigravity conversations"), out)
             }
             if more { at = 0; continue }
         }
@@ -545,27 +655,40 @@ pub fn history(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, known
     }
 }
 
-/// Replies are read again for two hours, because a long one is saved when it starts.
-priv fn opencode(p: Places, mut cursors: Map<str, store.CursorRow>, mut told: Map<str, str>, out: std.sync.Channel<Found>) needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
-    if !found(p, "go") { return }
+/// Reads the replies since the last look, and says whether its turn left some over. Replies are read
+/// again for two hours, because a long one is saved when it starts.
+priv fn opencode(p: Places, mut cursors: Map<str, store.CursorRow>, mut told: Map<str, str>, out: std.sync.Channel<Found>) -> i64 needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    if !found(p, hr.OPENCODE) { return 0 }
     let key = "opencode"
-    let last = match cursors.lookup(key) { .Some(c) => c.offset, .None => now_s() - HISTORY_DAYS * 86_400 }
-    let from = last
+    let until = std.sys.Clock.now() + TURN
+    let cur = cursors.lookup(key) ?? store.CursorRow { path: key.clone(), offset: 0, note: "" }
     loop {
-        match read_opencode(p, from) {
-            .Err(text) => { tell(mut told, "go", text, out); return }
+        match read_opencode(p, cur.offset) {
+            .Err(text) => { tell(mut told, hr.OPENCODE, text, out); return 0 }
             .Ok(rows) => {
-                tell(mut told, "go", "", out)
-                let newest = from
+                tell(mut told, hr.OPENCODE, "", out)
+                let newest = cur.offset
                 for r in rows { newest = std.num.max(newest, r.at) }
-                let next = store.CursorRow { path: key.clone(), offset: std.num.max(last, newest - 7_200), note: "" }
-                if !rows.is_empty() {
-                    let _ = out.send(.Replies { source: "go", usages: [r.usage() for r in rows], cursor: next.clone() })
-                }
-                cursors.insert(key.clone(), next)
-                if rows.len() < 4000 || newest == from { return }
-                from = newest
+                let full = rows.len() == 4000 && newest > cur.offset
+                let next = store.CursorRow { path: key.clone(), offset: if full { newest } else { std.num.max(cur.offset, newest - 7_200) }, note: "" }
+                if !rows.is_empty() { hand_over(hr.OPENCODE, [r.usage() for r in rows], cur, next, out) }
+                cursors.insert(key.clone(), next.clone())
+                if !full { break }
+                cur = next
+                if std.sys.Clock.now() >= until || out.is_closed() { return 1 }
             }
         }
     }
+    let older = "opencode older"
+    if !cursors.contains(older) {
+        let rows: Vec<hr.OpenCodeRow> = match read_older_opencode(p) {
+            .Ok(rows) => rows.clone()
+            // Without that table there is nothing to read. Anything else may pass.
+            .Err(text) => if text == OTHER_FORM { [] } else { return 0 }
+        }
+        let done = store.CursorRow { path: older.clone(), offset: 1, note: "" }
+        hand_over(hr.OPENCODE, [r.usage() for r in rows], store.CursorRow { path: older.clone(), offset: 0, note: "" }, done, out)
+        cursors.insert(older.clone(), done)
+    }
+    0
 }

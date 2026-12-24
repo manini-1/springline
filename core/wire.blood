@@ -77,6 +77,12 @@ pub struct SourceInfo {
     pub limits: str
     pub tokens: str
     pub error: str = ""
+    /// The oldest reply that was found.
+    pub first: Option<i64> = .None
+    /// Older files that are still to be read.
+    pub left: i64 = 0
+    /// Files that are encrypted, so that their tokens can't be counted.
+    pub sealed: i64 = 0
     /// OpenCode Go only: whether a key is saved. The key itself is never sent back.
     pub has_key: bool = false
 }

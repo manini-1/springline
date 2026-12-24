@@ -97,11 +97,17 @@ priv fn answer(route: u32, req: http.Request, tokens: Tokens, places: collect.Pl
         R_USAGE => {
             let from = int(query(req, "from"), now - 7 * 86_400)
             let to = std.num.min(int(query(req, "to"), now + 1), now + 86_400)
-            if from >= to || to - from > 400 * 86_400 { return http.Response.error_json(400, "range", "from must be before to, and at most 400 days back") }
+            let z = api.zone(now)
+            // From 0 means everything there is.
+            if from <= 0 { from = z.day_start(z.day(std.num.min(store.first_reply()? ?? to - 1, to - 1))) }
+            if from >= to { return http.Response.error_json(400, "range", "from must be before to") }
             let by = query(req, "by") ?? "agent"
-            let bucket = query(req, "bucket") ?? (if to - from <= 90_000 { "hour" } else { "day" })
+            let bucket = query(req, "bucket") ?? (if to - from <= 90_000 { "hour" } else { "auto" })
+            if bucket == "auto" { bucket = hr.bucket_for(z.day(to - 1) - z.day(from) + 1) }
+            if bucket != "hour" && bucket != "day" && bucket != "week" && bucket != "month" { return http.Response.error_json(400, "bucket", "bucket is hour, day, week, month or auto") }
+            if bucket == "day" && to - from > 400 * 86_400 { return http.Response.error_json(400, "range", "Days go back 400 days at most") }
             if bucket == "hour" && to - from > 40 * 86_400 { return http.Response.error_json(400, "range", "Hours go back 40 days at most") }
-            http.Response.json(200, store.usage(from, to, by, bucket, api.zone(now))?)
+            http.Response.json(200, store.usage(from, to, by, bucket, z)?)
         }
         R_SOURCES => http.Response.json(200, api.sources(places)?)
         R_SOURCE => patch_source(req, places, wanted)?
@@ -131,7 +137,7 @@ priv fn answer(route: u32, req: http.Request, tokens: Tokens, places: collect.Pl
             for u in logs.usages {
                 if !store.enabled(u.source)? { continue }
                 store.put_usage(u)?
-                store.touch_tokens(u.source, u.at)?
+                store.touch_tokens(u.source, u.at, u.at)?
             }
             if logs.plan != "" { store.set_plan("claude", logs.plan)? }
             if !logs.usages.is_empty() { api.changed() }
@@ -215,7 +221,8 @@ pub fn sources(places: collect.Places) -> Vec<hr.SourceInfo> needs { sql.Db, std
             last_seen: last, last_limits: s.last_limits, last_tokens: s.last_tokens
             // The limits come from the agent or its provider. Tokens are counted here, from the agent's files.
             limits: if s.last_limits is .None { "none" } else { "official" }, tokens: if s.last_tokens is .None { "none" } else { "local" }
-            error: "${s.error} ${s.token_error}".trim().clone(), has_key: s.id == "go" && secret.has_go_key()
+            error: "${s.error} ${s.token_error}".trim().clone(), first: s.first_tokens, left: s.files_left, sealed: s.sealed
+            has_key: s.id == "go" && secret.has_go_key()
         })
     }
     out
@@ -235,16 +242,19 @@ pub fn absorb(f: collect.Found) -> bool needs { sql.Db } fails { sql.Error } {
         }
         .Trouble { source, text } => { store.set_error(source, text)?; true }
         .TokenTrouble { source, text } => { store.set_token_error(source, text)?; true }
+        .Past { source, left, sealed } => { store.set_past(source, left, sealed)?; true }
         .Asked => true
         .Replies { source, usages, cursor } => {
             sql.tx_write({ mut tx: sql.Tx =>
                 provide { sql.InTx(tx.id()) } {
                     let newest: i64 = 0
+                    let oldest = std.i64.MAX
                     for u in usages {
                         store.put_usage(u)?
                         newest = std.num.max(newest, u.at)
+                        oldest = std.num.min(oldest, u.at)
                     }
-                    if newest > 0 { store.touch_tokens(source, newest)? }
+                    if newest > 0 { store.touch_tokens(source, oldest, newest)? }
                     store.put_cursor(cursor)?
                 }
             })?

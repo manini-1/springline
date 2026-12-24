@@ -12,7 +12,7 @@ tracking, and no account.
 - `fixtures/` holds answers in the form that each agent gives them. Every name, id, count and time is made up.
 
 ```sh
-scripts/package.sh                        # makes build/Headroom.app
+scripts/package.sh                        # makes build/Headroom.app, or in the folder you name
 open build/Headroom.app
 ```
 
@@ -52,9 +52,14 @@ Headroom never reads an agent's login. `get_usage` is experimental, so it can st
 
 Tokens are counted from the agents' own files on this Mac. Antigravity's are SQLite files in a form
 that nobody documents. `core/agy_files.blood` says what is known about it, and a file that doesn't fit
-shows as an error in Sources.
+shows as an error in Sources. Its oldest conversations, in `.pb` files, are encrypted and can't be counted.
+
+The first run reads every file there is, and after that only what is new in them. Codex's files changed
+their form in late 2026. The older ones give a reply's tokens and the thread's total, and a fork repeats
+its parent's, so `core/codex.blood` tells replies apart by those figures.
 
 ## What is kept
 
-Counts, times, model names and folder names, in `~/.headroom/headroom.db`. Prompts, replies and
+Counts, times, model names and folder names, in `~/.headroom/headroom.db`. Tokens stay there for good, also
+when an agent deletes its own files. Readings of the limits go after 40 days. Prompts, replies and
 email addresses are dropped on arrival. The OpenCode Go key is in Keychain.

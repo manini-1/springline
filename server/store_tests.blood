@@ -92,8 +92,56 @@ test "new tokens don't hide why the limits are missing" {
     provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
         store.set_error("agy", "agy isn't signed in")?
         store.set_token_error("agy", "One is strange")?
-        store.touch_tokens("agy", T)?
+        store.touch_tokens("agy", T, T)?
         let s = store.sources()?[3]
         assert s.error == "agy isn't signed in" && s.token_error == "One is strange"
+    }
+}
+
+priv fn found(ids: Vec<str>, at: i64, offset: i64) -> collect.Found {
+    .Replies { source: "claude", usages: [reply(id, at) for id in ids], cursor: store.CursorRow { path: "/w/a.jsonl", offset, note: "" } }
+}
+
+test "a reading that was cut off goes on without counting twice" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
+        // The first part of a file is in, and its position hasn't moved.
+        let _ = api.absorb(found(["a", "b"], T, 0))?
+        assert store.cursors()?[0].offset == 0
+        let _ = api.absorb(found(["a", "b"], T, 0))?
+        let _ = api.absorb(found(["c"], T + 5, 90))?
+        assert sql"SELECT count(*) FROM usage_event".scalar<i64>()? == 3
+        assert store.cursors()?[0].offset == 90
+    }
+}
+
+test "a reply from a fork takes the time of the original" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
+        let _ = api.absorb(found(["a"], T, 1))?
+        let _ = api.absorb(found(["a"], T - 9_000, 2))?
+        assert sql"SELECT at FROM usage_event".scalar<i64>()? == T - 9_000
+        assert store.first_reply()? == .Some(T - 9_000)
+    }
+}
+
+test "replies never expire, and limits do" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
+        store.put_usage(reply("old", T - 900 * 86_400))?
+        let _ = store.put_reading(reading(40.0, T - 50 * 86_400))?
+        store.prune(T)?
+        assert sql"SELECT count(*) FROM usage_event".scalar<i64>()? == 1
+        assert sql"SELECT count(*) FROM limit_reading".scalar<i64>()? == 0
+    }
+}
+
+test "a long history adds up in weeks and in months" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
+        for i in 0..40i64 { store.put_usage(reply("r$i", T - i * 9 * 86_400))? }
+        for bucket in ["week", "month"] {
+            let u = store.usage(T - 400 * 86_400, T + 1, "agent", bucket, hr.Zone.fixed(7_200))?
+            let n: i64 = 0
+            for c in u.cells[0] { n += c.output }
+            assert n == 200 && u.groups[0].sum.output == 200
+            assert u.buckets.len() == (if bucket == "week" { 58 } else { 14 })
+        }
     }
 }

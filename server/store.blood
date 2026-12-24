@@ -46,6 +46,13 @@ pub fn migrations() -> Vec<sql.Migration> {
           PRIMARY KEY (window_id, resets_at, rule));
         """ }, sql.Migration { version: 2, name: "token errors", up: """
         ALTER TABLE source ADD COLUMN token_error TEXT NOT NULL DEFAULT '';
+        """ }, sql.Migration { version: 3, name: "whole history", up: """
+        ALTER TABLE source ADD COLUMN first_tokens INTEGER;
+        ALTER TABLE source ADD COLUMN files_left INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE source ADD COLUMN sealed INTEGER NOT NULL DEFAULT 0;
+        UPDATE source SET first_tokens = (SELECT min(at) FROM usage_event WHERE source_id = source.id);
+        -- These two were read without what is older than 40 days or in Codex's earlier form.
+        DELETE FROM file_cursor WHERE path = 'opencode' OR path LIKE '%/.codex/%';
         """ }]
 }
 
@@ -61,10 +68,14 @@ pub struct SourceRow {
     pub error: str
     /// Why some tokens couldn't be read.
     pub token_error: str
+    /// When the oldest stored reply was.
+    pub first_tokens: Option<i64>
+    pub files_left: i64
+    pub sealed: i64
 }
 
 pub fn sources() -> Vec<SourceRow> needs { sql.Db } fails { sql.Error } {
-    sql"SELECT id, name, enabled, plan, last_limits, last_tokens, error, token_error FROM source ORDER BY position".query_as<SourceRow>()?
+    sql"SELECT id, name, enabled, plan, last_limits, last_tokens, error, token_error, first_tokens, files_left, sealed FROM source ORDER BY position".query_as<SourceRow>()?
 }
 
 pub fn enabled(id: str) -> bool needs { sql.Db } fails { sql.Error } {
@@ -72,7 +83,7 @@ pub fn enabled(id: str) -> bool needs { sql.Db } fails { sql.Error } {
 }
 
 pub fn set_enabled(id: str, on: bool) needs { sql.Db } fails { sql.Error } {
-    let _ = sql"UPDATE source SET enabled = $on, error = '', token_error = '' WHERE id = $id".exec()?
+    let _ = sql"UPDATE source SET enabled = $on, error = '', token_error = '', files_left = 0 WHERE id = $id".exec()?
 }
 
 pub fn set_error(id: str, text: str) needs { sql.Db } fails { sql.Error } {
@@ -81,6 +92,10 @@ pub fn set_error(id: str, text: str) needs { sql.Db } fails { sql.Error } {
 
 pub fn set_token_error(id: str, text: str) needs { sql.Db } fails { sql.Error } {
     let _ = sql"UPDATE source SET token_error = $text WHERE id = $id".exec()?
+}
+
+pub fn set_past(id: str, left: i64, sealed: i64) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"UPDATE source SET files_left = $left, sealed = $sealed WHERE id = $id".exec()?
 }
 
 pub fn set_plan(id: str, plan: str) needs { sql.Db } fails { sql.Error } {
@@ -133,7 +148,8 @@ pub fn keep_windows(source: str, ids: Vec<str>) needs { sql.Db } fails { sql.Err
 priv struct IdRow { id: str }
 
 /// Stores one reply once. The same reply can come from telemetry and from the agent's own file:
-/// both use the same id, so the second only fills in what the first didn't know.
+/// both use the same id, so the second only fills in what the first didn't know. A fork's copy of a
+/// reply can come first, and the original then brings the right time.
 pub fn put_usage(u: hr.Usage) needs { sql.Db } fails { sql.Error } {
     // A lookup of its own: Blood's SQLite engine refuses a subquery inside VALUES.
     let project = if u.project != "" || u.session == "" { u.project.clone() } else {
@@ -144,7 +160,7 @@ pub fn put_usage(u: hr.Usage) needs { sql.Db } fails { sql.Error } {
         VALUES (${u.id}, ${u.source}, ${u.at}, ${u.session}, ${u.model}, $project,
           ${u.fresh}, ${u.cache_read}, ${u.cache_write}, ${u.output}, ${u.reasoning})
         ON CONFLICT (id) DO UPDATE SET
-          output = max(output, excluded.output), reasoning = max(reasoning, excluded.reasoning),
+          at = min(at, excluded.at), output = max(output, excluded.output), reasoning = max(reasoning, excluded.reasoning),
           input_fresh = max(input_fresh, excluded.input_fresh), cache_read = max(cache_read, excluded.cache_read),
           cache_write = max(cache_write, excluded.cache_write),
           project = CASE WHEN project = '' THEN excluded.project ELSE project END,
@@ -152,8 +168,8 @@ pub fn put_usage(u: hr.Usage) needs { sql.Db } fails { sql.Error } {
         """.exec()?
 }
 
-pub fn touch_tokens(source: str, at: i64) needs { sql.Db } fails { sql.Error } {
-    let _ = sql"UPDATE source SET last_tokens = max(coalesce(last_tokens, 0), $at) WHERE id = $source".exec()?
+pub fn touch_tokens(source: str, first: i64, last: i64) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"UPDATE source SET last_tokens = max(coalesce(last_tokens, 0), $last), first_tokens = min(coalesce(first_tokens, $first), $first) WHERE id = $source".exec()?
 }
 
 /// Claude Code's telemetry doesn't say which folder a session is in, but its status line does.
@@ -253,7 +269,8 @@ pub fn usage(from: i64, to: i64, by: str, bucket: str, z: hr.Zone) -> hr.UsageRe
         let h = from - (from + z.offset(from)) % 3_600
         while h < to { out.buckets.push(h); h += 3_600 }
     } else {
-        for d in z.day(from)..(z.day(to - 1) + 1) { out.buckets.push(z.day_start(d)) }
+        let d = hr.first_day(z.day(from), bucket)
+        while d <= z.day(to - 1) { out.buckets.push(z.day_start(d)); d = hr.next_day(d, bucket) }
     }
     let n = out.buckets.len()
     let index: Map<str, u64> = Map.new()
@@ -297,7 +314,15 @@ pub fn first_alert(window: str, resets_at: i64, rule: str) -> bool needs { sql.D
     sql"INSERT OR IGNORE INTO alert_sent (window_id, resets_at, rule) VALUES ($window, $slot, $rule)".exec()? > 0
 }
 
-/// Curves need the current window only, so older readings than 40 days go.
+/// The time of the oldest reply of all.
+pub fn first_reply() -> Option<i64> needs { sql.Db } fails { sql.Error } {
+    let first: Option<i64> = .None
+    for s in sources()? { if s.first_tokens is .Some(at) { first = .Some(std.num.min(first ?? at, at)) } }
+    first
+}
+
+/// Curves need the current window only, so older readings than 40 days go. Replies stay for good:
+/// the agents' files they came from can be gone by now.
 pub fn prune(now: i64) needs { sql.Db } fails { sql.Error } {
     let _ = sql"DELETE FROM limit_reading WHERE at < ${now - 40 * 86_400}".exec()?
     let _ = sql"DELETE FROM alert_sent WHERE resets_at < ${(now - 40 * 86_400) / 600}".exec()?
