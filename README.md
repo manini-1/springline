@@ -1,14 +1,17 @@
 # Headroom
 
 What is left on every AI plan, and where your tokens go. A Mac app with its own local server,
-written in [Blood](https://github.com/anomalyco/blood). It sends nothing anywhere: no analytics, no
-tracking, and no account.
+written in [Blood](https://github.com/anomalyco/blood). No analytics, no tracking and no account.
 
-- `core/` holds what every part shares: the parsers for each agent, the forecast and every sentence.
+New to the code, or to Blood? Start with [docs/reading-guide.md](docs/reading-guide.md).
+
+- `core/` holds the rules that every part shares: reading each agent's format, the forecast, every sentence.
 - `server/` is `headroom`, the server and the command line. It listens on 127.0.0.1:4777 only.
+  `collect/` reads the agents' files and asks for limits, `store/` is the database.
 - `client/` finds the server and asks it. The command line and the app both use it.
-- `app/` is the Mac app: the window, the menu bar item and its popover. It only talks to the server.
-- `shots/` draws the window's screens into pictures, for comparing them with the design.
+- `app/` is the Mac app: the window, the menu bar item and its panel. It only talks to the server.
+  `screens/` draws, and `mac/` holds what is the system's own.
+- `shots/` draws the window's screens into pictures, so that a change that shows is noticed.
 - `fixtures/` holds answers in the form that each agent gives them. Every name, id, count and time is made up.
 
 ```sh
@@ -22,19 +25,34 @@ left alone. With the window closed the menu bar item stays; click it with the ri
 ## Checking a change
 
 ```sh
-blood check && blood test
-blood build headroom.server.main -o build/headroom && scripts/check-live.py build/headroom
-blood build headroom.shots.main -o build/shots && shots/shoot.sh build/shots build/pictures
-scripts/drive.sh open /tmp/headroom-test 4790    # the real app on data of its own
-scripts/drive.sh do "menu Tokens" "shot /tmp/tokens.png" quit
+scripts/check-all.sh
 ```
 
-`check-live.py` runs the server against a made-up home folder. `drive.sh` clicks, types and takes
-pictures from inside the app's own process; `scripts/drive.m` lists its commands.
+This runs every check in about a minute and a half, on made-up data and with servers of its own. It needs
+Python 3.14, Node and Xcode's command line tools. While you work, `blood check && blood test` is enough.
+
+| Check | What it looks at |
+| --- | --- |
+| `blood test` | The rules, the store and the app's state |
+| `scripts/check-live.py` | The real server on a made-up home folder |
+| `scripts/check-faults.py` | Damaged files, a full disk, a locked database |
+| `scripts/check-window.py` | The real app: its window, menus and what it asks the server |
+| `shots/shoot.sh` | 31 pictures. `check-all.sh --accept` takes new ones for right |
+
+To look at the app yourself without anyone's own numbers, build it into another folder and drive it:
+
+```sh
+scripts/package.sh build/next
+node scripts/sample-server.mjs /tmp/headroom-sample 4795 &
+APP=build/next/Headroom.app scripts/drive.sh open /tmp/headroom-sample 4795
+scripts/drive.sh do "menu Tokens" "wait 1" "shot /tmp/tokens.png" quit
+```
+
+`drive.sh` clicks, types and takes pictures from inside the app's own process, behind your other windows.
+`scripts/drive.m` lists its commands.
 
 The page is drawn by Blood. The toolbar, the sidebar, the menus and the settings window are the
-system's own, from `app/mac`. To look at all of it without anyone's own numbers, start
-`node scripts/sample-server.mjs /tmp/headroom-sample 4795` and open the app on that folder and port.
+system's own, from `app/mac`.
 
 Blood is pinned in `workspace.blood`. Its language still changes, so move the pin on purpose.
 
@@ -53,12 +71,12 @@ contacts its maker:
 Headroom never reads an agent's login. `get_usage` is experimental, so it can stop working.
 
 Tokens are counted from the agents' own files on this Mac. Antigravity's are SQLite files in a form
-that nobody documents. `core/agy_files.blood` says what is known about it, and a file that doesn't fit
+that nobody documents. `core/agents/antigravity_files.blood` says what is known about it, and a file that doesn't fit
 shows as an error in Sources. Its oldest conversations, in `.pb` files, are encrypted and can't be counted.
 
 The first run reads every file there is, and after that only what is new in them. Codex's files changed
 their form in late 2026. The older ones give a reply's tokens and the thread's total, and a fork repeats
-its parent's, so `core/codex.blood` tells replies apart by those figures.
+its parent's, so `core/agents/codex.blood` tells replies apart by those figures.
 
 ## What is kept
 

@@ -1,16 +1,21 @@
 This is a Blood workspace (`workspace.blood` lists member packages).
 Run `blood guide` for syntax/laws, `blood guide std` for typed stdlib signatures, and `blood guide list` for all topics.
-Run `blood check` and `blood test` after edits (both auto-sync disk).
+Run `blood check` and `blood test` after edits (both auto-sync disk), and `scripts/check-all.sh` before a commit.
+`docs/reading-guide.md` explains how the parts fit together.
 
 - Run one `blood` build at a time in this folder: a second one cancels the first.
 - `HEADROOM_HOME` and `HEADROOM_PORT` keep a test away from the real data. Always set both.
 - Never put a real answer from an agent into `fixtures/` without taking out names, ids and addresses.
 - `http.ClientFetch` waits for a whole answer. Only `http.Client.Reactor` can follow the server's stream.
 - A second window, even a hidden one, makes Blood wake 60 times a second. Declare the popover only while it is open.
-- Blood reports Cmd-Q as a closed window, so `app/mac/headroom_mac.m` takes the Quit item over.
+- Blood reports Cmd-Q as a closed window, so `app/mac/menu_bar.m` takes the Quit item over.
 - A label drawn with `v.text` has no background.
-- The toolbar, the sidebar, the menus and the settings window are AppKit, in `app/mac/chrome.m` and `settings.m`. Blood draws the page beside the sidebar and leaves a hole (`Style.vibrancy`) where the system's own views show. `State.chrome` tells them what to show, `State.read` hears what someone did.
+- The toolbar, the sidebar, the menus and the settings window are AppKit, one file each in `app/mac/`. Blood draws the page beside the sidebar and leaves a hole (`Style.vibrancy`) where the system's own views show. `State.chrome` tells them what to show, `State.read` hears what someone did.
 - Blood paints whatever has the keyboard as if it were pressed: `Look.ringed` makes that a focus ring.
+- Paths between packages are always full: `core/` is the package `headroom`. A subfolder adds nothing to a name.
+- Text in the data file and in JSON never changes. `core/wire_tests.blood` pins it. A new column is a new migration.
+- Anything another program wrote goes through `core/bounds.blood` before arithmetic: overflow ends the program.
+- Lines stay under about 110 characters. Blood has no formatter.
 - See the real window with `scripts/sample-server.mjs` and `scripts/drive.sh`, never with someone's own numbers. Off-screen shots show no toolbar, sidebar or material.
 - Objective-C that Blood calls needs its own `@autoreleasepool`: its loop has none, so what is left over is never freed.
 - `scripts/drive.sh` keeps the app behind other windows. Set `HEADROOM_FRONT=1` only when the front itself is under test.

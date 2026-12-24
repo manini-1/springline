@@ -40,6 +40,19 @@ sys.exit(bool(wrong) or len(blood) < 10)
 P
 }
 
+# Every excerpt in the reading guide has to be in the code, line by line.
+guide() {
+    python3 - <<'P'
+import pathlib, re, sys
+code = "\n".join(p.read_text() for d in ("app", "client", "core", "server") for p in pathlib.Path(d).rglob("*.blood"))
+text = pathlib.Path("docs/reading-guide.md").read_text()
+gone = [e for e in re.findall(r"```blood\n(.*?)```", text, re.S) if e not in code + "\n"]
+gone += [f for f in re.findall(r"`((?:app|client|core|server|scripts)/[\w./-]*)`", text) if not pathlib.Path(f).exists()]
+print("\n".join(gone))
+sys.exit(bool(gone))
+P
+}
+
 pictures() {
     shots/shoot.sh "$PWD/build/next/parts/shots" "$out/pictures" || return 1
     (cd "$out/pictures" && shasum -a 256 *.png) >"$out/pictures.sha256"
@@ -56,6 +69,7 @@ step check blood check
 step objective-c objective_c
 step same-numbers same_numbers
 step tests blood test
+step reading-guide guide
 # One after the other: a second build in the same folder cancels the first.
 step package scripts/package.sh build/next
 step picture-tool blood build headroom.shots.main -o build/next/parts/shots --release

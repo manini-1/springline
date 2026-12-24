@@ -1,5 +1,5 @@
 /// The window's frame: the sidebar, and the screen beside it. The material behind the sidebar, the
-/// toolbar and the title are the system's own, from `mac/chrome.m`.
+/// toolbar and the title are the system's own, from `mac/window.m`.
 namespace headroom.app
 
 /// The toolbar's height. The page scrolls away under it.
