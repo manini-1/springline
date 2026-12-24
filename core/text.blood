@@ -36,6 +36,23 @@ pub fn when_text(z: Zone, at: i64, now: i64) -> str {
 
 priv fn round_div(a: i64, b: i64) -> i64 { (a + b / 2) / b }
 
+/// The same with the word it needs in a sentence: `at 5:00 PM`, `tomorrow 9:00 AM`, `on Sat 2:00 AM`.
+pub fn on_text(z: Zone, at: i64, now: i64) -> str {
+    let days = z.day(at) - z.day(now)
+    let t = hr.when_text(z, at, now)
+    if days == 0 { "at $t" } else if days == 1 || days == -1 { t } else { "on $t" }
+}
+
+/// For a time that is only an estimate: `around 5:00 PM`, `tomorrow around 9:00 AM`, `around Jan 6`.
+pub fn around_text(z: Zone, at: i64, now: i64) -> str {
+    let days = z.day(at) - z.day(now)
+    let t = hr.time_text(z, at)
+    if days == 0 { return "around $t" }
+    if days == 1 { return "tomorrow around $t" }
+    let day = hr.when_text(z, at, now)
+    if day.ends_with(t) { "${hr.weekday_text(z, at)} around $t" } else { "around $day" }
+}
+
 /// How long before the reset a limit runs out: `28 minutes`, `an hour`, `three hours`, `4 days`.
 pub fn gap_text(seconds: i64) -> str {
     let m = round_div(seconds, 60)
@@ -153,8 +170,8 @@ pub fn NowLimit.when(l: NowLimit, z: Zone, now: i64) -> str {
     let end = l.resets_at ?? return "No reset time given"
     let at = hr.when_text(z, end, now)
     match l.state {
-        .Out => "Back at $at"
-        .Unknown => "Reset at $at, no reading since"
+        .Out => "Back ${hr.on_text(z, end, now)}"
+        .Unknown => "Reset ${hr.on_text(z, end, now)}, no reading since"
         .Low | .Fine => match l.dry_at {
             .Some(d) => "Runs out ${hr.when_text(z, d, now)}"
             .None => "Resets $at"
@@ -166,11 +183,11 @@ pub fn NowLimit.when(l: NowLimit, z: Zone, now: i64) -> str {
 pub fn NowLimit.explain(l: NowLimit, z: Zone, now: i64) -> str {
     if l.unstarted() { return "This window opens with your next message." }
     let end = l.resets_at ?? return "The provider gave no reset time, so there's no forecast."
-    let at = hr.when_text(z, end, now)
-    if l.state is .Out { return "Used up. The limit opens again at $at." }
-    if l.state is .Unknown { return "It reset at $at and nothing has been read since, so what's left is unknown." }
+    let at = hr.on_text(z, end, now)
+    if l.state is .Out { return "Used up. The limit opens again $at." }
+    if l.state is .Unknown { return "It reset $at and nothing has been read since, so what's left is unknown." }
     if l.dry_at is .Some(d) {
-        return "At this pace it runs out ${hr.when_text(z, d, now)}, ${hr.gap_text(end - d)} before the reset at $at."
+        return "At this pace it runs out ${hr.when_text(z, d, now)}, ${hr.gap_text(end - d)} before the reset $at."
     }
     if l.at_reset is .Some(p) {
         let whole = std.num.min((p + 0.5).to_i64(), 99)
@@ -240,7 +257,7 @@ pub fn Now.say(n: Now, z: Zone) -> (str, str) {
     if l.state is .Low {
         if l.dry_at is .Some(d) {
             let end = l.resets_at ?? d
-            return ("${n.name(t)} runs out around ${hr.when_text(z, d, n.at)}, ${hr.gap_text(end - d)} before it resets.", "That assumes you keep today's pace.${n.others(t)}")
+            return ("${n.name(t)} runs out ${hr.around_text(z, d, n.at)}, ${hr.gap_text(end - d)} before it resets.", "That assumes you keep today's pace.${n.others(t)}")
         }
         return ("${n.name(t)} is almost used up.", "${hr.left_text(l.used)} is left until it resets.${n.others(t)}")
     }

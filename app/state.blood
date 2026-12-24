@@ -71,6 +71,7 @@ pub enum Msg {
     Tick
     Poll
     PopLeft
+    AllowAlerts
 }
 
 pub struct State {
@@ -105,6 +106,10 @@ pub struct State {
     pub expand: str = ""
     pub picks: Vec<bool> = [true, true, true, true]
     pub tray_menu: bool = false
+    /// macOS holds the alerts back.
+    pub muted: bool = false
+    /// Set for `main`, which can open the system's own settings.
+    pub allow: bool = false
     /// Set for `main`, which can read the clipboard.
     pub paste_key: bool = false
     pub toast: str = ""
@@ -292,5 +297,6 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Tick => {}
         .Poll => if s.up() { s.asks.push(.Now) }
         .PopLeft => s.pop = false
+        .AllowAlerts => s.allow = true
     }
 }

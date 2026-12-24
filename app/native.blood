@@ -9,6 +9,8 @@ pub extern service Mac {
     fn dark() -> u32 = "headroom_dark"
     fn dock(shown: u32) = "headroom_dock"
     fn notify(title: [u8], body: [u8]) -> i32 = "headroom_notify"
+    fn notes() -> u32 = "headroom_notes"
+    fn open_notes() = "headroom_open_notes"
 }
 
 /// The one call that any thread may make.

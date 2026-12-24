@@ -92,6 +92,11 @@ fn run(site: client.Site, asks: std.sync.Channel<state.Ask>, news: std.sync.Chan
         s.at = at
         if s.toast != "" && at > s.toast_until { s.toast = ""; heard = true }
         if at - zoned > 3_600 { s.zone = clock.zone(at); zoned = at }
+        if s.screen is .Settings || s.muted {
+            let muted = native.Mac.notes() == 2
+            if muted != s.muted { s.muted = muted; heard = true }
+        }
+        if s.allow { s.allow = false; native.Mac.open_notes() }
         let dark = is_dark(s)
         if dark != s.dark { s.dark = dark; heard = true }
 

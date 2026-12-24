@@ -199,3 +199,21 @@ int32_t headroom_notify(const uint8_t *title, uint64_t title_len, const uint8_t 
     }
     return 1;
 }
+
+uint32_t headroom_notes(void) {
+    static _Atomic uint32_t known;
+    if (!NSBundle.mainBundle.bundleIdentifier) return 0;
+    @autoreleasepool {
+        [UNUserNotificationCenter.currentNotificationCenter getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *now) {
+            uint32_t is = now.authorizationStatus == UNAuthorizationStatusDenied ? 2u : now.authorizationStatus == UNAuthorizationStatusNotDetermined ? 0u : 1u;
+            if (atomic_exchange(&known, is) != is) headroom_wake();
+        }];
+    }
+    return atomic_load(&known);
+}
+
+void headroom_open_notes(void) {
+    @autoreleasepool {
+        [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=local.headroom"]];
+    }
+}

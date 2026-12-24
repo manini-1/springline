@@ -80,3 +80,14 @@ test "small groups are added up, never dropped" {
     assert t.groups.len() == 5 && t.groups[4].key == "Other" && t.groups[4].sum.new_total() == 6
     assert t.cells[4][0].new_total() == 6
 }
+
+test "a time in a sentence takes the word its day needs" {
+    let z = hr.Zone.fixed(10_800)
+    assert hr.on_text(z, T + 3_600, T) == "at 3:20 PM"
+    assert hr.on_text(z, T + 86_400, T) == "tomorrow 2:20 PM"
+    assert hr.on_text(z, T + 2 * 86_400, T).starts_with("on ")
+    assert hr.around_text(z, T + 3_600, T) == "around 3:20 PM"
+    assert hr.around_text(z, T + 86_400, T) == "tomorrow around 2:20 PM"
+    assert hr.around_text(z, T + 2 * 86_400, T).ends_with(" around 2:20 PM")
+    assert hr.around_text(z, T + 20 * 86_400, T).starts_with("around Jan")
+}

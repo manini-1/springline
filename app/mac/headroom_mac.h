@@ -19,3 +19,7 @@ uint32_t headroom_dark(void);
 void headroom_dock(uint32_t shown);
 // 0 when the app isn't packaged, which macOS requires for notifications.
 int32_t headroom_notify(const uint8_t *title, uint64_t title_len, const uint8_t *body, uint64_t body_len);
+
+// Whether macOS shows this app's notifications: 0 not known, not asked yet or not packaged, 1 yes, 2 no.
+uint32_t headroom_notes(void);
+void headroom_open_notes(void);

@@ -100,7 +100,12 @@ pub fn draw(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, r: frame.Ro
     frame.title(mut v, l, r, "Settings", "")
     let k = s.settings
     let a = group(mut v, l, "Alerts")
-    toggle(mut v, l, "dry", "When a limit will run out before it resets", k.alert_dry, .AlertDry, true)
+    if s.muted {
+        let m = open(mut v, l, "muted", "macOS isn't letting Headroom show alerts yet.", true)
+        parts.button(mut v, l, "b", "Allow in System Settings", false, .AllowAlerts, l.card)
+        close(mut v, move m)
+    }
+    toggle(mut v, l, "dry", "When a limit will run out before it resets", k.alert_dry, .AlertDry, !s.muted)
     toggle(mut v, l, "near", "When a limit passes a set level", k.alert_near, .AlertNear)
     let lv = open(mut v, l, "level", "Level", false)
     v.row("c", ui.Box { w: .Hug, gap: 7.0, align: .Center }) { mut v =>

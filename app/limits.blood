@@ -85,15 +85,18 @@ priv fn curve(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, n: hr.Now
 priv fn row(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, n: hr.NowLimit, w: f32) {
     let open = s.opened() == n.id
     let name = hr.kind_text(n.kind)
-    let st = v.style(ui.Style { radius: 10.0, hover_bg: .Some(l.soft), pressed_bg: .Some(l.soft), pad: ui.Insets.xy(10.0, 6.0) })
-    v.row("row", ui.Box { style: st, h: .Fixed(44.0), gap: 14.0, align: .Center }) { mut v =>
+    let st = v.style(ui.Style { radius: 10.0, hover_bg: .Some(l.soft), pressed_bg: .Some(l.soft), pad: ui.Insets.xy(10.0, 2.0) })
+    v.row("row", ui.Box { style: st, min_h: 44.0, gap: 14.0, align: .Center }) { mut v =>
         v.on_click(.Open { id: n.id.clone() })
         v.describe(if open { ui.EXPANDED } else { 0 }, "${hr.percent_text(n.used)} used. ${n.when(s.zone, s.at)}")
         v.row("k", ui.Box { w: .Fixed(78.0) }) { mut v => parts.text(mut v, "t", name, 14.0, look.SANS, l.ink) }
         parts.meter(mut v, l, n, s.last, w - 20.0 - 78.0 - 52.0 - 176.0 - 42.0, l.card)
         parts.right(mut v, "p", if n.state is .Unknown { "?" } else { hr.percent_text(n.used) }, 52.0, 14.0, look.TAB_SEMIBOLD, l.ink)
         let (face, ink) = match n.state { .Out => (look.MEDIUM, l.bad), .Low => (look.MEDIUM, l.warn), _ => (look.SANS, l.mute) }
-        v.row("w", ui.Box { w: .Fixed(176.0) }) { mut v => parts.para(mut v, "t", n.when(s.zone, s.at), 13.0, face, ink) }
+        v.row("w", ui.Box { w: .Fixed(176.0) }) { mut v =>
+            // A time stays on one line when the words don't fit beside it.
+            parts.para(mut v, "t", n.when(s.zone, s.at).replace(" AM", "\u{a0}AM").replace(" PM", "\u{a0}PM"), 13.0, face, ink)
+        }
     }
     if open {
         v.col("open", ui.Box { pad: ui.Insets { left: 10.0, top: 4.0, right: 10.0, bottom: 12.0 }, gap: 6.0 }) { mut v =>

@@ -4,6 +4,7 @@
 // Reads one command a line from the file HEADROOM_DRIVE (a FIFO) and answers in HEADROOM_DRIVE.out:
 //   windows | click X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
 //   size W H | tree | press LABEL | close | front | quit | dark | light | auto | title | notes
+//   keep-clip | set-clip TEXT | clip | put-clip
 #import <AppKit/AppKit.h>
 #import <UserNotifications/UserNotifications.h>
 #import <dlfcn.h>
@@ -84,6 +85,19 @@ static void act(NSArray<NSString *> *a) {
         fprintf(g_out, "%zux%zu %d\n", CGImageGetWidth(image), CGImageGetHeight(image), [png writeToFile:a[1] atomically:YES]);
         CGImageRelease(image);
     }
+    static NSMutableArray<NSPasteboardItem *> *kept;
+    NSPasteboard *board = NSPasteboard.generalPasteboard;
+    if ([c isEqual:@"keep-clip"]) {
+        kept = [NSMutableArray new];
+        for (NSPasteboardItem *i in board.pasteboardItems) {
+            NSPasteboardItem *copy = [NSPasteboardItem new];
+            for (NSPasteboardType t in i.types) { NSData *d = [i dataForType:t]; if (d) [copy setData:d forType:t]; }
+            [kept addObject:copy];
+        }
+    }
+    if ([c isEqual:@"put-clip"] && kept) { [board clearContents]; if (kept.count) [board writeObjects:kept]; kept = nil; }
+    if ([c isEqual:@"set-clip"]) { [board clearContents]; [board setString:[[a subarrayWithRange:NSMakeRange(1, a.count - 1)] componentsJoinedByString:@" "] forType:NSPasteboardTypeString]; }
+    if ([c isEqual:@"clip"]) { NSString *t = [board stringForType:NSPasteboardTypeString]; fprintf(g_out, "%lu characters, first line \"%s\"\n", t.length, [t componentsSeparatedByString:@"\n"].firstObject.UTF8String); }
     if ([c isEqual:@"notes"]) {
         dispatch_semaphore_t done = dispatch_semaphore_create(0);
         [UNUserNotificationCenter.currentNotificationCenter getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *n) {
