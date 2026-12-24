@@ -198,7 +198,7 @@ The whole window is described again each time something changes, and Blood works
 `v.row` and `v.col` place things beside or under each other, and the `{ mut v => ... }` after them says what
 goes inside. The text in the first place, such as `"root"`, is a name that lets Blood recognise the same
 thing next time. Start with `window.blood`, then `limits.blood`. The small shared parts are in
-`app/parts.blood`, the colours and sizes in `app/look.blood`.
+`app/parts.blood`, the colours and sizes in `app/palette.blood`.
 
 ### 11. `app/native.blood` and `app/mac/`: what Blood can't do
 

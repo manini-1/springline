@@ -16,23 +16,23 @@ priv fn panel_height(s: State) -> f32 {
 }
 
 pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
-    let look = s.look().for_panel()
+    let pal = s.palette().for_panel()
     // The system's material lies behind this window, see `headroom_dress_panel`.
     let st = v.style(ui.Style { vibrancy: true })
     v.col("pop", ui.Box { style: st, w: .Fill, h: .Fill, pad: ui.Insets.all(14.0) }) { mut v =>
         let view = s.overview()
         v.col("head", ui.Box { h: .Fixed(38.0), justify: .Center }) { mut v =>
             let fits = paragraph_height(mut v, view.glance, 14.0, SEMIBOLD, PANEL_W - 28.0) <= 38.0
-            paragraph(mut v, "h", if fits { view.glance } else { view.glance_brief }, 14.0, SEMIBOLD, look.ink)
+            paragraph(mut v, "h", if fits { view.glance } else { view.glance_brief }, 14.0, SEMIBOLD, pal.ink)
         }
         v.spacer("s", .Fill, .Fixed(8.0))
         for plan in view.plans {
             let limit = plan.limits[plan.first ?? continue]
-            let st = v.style(look.ringed(ui.Style { radius: 6.0 }))
+            let st = v.style(pal.ringed(ui.Style { radius: 6.0 }))
             v.col(plan.id.id(), ui.Box { style: st, h: .Fixed(PANEL_ROW) }) { mut v =>
                 v.on_click(.ShowLimit { id: limit.id.clone() })
                 let tip = if is_rested(mut v, s) { limit.pace.clone() } else { "" }
-                let ink = match limit.state { .Out => look.bad, .Low => look.warn, _ => look.mute }
+                let ink = match limit.state { .Out => pal.bad, .Low => pal.warn, _ => pal.mute }
                 let small = ui.Font.sized(SMALL, SANS)
                 // The time always shows whole. Long names give way to it.
                 let free = PANEL_W - 28.0 - PANEL_ICON - 21.0 - v.measure_text(limit.when_brief, small)
@@ -41,12 +41,12 @@ pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
                 v.stack("names", ui.Box { h: .Fixed(16.0) }) { mut v =>
                     spoken(mut v, limit.aloud_brief, 200.0, 16.0)
                     v.row("t", ui.Box { gap: 5.0, align: .Center }) { mut v =>
-                        agent_icon(mut v, s, look, plan.id, PANEL_ICON)
+                        agent_icon(mut v, s, pal, plan.id, PANEL_ICON)
                         v.row("w", ui.Box { gap: 5.0, align: .Baseline }) { mut v =>
-                            label(mut v, "n", name, BODY, SEMIBOLD, look.ink)
+                            label(mut v, "n", name, BODY, SEMIBOLD, pal.ink)
                             v.decorative()
                             label(
-                                mut v, "k", fit_text(mut v, limit.brief, SMALL, SANS, left), SMALL, SANS, look.mute
+                                mut v, "k", fit_text(mut v, limit.brief, SMALL, SANS, left), SMALL, SANS, pal.mute
                             )
                             v.decorative()
                             v.space()
@@ -56,21 +56,21 @@ pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
                     }
                     v.decorative()
                 }
-                meter(mut v, look, limit, false, PANEL_W - 28.0, ui.Color.clear())
-                meter_tip(mut v, look, limit, tip, 0.0, PANEL_W - 28.0)
+                meter(mut v, pal, limit, false, PANEL_W - 28.0, ui.Color.clear())
+                meter_tip(mut v, pal, limit, tip, 0.0, PANEL_W - 28.0)
             }
         }
         v.space()
         v.row("do", ui.Box { gap: 4.0, align: .Center }) { mut v =>
-            button(mut v, look, "open", "Open Headroom", false, .Show, true)
+            button(mut v, pal, "open", "Open Headroom", false, .Show, true)
             v.space()
             if s.is_up() && !view.plans.is_empty() {
                 tool_button(
-                    mut v, look, "again", "arrow.clockwise",
+                    mut v, pal, "again", "arrow.clockwise",
                     if view.is_asking { "Asking every source" } else { "Refresh limits" }, .Refresh
                 )
             }
-            tool_button(mut v, look, "set", "gearshape", "Settings", .Settings)
+            tool_button(mut v, pal, "set", "gearshape", "Settings", .Settings)
         }
     }
     v.key(ui.KeyIn.Escape, ui.Mods {}, .PanelClosed)

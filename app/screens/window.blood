@@ -16,9 +16,9 @@ pub fn Room.of(w: f32, h: f32, side: f32) -> Room {
 }
 
 pub fn draw_window(mut v: ui.View<Msg>, s: State) {
-    let look = s.look()
+    let pal = s.palette()
     let room = Room.of(v.width(), v.height(), s.system.side)
-    let root = v.style(ui.Style { bg: .Some(look.paper) })
+    let root = v.style(ui.Style { bg: .Some(pal.paper) })
     v.stack("root", ui.Box { style: root, w: .Fill, h: .Fill }) { mut v =>
         v.row("win", ui.Box.fill()) { mut v =>
             // A hole, behind which the system's own sidebar lies.
@@ -39,11 +39,11 @@ pub fn draw_window(mut v: ui.View<Msg>, s: State) {
                     v.col("view", ui.Box {
                         pad: ui.Insets { left: room.pad, top: TOP_BAR + 12.0, right: room.pad, bottom: 24.0 }
                     }) { mut v =>
-                        if s.is_first_start() { draw_welcome(mut v, s, look, room) } else {
+                        if s.is_first_start() { draw_welcome(mut v, s, pal, room) } else {
                             match s.screen {
-                                .Limits => draw_limits(mut v, s, look, room)
-                                .Tokens => draw_tokens(mut v, s, look, room)
-                                .Sources => draw_sources(mut v, s, look, room)
+                                .Limits => draw_limits(mut v, s, pal, room)
+                                .Tokens => draw_tokens(mut v, s, pal, room)
+                                .Sources => draw_sources(mut v, s, pal, room)
                             }
                         }
                     }
@@ -51,11 +51,11 @@ pub fn draw_window(mut v: ui.View<Msg>, s: State) {
                 // What scrolls up fades out under the toolbar.
                 let over = v.style(ui.Style { overlay: true, blocks_input: false })
                 v.col("edge", ui.Box { style: over, w: .Fill, h: .Hug }) { mut v =>
-                    let solid = v.style(ui.Style { bg: .Some(look.paper) })
+                    let solid = v.style(ui.Style { bg: .Some(pal.paper) })
                     v.rect("a", ui.Box { style: solid, w: .Fill, h: .Fixed(TOP_BAR - 8.0) })
                     let fade = v.style(ui.Style {
                         gradient: .Some(ui.Gradient {
-                            from: look.paper, to: ui.Color.with_alpha(look.paper, 0.0), vertical: true
+                            from: pal.paper, to: ui.Color.with_alpha(pal.paper, 0.0), vertical: true
                         })
                     })
                     v.rect("b", ui.Box { style: fade, w: .Fill, h: .Fixed(16.0) })
@@ -71,16 +71,16 @@ pub fn draw_window(mut v: ui.View<Msg>, s: State) {
                 style: over, w: .Fill, h: .Fill, align: .Center, justify: .End
                 pad: ui.Insets { left: s.system.side, top: 0.0, right: 0.0, bottom: 20.0 }
             }) { mut v =>
-                let st = v.style(look.shadow(
+                let st = v.style(pal.shadow(
                     ui.Style {
-                        bg: .Some(look.raise), corners: .Capsule, border_w: 0.5, border: .Some(look.line)
+                        bg: .Some(pal.raise), corners: .Capsule, border_w: 0.5, border: .Some(pal.line)
                     },
                     4.0, 18.0, 0.16, 0.5
                 ))
                 v.row("b", ui.Box {
                     style: st, w: .Hug, h: .Fixed(32.0), pad: ui.Insets.xy(16.0, 0.0), align: .Center
                 }) { mut v =>
-                    label(mut v, "t", toast.text, BODY, SANS, look.ink)
+                    label(mut v, "t", toast.text, BODY, SANS, pal.ink)
                 }
             }
         }

@@ -87,7 +87,7 @@ pub struct State {
 
 pub fn State.is_first_start(s: State) -> bool { !s.settings.setup }
 pub fn State.is_up(s: State) -> bool { !(s.server is .Down { .. }) }
-pub fn State.look(s: State) -> Look { Look.make(s.system) }
+pub fn State.palette(s: State) -> Palette { Palette.make(s.system) }
 
 pub fn State.source(s: State, id: headroom.Agent) -> Option<view headroom.SourceInfo> from { s } {
     for source in s.sources { if source.id == id { return .Some(source) } }
@@ -148,7 +148,7 @@ pub fn State.tray_spot(s: State) -> Option<headroom.Spot> {
     now.tightest()
 }
 
-pub fn State.tint(s: State, look: Look, key: str) -> ui.Color {
-    for i in 0..s.group_colours.len() { if s.group_colours[i] == key { return look.tint(i) } }
-    look.gone
+pub fn State.tint(s: State, pal: Palette, key: str) -> ui.Color {
+    for i in 0..s.group_colours.len() { if s.group_colours[i] == key { return pal.tint(i) } }
+    pal.gone
 }

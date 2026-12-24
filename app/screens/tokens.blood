@@ -9,10 +9,10 @@ priv fn group_name(by: headroom.GroupBy, key: str) -> str {
     key.clone()
 }
 
-priv fn figure(mut v: ui.View<Msg>, look: Look, key: str, n: str, under: str) {
+priv fn figure(mut v: ui.View<Msg>, pal: Palette, key: str, n: str, under: str) {
     v.col(key, ui.Box { w: .Hug, gap: 1.0 }) { mut v =>
-        label(mut v, "n", n, 26.0, SEMIBOLD, look.ink)
-        label(mut v, "u", under, SMALL, SANS, look.mute)
+        label(mut v, "n", n, 26.0, SEMIBOLD, pal.ink)
+        label(mut v, "u", under, SMALL, SANS, pal.mute)
     }
 }
 
@@ -39,11 +39,11 @@ priv fn history_note(s: State, usage: headroom.UsageReply) -> str {
     std.text.join(out, " ")
 }
 
-priv fn draw_tokens(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
-    server_banner(mut v, s, look)
+priv fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
+    server_banner(mut v, s, pal)
     let .Some(usage) = s.usage else {
         let words = if s.is_up() { "Counting…" } else { "Your tokens show here once the server runs again." }
-        paragraph(mut v, "wait", words, BODY, SANS, look.mute)
+        paragraph(mut v, "wait", words, BODY, SANS, pal.mute)
         return
     }
     let order = largest_first(usage, s.cache)
@@ -58,19 +58,19 @@ priv fn draw_tokens(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
             } else {
                 "No tokens in this period."
             },
-            BODY, SANS, look.mute
+            BODY, SANS, pal.mute
         )
         return
     }
     let input = sum.fresh + sum.cache_write + sum.cache_read
     v.row("fig", ui.Box { gap: 40.0, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
         figure(
-            mut v, look, "a", headroom.num_text(all),
+            mut v, pal, "a", headroom.num_text(all),
             if s.cache { "Tokens, cache reads included" } else { "New tokens" }
         )
-        figure(mut v, look, "b", headroom.num_text(sum.output), "Written by models")
+        figure(mut v, pal, "b", headroom.num_text(sum.output), "Written by models")
         figure(
-            mut v, look, "c", "${if input > 0 { (sum.cache_read * 100 + input / 2) / input } else { 0 }}%",
+            mut v, pal, "c", "${if input > 0 { (sum.cache_read * 100 + input / 2) / input } else { 0 }}%",
             "Of input read from cache"
         )
     }
@@ -78,49 +78,49 @@ priv fn draw_tokens(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
     if since != "" {
         v.spacer("s6", .Fill, .Fixed(10.0))
         v.col("since", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
-            paragraph(mut v, "t", since, SMALL, SANS, look.mute)
+            paragraph(mut v, "t", since, SMALL, SANS, pal.mute)
         }
     }
     v.spacer("s2", .Fill, .Fixed(18.0))
     if s.table {
-        let box = card(mut v, look, "table", ui.Insets { left: 2.0, top: 2.0, right: 2.0, bottom: 4.0 })
-        token_table(mut v, s, look, usage, order, room.w - 4.0)
+        let box = card(mut v, pal, "table", ui.Insets { left: 2.0, top: 2.0, right: 2.0, bottom: 4.0 })
+        token_table(mut v, s, pal, usage, order, room.w - 4.0)
         v.end(move box)
         v.spacer("s4", .Fill, .Fixed(20.0))
-        totals_table(mut v, s, look, usage, order, all, room.w - 4.0)
-        cache_switch(mut v, s, look)
+        totals_table(mut v, s, pal, usage, order, all, room.w - 4.0)
+        cache_switch(mut v, s, pal)
         return
     }
-    let box = card(mut v, look, "chart", ui.Insets { left: 12.0, top: 12.0, right: 12.0, bottom: 10.0 })
+    let box = card(mut v, pal, "chart", ui.Insets { left: 12.0, top: 12.0, right: 12.0, bottom: 10.0 })
     v.row("legend", ui.Box { gap: 16.0, align: .Center }) { mut v =>
         for group in order {
             v.row_ix(group, ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
                 let key = usage.groups[group].key
-                colour_dot(mut v, s.tint(look, key))
+                colour_dot(mut v, s.tint(pal, key))
                 // A letter on the same colour would only say it twice.
                 if s.icon_agent(key) is .Some(agent) && s.apps.contains(agent) {
-                    agent_icon(mut v, s, look, agent, 14.0)
+                    agent_icon(mut v, s, pal, agent, 14.0)
                 }
-                label(mut v, "n", group_name(s.by, usage.groups[group].key), SMALL, SANS, look.ink)
+                label(mut v, "n", group_name(s.by, usage.groups[group].key), SMALL, SANS, pal.ink)
             }
         }
     }
     v.spacer("s3", .Fill, .Fixed(10.0))
-    token_chart(mut v, s, look, usage, room.w - 24.0)
+    token_chart(mut v, s, pal, usage, room.w - 24.0)
     v.end(move box)
     v.spacer("s4", .Fill, .Fixed(20.0))
-    totals_table(mut v, s, look, usage, order, all, room.w - 4.0)
-    cache_switch(mut v, s, look)
+    totals_table(mut v, s, pal, usage, order, all, room.w - 4.0)
+    cache_switch(mut v, s, pal)
 }
 
 /// What to count, below the numbers it changes.
-priv fn cache_switch(mut v: ui.View<Msg>, s: State, look: Look) {
+priv fn cache_switch(mut v: ui.View<Msg>, s: State, pal: Palette) {
     v.spacer("s5", .Fill, .Fixed(20.0))
-    let box = card(mut v, look, "cache", ui.Insets.xy(12.0, 0.0))
+    let box = card(mut v, pal, "cache", ui.Insets.xy(12.0, 0.0))
     v.row("r", ui.Box { h: .Fixed(38.0), align: .Center }) { mut v =>
-        label(mut v, "t", "Count cache reads", BODY, SANS, look.ink)
+        label(mut v, "t", "Count cache reads", BODY, SANS, pal.ink)
         v.space()
-        toggle(mut v, look, "s", "Count cache reads", s.cache, .Cache)
+        toggle(mut v, pal, "s", "Count cache reads", s.cache, .Cache)
     }
     v.end(move box)
     v.spacer("s8", .Fill, .Fixed(8.0))
@@ -132,7 +132,7 @@ priv fn cache_switch(mut v: ui.View<Msg>, s: State, look: Look) {
             } else {
                 "Click a name in the table to pick it out in the chart."
             },
-            SMALL, SANS, look.mute
+            SMALL, SANS, pal.mute
         )
     }
 }

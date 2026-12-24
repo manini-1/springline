@@ -14,9 +14,9 @@ priv fn Axes.y(x: Axes, used: f64) -> f32 {
 priv fn Axes.pt(x: Axes, t: i64, used: f64) -> ui.canvas.Pt { ui.canvas.Pt.new(x.x(t), x.y(used)) }
 
 /// Small grey words around the curve, in a box of 18 points' height.
-priv fn axis_word(mut v: ui.View<Msg>, look: Look, text: str, x: f32, y: f32, w: f32, align: ui.TextAlign) {
+priv fn axis_word(mut v: ui.View<Msg>, pal: Palette, text: str, x: f32, y: f32, w: f32, align: ui.TextAlign) {
     let font = ui.Font.aligned(11.0, SANS, align)
-    let _ = v.paint_text(text, ui.PaintText { at: ui.Rect.new(x, y, w, 18.0), color: look.mute, font })
+    let _ = v.paint_text(text, ui.PaintText { at: ui.Rect.new(x, y, w, 18.0), color: pal.mute, font })
 }
 
 /// What was used so far, as moments with their percentage. The history holds one point per change, so
@@ -76,33 +76,33 @@ priv fn curve_height(limit: headroom.NowLimit) -> f32 {
     if window_of(limit).is_some() { CURVE_H + CURVE_GAP } else { 0.0 }
 }
 
-priv fn limit_curve(mut v: ui.View<Msg>, s: State, look: Look, limit: headroom.NowLimit, width: f32) {
+priv fn limit_curve(mut v: ui.View<Msg>, s: State, pal: Palette, limit: headroom.NowLimit, width: f32) {
     let (start, end) = window_of(limit) ?? return
     let axes = Axes { a: start, b: end, left: 40.0, far: width - 10.0, top: 20.0, low: 164.0 }
-    let ink = match limit.state { .Out => look.red, .Low => look.a3, .Fine => look.a1, .Unknown => look.gone }
+    let ink = match limit.state { .Out => pal.red, .Low => pal.a3, .Fine => pal.a1, .Unknown => pal.gone }
     let now = std.num.min(s.at, end)
     let nowx = axes.x(now)
     v.stack("curve", ui.Box { w: .Fixed(width), h: .Fixed(CURVE_H) }) { mut v =>
         for (text, used) in [("0%", 0.0f64), ("50%", 50.0), ("100%", 100.0)] {
-            axis_word(mut v, look, text, 0.0, axes.y(used) - 9.0, 34.0, .Right)
+            axis_word(mut v, pal, text, 0.0, axes.y(used) - 9.0, 34.0, .Right)
         }
-        axis_word(mut v, look, "Limit", axes.left + 4.0, 0.0, 80.0, .Left)
-        axis_word(mut v, look, headroom.when_text(s.zone, start, s.at), axes.left, 171.0, 160.0, .Left)
+        axis_word(mut v, pal, "Limit", axes.left + 4.0, 0.0, 80.0, .Left)
+        axis_word(mut v, pal, headroom.when_text(s.zone, start, s.at), axes.left, 171.0, 160.0, .Left)
         let reset = "Resets ${headroom.when_text(s.zone, end, s.at)}"
-        axis_word(mut v, look, reset, axes.far - 200.0, 171.0, 200.0, .Right)
+        axis_word(mut v, pal, reset, axes.far - 200.0, 171.0, 200.0, .Right)
         if nowx - axes.left > 110.0 && axes.far - nowx > 110.0 {
-            axis_word(mut v, look, "Now", nowx - 30.0, 171.0, 60.0, .Center)
+            axis_word(mut v, pal, "Now", nowx - 30.0, 171.0, 60.0, .Center)
         }
         v.canvas_static("c", ui.Size { w: width, h: CURVE_H }) { mut c =>
             let line = used_so_far(limit, start, now)
-            curve_wash(mut c, axes, line, ui.Color.mix_srgb(look.card, ink, 0.12))
-            let hair = ui.canvas.StrokeStyle { width: 1.0, ink: look.line }
+            curve_wash(mut c, axes, line, ui.Color.mix_srgb(pal.card, ink, 0.12))
+            let hair = ui.canvas.StrokeStyle { width: 1.0, ink: pal.line }
             for level in [0.0f64, 50.0] {
                 let y = axes.y(level)
                 c.line(ui.canvas.Pt.new(axes.left, y), ui.canvas.Pt.new(axes.far, y), hair)
             }
             let dashes = ui.canvas.StrokeStyle {
-                width: 1.0, ink: look.gone, dash_period: 6.0, dash_duty: 0.6, caps: ui.CAP_DASH
+                width: 1.0, ink: pal.gone, dash_period: 6.0, dash_duty: 0.6, caps: ui.CAP_DASH
             }
             c.line(ui.canvas.Pt.new(axes.left, axes.top), ui.canvas.Pt.new(axes.far, axes.top), dashes)
             let solid = ui.canvas.StrokeStyle { width: 2.0, ink, caps: ui.CAP_ROUND }
@@ -117,7 +117,7 @@ priv fn limit_curve(mut v: ui.View<Msg>, s: State, look: Look, limit: headroom.N
         }
         v.stack("dot", ui.Box { w: .Fixed(width), h: .Fixed(CURVE_H) }) { mut v =>
             let at = ui.canvas.Pt.new(nowx, axes.y(limit.used))
-            for (radius, fill) in [(6.0f32, look.card), (4.0, ink)] {
+            for (radius, fill) in [(6.0f32, pal.card), (4.0, ink)] {
                 let dot = ui.Rect.new(at.x - radius, at.y - radius, radius * 2.0, radius * 2.0)
                 let _ = v.paint_rect(ui.PaintRect { at: dot, fill, radius })
             }

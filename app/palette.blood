@@ -22,7 +22,7 @@ priv fn line_height(size: f32) -> f32 { size * 1.193 }
 pub const FONT_FILES: [(u8, str); 1] = [(16, ".AppleSystemUIFontSerif")]
 
 @derive(Copy)
-pub struct Look {
+pub struct Palette {
     pub dark: bool
     /// This is the menu bar item's panel, not the window.
     pub on_panel: bool = false
@@ -44,9 +44,9 @@ pub struct Look {
 
 priv fn rgb_color(rgb: u32) -> ui.Color { ui.Color.from_rgb(rgb, 1.0) }
 
-pub fn Look.make(system: System) -> Look {
+pub fn Palette.make(system: System) -> Palette {
     let (dark, accent, contrast, active) = (system.dark, system.accent, system.contrast, system.active)
-    let l = if dark { dark_look() } else { light_look() }
+    let l = if dark { dark_palette() } else { light_palette() }
     l.accent = if active { rgb_color(accent) } else { l.gone }
     if system.keys {
         l.ring = if contrast {
@@ -66,8 +66,8 @@ pub fn Look.make(system: System) -> Look {
 }
 
 /// The same on the panel, whose light glass can be as dark as `PANEL_BACKS` says.
-pub fn Look.for_panel(look: Look) -> Look {
-    let l = Look { on_panel: true, ..look }
+pub fn Palette.for_panel(pal: Palette) -> Palette {
+    let l = Palette { on_panel: true, ..pal }
     if !l.dark {
         l.mute = ui.Color.mix_srgb(l.mute, l.ink, 0.25)
         l.warn = ui.Color.mix_srgb(l.warn, l.ink, 0.25)
@@ -79,8 +79,8 @@ pub fn Look.for_panel(look: Look) -> Look {
 /// screen. `scripts/check-window.py` looks whether that is still so.
 pub const PANEL_BACKS: [(u32, u32); 2] = [(0xe0e0e0, 0xfdfdfd), (0x1c1c1c, 0x343434)]
 
-priv fn light_look() -> Look {
-    Look {
+priv fn light_palette() -> Palette {
+    Palette {
         dark: false
         paper: rgb_color(0xffffff), card: rgb_color(0xf7f7f7), soft: rgb_color(0xe6e6e6)
         press: rgb_color(0xd8d8d8), raise: rgb_color(0xffffff)
@@ -95,8 +95,8 @@ priv fn light_look() -> Look {
     }
 }
 
-priv fn dark_look() -> Look {
-    Look {
+priv fn dark_palette() -> Palette {
+    Palette {
         dark: true
         paper: rgb_color(0x1e1e1e), card: rgb_color(0x262626), soft: rgb_color(0x393939)
         press: rgb_color(0x474747), raise: rgb_color(0x303030)
@@ -114,8 +114,8 @@ priv fn dark_look() -> Look {
 /// How many colours a chart has for its groups. The rest is added up as `Other`, which is grey.
 priv const CHART_COLOURS: u64 = 5
 
-pub fn Look.tint(look: Look, i: u64) -> ui.Color {
-    match i { 0 => look.a1, 1 => look.a2, 2 => look.a4, 3 => look.a3, 4 => look.a5, _ => look.gone }
+pub fn Palette.tint(pal: Palette, i: u64) -> ui.Color {
+    match i { 0 => pal.a1, 1 => pal.a2, 2 => pal.a4, 3 => pal.a3, 4 => pal.a5, _ => pal.gone }
 }
 
 /// The agents in the order of the chart's colours: Codex is blue, Claude coral, OpenCode teal and
@@ -123,9 +123,9 @@ pub fn Look.tint(look: Look, i: u64) -> ui.Color {
 priv const AGENT_COLOURS: [headroom.Agent; 4] = [.Codex, .Claude, .OpenCode, .Antigravity]
 
 /// The colour that stands for an agent, also in the chart.
-pub fn Look.agent_tint(look: Look, agent: headroom.Agent) -> ui.Color {
-    for i in 0..AGENT_COLOURS.len() { if AGENT_COLOURS[i] == agent { return look.tint(i) } }
-    look.gone
+pub fn Palette.agent_tint(pal: Palette, agent: headroom.Agent) -> ui.Color {
+    for i in 0..AGENT_COLOURS.len() { if AGENT_COLOURS[i] == agent { return pal.tint(i) } }
+    pal.gone
 }
 
 priv fn font(size: f32, face: u8, color: ui.Color) -> ui.Style {
@@ -134,15 +134,15 @@ priv fn font(size: f32, face: u8, color: ui.Color) -> ui.Style {
 
 /// A CSS shadow in Blood's terms. Blood blurs by the spread itself, which is half of CSS's number,
 /// and mixes in linear light, where the same opacity looks fainter.
-pub fn Look.shadow(look: Look, base: ui.Style, dy: f32, blur: f32, light: f32, dark: f32) -> ui.Style {
-    let keep = 1.0 - (if look.dark { dark } else { light * 0.87 })
+pub fn Palette.shadow(pal: Palette, base: ui.Style, dy: f32, blur: f32, light: f32, dark: f32) -> ui.Style {
+    let keep = 1.0 - (if pal.dark { dark } else { light * 0.87 })
     ui.Style { shadow_dy: dy, shadow_blur: blur / 2.0, shadow_alpha: 1.0 - std.f32.pow(keep, 2.2), ..base }
 }
 
 /// Blood paints what has the keyboard as if it were pressed, so the ring is a pressed border.
-pub fn Look.ringed(look: Look, base: ui.Style) -> ui.Style {
+pub fn Palette.ringed(pal: Palette, base: ui.Style) -> ui.Style {
     ui.Style {
         border_w: 2.0, border: .Some(ui.Color.clear()), hover_border: .Some(ui.Color.clear())
-        pressed_border: .Some(look.ring), ..base
+        pressed_border: .Some(pal.ring), ..base
     }
 }

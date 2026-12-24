@@ -47,20 +47,20 @@ priv fn Columns.at(c: Columns, x: f32) -> Option<u64> {
     .Some(std.num.min(((x - CHART_LEFT) / c.step).to_u64(), c.n - 1))
 }
 
-priv fn draw_scale(mut v: ui.View<Msg>, look: Look, columns: Columns) {
+priv fn draw_scale(mut v: ui.View<Msg>, pal: Palette, columns: Columns) {
     let font = ui.Font.aligned(11.0, SANS, .Right)
     for t in [0i64, columns.top / 2, columns.top] {
         let y = chart_y(t, columns.top)
         let line = ui.Rect.new(CHART_LEFT, y - 0.5, columns.far - CHART_LEFT, 1.0)
-        let _ = v.paint_rect(ui.PaintRect { at: line, fill: look.line })
+        let _ = v.paint_rect(ui.PaintRect { at: line, fill: pal.line })
         let words = ui.Rect.new(0.0, y - 9.0, CHART_LEFT - 8.0, 18.0)
-        let _ = v.paint_text(headroom.num_text(t), ui.PaintText { at: words, color: look.mute, font })
+        let _ = v.paint_text(headroom.num_text(t), ui.PaintText { at: words, color: pal.mute, font })
     }
 }
 
 /// One column: a piece for each group, with a gap between them and the last one round at the top.
 priv fn draw_column(
-    mut v: ui.View<Msg>, s: State, look: Look, usage: headroom.UsageReply, columns: Columns, column: u64
+    mut v: ui.View<Msg>, s: State, pal: Palette, usage: headroom.UsageReply, columns: Columns, column: u64
 ) {
     let x = columns.mid(column) - columns.wide / 2.0
     let last: Option<u64> = .None
@@ -79,7 +79,7 @@ priv fn draw_column(
         let other = s.is_faint(usage.groups[group].key)
         let beside = match s.hover { .Some(hovered) => hovered != column, .None => false }
         let fade = if other { 0.78 } else if beside { 0.45 } else { 0.0 }
-        let fill = ui.Color.mix_srgb(s.tint(look, usage.groups[group].key), look.card, fade)
+        let fill = ui.Color.mix_srgb(s.tint(pal, usage.groups[group].key), pal.card, fade)
         let round = if last == .Some(group) {
             std.num.min(4.0, std.num.min(height, columns.wide) / 2.0)
         } else {
@@ -99,7 +99,7 @@ priv fn draw_column(
 
 /// A day or an hour under every column, or under some of them when there is no room for all.
 priv fn draw_dates(
-    mut v: ui.View<Msg>, s: State, look: Look, usage: headroom.UsageReply, columns: Columns, width: f32
+    mut v: ui.View<Msg>, s: State, pal: Palette, usage: headroom.UsageReply, columns: Columns, width: f32
 ) {
     let room = width / 64.0
     let count = columns.n.to_f32()
@@ -110,11 +110,11 @@ priv fn draw_dates(
         if (columns.n - 1 - column) % every != 0 { continue }
         let at = ui.Rect.new(columns.mid(column) - 40.0, 211.0, 80.0, 18.0)
         let text = headroom.column_text(s.zone, usage.buckets[column], usage.bucket, columns.n)
-        let _ = v.paint_text(text, ui.PaintText { at, color: look.mute, font })
+        let _ = v.paint_text(text, ui.PaintText { at, color: pal.mute, font })
     }
 }
 
-priv fn token_chart(mut v: ui.View<Msg>, s: State, look: Look, usage: headroom.UsageReply, width: f32) {
+priv fn token_chart(mut v: ui.View<Msg>, s: State, pal: Palette, usage: headroom.UsageReply, width: f32) {
     if usage.buckets.is_empty() { return }
     let columns = Columns.of(usage, s.cache, width)
     let on: Option<u64> = match s.hover {
@@ -122,10 +122,10 @@ priv fn token_chart(mut v: ui.View<Msg>, s: State, look: Look, usage: headroom.U
         .None => .None
     }
     v.stack("bars", ui.Box { w: .Fixed(width), h: .Fixed(CHART_H) }) { mut v =>
-        draw_scale(mut v, look, columns)
-        for column in 0..columns.n { draw_column(mut v, s, look, usage, columns, column) }
-        draw_dates(mut v, s, look, usage, columns, width)
-        if on is .Some(column) { column_tip(mut v, s, look, usage, column, columns.mid(column), width) }
+        draw_scale(mut v, pal, columns)
+        for column in 0..columns.n { draw_column(mut v, s, pal, usage, columns, column) }
+        draw_dates(mut v, s, pal, usage, columns, width)
+        if on is .Some(column) { column_tip(mut v, s, pal, usage, column, columns.mid(column), width) }
     }
     // The arrow keys move through the columns, and VoiceOver reads the one they are on.
     v.describe(0, match on {
@@ -167,16 +167,16 @@ priv fn column_in_words(s: State, usage: headroom.UsageReply, column: u64) -> st
 }
 
 priv fn column_tip(
-    mut v: ui.View<Msg>, s: State, look: Look, usage: headroom.UsageReply, column: u64, mid: f32, width: f32
+    mut v: ui.View<Msg>, s: State, pal: Palette, usage: headroom.UsageReply, column: u64, mid: f32, width: f32
 ) {
     let wide: f32 = if usage.bucket == .Week { 224.0 } else { 196.0 }
     let x = if mid + 30.0 + wide > width { mid - wide - 14.0 } else { mid + 18.0 }
     v.row("tip", ui.Box {
         pad: ui.Insets { left: std.num.max(x, 0.0), top: 22.0, right: 0.0, bottom: 0.0 }
     }) { mut v =>
-        let st = v.style(look.shadow(
+        let st = v.style(pal.shadow(
             ui.Style {
-                bg: .Some(look.raise), radius: 10.0, squircle: true, border_w: 0.5, border: .Some(look.line)
+                bg: .Some(pal.raise), radius: 10.0, squircle: true, border_w: 0.5, border: .Some(pal.line)
             },
             8.0, 30.0, 0.16, 0.6
         ))
@@ -186,20 +186,20 @@ priv fn column_tip(
             v.row("sum", ui.Box { gap: 6.0 }) { mut v =>
                 label(
                     mut v, "n", headroom.num_text(bucket_total(usage, column, s.cache)), SMALL, SEMIBOLD,
-                    look.ink
+                    pal.ink
                 )
                 label(
                     mut v, "d", headroom.span_text(s.zone, usage.buckets[column], usage.bucket), SMALL,
-                    SANS, look.mute
+                    SANS, pal.mute
                 )
             }
             for group in 0..usage.groups.len() {
                 let tokens = usage.cells[group][column].total(s.cache)
                 if tokens <= 0 { continue }
                 v.row_ix(group, ui.Box { gap: 7.0, align: .Center }) { mut v =>
-                    colour_dot(mut v, s.tint(look, usage.groups[group].key))
-                    paragraph(mut v, "n", group_name(s.by, usage.groups[group].key), SMALL, SANS, look.ink)
-                    label(mut v, "q", headroom.num_text(tokens), SMALL, SEMIBOLD, look.ink)
+                    colour_dot(mut v, s.tint(pal, usage.groups[group].key))
+                    paragraph(mut v, "n", group_name(s.by, usage.groups[group].key), SMALL, SANS, pal.ink)
+                    label(mut v, "q", headroom.num_text(tokens), SMALL, SEMIBOLD, pal.ink)
                 }
             }
         }

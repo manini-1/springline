@@ -2,11 +2,11 @@
 namespace headroom.app
 
 /// Slanted red stripes: the part of a window with nothing left.
-priv fn stripes(mut v: ui.View<Msg>, look: Look, key: str, w: f32) {
-    let st = v.style(ui.Style { bg: .Some(look.badbg), radius: 4.0, clip_children: true })
+priv fn stripes(mut v: ui.View<Msg>, pal: Palette, key: str, w: f32) {
+    let st = v.style(ui.Style { bg: .Some(pal.badbg), radius: 4.0, clip_children: true })
     v.stack(key, ui.Box { style: st, w: .Fixed(w), h: .Fixed(8.0) }) { mut v =>
         v.canvas_static("s", ui.Size { w, h: 8.0 }) { mut c =>
-            let ink = ui.canvas.StrokeStyle { width: 3.0, ink: look.red }
+            let ink = ui.canvas.StrokeStyle { width: 3.0, ink: pal.red }
             let x: f32 = -12.0
             while x < w + 12.0 {
                 c.line(ui.canvas.Pt.new(x - 1.0, 9.0), ui.canvas.Pt.new(x + 9.0, -1.0), ink)
@@ -21,7 +21,7 @@ priv fn meter_bar(x: f32, wide: f32) -> ui.Rect { ui.Rect.new(x, 6.0, wide, 8.0)
 /// A tooltip under a row whose meter starts at `from` and is `w` wide. It is drawn, since Blood has
 /// none of its own, and takes no room: an overlay floats, but still counts in the group around it.
 priv fn meter_tip(
-    mut v: ui.View<Msg>, look: Look, limit: LimitView, text: str, from: f32, width: f32
+    mut v: ui.View<Msg>, pal: Palette, limit: LimitView, text: str, from: f32, width: f32
 ) {
     if text == "" { return }
     let mid = from + width * (limit.passed ?? 0.0)
@@ -35,14 +35,14 @@ priv fn meter_tip(
                 right: 0.0, bottom: 0.0
             }
         }) { mut v =>
-            let st = v.style(look.shadow(
+            let st = v.style(pal.shadow(
                 ui.Style {
-                    bg: .Some(look.raise), radius: 6.0, border_w: 0.5, border: .Some(look.line)
+                    bg: .Some(pal.raise), radius: 6.0, border_w: 0.5, border: .Some(pal.line)
                 }, 2.0, 10.0,
                 0.18, 0.5
             ))
             v.row("b", ui.Box { style: st, w: .Hug, pad: ui.Insets.xy(8.0, 4.0) }) { mut v =>
-                label(mut v, "t", text, SMALL, SANS, look.ink)
+                label(mut v, "t", text, SMALL, SANS, pal.ink)
                 v.decorative()
             }
         }
@@ -51,34 +51,34 @@ priv fn meter_tip(
 
 /// A limit's bar. `last` shows time instead of use: what has passed, what is covered, what isn't.
 priv fn meter(
-    mut v: ui.View<Msg>, look: Look, limit: LimitView, shows_time: bool, width: f32, back: ui.Color
+    mut v: ui.View<Msg>, pal: Palette, limit: LimitView, shows_time: bool, width: f32, back: ui.Color
 ) {
     let gone = limit.passed ?? 0.0
     let known = limit.passed.is_some()
     let fill = match limit.state {
-        .Out => look.red
-        .Low => look.a3
-        .Fine => look.a1
-        .Unknown => look.gone
+        .Out => pal.red
+        .Low => pal.a3
+        .Fine => pal.a1
+        .Unknown => pal.gone
     }
     // New numbers slide into place.
     let shown = v.spring("used", limit.used, ui.motion.SETTLE)
     let dry = limit.dry
-    let track = if back == ui.Color.clear() { look.glass } else { look.soft }
+    let track = if back == ui.Color.clear() { pal.glass } else { pal.soft }
     v.stack("meter", ui.Box { w: .Fixed(width), h: .Fixed(20.0) }) { mut v =>
         if shows_time && known {
             let _ = v.paint_rect(ui.PaintRect { at: meter_bar(0.0, width), fill: track, radius: 4.0 })
             let _ = v.paint_rect(ui.PaintRect {
-                at: meter_bar(0.0, width * gone), fill: look.gone, radius: 4.0
+                at: meter_bar(0.0, width * gone), fill: pal.gone, radius: 4.0
             })
             let until = std.num.clamp(dry, gone, 1.0)
             let round: f32 = if until >= 1.0 { 4.0 } else { 0.0 }
             let from = width * gone
             let _ = v.paint_rect(ui.PaintRect {
-                at: meter_bar(from, width * until - from), fill: look.a1, radius: round
+                at: meter_bar(from, width * until - from), fill: pal.a1, radius: round
             })
             if round > 0.0 && width * until - from > 4.0 {
-                let _ = v.paint_rect(ui.PaintRect { at: meter_bar(from, 4.0), fill: look.a1 })
+                let _ = v.paint_rect(ui.PaintRect { at: meter_bar(from, 4.0), fill: pal.a1 })
             }
         } else {
             let _ = v.paint_rect(ui.PaintRect { at: meter_bar(0.0, width), fill: track, radius: 4.0 })
@@ -94,7 +94,7 @@ priv fn meter(
                 v.row("dry", ui.Box {
                     pad: ui.Insets { left: width * std.num.max(dry, gone), top: 6.0, right: 0.0, bottom: 0.0 }
                 }) { mut v =>
-                    stripes(mut v, look, "s", width * (1.0 - std.num.max(dry, gone)))
+                    stripes(mut v, pal, "s", width * (1.0 - std.num.max(dry, gone)))
                 }
             }
             v.stack("tick", ui.Box { w: .Fixed(width), h: .Fixed(20.0) }) { mut v =>
@@ -102,7 +102,7 @@ priv fn meter(
                     at: ui.Rect.new(x - 1.5, 2.0, 5.0, 16.0), fill: back, radius: 2.5
                 })
                 let _ = v.paint_rect(ui.PaintRect {
-                    at: ui.Rect.new(x, 3.0, 2.0, 14.0), fill: look.ink, radius: 1.0
+                    at: ui.Rect.new(x, 3.0, 2.0, 14.0), fill: pal.ink, radius: 1.0
                 })
             }
         }
@@ -110,11 +110,11 @@ priv fn meter(
 }
 
 /// The striped sample beside "nothing left".
-priv fn swatch(mut v: ui.View<Msg>, look: Look, key: str) {
-    let st = v.style(ui.Style { bg: .Some(look.badbg), radius: 4.0, clip_children: true })
+priv fn swatch(mut v: ui.View<Msg>, pal: Palette, key: str) {
+    let st = v.style(ui.Style { bg: .Some(pal.badbg), radius: 4.0, clip_children: true })
     v.stack(key, ui.Box { style: st, w: .Fixed(22.0), h: .Fixed(8.0) }) { mut v =>
         v.canvas_static("s", ui.Size { w: 22.0, h: 8.0 }) { mut c =>
-            let ink = ui.canvas.StrokeStyle { width: 3.0, ink: look.red }
+            let ink = ui.canvas.StrokeStyle { width: 3.0, ink: pal.red }
             for i in 0..5u64 {
                 let x = i.to_f32() * 9.9 - 10.0
                 c.line(ui.canvas.Pt.new(x - 1.0, 11.0), ui.canvas.Pt.new(x + 11.0, -1.0), ink)

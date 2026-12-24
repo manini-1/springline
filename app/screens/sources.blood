@@ -53,16 +53,16 @@ priv fn source_past(s: State, source: headroom.SourceInfo) -> str {
     std.text.join(out, " ")
 }
 
-priv fn source_tag(mut v: ui.View<Msg>, look: Look, key: str, head: str, basis: headroom.Basis) {
+priv fn source_tag(mut v: ui.View<Msg>, pal: Palette, key: str, head: str, basis: headroom.Basis) {
     let (word, bg) = match basis {
-        .Official => ("Official", look.mint)
-        .Local => ("Local files", look.pale)
-        .None => ("Not read yet", look.soft)
+        .Official => ("Official", pal.mint)
+        .Local => ("Local files", pal.pale)
+        .None => ("Not read yet", pal.soft)
     }
     v.col(key, ui.Box {}) { mut v =>
-        label(mut v, "h", head, SMALL, SANS, look.mute)
+        label(mut v, "h", head, SMALL, SANS, pal.mute)
         v.spacer("g", .Fill, .Fixed(3.0))
-        badge(mut v, "t", word, SMALL, SANS, look.ink, bg, ui.Insets.xy(6.0, 1.0))
+        badge(mut v, "t", word, SMALL, SANS, pal.ink, bg, ui.Insets.xy(6.0, 1.0))
     }
 }
 
@@ -91,48 +91,48 @@ priv fn details_height(mut v: ui.View<Msg>, s: State, source: headroom.SourceInf
     sum
 }
 
-priv fn source_details(mut v: ui.View<Msg>, s: State, look: Look, source: headroom.SourceInfo) {
+priv fn source_details(mut v: ui.View<Msg>, s: State, pal: Palette, source: headroom.SourceInfo) {
     v.col("in", ui.Box {
         max_w: 680.0, pad: ui.Insets { left: 72.0, top: 2.0, right: 12.0, bottom: 14.0 }
         gap: 10.0
     }) { mut v =>
-        if source.error != "" { paragraph(mut v, "err", source.error, BODY, MEDIUM, look.warn) }
-        paragraph(mut v, "about", source_about(source.id), BODY, SANS, look.ink)
+        if source.error != "" { paragraph(mut v, "err", source.error, BODY, MEDIUM, pal.warn) }
+        paragraph(mut v, "about", source_about(source.id), BODY, SANS, pal.ink)
         if source_past(s, source) != "" {
-            paragraph(mut v, "past", source_past(s, source), BODY, SANS, look.ink)
+            paragraph(mut v, "past", source_past(s, source), BODY, SANS, pal.ink)
         }
         for lines in s.lines {
             if lines.id != source.id { continue }
             v.row("where", ui.Box { gap: 5.0, align: .Center }) { mut v =>
-                label(mut v, "a", "Add this to", BODY, SANS, look.mute)
-                badge(mut v, "b", lines.file, 12.0, MONO, look.ink, look.soft, ui.Insets.xy(5.0, 1.0))
+                label(mut v, "a", "Add this to", BODY, SANS, pal.mute)
+                badge(mut v, "b", lines.file, 12.0, MONO, pal.ink, pal.soft, ui.Insets.xy(5.0, 1.0))
             }
             let pre = v.style(ui.Style {
-                bg: .Some(look.soft), radius: 8.0, squircle: true, pad: ui.Insets.xy(12.0, 10.0)
+                bg: .Some(pal.soft), radius: 8.0, squircle: true, pad: ui.Insets.xy(12.0, 10.0)
             })
             v.col("pre", ui.Box { style: pre }) { mut v =>
                 let i: u64 = 0
                 for row in lines.text.trim_end().split("\n") {
                     v.col_ix(i, ui.Box {}) { mut v =>
-                        paragraph(mut v, "t", if row == "" { " " } else { row.clone() }, 12.0, MONO, look.ink)
+                        paragraph(mut v, "t", if row == "" { " " } else { row.clone() }, 12.0, MONO, pal.ink)
                     }
                     i += 1
                 }
             }
             button(
-                mut v, look, "copy", if s.copied == .Some(source.id) { "Copied" } else { "Copy" }, false,
+                mut v, pal, "copy", if s.copied == .Some(source.id) { "Copied" } else { "Copy" }, false,
                 .Copy { id: source.id }
             )
         }
         if source.id == .OpenCode {
             v.row("key", ui.Box { gap: 12.0, align: .Center }) { mut v =>
                 if source.has_key {
-                    label(mut v, "t", "Your Go key is saved in Keychain.", BODY, SANS, look.mute)
-                    button(mut v, look, "b", "Remove Key", false, .DropKey)
+                    label(mut v, "t", "Your Go key is saved in Keychain.", BODY, SANS, pal.mute)
+                    button(mut v, pal, "b", "Remove Key", false, .DropKey)
                 } else {
-                    button(mut v, look, "b", "Save Key from Clipboard", false, .PasteKey)
+                    button(mut v, pal, "b", "Save Key from Clipboard", false, .PasteKey)
                     paragraph(
-                        mut v, "t", KEY_HINT, BODY, SANS, look.mute
+                        mut v, "t", KEY_HINT, BODY, SANS, pal.mute
                     )
                 }
             }
@@ -140,45 +140,45 @@ priv fn source_details(mut v: ui.View<Msg>, s: State, look: Look, source: headro
     }
 }
 
-priv fn draw_sources(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
-    server_banner(mut v, s, look)
-    let box = card(mut v, look, "list", ui.Insets.xy(0.0, 0.0))
+priv fn draw_sources(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
+    server_banner(mut v, s, pal)
+    let box = card(mut v, pal, "list", ui.Insets.xy(0.0, 0.0))
     for i in 0..s.sources.len() {
         let source = s.sources[i]
         let open = s.open_source == .Some(source.id)
         v.col(source.id.id(), ui.Box {}) { mut v =>
             if i > 0 {
-                v.col("line", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v => divider(mut v, look, "l") }
+                v.col("line", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v => divider(mut v, pal, "l") }
             }
             v.row("row", ui.Box {
                 gap: 10.0, align: .Center, pad: ui.Insets { left: 0.0, top: 0.0, right: 12.0, bottom: 0.0 }
             }) { mut v =>
-                let st = v.style(look.ringed(ui.Style {
-                    bg: .Some(look.card), pressed_bg: .Some(look.touch), radius: 9.0, squircle: true
+                let st = v.style(pal.ringed(ui.Style {
+                    bg: .Some(pal.card), pressed_bg: .Some(pal.touch), radius: 9.0, squircle: true
                     pad: ui.Insets.xy(12.0, 0.0)
                 }))
                 v.row("b", ui.Box { style: st, h: .Fixed(54.0), gap: 12.0, align: .Center }) { mut v =>
                     v.on_click(.OpenSource { id: source.id })
                     v.describe(if open { ui.EXPANDED } else { 0 }, "")
                     let arrow = if open { "chevron.down" } else { "chevron.right" }
-                    symbol(mut v, "c", arrow, 10.0, 10.0, 12.0, look.mute, 2)
-                    agent_icon(mut v, s, look, source.id, 26.0)
+                    symbol(mut v, "c", arrow, 10.0, 10.0, 12.0, pal.mute, 2)
+                    agent_icon(mut v, s, pal, source.id, 26.0)
                     v.col("n", ui.Box { min_w: (room.w - 130.0) * 0.4, gap: 2.0 }) { mut v =>
-                        label(mut v, "a", source_title(source.id), BODY, SANS, look.ink)
+                        label(mut v, "a", source_title(source.id), BODY, SANS, pal.ink)
                         label(
                             mut v, "b", source_state(s, source), SMALL, SANS,
-                            if source.error != "" && source.enabled { look.warn } else { look.mute }
+                            if source.error != "" && source.enabled { pal.warn } else { pal.mute }
                         )
                     }
-                    source_tag(mut v, look, "l", "Limits", source.limits)
-                    source_tag(mut v, look, "t", "Tokens", source.tokens)
+                    source_tag(mut v, pal, "l", "Limits", source.limits)
+                    source_tag(mut v, pal, "t", "Tokens", source.tokens)
                 }
-                toggle(mut v, look, "s", "${source_title(source.id)} on", source.enabled, .Switch {
+                toggle(mut v, pal, "s", "${source_title(source.id)} on", source.enabled, .Switch {
                     id: source.id, on: !source.enabled
                 })
             }
             drawer(mut v, "open", open, { mut v => details_height(mut v, s, source, room.w) }) { mut v =>
-                source_details(mut v, s, look, source)
+                source_details(mut v, s, pal, source)
             }
         }
     }
@@ -188,7 +188,7 @@ priv fn draw_sources(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
         paragraph(
             mut v, "t",
             "Official numbers come from the agent's own service. Local files never leave this Mac.", SMALL,
-            SANS, look.mute
+            SANS, pal.mute
         )
     }
 }

@@ -65,7 +65,7 @@ def back_of(picture):
 
 def glass():
     """The panel's background lies between the two that app/look_tests.blood checks the text against."""
-    text = (pathlib.Path(__file__).parent.parent / "app/look.blood").read_text()
+    text = (pathlib.Path(__file__).parent.parent / "app/palette.blood").read_text()
     pairs = re.search(r"PANEL_BACKS.*?= \[(.*)\]", text)[1]
     ends = [int(x[:2], 16) for x in re.findall(r"0x(\w+)", pairs)]
     with tempfile.TemporaryDirectory(prefix="headroom-glass-") as d:

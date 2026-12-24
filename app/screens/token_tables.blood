@@ -14,11 +14,11 @@ priv fn colour_dot(mut v: ui.View<Msg>, ink: ui.Color) {
 }
 
 /// What stands for a group beside its name: an agent's icon, or else the group's colour in the chart.
-priv fn group_mark(mut v: ui.View<Msg>, s: State, look: Look, key: str) {
+priv fn group_mark(mut v: ui.View<Msg>, s: State, pal: Palette, key: str) {
     if s.icon_agent(key) is .Some(agent) {
-        agent_icon(mut v, s, look, agent, 16.0)
+        agent_icon(mut v, s, pal, agent, 16.0)
     } else {
-        colour_dot(mut v, s.tint(look, key))
+        colour_dot(mut v, s.tint(pal, key))
     }
 }
 
@@ -34,39 +34,39 @@ priv fn row_name(zone: headroom.Zone, usage: headroom.UsageReply, row: u64) -> s
 }
 
 priv fn token_table(
-    mut v: ui.View<Msg>, s: State, look: Look, usage: headroom.UsageReply, order: Vec<u64>, width: f32
+    mut v: ui.View<Msg>, s: State, pal: Palette, usage: headroom.UsageReply, order: Vec<u64>, width: f32
 ) {
     let cell_w = std.num.min((width - 110.0) / (order.len() + 1).to_f32(), 130.0)
     let name_w = width - cell_w * (order.len() + 1).to_f32()
     v.row("h", ui.Box { h: .Fixed(28.0), align: .Center }) { mut v =>
         v.row("k", ui.Box { w: .Fixed(name_w), pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
-            label(mut v, "t", bucket_word(usage.bucket), SMALL, MEDIUM, look.mute)
+            label(mut v, "t", bucket_word(usage.bucket), SMALL, MEDIUM, pal.mute)
         }
         for group in order {
             v.row_ix(group, ui.Box { w: .Fixed(cell_w) }) { mut v =>
                 right_label(
                     mut v, "t", group_name(s.by, usage.groups[group].key), cell_w - 10.0, SMALL, MEDIUM,
-                    look.mute
+                    pal.mute
                 )
             }
         }
-        right_label(mut v, "sum", "Total", cell_w - 10.0, SMALL, MEDIUM, look.mute)
+        right_label(mut v, "sum", "Total", cell_w - 10.0, SMALL, MEDIUM, pal.mute)
     }
     for row in 0..usage.buckets.len() {
         v.col_at("b", row, ui.Box {}) { mut v =>
-            v.col("line", ui.Box { pad: ui.Insets.xy(10.0, 0.0) }) { mut v => divider(mut v, look, "l") }
+            v.col("line", ui.Box { pad: ui.Insets.xy(10.0, 0.0) }) { mut v => divider(mut v, pal, "l") }
             v.row("r", ui.Box { h: .Fixed(28.0), align: .Center }) { mut v =>
                 v.row("k", ui.Box { w: .Fixed(name_w), pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
-                    label(mut v, "t", row_name(s.zone, usage, row), BODY, SANS, look.ink)
+                    label(mut v, "t", row_name(s.zone, usage, row), BODY, SANS, pal.ink)
                 }
                 for group in order {
                     v.row_ix(group, ui.Box { w: .Fixed(cell_w) }) { mut v =>
                         let tokens = headroom.num_text(usage.cells[group][row].total(s.cache))
-                        right_label(mut v, "t", tokens, cell_w - 10.0, BODY, FIGURES, look.ink)
+                        right_label(mut v, "t", tokens, cell_w - 10.0, BODY, FIGURES, pal.ink)
                     }
                 }
                 let total = headroom.num_text(bucket_total(usage, row, s.cache))
-                right_label(mut v, "sum", total, cell_w - 10.0, BODY, FIGURES, look.ink)
+                right_label(mut v, "sum", total, cell_w - 10.0, BODY, FIGURES, pal.ink)
             }
         }
     }
@@ -81,21 +81,21 @@ priv fn totals_width(cell: u64, width: f32) -> f32 {
 }
 
 priv fn totals_table(
-    mut v: ui.View<Msg>, s: State, look: Look, usage: headroom.UsageReply, order: Vec<u64>, all: i64, width: f32
+    mut v: ui.View<Msg>, s: State, pal: Palette, usage: headroom.UsageReply, order: Vec<u64>, all: i64, width: f32
 ) {
-    let box = card(mut v, look, "totals", ui.Insets { left: 2.0, top: 2.0, right: 2.0, bottom: 4.0 })
+    let box = card(mut v, pal, "totals", ui.Insets { left: 2.0, top: 2.0, right: 2.0, bottom: 4.0 })
     let heads: [str; 6] = [
         match s.by { .Agent => "Agent", .Model => "Model", .Project => "Project" }, "Fresh input",
         "Cache writes", "Output", "Cache reads", "Share"
     ]
     v.row("h", ui.Box { h: .Fixed(28.0), align: .Center }) { mut v =>
         v.row("k", ui.Box { w: .Fixed(totals_width(0, width)), pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
-            label(mut v, "t", heads[0], SMALL, MEDIUM, look.mute)
+            label(mut v, "t", heads[0], SMALL, MEDIUM, pal.mute)
         }
         for cell in 1..6u64 {
             v.row_ix(cell, ui.Box { w: .Fixed(totals_width(cell, width)) }) { mut v =>
                 right_label(
-                    mut v, "t", heads[cell], totals_width(cell, width) - 10.0, SMALL, MEDIUM, look.mute
+                    mut v, "t", heads[cell], totals_width(cell, width) - 10.0, SMALL, MEDIUM, pal.mute
                 )
             }
         }
@@ -111,26 +111,26 @@ priv fn totals_table(
         ]
         let dim = v.style(ui.Style { opacity: if s.is_faint(group.key) { 0.45 } else { 1.0 } })
         v.col_at("r", at, ui.Box { style: dim }) { mut v =>
-            v.col("line", ui.Box { pad: ui.Insets.xy(10.0, 0.0) }) { mut v => divider(mut v, look, "l") }
+            v.col("line", ui.Box { pad: ui.Insets.xy(10.0, 0.0) }) { mut v => divider(mut v, pal, "l") }
             v.row("r", ui.Box { h: .Fixed(32.0), align: .Center }) { mut v =>
-                let st = v.style(look.ringed(ui.Style {
+                let st = v.style(pal.ringed(ui.Style {
                     pad: ui.Insets.xy(10.0, 0.0), radius: 6.0
-                    bg: .Some(if s.picked == .Some(group.key.clone()) { look.soft } else { look.card })
-                    pressed_bg: .Some(look.touch)
+                    bg: .Some(if s.picked == .Some(group.key.clone()) { pal.soft } else { pal.card })
+                    pressed_bg: .Some(pal.touch)
                 }))
                 v.row("k", ui.Box {
                     style: st, w: .Fixed(totals_width(0, width)), h: .Fixed(26.0), gap: 8.0, align: .Center
                 }) { mut v =>
                     v.on_click(.PickGroup { key: group.key.clone() })
                     v.describe(if s.picked == .Some(group.key.clone()) { ui.SELECTED } else { 0 }, "")
-                    group_mark(mut v, s, look, group.key)
-                    paragraph(mut v, "n", group_name(s.by, group.key), BODY, SANS, look.ink)
+                    group_mark(mut v, s, pal, group.key)
+                    paragraph(mut v, "n", group_name(s.by, group.key), BODY, SANS, pal.ink)
                 }
                 for cell in 1..6u64 {
                     v.row_ix(cell, ui.Box { w: .Fixed(totals_width(cell, width)) }) { mut v =>
                         right_label(
                             mut v, "t", cells[cell], totals_width(cell, width) - 10.0, BODY, FIGURES,
-                            look.ink
+                            pal.ink
                         )
                     }
                 }

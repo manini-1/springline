@@ -237,13 +237,13 @@ test "a control that says where a switch stands never flips it twice" {
 
 test "only the keyboard brings a ring" {
     let s = State {}
-    assert s.look().ring == ui.Color.clear()
+    assert s.palette().ring == ui.Color.clear()
     s.system.keys = true
-    assert s.look().ring != ui.Color.clear()
+    assert s.palette().ring != ui.Color.clear()
     s.system.contrast = true
-    assert s.look().ring != ui.Color.clear()
+    assert s.palette().ring != ui.Color.clear()
     s.system.keys = false
-    assert s.look().ring == ui.Color.clear()
+    assert s.palette().ring == ui.Color.clear()
 }
 
 test "a row of the menu bar panel opens that limit in the window" {

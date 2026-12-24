@@ -106,6 +106,6 @@ priv fn State.app_of(s: State, agent: headroom.Agent) -> str {
 }
 
 priv fn State.colour_of(s: State, agent: headroom.Agent) -> Vec<f32> {
-    let tint = s.look().agent_tint(agent)
+    let tint = s.palette().agent_tint(agent)
     [tint.r, tint.g, tint.b]
 }

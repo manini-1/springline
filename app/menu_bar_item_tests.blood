@@ -42,7 +42,7 @@ test "without an agent the item is Headroom's own" {
 
 test "the item has the agent's app, or else its letter and colour" {
     let s = shows(limit_of(10.0, .Fine))
-    let blue = s.look().a1
+    let blue = s.palette().a1
     let item = s.menu_bar_item()
     assert (item.app, item.letter) == ("", "C")
     assert item.colour == [blue.r, blue.g, blue.b]
@@ -94,7 +94,7 @@ test "another agent that is about to run out gets its own icon and sign" {
     assert (item.title, item.sign, item.letter) == ("+93%", "", "C")
     assert item.said == "Claude, 93% left, 5-hour limit. Codex's 5-hour limit runs out soon"
     let other = item.other ?? { assert false; return }
-    let blue = State {}.look().a1
+    let blue = State {}.palette().a1
     assert (other.sign, other.colour) == ("low", [blue.r, blue.g, blue.b])
 }
 

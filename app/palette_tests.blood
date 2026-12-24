@@ -10,11 +10,11 @@ priv fn contrast(a: ui.Color, b: ui.Color) -> f32 {
 
 test "the panel's text can be read over any screen" {
     for dark in [false, true] {
-        let look = Look.make(System { dark }).for_panel()
+        let pal = Palette.make(System { dark }).for_panel()
         let index: u64 = if dark { 1 } else { 0 }
         let (low, high) = PANEL_BACKS[index]
         for back in [rgb_color(low), rgb_color(high)] {
-            for ink in [look.ink, look.mute, look.warn, look.bad] { assert contrast(ink, back) >= 4.5 }
+            for ink in [pal.ink, pal.mute, pal.warn, pal.bad] { assert contrast(ink, back) >= 4.5 }
         }
     }
 }

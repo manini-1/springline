@@ -35,9 +35,9 @@ priv fn symbol(
 }
 
 /// Opens a group, the flat box that System Settings puts its rows in. Close it with `v.end`.
-priv fn card(mut v: ui.View<Msg>, look: Look, key: str, pad: ui.Insets, gap: f32 = 0.0) -> ui.Group {
+priv fn card(mut v: ui.View<Msg>, pal: Palette, key: str, pad: ui.Insets, gap: f32 = 0.0) -> ui.Group {
     let st = v.style(ui.Style {
-        bg: .Some(look.card), radius: 12.0, squircle: true
+        bg: .Some(pal.card), radius: 12.0, squircle: true
     })
     v.open_col(key, ui.Box { style: st, pad, gap })
 }
@@ -66,8 +66,8 @@ priv fn drawer(
     v.col(key, ui.Box { style: st, max_h: tall }) { mut v => body(mut v) }
 }
 
-priv fn divider(mut v: ui.View<Msg>, look: Look, key: str) {
-    let st = v.style(ui.Style { bg: .Some(look.line) })
+priv fn divider(mut v: ui.View<Msg>, pal: Palette, key: str) {
+    let st = v.style(ui.Style { bg: .Some(pal.line) })
     v.rect(key, ui.Box { style: st, h: .Fixed(1.0) })
 }
 
@@ -81,20 +81,20 @@ priv fn badge(
 
 /// A push button in macOS's size. `main` is the one that Return presses.
 priv fn button(
-    mut v: ui.View<Msg>, look: Look, key: str, words: str, main: bool, move msg: Msg, glass: bool = false
+    mut v: ui.View<Msg>, pal: Palette, key: str, words: str, main: bool, move msg: Msg, glass: bool = false
 ) {
     let (bg, press, ink) = if main {
         (
-            look.accent, ui.Color.mix_srgb(look.accent, ui.Color.from_rgb(0, 1.0), 0.14),
+            pal.accent, ui.Color.mix_srgb(pal.accent, ui.Color.from_rgb(0, 1.0), 0.14),
             ui.Color.from_rgb(0xffffff, 1.0)
         )
     } else if glass {
-        (look.glass, look.press, look.ink)
+        (pal.glass, pal.press, pal.ink)
     } else {
-        (look.soft, look.press, look.ink)
+        (pal.soft, pal.press, pal.ink)
     }
     let st = v.style(
-        look.ringed(ui.Style { bg: .Some(bg), hover_bg: .Some(bg), pressed_bg: .Some(press), radius: 6.0 })
+        pal.ringed(ui.Style { bg: .Some(bg), hover_bg: .Some(bg), pressed_bg: .Some(press), radius: 6.0 })
     )
     v.row(key, ui.Box {
         style: st, w: .Hug, h: .Fixed(24.0), pad: ui.Insets.xy(12.0, 0.0), align: .Center, justify: .Center
@@ -105,38 +105,38 @@ priv fn button(
 }
 
 /// A button that is only a symbol, for the menu bar item's panel.
-priv fn tool_button(mut v: ui.View<Msg>, look: Look, key: str, name: str, words: str, move msg: Msg) {
-    let st = v.style(look.ringed(ui.Style {
-        bg: .Some(ui.Color.clear()), hover_bg: .Some(look.glass), pressed_bg: .Some(look.glass), radius: 6.0
+priv fn tool_button(mut v: ui.View<Msg>, pal: Palette, key: str, name: str, words: str, move msg: Msg) {
+    let st = v.style(pal.ringed(ui.Style {
+        bg: .Some(ui.Color.clear()), hover_bg: .Some(pal.glass), pressed_bg: .Some(pal.glass), radius: 6.0
         color: .Some(ui.Color.clear()), hover_color: .Some(ui.Color.clear())
         pressed_color: .Some(ui.Color.clear()), clip_children: true
     }))
     v.stack(key, ui.Box { w: .Fixed(28.0), h: .Fixed(24.0) }) { mut v =>
         v.button_box("hit", words, .Fixed(28.0), .Fixed(24.0), st, move msg)
         v.row("way", ui.Box { pad: ui.Insets.xy(5.0, 3.0) }) { mut v =>
-            symbol(mut v, "i", name, 14.0, 18.0, 18.0, look.ink)
+            symbol(mut v, "i", name, 14.0, 18.0, 18.0, pal.ink)
         }
         v.decorative()
     }
 }
 
 /// The small switch that System Settings uses in its rows.
-priv fn toggle(mut v: ui.View<Msg>, look: Look, key: str, words: str, on: bool, move msg: Msg) {
-    let fill = if on { look.accent } else { look.off }
+priv fn toggle(mut v: ui.View<Msg>, pal: Palette, key: str, words: str, on: bool, move msg: Msg) {
+    let fill = if on { pal.accent } else { pal.off }
     let x = v.spring("$key-x", if on { 13.5 } else { 1.5 }, ui.motion.SNAP)
     v.stack(key, ui.Box { w: .Fixed(36.0), h: .Fixed(16.0) }) { mut v =>
         // A ring in the accent colour wouldn't show on a switch of that colour, so this one is Blood's own.
         let st = v.style(ui.Style {
             bg: .Some(fill), hover_bg: .Some(fill)
             pressed_bg: .Some(
-                if on { ui.Color.mix_srgb(fill, ui.Color.from_rgb(0, 1.0), 0.2) } else { look.press }
+                if on { ui.Color.mix_srgb(fill, ui.Color.from_rgb(0, 1.0), 0.2) } else { pal.press }
             )
             radius: 8.0, color: .Some(ui.Color.clear()), hover_color: .Some(ui.Color.clear())
             focus_for: v.scope_id().child("hit")
         })
         v.button_box("hit", words, .Fixed(36.0), .Fixed(16.0), st, move msg)
         v.describe_switch(on)
-        let knob = v.style(look.shadow(
+        let knob = v.style(pal.shadow(
             ui.Style { bg: .Some(ui.Color.from_rgb(0xffffff, 1.0)), corners: .Capsule }, 0.5, 2.0, 0.18, 0.3
         ))
         v.row("way", ui.Box { pad: ui.Insets { left: x, top: 1.5, right: 0.0, bottom: 0.0 } }) { mut v =>
@@ -186,28 +186,28 @@ priv fn is_rested(mut v: ui.View<Msg>, s: State) -> bool {
 }
 
 /// The big line at the top of a screen and the quiet one under it.
-priv fn headline(mut v: ui.View<Msg>, look: Look, a: str, b: str) {
+priv fn headline(mut v: ui.View<Msg>, pal: Palette, a: str, b: str) {
     v.col("head", ui.Box { gap: 4.0, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
-        paragraph(mut v, "title", a, 26.0, SERIF, look.ink)
-        if b != "" { paragraph(mut v, "sub", b, BODY, SANS, look.mute) }
+        paragraph(mut v, "title", a, 26.0, SERIF, pal.ink)
+        if b != "" { paragraph(mut v, "sub", b, BODY, SANS, pal.mute) }
     }
     v.spacer("t2", .Fill, .Fixed(18.0))
 }
 
-priv fn server_banner(mut v: ui.View<Msg>, s: State, look: Look) {
+priv fn server_banner(mut v: ui.View<Msg>, s: State, pal: Palette) {
     let .Down { why, .. } = s.server else { return }
-    let box = card(mut v, look, "banner", ui.Insets.xy(12.0, 10.0))
+    let box = card(mut v, pal, "banner", ui.Insets.xy(12.0, 10.0))
     v.row("r", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-        symbol(mut v, "i", "exclamationmark.triangle.fill", 20.0, 26.0, 24.0, look.a3)
+        symbol(mut v, "i", "exclamationmark.triangle.fill", 20.0, 26.0, 24.0, pal.a3)
         v.col("w", ui.Box { gap: 2.0 }) { mut v =>
-            paragraph(mut v, "a", STOPPED, BODY, SEMIBOLD, look.ink)
+            paragraph(mut v, "a", STOPPED, BODY, SEMIBOLD, pal.ink)
             paragraph(
                 mut v, "b",
                 why ?? "When it's back it fills in the tokens it missed from the agents' own files.",
-                BODY, SANS, look.mute
+                BODY, SANS, pal.mute
             )
         }
-        button(mut v, look, "go", "Start Server", true, .Start)
+        button(mut v, pal, "go", "Start Server", true, .Start)
     }
     v.end(move box)
     v.spacer("bs", .Fill, .Fixed(16.0))

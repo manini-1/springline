@@ -16,17 +16,17 @@ test "the letter lies on the colour that the agent has in the chart" {
         from: 0, to: 0, by: .Agent, bucket: .Day, buckets: [], groups: [], cells: []
     }
     s.hear(.Usage { range: .Last7, by: .Agent, usage })
-    let look = s.look()
-    for agent in headroom.AGENTS { assert look.agent_tint(agent) == s.tint(look, agent.id()) }
+    let pal = s.palette()
+    for agent in headroom.AGENTS { assert pal.agent_tint(agent) == s.tint(pal, agent.id()) }
 }
 
 test "each agent keeps its own colour in the chart" {
     for dark in [false, true] {
-        let look = Look.make(System { dark })
-        assert look.agent_tint(.Codex) == look.a1
-        assert look.agent_tint(.Claude) == look.a2
-        assert look.agent_tint(.OpenCode) == look.a4
-        assert look.agent_tint(.Antigravity) == look.a3
+        let pal = Palette.make(System { dark })
+        assert pal.agent_tint(.Codex) == pal.a1
+        assert pal.agent_tint(.Claude) == pal.a2
+        assert pal.agent_tint(.OpenCode) == pal.a4
+        assert pal.agent_tint(.Antigravity) == pal.a3
     }
 }
 
