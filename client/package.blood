@@ -1,0 +1,7 @@
+/// Finding Headroom's server on this Mac and asking it. Used by the command line and the window.
+Package {
+    name: "headroom.client"
+    deps: [
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+}

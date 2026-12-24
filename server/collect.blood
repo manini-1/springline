@@ -18,6 +18,8 @@ pub enum Found {
     pub go_key: str = ""
     /// Counts the times someone asked for fresh figures.
     pub refreshes: u64 = 0
+    /// The app asked the server to end.
+    pub stop: bool = false
 }
 
 pub struct Places { pub home: str, pub path: str }

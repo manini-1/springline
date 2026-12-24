@@ -15,18 +15,6 @@ const HELP: str = """
 
 struct Stop { text: str }
 
-/// Where everything lives. `HEADROOM_HOME` moves it, and `HEADROOM_PORT` moves the address.
-struct Site { home: str, dir: str, port: u16, path: str }
-
-fn site() -> Site needs { std.sys.Env } {
-    let home = std.sys.Env.var("HOME") ?? "/"
-    let port = try { std.num.parse_u64(std.sys.Env.var("HEADROOM_PORT") ?? "4777")? } catch { _ => 4777 }
-    Site {
-        dir: std.sys.Env.var("HEADROOM_HOME") ?? "$home/.headroom"
-        port: port.to_u16(), path: std.sys.Env.var("PATH") ?? "", home
-    }
-}
-
 fn new_token() -> str needs { std.sys.Random } fails { std.os.Errno } {
     let raw = std.sys.Random.bytes(32)?
     let digits = "0123456789abcdef"
@@ -36,7 +24,7 @@ fn new_token() -> str needs { std.sys.Random } fails { std.os.Errno } {
 }
 
 /// Reads a token file, making it on first use. Only this user can open it.
-fn token(s: Site, name: str) -> str needs { std.sys.Fs, std.sys.Random } fails { Stop } {
+fn token(s: client.Site, name: str) -> str needs { std.sys.Fs, std.sys.Random } fails { Stop } {
     let path = "${s.dir}/$name"
     let held = std.sys.Fs.read_text(path) ?? ""
     if held.trim() != "" { return held.trim() }
@@ -49,11 +37,11 @@ fn token(s: Site, name: str) -> str needs { std.sys.Fs, std.sys.Random } fails {
     } catch { _ => fail Stop { text: "couldn't write $path" } }
 }
 
-fn tokens(s: Site) -> api.Tokens needs { std.sys.Fs, std.sys.Random } fails { Stop } {
+fn tokens(s: client.Site) -> api.Tokens needs { std.sys.Fs, std.sys.Random } fails { Stop } {
     if !(std.sys.Fs.exists(s.dir) ?? false) {
         std.sys.Fs.create_dir_mode(s.dir, 448) catch { _ => fail Stop { text: "couldn't make ${s.dir}" } }
     }
-    api.Tokens { client: token(s, "client-token")?, ingest: token(s, "ingest-token")? }
+    api.Tokens { client: token(s, "client-token")?, ingest: token(s, "ingest-token")?, port: s.port }
 }
 
 // Server -----------------------------------------------------------------------------------
@@ -61,7 +49,7 @@ fn tokens(s: Site) -> api.Tokens needs { std.sys.Fs, std.sys.Random } fails { St
 priv const TICK_MS: u64 = 250
 
 /// Takes in what the collector found, then looks for alerts about twice a minute.
-priv layer Ticks(found: view std.sync.Channel<collect.Found>): http.Ticker needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Stdio } {
+priv layer Ticks(found: view std.sync.Channel<collect.Found>, wanted: view std.sync.Shared<std.sync.Mutex<collect.Wanted>>): http.Ticker needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Stdio } {
     let last: std.cell.Cell<u64> = std.cell.Cell.new(0u64)
     let day: std.cell.Cell<u64> = std.cell.Cell.new(0u64)
     fn on_tick(now_ms: u64) -> http.TickAction {
@@ -77,13 +65,15 @@ priv layer Ticks(found: view std.sync.Channel<collect.Found>): http.Ticker needs
         if news { api.changed() }
         if now_ms - last.get() >= 25_000 {
             last.set(now_ms)
-            let _ = try alert_now()
+            alert_now() catch { e => std.sys.Stdio.eprintln("headroom: alerts weren't checked: $e") }
         }
         if day.get() == 0 || now_ms - day.get() >= 86_400_000 {
             day.set(now_ms)
-            let _ = try store.prune(std.time.wall_ns() / 1_000_000_000)
+            store.prune(std.time.wall_ns() / 1_000_000_000) catch { e => std.sys.Stdio.eprintln("headroom: old events weren't cleared: $e") }
         }
-        .Continue
+        let stop = false
+        std.sync.Shared.with_mutex(wanted, { mut w => stop = w.stop })
+        if stop { .Stop } else { .Continue }
     }
 }
 
@@ -96,7 +86,7 @@ fn alert_now() needs { sql.Db, http.SseHub, std.sys.Clock } fails { sql.Error } 
     }
 }
 
-fn serve(s: Site) needs { std.sys.Host, std.tasks.Tasks } fails { Stop } {
+fn serve(s: client.Site) needs { std.sys.Host, std.tasks.Tasks } fails { Stop } {
     let t = tokens(s)?
     let places = collect.Places { home: s.home.clone(), path: s.path.clone() }
     let listener = http.listen(s.port) catch { _ => fail Stop { text: "port ${s.port} is taken. Is Headroom already running?" } }
@@ -117,7 +107,7 @@ fn serve(s: Site) needs { std.sys.Host, std.tasks.Tasks } fails { Stop } {
                     std.tasks.Task.cancel(move limits)
                     std.tasks.Task.cancel(move history)
                 }
-                provide { api.Api(t, places, wanted), Ticks(found), http.WorkerLane.None, http.PipeLane.None } {
+                provide { api.Api(t, places, wanted), Ticks(found, wanted), http.WorkerLane.None, http.PipeLane.None } {
                     http.serve_exchange_on(listener, http.ServeOptions {
                         tick_ms: .Some(TICK_MS), config: http.Config { max_body: 16 * 1024 * 1024 }
                     })?
@@ -140,16 +130,8 @@ fn prepare(wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>) -> Vec<store
 
 // Clients ----------------------------------------------------------------------------------
 
-/// Asks the server. The answer is the body, or a reason in words.
-fn call(s: Site, token: str, method: http.Method, path: str, body: Option<str>, ms: u64) -> str needs { http.Client } fails { Stop } {
-    let down = "the server isn't running. Open the Headroom app, or run: headroom serve"
-    let r = http.ClientRequest.new(method, "http://127.0.0.1:${s.port}$path").with_timeout(http.ClientTimeout { connect_ms: ms, headers_ms: ms, total_ms: ms })
-    let req = r.with_bearer(token) catch { _ => fail Stop { text: "the token file is damaged" } }
-    if body is .Some(b) { req = req.with_json_body(b) }
-    let res = http.Client.execute(req) catch { _ => fail Stop { text: down.clone() } }
-    let text = std.text.from_utf8_lossy(res.body)
-    if res.status >= 300 { fail Stop { text: "the server answered ${res.status}: $text" } }
-    text
+fn ask(s: client.Site, token: str, method: http.Method, path: str, body: Option<str>, ms: u64) -> str needs { http.Client } fails { Stop } {
+    client.call(s, token, method, path, body, ms) catch { client.Failed { text, .. } => fail Stop { text } }
 }
 
 fn bar(used: f64) -> str {
@@ -167,8 +149,8 @@ fn pad(s: str, n: u64) -> str {
     out
 }
 
-fn show_now(s: Site, json: bool) -> str needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Clock } fails { Stop } {
-    let text = call(s, tokens(s)?.client, .Get, "/v1/now", .None, 3_000)?
+fn show_now(s: client.Site, json: bool) -> str needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Clock } fails { Stop } {
+    let text = ask(s, tokens(s)?.client, .Get, "/v1/now", .None, 3_000)?
     if json { return "$text\n" }
     let n = std.json.decode<hr.Now>(text) catch { _ => fail Stop { text: "the server's answer wasn't understood" } }
     let z = api.zone(n.at)
@@ -189,11 +171,11 @@ fn show_now(s: Site, json: bool) -> str needs { http.Client, std.sys.Fs, std.sys
     out
 }
 
-fn show_usage(s: Site, days: i64, by: str) -> str needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Clock } fails { Stop } {
+fn show_usage(s: client.Site, days: i64, by: str) -> str needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Clock } fails { Stop } {
     let now = std.time.wall_ns() / 1_000_000_000
     let z = api.zone(now)
     let from = z.day_start(z.day(now) - days + 1)
-    let text = call(s, tokens(s)?.client, .Get, "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=day", .None, 10_000)?
+    let text = ask(s, tokens(s)?.client, .Get, "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=day", .None, 10_000)?
     let u = std.json.decode<hr.UsageReply>(text) catch { _ => fail Stop { text: "the server's answer wasn't understood" } }
     let r = u.top(12, false)
     let out = "${pad("", 34)}${pad("fresh", 9)}${pad("written", 9)}${pad("output", 9)}cache reads\n"
@@ -204,8 +186,8 @@ fn show_usage(s: Site, days: i64, by: str) -> str needs { http.Client, std.sys.F
     out
 }
 
-fn show_sources(s: Site) -> str needs { http.Client, std.sys.Fs, std.sys.Random } fails { Stop } {
-    let list = std.json.decode<Vec<hr.SourceInfo>>(call(s, tokens(s)?.client, .Get, "/v1/sources", .None, 3_000)?) catch { _ => fail Stop { text: "the server's answer wasn't understood" } }
+fn show_sources(s: client.Site) -> str needs { http.Client, std.sys.Fs, std.sys.Random } fails { Stop } {
+    let list = std.json.decode<Vec<hr.SourceInfo>>(ask(s, tokens(s)?.client, .Get, "/v1/sources", .None, 3_000)?) catch { _ => fail Stop { text: "the server's answer wasn't understood" } }
     let out = ""
     for x in list {
         let state = if !x.found { "not on this Mac" } else if x.enabled { "on" } else { "off" }
@@ -216,7 +198,7 @@ fn show_sources(s: Site) -> str needs { http.Client, std.sys.Fs, std.sys.Random 
 
 /// The status line command: hands the agent's numbers over, then prints what your own status line
 /// would have printed. It must never slow the agent down or show an error in it.
-fn statusline(s: Site, args: Vec<str>) needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Stdio } fails { Stop } {
+fn statusline(s: client.Site, args: Vec<str>) needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Stdio } fails { Stop } {
     let agy = false
     let own: Vec<str> = []
     let rest = false
@@ -231,7 +213,7 @@ fn statusline(s: Site, args: Vec<str>) needs { http.Client, std.sys.Fs, std.sys.
     let ingest = std.sys.Fs.read_text("${s.dir}/ingest-token") ?? ""
     let body = std.text.from_utf8_lossy(input.view_of())
     if ingest != "" {
-        let _ = try call(s, ingest.trim(), .Post, "/v1/statusline?from=${if agy { "antigravity" } else { "claude" }}", .Some(body), 400)
+        let _ = try ask(s, ingest.trim(), .Post, "/v1/statusline?from=${if agy { "antigravity" } else { "claude" }}", .Some(body), 400)
     }
     if own.is_empty() { return }
     let cmd = std.sys.command(own[0])
@@ -244,7 +226,7 @@ fn statusline(s: Site, args: Vec<str>) needs { http.Client, std.sys.Fs, std.sys.
     let _ = try std.sys.Stdio.write_out(out.stdout)
 }
 
-fn run(s: Site, args: Vec<str>) -> str needs { std.sys.Host, http.Client, std.tasks.Tasks } fails { Stop } {
+fn run(s: client.Site, args: Vec<str>) -> str needs { std.sys.Host, http.Client, std.tasks.Tasks } fails { Stop } {
     let verb = if args.is_empty() { "now" } else { args[0].clone() }
     match verb {
         "now" => show_now(s, args.contains("--json"))?
@@ -254,7 +236,7 @@ fn run(s: Site, args: Vec<str>) -> str needs { std.sys.Host, http.Client, std.ta
         }
         "sources" => {
             if args.len() > 2 {
-                let _ = call(s, tokens(s)?.client, .Patch, "/v1/sources/${args[1]}", .Some("{\"enabled\":${args[2] == "on"}}"), 5_000)?
+                let _ = ask(s, tokens(s)?.client, .Patch, "/v1/sources/${args[1]}", .Some("{\"enabled\":${args[2] == "on"}}"), 5_000)?
             }
             show_sources(s)?
         }
@@ -262,17 +244,15 @@ fn run(s: Site, args: Vec<str>) -> str needs { std.sys.Host, http.Client, std.ta
             let b = std.bytes.Bytes.new()
             while (std.sys.Stdio.read_in(mut b) ?? 0) > 0 {}
             let key = std.text.from_utf8_lossy(b.view_of())
-            let _ = call(s, tokens(s)?.client, .Patch, "/v1/sources/go", .Some(std.json.encode(hr.SourcePatch { key: .Some(key.trim()) })), 15_000)?
+            let _ = ask(s, tokens(s)?.client, .Patch, "/v1/sources/go", .Some(std.json.encode(hr.SourcePatch { key: .Some(key.trim()) })), 15_000)?
             "Saved in Keychain.\n"
         }
         "connect" => {
             let id = if args.len() > 1 { args[1].clone() } else { "" }
-            let file = hr.settings_file(id)
-            let own = hr.own_status_line(std.sys.Fs.read_text("${s.home}${if file == "" { "" } else { file[1..] }}") ?? "")
-            let program = std.sys.Process.self_path() ?? "headroom"
-            let lines = hr.connect_text(id, hr.status_command(program, id, own), tokens(s)?.ingest, s.port.to_i64()) ?? fail Stop { text: "connect which agent? claude, codex or agy" }
-            std.sys.Stdio.eprintln("Add this to $file:")
-            lines
+            let t = tokens(s)?
+            let lines = api.connect(id, collect.Places { home: s.home.clone(), path: s.path.clone() }, t) ?? fail Stop { text: "connect which agent? claude, codex or agy" }
+            std.sys.Stdio.eprintln("Add this to ${lines.file}:")
+            lines.text
         }
         "serve" => { serve(s)?; "" }
         "statusline" => { statusline(s, args[1..].to_vec())?; "" }
@@ -282,7 +262,7 @@ fn run(s: Site, args: Vec<str>) -> str needs { std.sys.Host, http.Client, std.ta
 
 pub fn main() -> u8 needs { std.sys.Host } {
     provide { std.tasks.PoolTasks, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }) } {
-        try { std.sys.Stdio.write_out(run(site(), std.os.args())?)?; 0 } catch {
+        try { std.sys.Stdio.write_out(run(client.site(), std.os.args())?)?; 0 } catch {
             Stop { text } => { std.sys.Stdio.eprintln("headroom: $text"); 1 }
             _ => 1
         }

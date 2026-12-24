@@ -69,3 +69,13 @@ test "limits a plan no longer has are dropped" {
         assert sql"SELECT count(*) FROM limit_window".scalar<i64>()? == 0
     }
 }
+
+test "a limit that will run out and is past the level interrupts once" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
+        let weekly = hr.NowLimit { id: "claude/weekly", kind: "weekly", used: 87.0, read_at: T, resets_at: .Some(T + 90_000), dry_at: .Some(T + 20_000), state: .Low }
+        let n = hr.Now { at: T, setup: true, plans: [hr.NowPlan { id: "claude", name: "Claude", limits: [weekly] }] }
+        let s = hr.Settings { level: 80 }
+        assert alerts.due(n, s, hr.Zone.fixed(0))?.len() == 1
+        assert alerts.due(n, s, hr.Zone.fixed(0))?.is_empty()
+    }
+}

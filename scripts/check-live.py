@@ -188,10 +188,14 @@ def run(srv, home, log, last):
     check("telemetry that isn't JSON", srv.ask("POST", "/v1/logs", b"\x00\x01", srv.ingest)[0], 400)
 
     check("settings are kept", (srv.ask("PUT", "/v1/settings", {**srv.ask("GET", "/v1/settings")[1], "level": 65})[0], srv.ask("GET", "/v1/settings")[1]["level"]), (200, 65))
+    code, lines = srv.ask("GET", "/v1/connect/claude")
+    check("the lines to add for Claude", (code, lines["file"], srv.ingest in lines["text"], srv.client in lines["text"]), (200, "~/.claude/settings.json", True, False))
+    check("OpenCode needs no lines", srv.ask("GET", "/v1/connect/go")[0], 404)
+    check("an agent's token can't stop the server", srv.ask("POST", "/v1/stop", token=srv.ingest)[0], 401)
     check("the terminal shows limits", "Codex  ChatGPT Plus" in srv.cli("now")[1], True)
     check("the terminal shows tokens", "claude" in srv.cli("usage", "7", "agent")[1], True)
 
-    srv.stop()
+    check("the app can stop the server", (srv.ask("POST", "/v1/stop")[0], srv.proc.wait(5)), (204, 0))
     data = b"".join(p.read_bytes() for p in folder.iterdir())
     check("no prompt text in the data", b"SECRET" in data, False)
     check("no address in the data", re.findall(rb"[\w.+-]+@[\w-]+\.\w+", data), [])
