@@ -104,3 +104,9 @@ test "no bytes stop the reader of Antigravity's files" (seed: u64) {
     let f = hr.parse_agy_rows("c", rows, T, mut Map.new())
     for u in f.usages { assert hr.is_moment(u.at) && u.fresh <= hr.MOST_TOKENS }
 }
+
+test "settings outside their choices are named" {
+    assert hr.Settings {}.problem() == "" && hr.Settings { level: 95, tray: "agy", appearance: "dark" }.problem() == ""
+    assert hr.Settings { level: -5 }.problem().starts_with("level") && hr.Settings { tray: "grok" }.problem().starts_with("tray")
+    assert hr.Settings { appearance: "" }.problem().starts_with("appearance")
+}

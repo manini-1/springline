@@ -242,7 +242,8 @@ fn run(s: client.Site, args: Vec<str>) -> str needs { std.sys.Host, http.Client,
             show_usage(s, days, if args.len() > 2 { args[2].clone() } else { "agent" })?
         }
         "sources" => {
-            if args.len() > 2 {
+            if args.len() > 1 {
+                if args.len() != 3 || (args[2] != "on" && args[2] != "off") { fail Stop { text: "switch which source on or off? For example: headroom sources claude on" } }
                 let _ = ask(s, tokens(s)?.client, .Patch, "/v1/sources/${args[1]}", .Some("{\"enabled\":${args[2] == "on"}}"), 5_000)?
             }
             show_sources(s)?

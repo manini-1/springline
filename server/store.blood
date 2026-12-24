@@ -271,6 +271,7 @@ pub fn now(at: i64) -> hr.Now needs { sql.Db } fails { sql.Error } {
     let rows = sql"SELECT id, source_id, kind, pool, minutes, used, resets_at, read_at, origin FROM limit_window".query_as<WindowRow>()?
     rows.sort_by { a, b => window_rank(a).cmp(window_rank(b)) }
     let out = hr.Now { at, setup: settings()?.setup }
+    if store.settings_damaged()? { out.notice = DAMAGED.clone() }
     for s in sources()? {
         if !s.enabled { continue }
         let p = hr.NowPlan { id: s.id.clone(), name: s.name.clone(), plan: hr.plan_text(s.id, s.plan), error: s.error.clone() }
@@ -339,10 +340,23 @@ priv fn setting(key: str) -> Option<str> needs { sql.Db } fails { sql.Error } {
     sql"SELECT value FROM setting WHERE key = $key".scalar_opt<str>()?
 }
 
+/// The settings. Ones that can't be read are put aside, never thrown away, and the defaults hold
+/// until something is changed. `setup` is on then, because the first start is long past.
 pub fn settings() -> hr.Settings needs { sql.Db } fails { sql.Error } {
-    let text = setting("settings")? ?? return hr.Settings {}
-    std.json.decode<hr.Settings>(text) catch { _ => hr.Settings {} }
+    let text = setting("settings")? ?? return hr.Settings { setup: store.settings_damaged()? }
+    std.json.decode<hr.Settings>(text) catch { _ => {
+        let _ = sql"INSERT INTO setting (key, value) SELECT 'damaged settings ' || (count(*) + 1), $text FROM setting WHERE key LIKE 'damaged settings %'".exec()?
+        let _ = sql"DELETE FROM setting WHERE key = 'settings'".exec()?
+        hr.Settings { setup: true }
+    } }
 }
+
+/// The settings were put aside, and nobody has changed one since.
+pub fn settings_damaged() -> bool needs { sql.Db } fails { sql.Error } {
+    sql"SELECT count(*) FROM setting WHERE key = 'settings'".scalar<i64>()? == 0 && sql"SELECT count(*) FROM setting WHERE key LIKE 'damaged settings %'".scalar<i64>()? > 0
+}
+
+priv const DAMAGED: str = "Your settings couldn't be read, so the standard ones hold until you change one. The old text is kept in the data file."
 
 pub fn put_settings(s: hr.Settings) needs { sql.Db } fails { sql.Error } {
     let _ = sql"INSERT OR REPLACE INTO setting (key, value) VALUES ('settings', ${std.json.encode(s)})".exec()?

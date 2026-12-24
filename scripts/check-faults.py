@@ -176,7 +176,42 @@ def impossible(c):
     yield "stored ones neither stop the server nor count", (c.srv.proc.poll(), c.srv.ask("GET", "/v1/now")[0], c.fresh("codex"), "3 stored replies" in c.source("codex")["error"]), (None, 200, 100, True)
 
 
-CASES = [(unreadable, None, None), (new_form, None, None), (impossible, None, None), (locked, None, None), (full_disk, small_disk, eject)]
+def nonsense(c):
+    """Requests that make no sense change nothing and say what would."""
+    c.on("claude")
+    code, answer = c.srv.ask("PATCH", "/v1/sources/claude", {"enabled": False, "key": "x"})
+    yield "a change with a wrong half changes nothing", (code, answer["message"], c.source("claude")["enabled"]), (400, "Only OpenCode Go takes a key", True)
+    yield "a typo doesn't switch a source off", (c.srv.cli("sources", "claude", "yes")[0], c.srv.cli("sources", "claude")[0], c.source("claude")["enabled"]), (1, 1, True)
+    yield "off does", (c.srv.cli("sources", "claude", "off")[0], c.source("claude")["enabled"]), (0, False)
+    yield "questions are checked", [c.srv.ask("GET", f"/v1/usage?{q}")[0] for q in ("by=project", "by=projcet", "from=abc", "to=1e9", "bucket=year")], [200, 400, 400, 400, 400]
+    yield "and in the terminal", c.srv.cli("usage", "7", "projcet")[0], 1
+    now = c.srv.ask("GET", "/v1/settings")[1]
+    wrong = [{"level": -5}, {"tray": "grok"}, {"appearance": "pink"}]
+    yield "settings are checked", ([c.srv.ask("PUT", "/v1/settings", {**now, **w})[0] for w in wrong], c.srv.ask("GET", "/v1/settings")[1]), ([400] * 3, now)
+
+
+def damaged_settings(c):
+    c.srv.ask("PUT", "/v1/settings", {**c.srv.ask("GET", "/v1/settings")[1], "setup": True, "level": 60})
+    c.srv.stop()
+    db = c.data()
+    db.execute("UPDATE setting SET value = '{broken' WHERE key = 'settings'")
+    c.srv.start()
+    now = c.srv.ask("GET", "/v1/now")[1]
+    kept = [v for _, v in db.execute("SELECT key, value FROM setting")]
+    yield "damaged settings are told and kept, without the first start's page", (now["setup"], now["notice"][:30], kept), (True, "Your settings couldn't be read", ["{broken"])
+    # A locked data file: the sender of telemetry is asked to try again, and then it counts once.
+    c.on("claude")
+    body = (ROOT / "fixtures/claude-logs.json").read_bytes()
+    db.execute("BEGIN IMMEDIATE")
+    code = c.srv.ask("POST", "/v1/logs", body, c.srv.ingest)[0]
+    db.execute("ROLLBACK")
+    db.close()
+    before = c.srv.totals(every=True)
+    again = [c.srv.ask("POST", "/v1/logs", body, c.srv.ingest)[0] for _ in range(2)]
+    yield "telemetry that can't be saved is sent again", (code, before, again, len(c.srv.totals(every=True))), (503, {}, [200, 200], 1)
+
+
+CASES = [(nonsense, None, None), (damaged_settings, None, None), (unreadable, None, None), (new_form, None, None), (impossible, None, None), (locked, None, None), (full_disk, small_disk, eject)]
 
 
 def run(case, prepare, tidy):

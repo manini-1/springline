@@ -36,6 +36,10 @@ pub fn zone(now: i64) -> hr.Zone needs { std.sys.Clock } { hr.Zone.scan(now, { a
 
 priv fn oops() -> http.Response { http.Response.error_json(500, "store", "The data file couldn't be read") }
 
+priv fn later() -> http.Response {
+    http.Response.error_json(503, "store", "This couldn't be saved right now").with_header("Retry-After", "5")
+}
+
 priv fn query(req: http.Request, key: str) -> Option<str> {
     let q = std.text.from_utf8_slice(req.query()) ?? return .None
     for pair in q.split("&") {
@@ -45,9 +49,12 @@ priv fn query(req: http.Request, key: str) -> Option<str> {
     .None
 }
 
-priv fn int(s: Option<str>, or: i64) -> i64 {
-    let t = s ?? return or
-    std.num.parse_i64(t) catch { _ => or }
+/// A question that makes no sense, with what would.
+struct Refused { why: str }
+
+priv fn int(req: http.Request, key: str, or: i64) -> i64 fails { Refused } {
+    let text = query(req, key) ?? return or
+    std.num.parse_i64(text) catch { _ => fail Refused { why: "$key is a number" } }
 }
 
 pub layer Api(tokens: view Tokens, places: view collect.Places, wanted: view std.sync.Shared<std.sync.Mutex<collect.Wanted>>): http.Exchange
@@ -78,7 +85,11 @@ pub layer Api(tokens: view Tokens, places: view collect.Places, wanted: view std
             let _ = http.SseHub.subscribe(meta.conn_id, "live")
             return .Sse { head: http.ResponseHead.sse(), config: http.SseConfig { heartbeat_ms: 20_000 } }
         }
-        .Reply(answer(route, req, tokens, places, wanted) catch { _ => oops() })
+        .Reply(answer(route, req, tokens, places, wanted) catch {
+            Refused { why } => http.Response.error_json(400, "question", why)
+            // The agent's telemetry sender keeps what it couldn't deliver and tries again.
+            _ => if route == R_LOGS { later() } else { oops() }
+        })
     }
 }
 
@@ -86,7 +97,7 @@ pub layer Api(tokens: view Tokens, places: view collect.Places, wanted: view std
 priv fn same(a: str, b: str) -> bool { b != "" && a.len() == b.len() && std.crypto.ct_eq(a, b) }
 
 priv fn answer(route: u32, req: http.Request, tokens: Tokens, places: collect.Places, wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>) -> http.Response
-    needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Fs, std.sys.Process } fails { sql.Error } {
+    needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Fs, std.sys.Process } fails { sql.Error, Refused } {
     let now = now_s()
     match route {
         R_NOW => {
@@ -95,18 +106,19 @@ priv fn answer(route: u32, req: http.Request, tokens: Tokens, places: collect.Pl
             http.Response.json(200, n)
         }
         R_USAGE => {
-            let from = int(query(req, "from"), now - 7 * 86_400)
-            let to = std.num.min(int(query(req, "to"), now + 1), now + 86_400)
+            let from = int(req, "from", now - 7 * 86_400)?
+            let to = std.num.min(int(req, "to", now + 1)?, now + 86_400)
             let z = api.zone(now)
             // From 0 means everything there is.
             if from <= 0 { from = z.day_start(z.day(std.num.min(store.first_reply()? ?? to - 1, to - 1))) }
-            if from >= to { return http.Response.error_json(400, "range", "from must be before to") }
+            if from >= to { fail Refused { why: "from must be before to" } }
             let by = query(req, "by") ?? "agent"
+            if by != "agent" && by != "model" && by != "project" { fail Refused { why: "by is agent, model or project" } }
             let bucket = query(req, "bucket") ?? (if to - from <= 90_000 { "hour" } else { "auto" })
             if bucket == "auto" { bucket = hr.bucket_for(z.day(to - 1) - z.day(from) + 1) }
-            if bucket != "hour" && bucket != "day" && bucket != "week" && bucket != "month" { return http.Response.error_json(400, "bucket", "bucket is hour, day, week, month or auto") }
-            if bucket == "day" && to - from > 400 * 86_400 { return http.Response.error_json(400, "range", "Days go back 400 days at most") }
-            if bucket == "hour" && to - from > 40 * 86_400 { return http.Response.error_json(400, "range", "Hours go back 40 days at most") }
+            if bucket != "hour" && bucket != "day" && bucket != "week" && bucket != "month" { fail Refused { why: "bucket is hour, day, week, month or auto" } }
+            if bucket == "day" && to - from > 400 * 86_400 { fail Refused { why: "Days go back 400 days at most" } }
+            if bucket == "hour" && to - from > 40 * 86_400 { fail Refused { why: "Hours go back 40 days at most" } }
             http.Response.json(200, store.usage(from, to, by, bucket, z)?)
         }
         R_SOURCES => http.Response.json(200, api.sources(places, wanted)?)
@@ -114,6 +126,7 @@ priv fn answer(route: u32, req: http.Request, tokens: Tokens, places: collect.Pl
         R_SETTINGS => http.Response.json(200, store.settings()?)
         R_PUT_SETTINGS => {
             let s = std.json.decode_bytes<hr.Settings>(req.body_bytes()) catch { _ => return bad_json() }
+            if s.problem() != "" { fail Refused { why: s.problem() } }
             store.put_settings(s)?
             api.changed()
             http.Response.json(200, s)
@@ -134,12 +147,7 @@ priv fn answer(route: u32, req: http.Request, tokens: Tokens, places: collect.Pl
         }
         R_LOGS => {
             let logs = hr.parse_logs(req.body_bytes()) catch { _ => return bad_json() }
-            for u in logs.usages {
-                if !store.enabled(u.source)? { continue }
-                store.put_usage(u)?
-                store.touch_tokens(u.source, u.at, u.at)?
-            }
-            if logs.plan != "" { store.set_plan("claude", logs.plan)? }
+            api.take_logs(logs)?
             if !logs.usages.is_empty() { api.changed() }
             // The way OpenTelemetry says that some of it wasn't taken, and needn't be sent again.
             let left = if logs.refused == 0 { "{}" } else { "{\"partialSuccess\":{\"rejectedLogRecords\":\"${logs.refused}\",\"errorMessage\":\"figures that can't be right\"}}" }
@@ -187,6 +195,20 @@ priv fn take_limits(source: str, s: hr.Status) -> bool needs { sql.Db } fails { 
     news
 }
 
+/// Saves all of a telemetry request or nothing of it, because the sender repeats a whole request.
+pub fn take_logs(logs: hr.Logs) needs { sql.Db } fails { sql.Error } {
+    sql.tx_write({ mut tx: sql.Tx =>
+        provide { sql.InTx(tx.id()) } {
+            for u in logs.usages {
+                if !store.enabled(u.source)? { continue }
+                store.put_usage(u)?
+                store.touch_tokens(u.source, u.at, u.at)?
+            }
+            if logs.plan != "" { store.set_plan("claude", logs.plan)? }
+        }
+    })?
+}
+
 priv const ODD_LIMITS: str = "Some limit figures from it can't be right, so they're left out."
 
 priv fn odd_replies(n: i64) -> str {
@@ -197,17 +219,18 @@ priv fn odd_replies(n: i64) -> str {
 pub fn changed() needs { http.SseHub } { let _ = http.SseHub.publish("live", http.SseFrame { event: "changed", data: "{}" }) }
 
 priv fn patch_source(req: http.Request, places: collect.Places, wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>) -> http.Response
-    needs { sql.Db, http.SseHub, std.sys.Fs, std.sys.Process, std.sys.Clock } fails { sql.Error } {
+    needs { sql.Db, http.SseHub, std.sys.Fs, std.sys.Process } fails { sql.Error, Refused } {
     let id = req.param(0) ?? ""
     if id != "claude" && id != "codex" && id != "go" && id != "agy" { return http.Response.status_json(404) }
     let p = std.json.decode_bytes<hr.SourcePatch>(req.body_bytes()) catch { _ => return bad_json() }
-    if p.enabled.is_none() && p.key.is_none() { return http.Response.error_json(400, "empty", "Send enabled, key or both") }
-    if p.enabled is .Some(on) { store.set_enabled(id, on)? }
+    if p.enabled.is_none() && p.key.is_none() { fail Refused { why: "Send enabled, key or both" } }
+    if p.key.is_some() && id != "go" { fail Refused { why: "Only OpenCode Go takes a key" } }
+    // The key first, because Keychain can refuse it. Then nothing has changed.
     if p.key is .Some(key) {
-        if id != "go" { return http.Response.error_json(400, "key", "Only OpenCode Go takes a key") }
         if !secret.put_go_key(key.trim()) { return http.Response.error_json(500, "keychain", "Keychain didn't take the key") }
         std.sync.Shared.with_mutex(wanted, { mut w => w.go_key = key.trim() })
     }
+    if p.enabled is .Some(on) { store.set_enabled(id, on)? }
     api.want(wanted)?
     api.changed()
     http.Response.json(200, api.sources(places, wanted)?)

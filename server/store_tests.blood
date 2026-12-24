@@ -210,3 +210,29 @@ test "a batch that can't be saved waits, and nothing newer overtakes it" {
         assert sql"SELECT count(*) FROM usage_event".scalar<i64>()? == 2
     }
 }
+
+test "damaged settings are kept aside and told, and the first start doesn't come back" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
+        assert !store.settings()?.setup && store.now(T)?.notice == ""
+        let _ = sql"INSERT INTO setting (key, value) VALUES ('settings', '{\"level\":7')".exec()?
+        assert store.settings()? == hr.Settings { setup: true }
+        assert store.now(T)?.notice.contains("couldn't be read")
+        assert sql"SELECT value FROM setting WHERE key = 'damaged settings 1'".scalar<str>()? == "{\"level\":7"
+        store.put_settings(hr.Settings { level: 70, setup: true })?
+        assert store.settings()?.level == 70 && store.now(T)?.notice == ""
+    }
+}
+
+test "telemetry is saved whole or not at all" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
+        store.set_enabled("claude", true)?
+        let logs = hr.Logs { usages: [reply("a", T), reply("b", T + 1)] }
+        // The second reply can't be stored.
+        let _ = sql"CREATE TRIGGER no_b BEFORE INSERT ON usage_event WHEN NEW.id = 'b' BEGIN SELECT RAISE(ABORT, 'full'); END".exec()?
+        let saved: Option<()> = try api.take_logs(logs)
+        assert saved is .None && sql"SELECT count(*) FROM usage_event".scalar<i64>()? == 0
+        let _ = sql"DROP TRIGGER no_b".exec()?
+        api.take_logs(logs)?
+        assert sql"SELECT count(*) FROM usage_event".scalar<i64>()? == 2
+    }
+}

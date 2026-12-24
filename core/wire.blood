@@ -38,6 +38,8 @@ pub struct Now {
     pub setup: bool = true
     /// Every source is being asked, because someone pressed Refresh.
     pub asking: bool = false
+    /// Something about Headroom's own data that a person should know, in words.
+    pub notice: str = ""
     pub plans: Vec<NowPlan> = []
 }
 
@@ -99,6 +101,15 @@ pub struct Settings {
     pub tray: str = "tight"
     pub appearance: str = "auto"
     pub setup: bool = false
+}
+
+/// What is wrong with some settings, or nothing. `level` is where the settings window's own control
+/// ends.
+pub fn Settings.problem(s: Settings) -> str {
+    if s.level < 50 || s.level > 95 { return "level goes from 50 to 95" }
+    if !["tight", hr.CLAUDE, hr.CODEX, hr.OPENCODE, hr.ANTIGRAVITY].to_vec().contains(s.tray) { return "tray is tight, claude, codex, go or agy" }
+    if !["auto", "light", "dark"].to_vec().contains(s.appearance) { return "appearance is auto, light or dark" }
+    ""
 }
 
 /// What to add to an agent's settings so that it reports to Headroom.

@@ -159,7 +159,7 @@ class Server:
                 raw = r.read()
                 return r.status, json.loads(raw) if raw else None
         except urllib.error.HTTPError as e:
-            return e.code, None
+            return e.code, json.loads(e.read() or b"null")
 
     def cli(self, *args, stdin=b""):
         r = subprocess.run([BINARY, *args], env=self.env, input=stdin, capture_output=True, timeout=15)

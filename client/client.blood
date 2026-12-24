@@ -26,6 +26,9 @@ pub fn call(s: Site, token: str, method: http.Method, path: str, body: Option<st
     if body is .Some(b) { req = req.with_json_body(b) }
     let res = http.Client.execute(req) catch { _ => fail Failed { text: "the server isn't running. Open the Headroom app, or run: headroom serve", down: true } }
     let text = std.text.from_utf8_lossy(res.body)
-    if res.status >= 300 { fail Failed { text: "the server answered ${res.status}: $text" } }
+    if res.status >= 300 {
+        let why = std.json.Cursor.new(text).str_or("message", "") ?? ""
+        fail Failed { text: if why == "" { "the server answered ${res.status}" } else { why } }
+    }
     text
 }
