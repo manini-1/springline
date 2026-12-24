@@ -302,7 +302,7 @@ test "the toolbar and the menus are told what the window shows" {
     assert c.screen == "limits"
     assert c.title == "Limits"
     assert c.mode == "used"
-    assert c.status == "Reading 1 source"
+    assert c.status == "1 source on"
     assert c.light == "up"
     assert c.trays.len() == TRAY_CHOICES.len()
     s.screen = .Tokens

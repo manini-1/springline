@@ -175,7 +175,7 @@ def walk(log):
     shows = lambda *words: until(lambda: all(w in (tree := drive("tree")) for w in words) and tree)
 
     check(
-        "the window opens on Limits", shows("Codex, 5-hour: 82% used", "Reading 4 sources"), drive("tree"),
+        "the window opens on Limits", shows("Codex, 5-hour: 82% used", "4 sources on"), drive("tree"),
     )
     screens_are_full()
     said = "Codex, 18% left, running low, 5-hour limit"
@@ -237,7 +237,7 @@ def walk(log):
         "a switch reaches the server", asked('PATCH /v1/sources/codex {"enabled":false,"key":null}'),
         log.read_text()[-400:],
     )
-    check("and is counted", shows("Reading 3 sources"), drive("tree"))
+    check("and is counted", shows("3 sources on"), drive("tree"))
 
     glass()
     panel()

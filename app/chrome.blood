@@ -77,7 +77,7 @@ pub fn State.chrome(s: State) -> Chrome {
                 "Waiting for a source"
             } else {
                 let count = s.count_on()
-                match count { 0 => "No sources are on", 1 => "Reading 1 source", _ => "Reading $count sources" }
+                match count { 0 => "No sources are on", 1 => "1 source on", _ => "$count sources on" }
             }
             .Starting => "Server starting"
             .Down { since, .. } => "Stopped since ${headroom.time_text(s.zone, since)}"
