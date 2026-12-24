@@ -6,6 +6,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 app=${1:-build}/Headroom.app
 tmp=${1:-build}/parts
+if pgrep -f "^$(cd "$(dirname "$app")" 2>/dev/null && pwd -P)/Headroom.app/" >/dev/null; then
+    echo "$app is running. Quit it first, or name another folder."; exit 1
+fi
 mkdir -p "$tmp"
 
 # One after the other: a second build in the same folder cancels the first.

@@ -10,6 +10,9 @@ cd "$(dirname "$0")/.."
 export PATH=$HOME/.blood/bin:$PATH
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 wrong=0
+# The app in build/ and its server, if someone is using them now.
+in_use() { pgrep -f "^$PWD/build/Headroom.app/" | sort; }
+before=$(in_use)
 
 # Runs a step, and shows what it said only when it fails.
 step() { # NAME COMMAND...
@@ -69,5 +72,7 @@ step live python3 scripts/check-live.py $server >"$out/2" &
 step faults python3 scripts/check-faults.py $server >"$out/3" &
 step window python3 scripts/check-window.py >"$out/4" &
 wait
-cat "$out"/[1-4]
-! grep -q '^FAIL' "$out"/[1-4]
+untouched() { [ "$(in_use)" = "$before" ] || { echo "The app in build/ isn't the same process as before."; return 1; }; }
+step untouched untouched >"$out/5"
+cat "$out"/[1-5]
+! grep -q '^FAIL' "$out"/[1-5]

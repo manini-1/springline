@@ -58,6 +58,14 @@ static void wishes(void) {
         swap(NSWorkspace.class, p[1], ^BOOL(NSWorkspace *w) { return g_wish[p[0]].boolValue; });
 }
 
+// A test asks nobody whether it may show alerts, and shows none.
+static void no_alerts(void) {
+    swap(UNUserNotificationCenter.class, @"requestAuthorizationWithOptions:completionHandler:",
+         ^(UNUserNotificationCenter *center, UNAuthorizationOptions options, void (^done)(BOOL, NSError *)) {
+             done(NO, nil);
+         });
+}
+
 typedef CGImageRef (*FromArray)(CGRect, CFArrayRef, uint32_t);
 static FILE *g_out;
 
@@ -435,6 +443,7 @@ __attribute__((constructor)) static void start(void) {
     g_quiet = !getenv("HEADROOM_FRONT");
     if (g_quiet) quiet();
     wishes();
+    no_alerts();
     g_out = fopen([fifo stringByAppendingString:@".out"].fileSystemRepresentation, "w");
     [NSThread detachNewThreadWithBlock:^{
         // Plain reads: a waiting FILE holds a lock that the app's exit needs.
