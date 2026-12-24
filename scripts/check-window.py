@@ -72,9 +72,18 @@ def glass():
         for mode, low, high in (("light", *ends[:2]), ("dark", *ends[2:])):
             for over in ("white", "black"):
                 shot = pathlib.Path(d) / f"{mode}-{over}.png"
-                drive(mode, "wait 0.2", "tray", "wait 0.4", f"back {over} pop", "wait 0.4", f"shot {shot} pop", "tray")
-                time.sleep(0.4)
-                seen = back_of(shot)
+                # Whoever uses this Mac can switch to another app meanwhile, and then the panel closes.
+                for _ in range(3):
+                    drive(
+                        mode, "wait 0.2", "tray", "wait 0.4", f"back {over} pop", "wait 0.4", f"shot {shot} pop",
+                        "tray", "wait 0.4",
+                    )
+                    if shot.exists():
+                        break
+                    print("      the panel closed before its picture was taken, so once more")
+                    if '"Headroom limits" visible 1' in drive("windows"):
+                        drive("tray", "wait 0.4")
+                seen = back_of(shot) if shot.exists() else -1
                 check(f"the {mode} panel can be read over {over}", low - 3 <= seen <= high + 3, (low, seen, high))
         drive("auto")
 
@@ -236,9 +245,9 @@ def main():
             walk(log)
             drive("quit")
             check("Quit ends the app", until(lambda: not runs(pid)))
-            if runs(pid):
-                subprocess.run(["kill", str(pid)])
         finally:
+            if opened.returncode == 0 and runs(pid):
+                subprocess.run(["kill", str(pid)])
             server.kill()
             server.wait()
     quits_while_starting(env)
