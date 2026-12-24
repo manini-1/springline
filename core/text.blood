@@ -49,9 +49,10 @@ pub fn around_text(zone: Zone, at: i64, now: i64) -> str {
     if day.ends_with(t) { "${weekday_text(zone, at)} around $t" } else { "around $day" }
 }
 
-/// How long before the reset a limit runs out: `28 minutes`, `an hour`, `three hours`, `4 days`.
+/// How long before the reset a limit runs out: `moments`, `28 minutes`, `an hour`, `three hours`, `4 days`.
 pub fn gap_text(seconds: i64) -> str {
     let m = round_div(seconds, 60)
+    if m < 1 { return "moments" }
     if m == 1 { return "a minute" }
     if m < 90 { return "$m minutes" }
     if m > 2880 { return "${round_div(m, 1440)} days" }

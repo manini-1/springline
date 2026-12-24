@@ -370,3 +370,8 @@ test "a group that was picked out is let go when the new period doesn't have it"
     s.hear(.Usage { range: s.range, by: s.by, usage: usage.clone() })
     assert s.picked == .None
 }
+
+test "the sidebar says so when every source is off" {
+    let s = State { server: .Up }
+    assert s.chrome().status == "No sources are on"
+}

@@ -52,7 +52,41 @@ test "the headline names the limit that runs out first" {
     ] }
     let (a, b) = n.say(zone())
     assert a == "Codex runs out around 2:50 PM, two hours before it resets."
-    assert b == "That assumes you keep today's pace. Your other plans last until they reset."
+    assert b == "That assumes you keep today's pace. Your other plan lasts until it resets."
+}
+
+test "the headline only speaks for plans with a reading that still counts" {
+    let reset = NowPlan {
+        id: .Antigravity, name: "Antigravity"
+        limits: [NowLimit { state: .Unknown, ..limit("weekly", 97.0, T - 90_000, 10_080) }]
+    }
+    let fine = NowPlan { id: .Claude, name: "Claude", limits: [limit("weekly", 61.0, T + 100_000, 10_080)] }
+    let low = NowPlan { id: .Codex, name: "Codex", limits: [limit("five_hour", 82.0, T + 9_600, 300)] }
+    let all = Now { at: T, plans: [fine.clone()] }
+    assert all.say(zone()) == ("Every plan lasts until it resets.", "Nothing needs you to slow down.")
+    let some = Now { at: T, plans: [fine.clone(), reset.clone()] }
+    assert some.say(zone()) == ("Nothing is running out.", "There's no current reading of Antigravity.")
+    let (_, b) = Now { at: T, plans: [low.clone(), fine.clone(), reset.clone()] }.say(zone())
+    assert b == "That assumes you keep today's pace. There's no current reading of Antigravity."
+    let (a, _) = Now { at: T, plans: [reset.clone()] }.say(zone())
+    assert a == "Every limit has reset since it was last read."
+    let (a, _) = Now { at: T, plans: [NowPlan { limits: [], ..fine.clone() }] }.say(zone())
+    assert a == "No limits have been read yet."
+}
+
+test "the short headline leaves out how long before the reset" {
+    let pool = NowLimit { pool: "3p", ..limit("weekly", 78.0, T + 3 * DAY, 10_080) }
+    let n = Now { at: T, plans: [NowPlan { id: .Antigravity, name: "Antigravity", limits: [move pool] }] }
+    assert n.say_briefly(zone()).starts_with("Antigravity (Claude and GPT) runs out ")
+    assert !n.say_briefly(zone()).contains("before")
+    let none = Now { at: T }
+    assert none.say_briefly(zone()) == "No sources are on."
+}
+
+test "a limit never runs out 0 minutes before its reset" {
+    assert gap_text(5) == "moments"
+    assert gap_text(60) == "a minute"
+    assert gap_text(1_700) == "28 minutes"
 }
 
 test "a used-up limit points to the plan with room, unless its longer limit is used up too" {
