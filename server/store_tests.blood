@@ -186,3 +186,27 @@ test "a wrong reset time is told, and the next good answer settles it" {
         assert store.now(T)?.plans[0].limits[0].resets_at is .Some(_)
     }
 }
+
+test "a batch that can't be saved waits, and nothing newer overtakes it" {
+    provide { std.sys.Clock.Live, std.sys.Stdio.Null, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
+        let wanted = std.sync.Shared.new_mutex<collect.Wanted>(collect.Wanted {})
+        defer std.sync.Shared.release_mutex(move wanted)
+        let queue = std.sync.Channel.new<collect.Found>(8)
+        defer std.sync.Channel.release(move queue)
+        assert queue.try_send(found(["a"], T, 10)) is .Ok(_)
+        assert queue.try_send(found(["b"], T + 1, 20)) is .Ok(_)
+        let held = api.Held {}
+        let soon = std.sys.Clock.now() + 30_000_000_000
+        // No table to write to stands in for a locked file or a full disk.
+        let _ = sql"ALTER TABLE usage_event RENAME TO gone".exec()?
+        assert !api.save_found(queue, wanted, mut held, soon)
+        assert held.batch.is_some() && store.cursors()?.is_empty()
+        let _ = sql"ALTER TABLE gone RENAME TO usage_event".exec()?
+        // Not at once: a try can wait for a lock while a window waits for its answer.
+        assert !api.save_found(queue, wanted, mut held, soon)
+        held.again_at = 0
+        assert api.save_found(queue, wanted, mut held, soon)
+        assert held.batch.is_none() && store.cursors()?[0].offset == 20
+        assert sql"SELECT count(*) FROM usage_event".scalar<i64>()? == 2
+    }
+}

@@ -1,0 +1,178 @@
+"""A made-up home folder with made-up agents, and a server of its own to read it.
+
+Used by check-live.py and check-faults.py. Nothing here touches your own agents, settings or
+Keychain: HOME, PATH and the data folder all point into a temporary folder, and `codex`, `claude`
+and `agy` are small scripts that answer like the real ones.
+"""
+import datetime, json, pathlib, signal, socket, sqlite3, subprocess, sys, time, urllib.error, urllib.request
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+BINARY = str(pathlib.Path(sys.argv[1]).resolve())
+NOW = int(time.time())
+failures = []
+
+
+def check(name, got, want):
+    ok = got == want
+    print(("ok    " if ok else "FAIL  ") + name + ("" if ok else f"\n      got  {got!r}\n      want {want!r}"))
+    if not ok:
+        failures.append(name)
+
+
+def result():
+    print(f"\n{len(failures)} failed" if failures else "\nall passed")
+    return 1 if failures else 0
+
+
+def iso(t):
+    return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+def claude_line(rid, t, fresh=10, write=20, out=5, read=100, cwd="/Users/ada/work/storefront", model="claude-opus-5-6"):
+    return json.dumps({"type": "assistant", "timestamp": iso(t), "sessionId": "s1", "cwd": cwd, "requestId": rid, "message": {
+        "id": "msg_" + rid, "model": model, "role": "assistant", "content": [{"type": "text", "text": "SECRET PROMPT TEXT"}],
+        "usage": {"input_tokens": fresh, "cache_creation_input_tokens": write, "output_tokens": out, "cache_read_input_tokens": read}}}) + "\n"
+
+
+def codex_lines(t):
+    yield json.dumps({"timestamp": iso(t), "type": "session_meta", "payload": {"id": "t1", "cwd": "/Users/ada/work/mobile-app"}}) + "\n"
+    yield json.dumps({"timestamp": iso(t), "type": "token_usage_record", "payload": {"thread_id": "t1", "response_id": "r1", "model": "gpt-6",
+        "usage": {"input_tokens": 1000, "cached_input_tokens": 900, "cache_write_input_tokens": 0, "output_tokens": 50, "reasoning_output_tokens": 30}}}) + "\n"
+
+
+def old_codex_lines(thread, t, replies):
+    """The form before `token_usage_record`: the last reply and the total so far, each told twice."""
+    yield json.dumps({"timestamp": iso(t), "type": "session_meta", "payload": {"id": thread, "cwd": "/Users/ada/work/attic"}}) + "\n"
+    yield json.dumps({"timestamp": iso(t), "type": "turn_context", "payload": {"cwd": "/Users/ada/work/attic", "model": "gpt-5"}}) + "\n"
+    total = [0, 0, 0]
+    for i, r in enumerate(replies):
+        total = [a + b for a, b in zip(total, r)]
+        use = lambda n: {"input_tokens": n[0], "cached_input_tokens": n[1], "output_tokens": n[2], "total_tokens": n[0] + n[2]}
+        line = json.dumps({"timestamp": iso(t + i), "type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": use(total), "last_token_usage": use(r)}}}) + "\n"
+        yield line + line
+
+
+FAKE_CODEX = f"""#!/bin/sh
+while read -r line; do case "$line" in *rateLimits/read*) echo '{json.dumps({"id": 2, "result": {"rateLimits": {
+    "limitId": "codex", "planType": "plus",
+    "primary": {"usedPercent": 82, "windowDurationMins": 300, "resetsAt": NOW + 9600},
+    "secondary": {"usedPercent": 27, "windowDurationMins": 10080, "resetsAt": NOW + 400000}}}})}' ;; esac; done
+"""
+
+
+# Claude Code answers with 41% and 63%. It notes how it was started, and `claude.out` breaks it.
+FAKE_CLAUDE = f"""#!/bin/sh
+echo "$PWD|$CLAUDE_CODE_PLUGIN_CACHE_DIR|$LEAK|$*" >> "$HOME/claude.log"
+while read -r line; do case "$line" in *get_usage*)
+  if [ -e "$HOME/claude.out" ]; then echo '{json.dumps({"type": "control_response", "response": {"subtype": "success", "request_id": "2", "response": {"rate_limits": None}}})}'
+  else echo '{json.dumps({"type": "control_response", "response": {"subtype": "success", "request_id": "2", "response": {"subscription_type": "pro", "rate_limits": {
+    "five_hour": {"utilization": 41, "resets_at": iso(NOW + 9600)}, "seven_day": {"utilization": 63, "resets_at": iso(NOW + 400000)}}}}})}'; fi ;; esac; done
+"""
+
+FAKE_AGY = f"""#!/bin/sh
+echo "$*" >> "$HOME/agy.log"
+[ "$1" = --version ] && {{ echo 1.6.4; exit; }}
+sleep 1
+[ -e "$HOME/agy.out" ] && {{ echo 'Please sign in to view account usage.' >&2; exit 1; }}
+echo '{json.dumps({"status": "SUCCESS", "command": {"name": "usage", "data": {"groups": [{"name": "Gemini Models", "buckets": [
+    {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.4, "reset_time": iso(NOW + 400000)},
+    {"id": "gemini-5h", "window": "5h", "remaining_fraction": 1, "reset_time": "1970-01-01T00:00:00Z"}]}]}}})}'
+"""
+
+
+def num(field, n):
+    out = b""
+    for x in (field << 3, n):
+        while x > 127:
+            out += bytes([x & 127 | 128])
+            x >>= 7
+        out += bytes([x])
+    return out
+
+
+def msg(field, *parts):
+    """A protobuf field with a message or text in it."""
+    body = b"".join(p.encode() if isinstance(p, str) else p for p in parts)
+    head = num(field, len(body))
+    return bytes([head[0] | 2]) + head[1:] + body
+
+
+def counts(field, rid, fresh, out, read):
+    return msg(field, num(1, 1535), num(2, fresh), num(3, out), num(5, read), num(9, 1), msg(11, rid))
+
+
+def conversation(path, calls, wal=False):
+    """Antigravity's file for one conversation: each call is in both of its tables."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path)
+    db.execute("PRAGMA journal_mode=WAL")
+    db.execute("CREATE TABLE IF NOT EXISTS trajectory_metadata_blob (id TEXT PRIMARY KEY, data BLOB)")
+    db.execute("CREATE TABLE IF NOT EXISTS gen_metadata (idx INTEGER PRIMARY KEY, data BLOB)")
+    db.execute("CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, metadata BLOB, step_payload BLOB)")
+    db.execute("INSERT OR IGNORE INTO trajectory_metadata_blob VALUES ('main', ?)", (msg(1, msg(1, "file:///Users/ada/work/garden")),))
+    for rid, t, fresh, out, read in calls:
+        db.execute("INSERT INTO gen_metadata (data) VALUES (?)", (msg(1, msg(1, "SECRET PROMPT TEXT"), counts(4, rid, fresh, out, read), msg(19, "gemini-neon")),))
+        db.execute("INSERT INTO steps (metadata, step_payload) VALUES (?, 'SECRET PROMPT TEXT')", (msg(1, num(1, t)) + msg(4, "SECRET TOOL CALL ada@example.com") + counts(9, rid, fresh, out, read),))
+    db.commit()
+    if wal:
+        return db
+    db.close()
+
+
+class Server:
+    def __init__(self, home, port):
+        self.home, self.port = home, port
+        self.env = {"HOME": str(home), "PATH": f"{home}/bin:/usr/bin:/bin", "HEADROOM_PORT": str(port), "TZ": "UTC", "USER": "ada", "TMPDIR": str(home), "LEAK": "leaked"}
+        self.start()
+
+    def start(self):
+        self.proc = subprocess.Popen([BINARY, "serve"], env=self.env, stderr=subprocess.PIPE)
+        self.proc.stderr.readline()
+        self.client = (self.home / ".headroom/client-token").read_text()
+        self.ingest = (self.home / ".headroom/ingest-token").read_text()
+
+    def stop(self):
+        self.proc.send_signal(signal.SIGTERM)
+        return self.proc.wait(10)
+
+    def ask(self, method, path, body=None, token=None):
+        data = body if isinstance(body, bytes) or body is None else json.dumps(body).encode()
+        req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data, method=method,
+                                     headers={"Authorization": "Bearer " + (self.client if token is None else token), "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                raw = r.read()
+                return r.status, json.loads(raw) if raw else None
+        except urllib.error.HTTPError as e:
+            return e.code, None
+
+    def cli(self, *args, stdin=b""):
+        r = subprocess.run([BINARY, *args], env=self.env, input=stdin, capture_output=True, timeout=15)
+        return r.returncode, r.stdout.decode()
+
+    def totals(self, by="agent", every=False):
+        _, u = self.ask("GET", f"/v1/usage?from=0&to={NOW + 3600}&by={by}" if every else f"/v1/usage?from={NOW - 86400 * 30}&to={NOW + 3600}&by={by}&bucket=day")
+        return {g["key"]: tuple(g["sum"][k] for k in ("fresh", "cache_write", "output", "cache_read")) for g in u["groups"]}
+
+
+def until(what, seconds=12):
+    end = time.time() + seconds
+    while time.time() < end:
+        got = what()
+        if got:
+            return got
+        time.sleep(0.1)
+    return what()
+
+
+def install_agents(home):
+    (home / "bin").mkdir()
+    for name, text in (("codex", FAKE_CODEX), ("claude", FAKE_CLAUDE), ("agy", FAKE_AGY)):
+        (home / "bin" / name).write_text(text)
+        (home / "bin" / name).chmod(0o755)
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]

@@ -18,7 +18,7 @@ pub enum Found {
 }
 
 /// What the server wants collected. The server changes it when a source is switched.
-@derive(Eq) pub struct Wanted {
+pub struct Wanted {
     pub claude: bool = false
     pub codex: bool = false
     pub go: bool = false
@@ -32,6 +32,8 @@ pub enum Found {
     pub asking: bool = false
     /// The app asked the server to end.
     pub stop: bool = false
+    /// Something that was found can't be saved right now, and waits.
+    pub unsaved: bool = false
 }
 
 pub struct Places { pub home: str, pub path: str, pub dir: str = "", pub user: str = "", pub temp: str = "" }
@@ -621,13 +623,14 @@ pub fn history(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, known
     let cursors: Map<str, store.CursorRow> = Map.new()
     for c in known { cursors.insert(c.path.clone(), c.clone()) }
     let at: i64 = 0
-    let last = Wanted {}
+    let refreshes: u64 = 0
     let told: Map<str, str> = Map.new()
     let notes = AgyNotes { strange: Map.new(), sealed: 0, models: Map.new() }
     let damaged: Map<str, i64> = Map.new()
     while !out.is_closed() {
         let w = look(wanted)
-        if w != last { at = 0; last = w.clone(); told = Map.new() }
+        // Switching a source counts as a refresh too, and clears what was told about it.
+        if w.refreshes != refreshes { at = 0; refreshes = w.refreshes; told = Map.new() }
         if now_s() - at >= FILES_EVERY {
             at = now_s()
             let more = false

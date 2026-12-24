@@ -109,7 +109,7 @@ priv fn answer(route: u32, req: http.Request, tokens: Tokens, places: collect.Pl
             if bucket == "hour" && to - from > 40 * 86_400 { return http.Response.error_json(400, "range", "Hours go back 40 days at most") }
             http.Response.json(200, store.usage(from, to, by, bucket, z)?)
         }
-        R_SOURCES => http.Response.json(200, api.sources(places)?)
+        R_SOURCES => http.Response.json(200, api.sources(places, wanted)?)
         R_SOURCE => patch_source(req, places, wanted)?
         R_SETTINGS => http.Response.json(200, store.settings()?)
         R_PUT_SETTINGS => {
@@ -210,7 +210,7 @@ priv fn patch_source(req: http.Request, places: collect.Places, wanted: std.sync
     }
     api.want(wanted)?
     api.changed()
-    http.Response.json(200, api.sources(places)?)
+    http.Response.json(200, api.sources(places, wanted)?)
 }
 
 /// Copies the switches to the collector's side and asks it to look again.
@@ -228,8 +228,11 @@ pub fn want(wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>) needs { sql
     })
 }
 
-pub fn sources(places: collect.Places) -> Vec<hr.SourceInfo> needs { sql.Db, std.sys.Fs, std.sys.Process } fails { sql.Error } {
+priv const UNSAVED: str = "What was read can't be saved right now, and waits. Is the disk full?"
+
+pub fn sources(places: collect.Places, wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>) -> Vec<hr.SourceInfo> needs { sql.Db, std.sys.Fs, std.sys.Process } fails { sql.Error } {
     let out: Vec<hr.SourceInfo> = []
+    let unsaved = std.sync.Shared.with_mutex(wanted, { mut w => w.unsaved })
     for s in store.sources()? {
         let last: Option<i64> = if s.last_limits is .None { s.last_tokens } else { .Some(std.num.max(s.last_limits ?? 0, s.last_tokens ?? 0)) }
         out.push(hr.SourceInfo {
@@ -237,11 +240,39 @@ pub fn sources(places: collect.Places) -> Vec<hr.SourceInfo> needs { sql.Db, std
             last_seen: last, last_limits: s.last_limits, last_tokens: s.last_tokens
             // The limits come from the agent or its provider. Tokens are counted here, from the agent's files.
             limits: if s.last_limits is .None { "none" } else { "official" }, tokens: if s.last_tokens is .None { "none" } else { "local" }
-            error: "${s.error} ${s.token_error} ${odd_replies(s.odd)}".trim().clone(), first: s.first_tokens, left: s.files_left, sealed: s.sealed
+            error: "${s.error} ${s.token_error} ${odd_replies(s.odd)} ${if unsaved && s.enabled { UNSAVED } else { "" }}".trim().clone(), first: s.first_tokens, left: s.files_left, sealed: s.sealed
             has_key: s.id == "go" && secret.has_go_key()
         })
     }
     out
+}
+
+/// Something that was found and couldn't be saved, with when to try again.
+pub struct Held { pub batch: Option<collect.Found> = .None, pub again_at: u64 = 0 }
+
+/// The wait after a failure. Each try may itself wait for a lock, on the thread that also answers
+/// the window.
+priv const AGAIN: u64 = 2_000_000_000
+
+/// Saves what the collector found, in the order it was found, until `until` on the steady clock.
+/// What can't be saved is held and tried again before anything newer. The newer batch of a file
+/// carries a later reading position, and saving that first would lose the replies in between.
+pub fn save_found(found: std.sync.Channel<collect.Found>, wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>, mut held: Held, until: u64) -> bool needs { sql.Db, std.sys.Clock, std.sys.Stdio } {
+    let news = false
+    if held.batch.is_some() && std.sys.Clock.now() < held.again_at { return false }
+    while std.sys.Clock.now() < until {
+        if held.batch is .None { held.batch = .Some(found.try_recv() catch { _ => return news }) }
+        if held.batch is .Some(batch) {
+            if batch is .Asked { std.sync.Shared.with_mutex(wanted, { mut w => w.asking = false }) }
+            if api.absorb(batch) catch { e => {
+                if held.again_at == 0 { std.sys.Stdio.eprintln("headroom: a batch couldn't be saved and will be tried again: $e") }
+                held.again_at = std.sys.Clock.now() + AGAIN
+                return news
+            } } { news = true }
+        }
+        held = Held {}
+    }
+    news
 }
 
 /// Takes in what the collector found. Each batch and its reading position are saved together, so
