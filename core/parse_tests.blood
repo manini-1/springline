@@ -1,5 +1,8 @@
 namespace hr
 
+/// A reader that found no reply where there is one. Failing here fails the test.
+@derive(Show) struct NoReply {}
+
 test "Claude's status line gives two limits and the project's folder name" {
     let s = hr.parse_claude_status(r#"{"session_id":"s1","workspace":{"project_dir":"/Users/ada/work/storefront"},"rate_limits":{"five_hour":{"used_percentage":5,"resets_at":1798100000},"seven_day":{"used_percentage":87.5,"resets_at":1798500000}}}"#, 100)?
     assert s.project == "storefront" && s.session == "s1" && s.readings.len() == 2
@@ -55,14 +58,14 @@ test "Codex's cached tokens leave the fresh count" {
     // The session file of the same reply gives the same id, so it is stored once.
     let f = hr.CodexFile {}
     let _ = f.line(r#"{"type":"session_meta","payload":{"cwd":"/w/billing-api"}}"#)?
-    let same = f.line(r#"{"type":"token_usage_record","timestamp":"2026-12-24T05:00:00Z","payload":{"thread_id":"t","model":"gpt","usage":{"input_tokens":1000,"cached_input_tokens":600,"output_tokens":50}}}"#)? ?? return
+    let same = f.line(r#"{"type":"token_usage_record","timestamp":"2026-12-24T05:00:00Z","payload":{"thread_id":"t","model":"gpt","usage":{"input_tokens":1000,"cached_input_tokens":600,"output_tokens":50}}}"#)? ?? fail NoReply {}
     assert same.id == u.id && same.project == "billing-api"
 }
 
 test "a Claude reply keeps its request id from telemetry and from the session file" {
     let l = hr.parse_logs(r#"{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"attributes":[{"key":"event.name","value":{"stringValue":"user_prompt"}}]},{"attributes":[{"key":"event.name","value":{"stringValue":"api_request"}},{"key":"input_tokens","value":{"intValue":2}},{"key":"output_tokens","value":{"intValue":4}},{"key":"cache_creation_tokens","value":{"intValue":64000}},{"key":"request_id","value":{"stringValue":"req_1"}},{"key":"event.timestamp","value":{"stringValue":"2026-12-24T05:10:00.500Z"}}]}]}]}]}"#)?
     assert l.usages.len() == 1 && l.ignored == 1
-    let u = hr.parse_claude_line(r#"{"type":"assistant","requestId":"req_1","timestamp":"2026-12-24T05:10:00Z","cwd":"/w/app","message":{"model":"claude","content":[{"type":"text","text":"hi"}],"usage":{"input_tokens":2,"cache_creation_input_tokens":64000,"cache_read_input_tokens":0,"output_tokens":4}}}"#)? ?? return
+    let u = hr.parse_claude_line(r#"{"type":"assistant","requestId":"req_1","timestamp":"2026-12-24T05:10:00Z","cwd":"/w/app","message":{"model":"claude","content":[{"type":"text","text":"hi"}],"usage":{"input_tokens":2,"cache_creation_input_tokens":64000,"cache_read_input_tokens":0,"output_tokens":4}}}"#)? ?? fail NoReply {}
     assert u.id == l.usages[0].id && u.cache_write == 64000 && u.project == "app"
     assert hr.parse_claude_line(r#"{"type":"user","message":{"content":"hello"}}"#)? is .None
 }
@@ -91,15 +94,15 @@ test "Codex's older files count each reply once, also across forks and a pause" 
     let f = hr.CodexFile {}
     let _ = f.line(r#"{"type":"session_meta","payload":{"id":"t1","cwd":"/w/shop"}}"#)?
     let _ = f.line(r#"{"type":"turn_context","payload":{"cwd":"/w/shop","model":"gpt-5"}}"#)?
-    let a = f.line(count_line("2026-03-18T20:20:44Z", (1000, 600, 50), (1000, 600, 50)))? ?? return
+    let a = f.line(count_line("2026-03-18T20:20:44Z", (1000, 600, 50), (1000, 600, 50)))? ?? fail NoReply {}
     assert a.fresh == 400 && a.cache_read == 600 && a.output == 50 && a.model == "gpt-5" && a.project == "shop" && a.session == "t1"
     let again = hr.CodexFile.resume(f.note())
     assert again.line(count_line("2026-03-18T20:20:45Z", (1000, 600, 50), (1000, 600, 50)))? is .None
-    let b = again.line(count_line("2026-03-18T20:22:00Z", (1000, 600, 50), (2000, 1200, 100)))? ?? return
+    let b = again.line(count_line("2026-03-18T20:22:00Z", (1000, 600, 50), (2000, 1200, 100)))? ?? fail NoReply {}
     assert b.id != a.id
     let fork = hr.CodexFile {}
     let _ = fork.line(r#"{"type":"session_meta","payload":{"id":"t2","cwd":"/w/shop"}}"#)?
-    let copy = fork.line(count_line("2026-03-19T08:00:00Z", (1000, 600, 50), (1000, 600, 50)))? ?? return
+    let copy = fork.line(count_line("2026-03-19T08:00:00Z", (1000, 600, 50), (1000, 600, 50)))? ?? fail NoReply {}
     assert copy.id == a.id
 }
 

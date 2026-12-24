@@ -33,6 +33,8 @@ test "the forecast never leaves the window" (seed: u64, mut random: std.Tape) {
     let used = (random.pick(1000) + 1).to_f64() / 10.0
     let into = random.pick(18_000).to_i64()
     let f = hr.forecast(used, .Some(NOON + 18_000), .Some(300), NOON + into)
-    if f.dry_at is .Some(d) { assert d < NOON + 18_000 && d >= NOON }
-    if used < 95.0 && f.state == .Low { assert f.dry_at.is_some() }
+    let dry = f.dry_at ?? NOON
+    assert dry >= NOON && dry < NOON + 18_000
+    // Below 95% used, only a limit that runs out early is low.
+    assert f.state != .Low || used >= 95.0 || f.dry_at.is_some()
 }
