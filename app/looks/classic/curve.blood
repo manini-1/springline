@@ -19,21 +19,6 @@ priv fn axis_word(mut v: ui.View<Msg>, pal: Palette, text: str, x: f32, y: f32, 
     let _ = v.paint_text(text, ui.PaintText { at: ui.Rect.new(x, y, w, 18.0), color: pal.mute, font })
 }
 
-/// What was used so far, as moments with their percentage. The history holds one point per change, so
-/// a flat stretch needs its end too. A long history is thinned out.
-priv fn used_so_far(limit: headroom.NowLimit, start: i64, now: i64) -> Vec<(i64, f64)> {
-    let line: Vec<(i64, f64)> = [(start, 0.0)]
-    let skip = limit.points.len() / 55 + 1
-    for i in 0..limit.points.len() {
-        let point = limit.points[i]
-        if (i % skip == 0 || i + 1 == limit.points.len()) && point.at >= start {
-            line.push((point.at, point.used))
-        }
-    }
-    line.push((now, limit.used))
-    line
-}
-
 /// The wash under the curve, from one point to the next.
 priv fn curve_wash(mut c: ui.canvas.Ctx, axes: Axes, line: Vec<(i64, f64)>, wash: ui.Color) {
     for i in 1..line.len() {
@@ -50,26 +35,9 @@ priv fn curve_wash(mut c: ui.canvas.Ctx, axes: Axes, line: Vec<(i64, f64)>, wash
     }
 }
 
-/// Where today's pace leads: up to the limit, or to the reset if it comes first.
-priv fn pace_end(limit: headroom.NowLimit, axes: Axes) -> Option<ui.canvas.Pt> {
-    if !(limit.state is .Low | .Fine) { return .None }
-    match (limit.dry_at, limit.at_reset) {
-        (.Some(dry_at), _) => .Some(axes.pt(dry_at, 100.0))
-        (.None, .Some(at_reset)) => .Some(axes.pt(axes.b, at_reset))
-        _ => .None
-    }
-}
-
 priv const CURVE_H: f32 = 190.0
 /// Between the curve and the words under it.
 priv const CURVE_GAP: f32 = 8.0
-
-/// When a limit's window begins and ends, if that is known. Without it there is no curve.
-priv fn window_of(limit: headroom.NowLimit) -> Option<(i64, i64)> {
-    let start = limit.starts_at ?? return .None
-    let end = limit.resets_at ?? return .None
-    if end > start { .Some((start, end)) } else { .None }
-}
 
 /// The room that `limit_curve` takes, with the gap after it.
 priv fn curve_height(limit: headroom.NowLimit) -> f32 {
@@ -109,8 +77,8 @@ priv fn limit_curve(mut v: ui.View<Msg>, s: State, pal: Palette, limit: headroom
             for i in 1..line.len() {
                 c.line(axes.pt(line[i - 1].0, line[i - 1].1), axes.pt(line[i].0, line[i].1), solid)
             }
-            if pace_end(limit, axes) is .Some(end) {
-                c.line(axes.pt(s.at, limit.used), end, ui.canvas.StrokeStyle {
+            if pace_end(limit) is .Some((at, used)) {
+                c.line(axes.pt(s.at, limit.used), axes.pt(at, used), ui.canvas.StrokeStyle {
                     width: 2.0, ink, dash_period: 7.0, dash_duty: 0.57, caps: ui.CAP_DASH | ui.CAP_ROUND
                 })
             }

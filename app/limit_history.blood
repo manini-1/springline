@@ -1,0 +1,35 @@
+/// What a limit's history says, for the looks to draw: a moment always comes with the percentage used by then.
+namespace headroom.app
+
+/// When a limit's window begins and ends, if that is known. Without it there is no curve.
+priv fn window_of(limit: headroom.NowLimit) -> Option<(i64, i64)> {
+    let start = limit.starts_at ?? return .None
+    let end = limit.resets_at ?? return .None
+    if end > start { .Some((start, end)) } else { .None }
+}
+
+/// What was used so far, as moments with their percentage. The history holds one point per change, so
+/// a flat stretch needs its end too. A long history is thinned out.
+priv fn used_so_far(limit: headroom.NowLimit, start: i64, now: i64) -> Vec<(i64, f64)> {
+    let line: Vec<(i64, f64)> = [(start, 0.0)]
+    let skip = limit.points.len() / 55 + 1
+    for i in 0..limit.points.len() {
+        let point = limit.points[i]
+        if (i % skip == 0 || i + 1 == limit.points.len()) && point.at >= start {
+            line.push((point.at, point.used))
+        }
+    }
+    line.push((now, limit.used))
+    line
+}
+
+/// Where today's pace leads: to the moment when nothing is left, or to the reset if that comes first.
+priv fn pace_end(limit: headroom.NowLimit) -> Option<(i64, f64)> {
+    if !(limit.state is .Low | .Fine) { return .None }
+    let (_, end) = window_of(limit) ?? return .None
+    match (limit.dry_at, limit.at_reset) {
+        (.Some(dry_at), _) => .Some((dry_at, 100.0))
+        (.None, .Some(at_reset)) => .Some((end, at_reset))
+        _ => .None
+    }
+}
