@@ -7,7 +7,7 @@ pub const DAY: i64 = 24 * HOUR
 
 /// The Mac's UTC offsets around now, so that text and day totals can be worked out without asking
 /// the clock again. Each span starts at `from` and holds until the next one.
-pub struct Zone { priv spans: Vec<Span> = [] }
+@derive(Eq) pub struct Zone { priv spans: Vec<Span> = [] }
 
 @derive(Copy, Eq, Show)
 priv struct Span { pub from: i64, pub offset: i64 }

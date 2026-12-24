@@ -9,6 +9,15 @@ pub fn State.say(mut s: State, text: str) {
     s.toast = .Some(Toast { text: text.clone(), until: s.at + TOAST_FOR })
 }
 
+/// Takes over the time and the time zone. A new day, or the same one elsewhere, moves the days on screen.
+pub fn State.move_to(mut s: State, at: i64, zone: headroom.Zone) {
+    let same = zone == s.zone && zone.day(at) == s.zone.day(s.at)
+    s.at = at
+    if same { return }
+    s.zone = zone.clone()
+    if s.screen is .Tokens { s.want_usage() }
+}
+
 priv fn State.want_usage(mut s: State) {
     s.hover = .None
     s.asks.push(.Usage { range: s.range, by: s.by })
@@ -64,6 +73,8 @@ pub fn State.hear(mut s: State, move news: News) {
             if range != s.range || by != s.by { return }
             let top = (move usage).top(CHART_COLOURS, s.cache)
             s.paint(top)
+            // Another period may not have the group that was picked out, and nothing else would stand out.
+            if s.picked is .Some(key) && !top.groups.any({ g => g.key == key }) { s.picked = .None }
             s.usage = .Some(move top)
         }
         .Sources { sources } => {

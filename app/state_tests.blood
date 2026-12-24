@@ -341,3 +341,32 @@ test "a tooltip waits anew on each row, and not at all beside them" {
     s.follow_pointer()
     assert !s.awaits_rest()
 }
+
+test "a new day or another time zone moves the days on screen" {
+    let utc = headroom.Zone.fixed(0)
+    let s = State { at: 86_000, zone: utc.clone(), screen: .Tokens }
+    s.move_to(86_390, utc.clone())
+    assert s.asks.is_empty()
+    s.move_to(86_410, utc.clone())
+    assert s.asks.len() == 1
+    assert s.asks[0] is .Usage { .. }
+    s.move_to(86_420, headroom.Zone.fixed(3_600))
+    assert s.asks.len() == 2
+    // The other screens show no days. Tokens asks anyway when someone goes there.
+    s.screen = .Limits
+    s.move_to(200_000, utc)
+    assert (s.asks.len(), s.at) == (2, 200_000)
+}
+
+test "a group that was picked out is let go when the new period doesn't have it" {
+    let usage = headroom.UsageReply {
+        from: 0, to: 1, by: .Agent, bucket: .Day, buckets: [0], groups: [headroom.UsageGroup { key: "codex" }]
+        cells: [[headroom.Tokens {}]]
+    }
+    let s = State { picked: .Some("codex") }
+    s.hear(.Usage { range: s.range, by: s.by, usage: usage.clone() })
+    assert s.picked == .Some("codex")
+    s.picked = .Some("claude")
+    s.hear(.Usage { range: s.range, by: s.by, usage: usage.clone() })
+    assert s.picked == .None
+}
