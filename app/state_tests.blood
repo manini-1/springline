@@ -95,3 +95,13 @@ test "Refresh asks once until the server says it's done" {
     told(mut s, .Refresh)
     assert s.asks.len() == 2
 }
+
+test "All asks for everything, and an answer for some days is dropped" {
+    let s = State { screen: .Tokens }
+    told(mut s, .Days { days: 0 })
+    assert s.asks.len() == 1 && s.asks[0] is .Usage { days: 0, .. }
+    s.hear(.Usage { days: 30, by: "agent", usage: hr.UsageReply { from: 0, to: 1, by: "agent", bucket: "day" } })
+    assert s.usage is .None
+    s.hear(.Usage { days: 0, by: "agent", usage: hr.UsageReply { from: 0, to: 1, by: "agent", bucket: "week" } })
+    assert s.usage is .Some(_)
+}

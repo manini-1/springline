@@ -93,6 +93,7 @@ pub struct State {
     /// The opened limit. `auto` until a person picks one, so that the tightest opens by itself.
     pub open: str = "auto"
 
+    /// How many days the Tokens screen shows. 0 is all of them.
     pub days: i64 = 7
     pub by: str = "agent"
     pub cache: bool = false

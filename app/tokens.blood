@@ -95,14 +95,14 @@ priv fn bars(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.Usag
 }
 
 priv fn tip(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.UsageReply, b: u64, mid: f32, w: f32) {
-    let wide: f32 = 196.0
+    let wide: f32 = if u.bucket == "week" { 224.0 } else { 196.0 }
     let x = if mid + 30.0 + wide > w { mid - wide - 14.0 } else { mid + 18.0 }
     v.row("tip", ui.Box { pad: ui.Insets { left: std.num.max(x, 0.0), top: 22.0, right: 0.0, bottom: 0.0 } }) { mut v =>
         let st = v.style(l.shadow(ui.Style { bg: .Some(l.raise), radius: 10.0, border_w: 1.0, border: .Some(l.line) }, 8.0, 30.0, 0.16, 0.6))
         v.col("box", ui.Box { style: st, w: .Fixed(wide), pad: ui.Insets.xy(12.0, 9.0) }) { mut v =>
             v.row("sum", ui.Box { gap: 6.0 }) { mut v =>
                 parts.text(mut v, "n", hr.num_text(bucket_total(u, b, s.cache)), 13.0, look.SEMIBOLD, l.ink)
-                parts.text(mut v, "d", hr.bucket_text(s.zone, u.buckets[b], u.bucket, 7), 13.0, look.SANS, l.mute)
+                parts.text(mut v, "d", hr.span_text(s.zone, u.buckets[b], u.bucket, 7), 13.0, look.SANS, l.mute)
             }
             for g in 0..u.groups.len() {
                 let q = u.cells[g][b].total(s.cache)
@@ -135,7 +135,7 @@ priv fn as_table(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.
     let col = std.num.min((w - 110.0) / (ix.len() + 1).to_f32(), 130.0)
     let head = w - col * (ix.len() + 1).to_f32()
     v.row("h", ui.Box { h: .Fixed(38.0), align: .Center }) { mut v =>
-        v.row("k", ui.Box { w: .Fixed(head), pad: ui.Insets.xy(10.0, 0.0) }) { mut v => parts.text(mut v, "t", if u.bucket == "hour" { "Hour" } else { "Day" }, 13.0, look.MEDIUM, l.mute) }
+        v.row("k", ui.Box { w: .Fixed(head), pad: ui.Insets.xy(10.0, 0.0) }) { mut v => parts.text(mut v, "t", match u.bucket { "hour" => "Hour", "week" => "Week", "month" => "Month", _ => "Day" }, 13.0, look.MEDIUM, l.mute) }
         for g in ix { v.row_ix(g, ui.Box { w: .Fixed(col) }) { mut v => parts.right(mut v, "t", tokens.name(s.by, u.groups[g].key), col - 10.0, 13.0, look.MEDIUM, l.mute) } }
         parts.right(mut v, "sum", "Total", col - 10.0, 13.0, look.MEDIUM, l.mute)
     }
@@ -143,7 +143,7 @@ priv fn as_table(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.
         v.col_at("b", b, ui.Box {}) { mut v =>
             parts.rule(mut v, l, "l")
             v.row("r", ui.Box { h: .Fixed(39.0), align: .Center }) { mut v =>
-                v.row("k", ui.Box { w: .Fixed(head), pad: ui.Insets.xy(10.0, 0.0) }) { mut v => parts.text(mut v, "t", hr.bucket_text(s.zone, u.buckets[b], u.bucket, u.buckets.len()), 14.0, look.MEDIUM, l.ink) }
+                v.row("k", ui.Box { w: .Fixed(head), pad: ui.Insets.xy(10.0, 0.0) }) { mut v => parts.text(mut v, "t", if u.bucket == "week" { hr.full_date_text(s.zone, u.buckets[b]) } else { hr.span_text(s.zone, u.buckets[b], u.bucket, u.buckets.len()) }, 14.0, look.MEDIUM, l.ink) }
                 for g in ix { v.row_ix(g, ui.Box { w: .Fixed(col) }) { mut v => parts.right(mut v, "t", hr.num_text(u.cells[g][b].total(s.cache)), col - 10.0, 14.0, look.TAB, l.ink) } }
                 parts.right(mut v, "sum", hr.num_text(bucket_total(u, b, s.cache)), col - 10.0, 14.0, look.TAB, l.ink)
             }
@@ -193,8 +193,35 @@ priv fn totals(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.Us
     parts.card_end(mut v, move g)
 }
 
+/// How far back the numbers go, and whether older ones are still being read.
+priv fn past(s: state.State, u: hr.UsageReply) -> str {
+    let out: Vec<str> = []
+    let left: i64 = 0
+    for x in s.sources { if x.enabled { left += x.left } }
+    if left > 0 { out.push("Still reading older files, so these numbers will grow.") }
+    if s.days == 0 {
+        let from: Vec<str> = []
+        for id in state.ORDER {
+            let x = s.source(id) ?? continue
+            if x.first is .Some(at) { from.push("${tokens.name("agent", id)} from ${hr.full_date_text(s.zone, at)}") }
+        }
+        out.push("As far back as the files on this Mac go: ${std.text.join(from, ", ")}.")
+    }
+    std.text.join(out, " ")
+}
+
+priv fn groups(mut v: ui.View<state.Msg>, s: state.State, l: look.Look) {
+    parts.segments(mut v, l, "by", [
+        parts.Seg { label: "Agent", on: s.by == "agent", msg: .By { by: "agent" } }
+        parts.Seg { label: "Model", on: s.by == "model", msg: .By { by: "model" } }
+        parts.Seg { label: "Project", on: s.by == "project", msg: .By { by: "project" } }
+    ])
+}
+
 pub fn draw(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, r: frame.Room) {
     limits.banner(mut v, s, l)
+    // In a narrow window the two rows of choices don't fit beside each other.
+    let tight = r.w < 640.0
     v.row("head", ui.Box { gap: 8.0, align: .Center }) { mut v =>
         parts.text(mut v, "title", "Tokens", r.title, look.SERIF, l.ink)
         v.space()
@@ -202,12 +229,13 @@ pub fn draw(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, r: frame.Ro
             parts.Seg { label: "Today", on: s.days == 1, msg: .Days { days: 1 } }
             parts.Seg { label: "7 days", on: s.days == 7, msg: .Days { days: 7 } }
             parts.Seg { label: "30 days", on: s.days == 30, msg: .Days { days: 30 } }
+            parts.Seg { label: "All", on: s.days == 0, msg: .Days { days: 0 } }
         ])
-        parts.segments(mut v, l, "by", [
-            parts.Seg { label: "Agent", on: s.by == "agent", msg: .By { by: "agent" } }
-            parts.Seg { label: "Model", on: s.by == "model", msg: .By { by: "model" } }
-            parts.Seg { label: "Project", on: s.by == "project", msg: .By { by: "project" } }
-        ])
+        if !tight { groups(mut v, s, l) }
+    }
+    if tight {
+        v.spacer("s7", .Fill, .Fixed(8.0))
+        v.row("head2", ui.Box {}) { mut v => v.space(); groups(mut v, s, l) }
     }
     v.spacer("s1", .Fill, .Fixed(16.0))
     let .Some(u) = s.usage else { parts.para(mut v, "wait", "Counting.", 14.0, look.SANS, l.mute); return }
@@ -224,6 +252,11 @@ pub fn draw(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, r: frame.Ro
         figure(mut v, l, "a", true, hr.num_text(all), if s.cache { "tokens, cache reads included" } else { "new tokens" })
         figure(mut v, l, "b", false, hr.num_text(sum.output), "written by models")
         figure(mut v, l, "c", false, "${if input > 0 { (sum.cache_read * 100 + input / 2) / input } else { 0 }}%", "of input read from cache")
+    }
+    let since = past(s, u)
+    if since != "" {
+        v.spacer("s6", .Fill, .Fixed(10.0))
+        parts.para(mut v, "since", since, 13.0, look.SANS, l.mute)
     }
     v.spacer("s2", .Fill, .Fixed(16.0))
     let g = parts.card(mut v, l, "chart", ui.Insets { left: 16.0, top: 16.0, right: 16.0, bottom: 12.0 })

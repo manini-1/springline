@@ -52,21 +52,26 @@ const names = {
   agent: ['claude', 'codex', 'go', 'agy'], model: ['Claude Opus', 'GPT', 'Open models', 'Gemini', 'Claude Sonnet'], project: ['storefront', 'mobile-app', 'billing-api', 'scripts'],
 }[ask.by]
 const none = () => ({ fresh: 0, cache_write: 0, output: 0, cache_read: 0 })
-const n = ask.days === 1 ? 15 : ask.days
+const n = ask.days === 1 ? 15 : ask.days || 54
 const cells = names.map(() => Array.from({ length: n }, none)), sums = names.map(none)
-for (const r of recs) {
+if (ask.days === 0) for (let k = 0; k < n; k++) names.forEach((_, a) => {
+  if (k < [26, 7, 0, 23][a]) return
+  const sz = (0.3 + rnd()) * [30, 24, 12, 8][a]
+  for (const [f, q] of [['fresh', 62e3], ['output', 31e3], ['cache_write', 88e3], ['cache_read', 1.35e6]]) { cells[a][k][f] += sz * q; sums[a][f] += sz * q }
+})
+else for (const r of recs) {
   const k = ask.days === 1 ? (r.d === 0 ? r.h : -1) : n - 1 - r.d
   if (k < 0 || k >= n) continue
   for (const f in r.sum) { cells[r[ask.by]][k][f] += r.sum[f]; sums[r[ask.by]][f] += r.sum[f] }
 }
 for (const t of [...cells.flat(), ...sums]) for (const f in t) t[f] = Math.round(t[f])
-const buckets = Array.from({ length: n }, (_, i) => ask.days === 1 ? at(23, i) : at(23 - (n - 1 - i)))
+const buckets = Array.from({ length: n }, (_, i) => ask.days === 1 ? at(23, i) : ask.days === 0 ? at(21 - 7 * (n - 1 - i)) : at(23 - (n - 1 - i)))
 
-const source = (id, name, ago, limits = 'official', tokens = 'local') => ({ id, name, enabled: true, found: true, last_seen: NOW - ago, last_limits: null, last_tokens: null, limits, tokens, error: '', has_key: false })
+const source = (id, name, ago, limits = 'official', tokens = 'local') => ({ id, name, enabled: true, found: true, last_seen: NOW - ago, last_limits: null, last_tokens: null, limits, tokens, error: '', first: at(16, 9, 0, { claude: 5, codex: 1, go: -1, agy: 4 }[id]), left: ask.reading ? 412 : 0, sealed: id === 'agy' ? 26 : 0, has_key: false })
 console.log(JSON.stringify({
   at: NOW, offset: -date(23).getTimezoneOffset() * 60, settings: { alert_dry: true, alert_near: true, alert_back: true, level: 80, tray: 'tight', appearance: 'auto', setup: !ask.first },
   sources: [source('claude', 'Claude', 240), source('codex', 'Codex', 40), source('go', 'OpenCode Go', 120), source('agy', 'Antigravity', 540, 'none')],
   now: { at: NOW, setup: !ask.first, asking: !!ask.asking, plans }, open: 'auto',
-  usage: { from: buckets[0], to: NOW, by: ask.by, bucket: ask.days === 1 ? 'hour' : 'day', buckets, groups: names.map((key, i) => ({ key, sum: sums[i] })), cells },
-  ...Object.fromEntries(Object.entries(ask).filter(([k]) => !['first', 'out', 'asking'].includes(k))),
+  usage: { from: buckets[0], to: NOW, by: ask.by, bucket: ask.days === 1 ? 'hour' : ask.days === 0 ? 'week' : 'day', buckets, groups: names.map((key, i) => ({ key, sum: sums[i] })), cells },
+  ...Object.fromEntries(Object.entries(ask).filter(([k]) => !['first', 'out', 'asking', 'reading'].includes(k))),
 }))

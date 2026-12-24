@@ -59,8 +59,9 @@ priv fn done(s: client.Site, news: std.sync.Channel<state.News>, gate: std.sync.
         .Usage { days, by } => {
             let now = std.time.wall_ns() / 1_000_000_000
             let z = clock.zone(now)
-            let from = z.day_start(z.day(now) - (days - 1))
-            let text = client.call(s, t, .Get, "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=${if days == 1 { "hour" } else { "day" }}", .None, 10_000)?
+            // 0 is everything there is, and the server picks how wide the columns are.
+            let from = if days == 0 { 0 } else { z.day_start(z.day(now) - (days - 1)) }
+            let text = client.call(s, t, .Get, "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=${match days { 0 => "auto", 1 => "hour", _ => "day" }}", .None, 10_000)?
             tell(news, .Usage { days, by: by.clone(), usage: std.json.decode<hr.UsageReply>(text)? })
         }
         .Sources => tell(news, .Sources { sources: std.json.decode<Vec<hr.SourceInfo>>(client.call(s, t, .Get, "/v1/sources", .None, 5_000)?)? })

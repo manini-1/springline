@@ -15,9 +15,13 @@ tokens {"screen":"tokens"}
 tokens-30 {"screen":"tokens","days":30,"by":"model"}
 tokens-today {"screen":"tokens","days":1,"by":"project"}
 tokens-table {"screen":"tokens","table":true}
+tokens-all {"screen":"tokens","days":0}
+tokens-all-table {"screen":"tokens","days":0,"table":true,"reading":true}
+tokens-all-tip {"screen":"tokens","days":0,"hover":40}
 tokens-tip {"screen":"tokens","hover":5}
 sources {"screen":"sources","expand":"claude"}
 sources-agy {"screen":"sources","expand":"agy"}
+sources-reading {"screen":"sources","expand":"agy","reading":true}
 settings {"screen":"settings"} 1060 1180
 first {"first":true}
 down {"down":true}
@@ -28,6 +32,7 @@ tokens-dark {"dark":true,"screen":"tokens"}
 settings-dark {"dark":true,"screen":"settings","tray_menu":true} 1060 1180
 narrow {} 800 740
 narrow-tokens {"screen":"tokens"} 800 740
+narrow-all {"screen":"tokens","days":0} 800 740
 pop {"pop":true} 340 378
 pop-dark {"pop":true,"dark":true} 340 378'
 while read -r name pose w h; do
