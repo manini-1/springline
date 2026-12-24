@@ -180,7 +180,39 @@ def walk(log):
     check("and so is a switch", sent('"alert_back":false'), log.read_text()[-400:])
 
     drive("menu Refresh Limits")
+    busy = drive("item-menu")
     check("Refresh asks once", asked("POST /v1/refresh"), log.read_text()[-400:])
+    check("the item's own menu can't refresh meanwhile", "(Refresh Limits)" in busy, busy)
+    check("and can again after it", until(lambda: "  Refresh Limits" in drive("item-menu")), drive("item-menu"))
+
+
+def quits_while_starting(env):
+    """Quit right after the start, when the app is still starting a server of its own."""
+    for wait in (60, 150):
+        port = free_port()
+        with tempfile.TemporaryDirectory(prefix="headroom-quit-") as d:
+            subprocess.run(["scripts/drive.sh", "open", d, str(port)], cwd=ROOT, env=env, capture_output=True)
+            pid = int((ROOT / "build/parts/app.pid").read_text())
+            (ROOT / "build/parts/drive").write_text(f"quit {wait}\n")
+            ended = until(lambda: not runs(pid))
+            check(f"Quit {wait} ms after the start ends the app", ended)
+            if not ended:
+                subprocess.run(["kill", str(pid)])
+                time.sleep(1)
+            left = listens(port)
+            check("and leaves no server behind", not left, left)
+            for server in left:
+                subprocess.run(["kill", server])
+
+
+def runs(pid):
+    return subprocess.run(["kill", "-0", str(pid)], capture_output=True).returncode == 0
+
+
+def listens(port):
+    """The programs that listen on a test's own port."""
+    found = subprocess.run(["lsof", "-t", f"-iTCP:{port}", "-sTCP:LISTEN"], capture_output=True, text=True)
+    return found.stdout.split()
 
 
 def main():
@@ -202,13 +234,13 @@ def main():
             pid = int((ROOT / "build/parts/app.pid").read_text())
             walk(log)
             drive("quit")
-            gone = lambda: subprocess.run(["kill", "-0", str(pid)], capture_output=True).returncode != 0
-            check("Quit ends the app", until(gone))
-            if not gone():
+            check("Quit ends the app", until(lambda: not runs(pid)))
+            if runs(pid):
                 subprocess.run(["kill", str(pid)])
         finally:
             server.kill()
             server.wait()
+    quits_while_starting(env)
     print(f"\n{failures} failed" if failures else "\nall passed")
     return 1 if failures else 0
 

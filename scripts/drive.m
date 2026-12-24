@@ -2,7 +2,7 @@
 // own windows. Loaded only by scripts/drive.sh. The app never loads it by itself.
 //
 // Reads one command a line from the file HEADROOM_DRIVE (a FIFO) and answers in HEADROOM_DRIVE.out:
-//   windows | click X Y | down X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
+//   windows | item-menu (its right button's) | click X Y | down X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
 //   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | frames | size W H | tree | press LABEL | close | front | quit [MS] |
 //   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | notes |
 //   other-space | other-app | back [[white|black] pop|settings] | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still|
@@ -329,6 +329,26 @@ static void quit(int ms) {
     dispatch_after(dispatch_time(0, 5 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ quit(ms); });
 }
 
+// Lists the menu that opens next, with what can't be chosen in brackets, and closes it.
+static void list_next_menu(void) {
+    __block id seen = [NSNotificationCenter.defaultCenter
+        addObserverForName:NSMenuDidBeginTrackingNotification
+                    object:nil
+                     queue:nil
+                usingBlock:^(NSNotification *n) {
+                    NSMenu *m = n.object;
+                    [m update];
+                    for (NSMenuItem *i in m.itemArray)
+                        fprintf(g_out, i.enabled ? "%s%s\n" : "%s(%s)\n", i.state ? "* " : "  ",
+                                i.separatorItem ? "-" : i.title.UTF8String);
+                    [NSNotificationCenter.defaultCenter removeObserver:seen];
+                    [m performSelector:@selector(cancelTrackingWithoutAnimation)
+                            withObject:nil
+                            afterDelay:0
+                               inModes:@[NSEventTrackingRunLoopMode]];
+                }];
+}
+
 static void act(NSArray<NSString *> *a) {
     NSString *c = a[0];
     NSWindow *w = window(NO), *pop = window(YES);
@@ -407,6 +427,14 @@ static void act(NSArray<NSString *> *a) {
             [NSApp postEvent:e atStart:NO];
         }
     if ([c isEqual:@"tray"]) click_item(item());
+    if ([c isEqual:@"item-menu"]) {
+        list_next_menu();
+        // Taken out again at once: only then does the app see it as the event that is going on.
+        mouse(item().window, NSEventTypeRightMouseDown, 5, 5);
+        [NSApp nextEventMatchingMask:NSEventMaskRightMouseDown untilDate:[NSDate dateWithTimeIntervalSinceNow:1]
+                              inMode:NSDefaultRunLoopMode dequeue:YES];
+        [item() sendAction:item().action to:item().target];
+    }
     // What macOS tells every app when someone goes to another app or Space, told to this one only.
     NSNotificationCenter *workspace = NSWorkspace.sharedWorkspace.notificationCenter;
     if ([c isEqual:@"other-space"])
@@ -546,21 +574,7 @@ static void act(NSArray<NSString *> *a) {
              [[a subarrayWithRange:NSMakeRange(1, a.count - 1)] componentsJoinedByString:@" "]);
     // Opens the menu of the right button, lists it and closes it.
     if ([c isEqual:@"right"]) {
-        __block id seen = [NSNotificationCenter.defaultCenter
-            addObserverForName:NSMenuDidBeginTrackingNotification
-                        object:nil
-                         queue:nil
-                    usingBlock:^(NSNotification *n) {
-                        NSMenu *m = n.object;
-                        for (NSMenuItem *i in m.itemArray)
-                            fprintf(g_out, "%s%s\n", i.state ? "* " : "  ",
-                                    i.separatorItem ? "-" : i.title.UTF8String);
-                        [NSNotificationCenter.defaultCenter removeObserver:seen];
-                        [m performSelector:@selector(cancelTrackingWithoutAnimation)
-                                withObject:nil
-                                afterDelay:0
-                                   inModes:@[NSEventTrackingRunLoopMode]];
-                    }];
+        list_next_menu();
         mouse(to, NSEventTypeRightMouseDown, x, y);
     }
     if ([c isEqual:@"wish"]) {
