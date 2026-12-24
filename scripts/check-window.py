@@ -183,7 +183,8 @@ def walk(log):
     busy = drive("item-menu")
     check("Refresh asks once", asked("POST /v1/refresh"), log.read_text()[-400:])
     check("the item's own menu can't refresh meanwhile", "(Refresh Limits)" in busy, busy)
-    check("and can again after it", until(lambda: "  Refresh Limits" in drive("item-menu")), drive("item-menu"))
+    again = until(lambda: "  Refresh Limits" in drive("item-menu"))
+    check("and can again after it", again, drive("item-menu"))
 
 
 def quits_while_starting(env):

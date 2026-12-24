@@ -73,7 +73,7 @@ pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
                             label(
                                 mut v, "k",
                                 fit_text(
-                                    mut v, if pool == "" { kind } else { "$pool $kind" }, SMALL, SANS, left
+                                    mut v, if pool == "" { kind } else { "$kind, $pool" }, SMALL, SANS, left
                                 ),
                                 SMALL, SANS, look.mute
                             )
