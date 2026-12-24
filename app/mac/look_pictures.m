@@ -114,6 +114,16 @@ static void draw_companion(NSRect r, const Plan *plans, NSUInteger n, BOOL dark)
     }
 }
 
+// A radio button only takes a click on its circle and its title, where they would be if AppKit drew them. Here
+// the picture is the button, so all of it counts.
+@interface HeadroomLookCell : NSButtonCell
+@end
+@implementation HeadroomLookCell
+- (NSCellHitResult)hitTestForEvent:(NSEvent *)event inRect:(NSRect)frame ofView:(NSView *)view {
+    return NSCellHitContentArea | NSCellHitTrackableArea;
+}
+@end
+
 @implementation HeadroomLookTile {
     NSString *_name;
 }
@@ -129,6 +139,9 @@ static void draw_companion(NSRect r, const Plan *plans, NSUInteger n, BOOL dark)
     }
     return self;
 }
++ (Class)cellClass { return HeadroomLookCell.class; }
+// Also the click that brings the settings to the front.
+- (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
 - (NSString *)name { return _name; }
 - (NSSize)intrinsicContentSize {
     return NSMakeSize(PICTURE.width + 2 * RING, PICTURE.height + 2 * RING + NAME);
@@ -162,6 +175,10 @@ static void draw_companion(NSRect r, const Plan *plans, NSUInteger n, BOOL dark)
     else if ([_name isEqual:@"instrument"]) draw_instrument(r, plans, n, dark);
     else if ([_name isEqual:@"companion"]) draw_companion(r, plans, n, dark);
     else draw_classic(r, plans, n);
+    if (self.cell.highlighted) {
+        [[NSColor.blackColor colorWithAlphaComponent:dark ? 0.35 : 0.18] setFill];
+        NSRectFillUsingOperation(r, NSCompositingOperationSourceOver);
+    }
     [NSGraphicsContext restoreGraphicsState];
     NSBezierPath *edge = rounded(on ? NSInsetRect(r, -2.5, -2.5) : NSInsetRect(r, -0.25, -0.25), on ? 8.5 : 6);
     edge.lineWidth = on ? 3 : 0.5;
