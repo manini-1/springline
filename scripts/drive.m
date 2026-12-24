@@ -3,7 +3,7 @@
 //
 // Reads one command a line from the file HEADROOM_DRIVE (a FIFO) and answers in HEADROOM_DRIVE.out:
 //   windows | click X Y | down X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
-//   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | frames | size W H | tree | press LABEL | close | front | quit |
+//   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | frames | size W H | tree | press LABEL | close | front | quit [MS] |
 //   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | notes |
 //   other-space | other-app | back [[white|black] pop|settings] | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still|
 //   no-apps [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
@@ -317,6 +317,18 @@ static void film(NSString *folder, int ms) {
     });
 }
 
+// Chooses Quit `ms` after the app has it in its menu, which can be before it has started its server.
+static void quit(int ms) {
+    for (NSMenuItem *i in NSApp.mainMenu.itemArray.firstObject.submenu.itemArray) {
+        if (![i.keyEquivalent isEqual:@"q"] || !i.target) continue;
+        dispatch_after(dispatch_time(0, ms * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+            [NSApp sendAction:i.action to:i.target from:i];
+        });
+        return;
+    }
+    dispatch_after(dispatch_time(0, 5 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ quit(ms); });
+}
+
 static void act(NSArray<NSString *> *a) {
     NSString *c = a[0];
     NSWindow *w = window(NO), *pop = window(YES);
@@ -564,9 +576,7 @@ static void act(NSArray<NSString *> *a) {
     if ([c isEqual:@"front"])
         [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidBecomeActiveNotification
                                                           object:NSApp];
-    if ([c isEqual:@"quit"])
-        for (NSMenuItem *i in NSApp.mainMenu.itemArray.firstObject.submenu.itemArray)
-            if ([i.keyEquivalent isEqual:@"q"]) [NSApp sendAction:i.action to:i.target from:i];
+    if ([c isEqual:@"quit"]) quit(a.count > 1 ? a[1].intValue : 0);
     if ([c isEqual:@"dark"]) NSApp.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     if ([c isEqual:@"light"]) NSApp.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
     if ([c isEqual:@"auto"]) NSApp.appearance = nil;

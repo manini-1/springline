@@ -44,7 +44,8 @@ priv fn card(mut v: ui.View<Msg>, look: Look, key: str, pad: ui.Insets, gap: f32
 
 /// Opening and shutting take as long, so that a row which shuts makes room for the one that opens.
 priv const DRAWER: ui.motion.Token = ui.motion.Token {
-    enter: ui.motion.Spring { duration: 0.36, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.36, bounce: 0.0 }
+    enter: ui.motion.Spring { duration: 0.36, bounce: 0.0 }
+    exit: ui.motion.Spring { duration: 0.36, bounce: 0.0 }
 }
 
 /// What a row opens onto. It grows from nothing to its own height and shrinks back again, so whatever
