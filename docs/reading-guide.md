@@ -28,7 +28,8 @@ files for the reader and changes nothing for the compiler.
 You ask Claude Code something. This is what happens to the tokens of its answer.
 
 1. **Claude Code writes a line** to a `.jsonl` file under `~/.claude/projects`.
-2. **`watch_files`** in `server/collect/watch.blood` looks every 10 seconds, on a thread of its own.
+2. **`watch_files`** in `server/collect/watch.blood` looks every 10 seconds, on a thread of its own. `find_logs`
+   finds the files: the recent ones each time, and all of them once a minute.
 3. **`read_log`** in `server/collect/log_files.blood` reads what is new since the last position.
 4. **`parse_claude_line`** in `core/agents/claude.blood` turns the line into a `Usage`: an id, a time,
    a model, a folder name and five counts. The text of the answer is dropped here.

@@ -3,6 +3,11 @@ namespace headroom.server
 
 priv fn opencode_db(p: Places) -> str { "${p.home}/.local/share/opencode/opencode.db" }
 
+/// Changes whenever OpenCode writes to its database. New replies wait in the `-wal` file first.
+priv fn opencode_mark(p: Places) -> str needs { std.sys.Fs } {
+    "${file_mark(opencode_db(p)).0}/${file_mark("${opencode_db(p)}-wal").0}"
+}
+
 /// The one call that leaves this Mac with a key. macOS's own curl makes it, because Blood's TLS is
 /// unaudited, and the key goes in through standard input so that it never shows in `ps`.
 priv fn ask_go(key: str, now: i64) -> headroom.Status needs { std.sys.Process } fails { Silent } {

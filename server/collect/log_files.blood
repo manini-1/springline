@@ -8,6 +8,17 @@ priv const TURN: u64 = 2 * SECOND
 
 @derive(Eq) priv struct Log { pub path: str, pub len: i64, pub modified: i64 }
 
+/// How long a file counts as recent after it changed, in seconds.
+priv const RECENT: i64 = headroom.DAY
+
+/// What the last look found in one folder.
+priv struct Folder {
+    /// The folder's own updated time, in nanoseconds.
+    updated: i64
+    folders: Vec<str>
+    logs: Vec<Log>
+}
+
 /// What of one agent's files can't be read. Sources tells how much it is.
 priv struct Gaps {
     /// Damaged packed files with their length. One is tried again when that changes.
@@ -23,19 +34,52 @@ priv fn Gaps.couldnt_open(mut g: Gaps, path: str) needs { std.sys.Fs } {
     if std.sys.Fs.exists(path) ?? true { let _ = g.closed.insert(path.clone()) }
 }
 
-/// Every session file under a folder. Codex packs the ones it is done with.
-priv fn list_logs(dir: str, depth: u64, mut out: Vec<Log>, mut gaps: Gaps) needs { std.sys.Fs } {
-    let entries = std.sys.Fs.list(dir) catch { _ => { gaps.couldnt_open(dir); return } }
+/// Every session file under a folder, with its length now. `known` has the folders from earlier looks.
+///
+/// A folder's updated time changes when something in it comes, goes or gets another name, so only then is it
+/// listed again. It stays the same when a file grows. So the recent files are asked for their length each time.
+/// An older one that grows again is found when `known` has been emptied, which happens every `EVERYTHING_EVERY`.
+priv fn find_logs(
+    dir: str, depth: u64, now: i64, mut known: Map<str, Folder>, mut out: Vec<Log>, mut gaps: Gaps
+) needs { std.sys.Fs } {
+    let before = known.remove(dir)
+    // Asked before the list, so that a file that comes in between changes it once more. With the slash it's the
+    // folder itself, also where someone keeps it elsewhere and has a link here.
+    let folder = std.sys.Fs.stat("$dir/") catch { _ => { gaps.couldnt_open(dir); return } }
+    let updated = folder.modified.ns
+    let is_same = match before { .Some(b) => b.updated == updated, .None => false }
+    let found = match move before {
+        .Some(b) if is_same => move b
+        _ => list_folder(dir, updated) catch { _ => { gaps.couldnt_open(dir); return } }
+    }
     let _ = gaps.closed.remove(dir)
-    for e in entries {
+    let all_open = true
+    for i in 0..found.logs.len() {
+        // A time in the future counts as recent too.
+        if !is_same || now - found.logs[i].modified < RECENT {
+            let path = found.logs[i].path.clone()
+            let s = std.sys.Fs.stat(path) catch { _ => { gaps.couldnt_open(path); all_open = false; continue } }
+            found.logs[i].len = s.len.to_i64()
+            found.logs[i].modified = s.modified.ns / 1_000_000_000
+        }
+        out.push(found.logs[i].clone())
+    }
+    if depth > 0 { for sub in found.folders { find_logs(sub, depth - 1, now, mut known, mut out, mut gaps) } }
+    if all_open { known.insert(dir.clone(), move found) }
+}
+
+/// The folders and session files in one folder. Codex packs the files it is done with.
+priv fn list_folder(dir: str, updated: i64) -> Folder needs { std.sys.Fs } fails { std.sys.IoError } {
+    let found = Folder { updated, folders: [], logs: [] }
+    for e in std.sys.Fs.list(dir)? {
         let path = "$dir/${e.name}"
         if e.kind is .Dir {
-            if depth > 0 { list_logs(path, depth - 1, mut out, mut gaps) }
+            found.folders.push(path)
         } else if e.name.ends_with(".jsonl") || e.name.ends_with(".jsonl.zst") {
-            let s = std.sys.Fs.stat(path) catch { _ => { gaps.couldnt_open(path); continue } }
-            out.push(Log { path, len: s.len.to_i64(), modified: s.modified.ns / 1_000_000_000 })
+            found.logs.push(Log { path, len: 0, modified: 0 })
         }
     }
+    found
 }
 
 priv const CHUNK: u64 = 4 * 1024 * 1024
@@ -154,20 +198,21 @@ priv enum Line { Reply { usage: headroom.Usage }, Other, Strange }
 
 /// Reads what is new in some folders, newest first, as far as its turn goes.
 priv fn read_new(
-    source: headroom.Agent, dirs: Vec<str>, mut cursors: Map<str, CursorRow>, mut gaps: Gaps,
-    out: std.sync.Channel<Found>
+    source: headroom.Agent, dirs: Vec<str>, mut known: Map<str, Folder>, mut cursors: Map<str, CursorRow>
+    mut gaps: Gaps, out: std.sync.Channel<Found>
 ) -> Look needs { std.sys.Fs, std.sys.Clock } {
-    let left = read_new_files(source, dirs, mut cursors, mut gaps, out)
+    let left = read_new_files(source, dirs, mut known, mut cursors, mut gaps, out)
     Look { left, missing: gap_text(gaps, cursors, dirs, source.name()) }
 }
 
 /// Says how many files its turn left over.
 priv fn read_new_files(
-    source: headroom.Agent, dirs: Vec<str>, mut cursors: Map<str, CursorRow>, mut gaps: Gaps,
-    out: std.sync.Channel<Found>
+    source: headroom.Agent, dirs: Vec<str>, mut known: Map<str, Folder>, mut cursors: Map<str, CursorRow>
+    mut gaps: Gaps, out: std.sync.Channel<Found>
 ) -> i64 needs { std.sys.Fs, std.sys.Clock } {
     let logs: Vec<Log> = []
-    for folder in dirs { list_logs(folder, 5, mut logs, mut gaps) }
+    let now = headroom.client.seconds_now()
+    for folder in dirs { find_logs(folder, 5, now, mut known, mut logs, mut gaps) }
     let fresh: Vec<Log> = []
     for log in logs {
         let done = match cursors.lookup(log.path) { .Some(cursor) => cursor.offset, .None => -1 }

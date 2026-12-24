@@ -106,10 +106,13 @@ def counts(field, rid, fresh, out, read):
     return msg(field, num(1, 1535), num(2, fresh), num(3, out), num(5, read), num(9, 1), msg(11, rid))
 
 
-def opencode(home, replies):
-    """OpenCode's database, with one finished reply for each (id, time, tokens). `None` is a reply that broke off."""
+def opencode(home, replies, wal=False):
+    """OpenCode's database, with one finished reply for each (id, time, tokens). `None` is a reply that broke off.
+    With `wal` it stays open, and the replies are only in the file beside it."""
     (home / ".local/share/opencode").mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(home / ".local/share/opencode/opencode.db")
+    if wal:
+        db.execute("PRAGMA journal_mode = WAL")
     db.execute("CREATE TABLE IF NOT EXISTS session_v2 (id TEXT PRIMARY KEY, directory TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)")
     db.execute("INSERT OR IGNORE INTO session_v2 VALUES ('o1', '/Users/ada/work/billing-api')")
@@ -121,6 +124,8 @@ def opencode(home, replies):
             (rid, t * 1000, json.dumps(data)),
         )
     db.commit()
+    if wal:
+        return db
     db.close()
 
 

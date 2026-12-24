@@ -3,7 +3,7 @@
 
     scripts/check-live.py path/to/headroom
 """
-import json, os, pathlib, re, socket, sqlite3, subprocess, sys, tempfile, time
+import json, os, pathlib, random, re, shutil, socket, sqlite3, subprocess, sys, tempfile, threading, time
 
 try:
     from compression import zstd
@@ -14,6 +14,9 @@ from made_up import *
 
 
 def main():
+    # Beside the rest, because it takes more than a minute.
+    longer = threading.Thread(target=as_after_a_recount)
+    longer.start()
     with tempfile.TemporaryDirectory() as d:
         home = pathlib.Path(d)
         logs = home / ".claude/projects/-Users-ada-work-storefront"
@@ -43,7 +46,98 @@ def main():
             srv.proc.wait()
             # An agent that the server had just started still writes into the folder for a moment.
             until(lambda: subprocess.run(["pgrep", "-f", d], capture_output=True).returncode != 0, 10)
+    longer.join()
     return result()
+
+
+def as_after_a_recount():
+    """Only recent files are looked at every ten seconds. Whatever happens to the files, a server that reads them all
+    from the start must come to the same totals."""
+    dice, replies = random.Random(7), 0
+
+    def reply(path, how="a"):
+        nonlocal replies
+        replies += 1
+        with path.open(how) as f:
+            f.write(claude_line(f"r{replies}", NOW - replies))
+
+    def age(path, days):
+        os.utime(path, (NOW - days * 86400,) * 2)
+
+    with tempfile.TemporaryDirectory() as one, tempfile.TemporaryDirectory() as two:
+        home, again = pathlib.Path(one), pathlib.Path(two) / "home"
+        install_agents(home)
+        projects = home / ".claude/projects"
+        old = []
+        for i in range(40):
+            path = projects / f"-Users-ada-p{i % 4}/s{i}.jsonl"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            reply(path)
+            age(path, 3 + i)
+            old.append(path)
+        used = projects / "-Users-ada-p0/used.jsonl"
+        reply(used)
+        srv = Server(home, free_port())
+        srv.ask("PATCH", "/v1/sources/claude", {"enabled": True})
+        total = lambda s=srv: s.totals(every=True).get("claude", (0,))[0] // 10
+        try:
+            until(lambda: total() == replies)
+            check("files of any age are read at the start", total(), replies)
+
+            fresh = projects / "-Users-ada-new/deeper"
+            fresh.mkdir(parents=True)
+            reply(fresh / "s.jsonl")
+            reply(used)
+            until(lambda: total() == replies, 13)
+            check("a new session in a new folder is there within ten seconds", total(), replies)
+
+            start = time.time()
+            reply(old[5])
+            until(lambda: total() == replies, 63)
+            took = time.time() - start
+            check("an old session that goes on is there within a minute", (total(), took < 62), (replies, True))
+            reply(old[5])
+            until(lambda: total() == replies, 13)
+            check("and within ten seconds from then on", total(), replies)
+
+            reply(old[6])
+            srv.ask("POST", "/v1/refresh")
+            until(lambda: total() == replies, 5)
+            check("Refresh looks at the old ones at once", total(), replies)
+
+            for i in range(30):
+                path = dice.choice([*old, used])
+                match dice.randrange(5):
+                    case 0 | 1:
+                        reply(path)
+                    case 2:
+                        reply(path)
+                        age(path, dice.choice([-400, 0, 2, 90]))
+                    case 3:
+                        reply(path.with_name(f"n{i}.jsonl"))
+                        age(path.with_name(f"n{i}.jsonl"), dice.choice([0, 50]))
+                    case 4:
+                        # It has all its replies and one more, but is another file.
+                        text = path.read_text()
+                        reply(path.with_name("half"), "w")
+                        path.with_name("half").write_text(text + path.with_name("half").read_text())
+                        path.with_name("half").rename(path)
+                time.sleep(0.4)
+            until(lambda: total() == replies, 75)
+            check("nothing is missed when files grow, come and are replaced", total(), replies)
+            shutil.copytree(home, again, ignore=shutil.ignore_patterns(".headroom"))
+        finally:
+            srv.proc.kill()
+            srv.proc.wait()
+        recount = Server(again, free_port())
+        try:
+            recount.ask("PATCH", "/v1/sources/claude", {"enabled": True})
+            until(lambda: total(recount) == replies)
+            check("a full recount comes to the same", total(recount), replies)
+        finally:
+            recount.proc.kill()
+            recount.proc.wait()
+            time.sleep(1)
 
 
 def run(srv, home, log, last):
@@ -95,6 +189,21 @@ def run(srv, home, log, last):
     want["claude"] = (30, 60, 15, 300)
     until(lambda: srv.totals() == want, 15)
     check("a half-written line is read when it's whole", srv.totals(), want)
+    more = {"input": 1, "output": 1, "reasoning": 0, "cache": {"read": 0, "write": 0}}
+    opencode(home, [("m2", NOW - 800, more)])
+    want["go"] = (301, 0, 51, 700)
+    until(lambda: srv.totals() == want, 15)
+    check("a new reply in OpenCode's database", srv.totals(), want)
+    db = opencode(home, [("m3", NOW - 700, more)], wal=True)
+    want["go"] = (302, 0, 52, 700)
+    until(lambda: srv.totals() == want, 15)
+    check("one that OpenCode hasn't folded in yet", srv.totals(), want)
+    db.execute("INSERT INTO session_message SELECT 'm4', session_id, type, time_created, data FROM session_message WHERE id = 'm3'")
+    db.commit()
+    want["go"] = (303, 0, 53, 700)
+    until(lambda: srv.totals() == want, 15)
+    check("and the next one after it", srv.totals(), want)
+    db.close()
     check(
         "tokens by project", sorted(srv.totals("project")),
         ["billing-api", "garden", "mobile-app", "storefront"],

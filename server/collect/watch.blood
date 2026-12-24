@@ -88,12 +88,21 @@ priv fn watch_limits(
 /// How often the two loops look at what is wanted, so that a press or a switch works at once.
 priv const WISHES_EVERY: std.time.Duration = std.time.millis(500)
 
+/// In seconds: how often the agents' files are looked at, and how often every single one of them is. In between
+/// it's only the recent ones, see `find_logs`. The second is a little under a minute, because a look can be late.
 priv const FILES_EVERY: i64 = 10
+priv const EVERYTHING_EVERY: i64 = 50
 
 /// What is remembered about the agents' files from one look to the next.
 priv struct Progress {
     /// How far each file has been read, by its path.
     cursors: Map<str, CursorRow>
+    /// The folders as they were found, by their path, and since when. Without them a look is a full one, and so it
+    /// is for OpenCode without what is below.
+    folders: Map<str, Folder>
+    folders_since: Option<i64>
+    /// What OpenCode's database looked like when all of it had been read, and what came of that.
+    opencode: Option<(str, Look)>
     claude: Gaps
     codex: Gaps
     agy: AgyNotes
@@ -105,7 +114,8 @@ priv fn read_from(known: Vec<CursorRow>) -> Progress {
     let cursors: Map<str, CursorRow> = Map.new()
     for c in known { cursors.insert(c.path.clone(), c.clone()) }
     Progress {
-        cursors, claude: Gaps.none(), codex: Gaps.none(), told: Map.new()
+        cursors, folders: Map.new(), folders_since: .None, opencode: .None
+        claude: Gaps.none(), codex: Gaps.none(), told: Map.new()
         agy: AgyNotes { strange: Map.new(), sealed: 0, models: Map.new() }
     }
 }
@@ -115,9 +125,21 @@ priv fn look_through(
     agent: headroom.Agent, places: Places, mut progress: Progress, out: std.sync.Channel<Found>
 ) -> Look needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
     match agent {
-        .Claude => read_new(.Claude, claude_dirs(places), mut progress.cursors, mut progress.claude, out)
-        .Codex => read_new(.Codex, codex_dirs(places), mut progress.cursors, mut progress.codex, out)
-        .OpenCode => read_new_opencode(places, mut progress.cursors, out)
+        .Claude => read_new(
+            .Claude, claude_dirs(places), mut progress.folders, mut progress.cursors, mut progress.claude, out
+        )
+        .Codex => read_new(
+            .Codex, codex_dirs(places), mut progress.folders, mut progress.cursors, mut progress.codex, out
+        )
+        .OpenCode => {
+            // Reading it starts a program, so that waits until the database has changed.
+            let mark = opencode_mark(places)
+            if progress.opencode is .Some((known, look)) { if known == mark { return look.clone() } }
+            let look = read_new_opencode(places, mut progress.cursors, out)
+            let is_done = look.left == 0 && look.missing == ""
+            progress.opencode = if is_done { .Some((mark, look.clone())) } else { .None }
+            look
+        }
         .Antigravity => read_agy(places, mut progress.cursors, mut progress.agy, out)
     }
 }
@@ -137,11 +159,17 @@ priv fn watch_files(
         if wishes.refreshes != refreshes {
             refreshes = wishes.refreshes
             looked_at = .None
+            progress.folders_since = .None
             progress.told = Map.new()
         }
         let now = headroom.client.seconds_now()
         if has_passed(FILES_EVERY, looked_at, now) {
             looked_at = .Some(now)
+            if has_passed(EVERYTHING_EVERY, progress.folders_since, now) {
+                progress.folders_since = .Some(now)
+                progress.folders = Map.new()
+                progress.opencode = .None
+            }
             for agent in wishes.on {
                 let look = look_through(agent, places, mut progress, out)
                 // There is more, so it goes on without a pause.

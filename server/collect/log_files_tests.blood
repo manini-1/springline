@@ -1,0 +1,131 @@
+namespace headroom.server
+
+/// A folder of session files on the disk, and what the looks through it remember.
+priv struct Shelf { dir: str, known: Map<str, Folder>, gaps: Gaps }
+
+/// One old file and one that is in use, both already found.
+priv fn shelf(dir: str) -> Shelf needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("$dir/work")?
+    let s = Shelf { dir: dir.clone(), known: Map.new(), gaps: Gaps.none() }
+    s.put("work/old.jsonl", 10, 9 * headroom.DAY)?
+    s.put("work/used.jsonl", 10, 60)?
+    assert s.look() == ["work/old.jsonl 10", "work/used.jsonl 10"]
+    s
+}
+
+/// Writes a file of so many bytes that last changed `age` seconds before `T`. One that is there stays the same
+/// file, as with the agents, or its folder would change too.
+pub fn Shelf.put(s: Shelf, name: str, bytes: u64, age: i64 = 0) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let path = "${s.dir}/$name"
+    let at = std.sys.FileTime.At { value: std.time.Timestamp { ns: (T - age) * 1_000_000_000 } }
+    let fd = std.sys.Fs.open(path, std.sys.OpenHow.Truncate)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let text: Vec<u8> = Vec.filled(bytes, 'x')
+    std.sys.Fs.write_all(fd, text)?
+    std.sys.Fs.set_times(path, at, at)?
+}
+
+/// The files that a look finds, with their lengths.
+pub fn Shelf.look(mut s: Shelf, now: i64 = T) -> Vec<str> needs { std.sys.Fs } {
+    let logs: Vec<Log> = []
+    find_logs(s.dir, 5, now, mut s.known, mut logs, mut s.gaps)
+    let out = ["${l.path[s.dir.len() + 1..]} ${l.len}" for l in logs]
+    out.sort()
+    out
+}
+
+/// The same when nothing is remembered, as once a minute.
+pub fn Shelf.look_at_everything(mut s: Shelf) -> Vec<str> needs { std.sys.Fs } {
+    s.known = Map.new()
+    s.look()
+}
+
+test "a file in use is seen to grow at once, and an old one at the next look through everything" {
+    provide { std.sys.Host } {
+        let dir = std.test.TempDir.new()?
+        defer std.test.TempDir.close_quiet(move dir)
+        let s = shelf(dir.path())?
+        s.put("work/used.jsonl", 15)?
+        s.put("work/old.jsonl", 12)?
+        assert s.look() == ["work/old.jsonl 10", "work/used.jsonl 15"]
+        assert s.look_at_everything() == ["work/old.jsonl 12", "work/used.jsonl 15"]
+        // It is in use again by now.
+        s.put("work/old.jsonl", 14)?
+        assert s.look() == ["work/old.jsonl 14", "work/used.jsonl 15"]
+    }
+}
+
+test "new files and folders are found at once, however old their time says they are" {
+    provide { std.sys.Host } {
+        let dir = std.test.TempDir.new()?
+        defer std.test.TempDir.close_quiet(move dir)
+        let s = shelf(dir.path())?
+        s.put("work/new.jsonl", 3)?
+        std.sys.Fs.make_dir_all("${s.dir}/2026/12/25")?
+        s.put("2026/12/25/a.jsonl", 4, 400 * headroom.DAY)?
+        s.put("2026/12/25/notes.txt", 4)?
+        let all = ["2026/12/25/a.jsonl 4", "work/new.jsonl 3", "work/old.jsonl 10", "work/used.jsonl 10"]
+        assert s.look() == all
+        // Deep down only the innermost folder has changed.
+        s.put("2026/12/25/b.jsonl.zst", 5, 400 * headroom.DAY)?
+        assert s.look().len() == 5 && s.look() == s.look_at_everything()
+    }
+}
+
+test "a file that is gone, has another name or was replaced is noticed at once" {
+    provide { std.sys.Host } {
+        let dir = std.test.TempDir.new()?
+        defer std.test.TempDir.close_quiet(move dir)
+        let s = shelf(dir.path())?
+        std.sys.Fs.rename("${s.dir}/work/used.jsonl", "${s.dir}/work/kept.jsonl")?
+        assert s.look() == ["work/kept.jsonl 10", "work/old.jsonl 10"]
+        // As an editor saves: a new file beside it takes its place, here with an old time.
+        s.put("work/half", 6, 9 * headroom.DAY)?
+        std.sys.Fs.rename("${s.dir}/work/half", "${s.dir}/work/old.jsonl")?
+        assert s.look() == ["work/kept.jsonl 10", "work/old.jsonl 6"]
+        std.sys.Fs.remove("${s.dir}/work/kept.jsonl")?
+        assert s.look() == ["work/old.jsonl 6"]
+        std.sys.Fs.remove_tree("${s.dir}/work")?
+        assert s.look() == [] && s.gaps.closed.is_empty()
+    }
+}
+
+test "a file that got shorter is seen at once" {
+    provide { std.sys.Host } {
+        let dir = std.test.TempDir.new()?
+        defer std.test.TempDir.close_quiet(move dir)
+        let s = shelf(dir.path())?
+        s.put("work/used.jsonl", 2)?
+        assert s.look() == ["work/old.jsonl 10", "work/used.jsonl 2"]
+    }
+}
+
+test "a time in the future counts as recent, so a clock that was set back hides nothing" {
+    provide { std.sys.Host } {
+        let dir = std.test.TempDir.new()?
+        defer std.test.TempDir.close_quiet(move dir)
+        let s = shelf(dir.path())?
+        let last_year = T - 365 * headroom.DAY
+        assert s.look(last_year) == ["work/old.jsonl 10", "work/used.jsonl 10"]
+        s.put("work/old.jsonl", 11, 9 * headroom.DAY)?
+        s.put("work/used.jsonl", 11)?
+        assert s.look(last_year) == ["work/old.jsonl 11", "work/used.jsonl 11"]
+        // The looks themselves go on too.
+        assert has_passed(FILES_EVERY, .Some(T), last_year)
+    }
+}
+
+test "a link to the folder leads to it" {
+    provide { std.sys.Host } {
+        let dir = std.test.TempDir.new()?
+        defer std.test.TempDir.close_quiet(move dir)
+        let s = shelf("${dir.path()}/real")?
+        std.sys.Fs.symlink("real", "${dir.path()}/link")?
+        s.dir = "${dir.path()}/link"
+        assert s.look().len() == 2
+        s.put("work/new.jsonl", 3)?
+        std.sys.Fs.make_dir_all("${s.dir}/more")?
+        s.put("more/new.jsonl", 3)?
+        assert s.look().len() == 4
+    }
+}

@@ -53,7 +53,8 @@ priv fn can_ask(wishes: Wanted, agent: headroom.Agent) -> bool {
     wishes.on.contains(agent) && (agent != .OpenCode || wishes.go_key.is_some())
 }
 
-/// Whether `seconds` have passed since `last`, or it never happened.
+/// Whether `seconds` have passed since `last`, or it never happened. Also when the clock was set back, or whatever
+/// waits would wait until the old time comes round again.
 priv fn has_passed(seconds: i64, last: Option<i64>, now: i64) -> bool {
-    match last { .Some(at) => now - at >= seconds, .None => true }
+    match last { .Some(at) => now - at >= seconds || now < at, .None => true }
 }
