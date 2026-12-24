@@ -9,44 +9,37 @@ pub fn ask_codex(p: Places, now: i64) -> headroom.Status needs { std.sys.Fs, std
     cmd.args = ["PATH=${std.text.join(search_path(p), ":")}", program, "app-server"]
     cmd.cwd = p.home.clone()
     cmd.timeout_ns = 25 * SECOND
-    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch { _ => fail Silent { text: "Codex didn't start" } }
-    defer std.sys.IoChild.abort(move child)
-    let hello = """
+    let child = start_and_ask(cmd, """
         {"id":1,"method":"initialize","params":{"clientInfo":{"name":"headroom","title":"Headroom","version":"0.1.0"}}}
         {"method":"initialized"}
         {"id":2,"method":"account/rateLimits/read"}
 
-        """
-    child.write_all(hello) catch { _ => fail Silent { text: "Codex stopped early" } }
-    let buf = std.bytes.Bytes.new()
-    let start: u64 = 0
+        """, "Codex")?
+    defer std.sys.IoChild.abort(move child)
+    let printed = Printed { bytes: std.bytes.Bytes.new() }
     loop {
-        let got = child.read_stdout_within(mut buf, 25 * SECOND) catch { _ => fail Silent { text: "Codex didn't answer in time" } }
-        if got == 0 { fail Silent { text: "Codex stopped before answering" } }
-        while start < buf.len() {
-            let end = std.bytes.find_byte(buf.view_of(), start, buf.len(), '\n')
-            if end == buf.len() { break }
-            let line = buf.view_of()[start..end]
-            start = end + 1
-            let answer = codex_answer(line, now) catch { _ => .None }
-            if answer is .Some(a) {
-                let l = a.clone()?
-                if l.is_empty() { fail Silent { text: "Codex gave no limits" } }
-                return l
+        let line = next_line(mut child, mut printed, "Codex")?
+        // A line in another form isn't the answer.
+        match codex_answer(line, now) catch { std.json.Bad { .. } => .None, Silent { text } => fail Silent { text } } {
+            .Some(told) => {
+                if told.is_empty() { fail Silent { text: "Codex gave no limits" } }
+                return told.clone()
             }
+            .None => {}
         }
     }
 }
 
-priv fn codex_answer(line: [u8], now: i64) -> Option<Result<headroom.Status, Silent>> fails { std.json.Bad } {
+/// The limits, when a line is the answer to the question about them.
+priv fn codex_answer(line: [u8], now: i64) -> Option<headroom.Status> fails { std.json.Bad, Silent } {
     let c = std.json.Cursor.new(line)
     let id = c.opt_field("id")? ?? return .None
     if !(id.kind()? is .Number) || id.as_i64()? != 2 { return .None }
     if c.opt_field("error")? is .Some(e) {
-        return .Some(.Err(Silent { text: "Codex says: ${e.str_or("message", "no reason given")?}" }))
+        fail Silent { text: "Codex says: ${e.str_or("message", "no reason given")?}" }
     }
     let result = c.opt_field("result")? ?? return .None
-    .Some(.Ok(headroom.parse_codex_limits(result, now)?))
+    .Some(headroom.parse_codex_limits(result, now)?)
 }
 
 priv fn codex_line(mut f: headroom.CodexFile, line: [u8]) -> Line {

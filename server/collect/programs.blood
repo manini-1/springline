@@ -33,7 +33,33 @@ pub fn is_installed(p: Places, source: headroom.Agent) -> bool needs { std.sys.F
 }
 
 /// Why a program gave no limits, in words for the screen.
-struct Silent { text: str }
+priv struct Silent { text: str }
+
+/// What a program has printed so far, and where its next line starts.
+priv struct Printed { bytes: std.bytes.Bytes, next: u64 = 0 }
+
+/// Starts a program that answers questions, and asks them. `name` is for the reason when it fails.
+priv fn start_and_ask(cmd: std.sys.Command, questions: str, name: str) -> std.sys.IoChild
+    needs { std.sys.Process, std.sys.Clock } fails { Silent } {
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch { _ => fail Silent { text: "$name didn't start" } }
+    child.write_all(questions) catch { _ => { std.sys.IoChild.abort(move child); fail Silent { text: "$name stopped early" } } }
+    child
+}
+
+/// The next whole line that a program prints. Waits for it, but not for ever.
+priv fn next_line(mut child: std.sys.IoChild, mut printed: Printed, name: str) -> str fails { Silent } {
+    loop {
+        let all = printed.bytes.view_of()
+        let end = std.bytes.find_byte(all, printed.next, all.len(), '\n')
+        if end < all.len() {
+            let line = std.text.from_utf8_lossy(all[printed.next..end])
+            printed.next = end + 1
+            return line
+        }
+        let got = child.read_stdout_within(mut printed.bytes, 25 * SECOND) catch { _ => fail Silent { text: "$name didn't answer in time" } }
+        if got == 0 { fail Silent { text: "$name stopped before answering" } }
+    }
+}
 
 /// A bare environment, with a folder of Headroom's own to work in. What an agent was started with
 /// must not reach another one through this server.

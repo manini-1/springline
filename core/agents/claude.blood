@@ -1,12 +1,11 @@
 namespace headroom
 
-priv fn claude_window(limits: std.json.Cursor, key: str, kind: str, minutes: i64, now: i64) -> Option<Reading> fails { std.json.Bad } {
+priv fn claude_window(limits: std.json.Cursor, key: str, minutes: i64, now: i64) -> Option<Reading> fails { std.json.Bad } {
     let w = limits.opt_field(key)? ?? return .None
     let used = w.opt_f64("used_percentage")? ?? return .None
     .Some(Reading {
-        source: .Claude, kind: kind.clone(), minutes: .Some(minutes)
-        used, resets_at: w.opt_i64("resets_at")?
-        at: now, origin: "pushed"
+        source: .Claude, kind: kind_of_minutes(minutes), minutes: .Some(minutes)
+        used, resets_at: w.opt_i64("resets_at")?, at: now, origin: .Pushed
     })
 }
 
@@ -18,8 +17,8 @@ pub fn parse_claude_status(body: [u8], now: i64) -> Status fails { std.json.Bad 
         out.project = folder_name(ws.str_or("project_dir", "")?)
     }
     if c.opt_field("rate_limits")? is .Some(limits) {
-        if claude_window(limits, "five_hour", "five_hour", 300, now)? is .Some(r) { out.add(r) }
-        if claude_window(limits, "seven_day", "weekly", 10080, now)? is .Some(r) { out.add(r) }
+        if claude_window(limits, "five_hour", FIVE_HOURS, now)? is .Some(r) { out.add(r) }
+        if claude_window(limits, "seven_day", ONE_WEEK, now)? is .Some(r) { out.add(r) }
     }
     out
 }
@@ -64,31 +63,31 @@ pub fn parse_claude_usage(answer: std.json.Cursor, now: i64) -> Status fails { s
     if limits.opt_field("seven_day_breakdown")? is .Some(b) {
         if b.kind()? is .Object { at = std.num.clamp(parse_time(b.str_or("as_of", "")?) ?? now, now - 3_600, now) }
     }
-    if claude_share(limits, "five_hour", "five_hour", 300, at)? is .Some(r) { out.add(r) }
-    if claude_share(limits, "seven_day", "weekly", 10080, at)? is .Some(r) { out.add(r) }
+    if claude_share(limits, "five_hour", FIVE_HOURS, at)? is .Some(r) { out.add(r) }
+    if claude_share(limits, "seven_day", ONE_WEEK, at)? is .Some(r) { out.add(r) }
     if limits.opt_field("model_scoped")? is .Some(list) {
         if list.kind()? is .Array {
             let each = list
             while each.next_elem()? is .Some(m) {
                 let pool = m.str_or("display_name", "")?
                 if pool == "" { continue }
-                if claude_reading(m, "weekly", 10080, at)? is .Some(r) { r.pool = pool; out.add(r) }
+                if claude_reading(m, ONE_WEEK, at)? is .Some(r) { r.pool = pool; out.add(r) }
             }
         }
     }
     out
 }
 
-priv fn claude_share(limits: std.json.Cursor, key: str, kind: str, minutes: i64, at: i64) -> Option<Reading> fails { std.json.Bad } {
+priv fn claude_share(limits: std.json.Cursor, key: str, minutes: i64, at: i64) -> Option<Reading> fails { std.json.Bad } {
     let w = limits.opt_field(key)? ?? return .None
     if !(w.kind()? is .Object) { return .None }
-    claude_reading(w, kind, minutes, at)?
+    claude_reading(w, minutes, at)?
 }
 
-priv fn claude_reading(w: std.json.Cursor, kind: str, minutes: i64, at: i64) -> Option<Reading> fails { std.json.Bad } {
+priv fn claude_reading(w: std.json.Cursor, minutes: i64, at: i64) -> Option<Reading> fails { std.json.Bad } {
     let used = w.opt_f64("utilization_precise")? ?? (w.opt_f64("utilization")? ?? return .None)
     .Some(Reading {
-        source: .Claude, kind: kind.clone(), minutes: .Some(minutes)
-        used, resets_at: parse_time(w.opt_str("resets_at")? ?? ""), at, origin: "asked"
+        source: .Claude, kind: kind_of_minutes(minutes), minutes: .Some(minutes)
+        used, resets_at: parse_time(w.opt_str("resets_at")? ?? ""), at, origin: .Asked
     })
 }

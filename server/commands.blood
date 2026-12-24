@@ -29,7 +29,7 @@ fn show_now(s: headroom.client.Site, json: bool) -> str needs { http.Client, std
     let out = "$a\n$b\n"
     for p in n.plans {
         out.push("\n${p.name}${if p.plan == "" { "" } else { "  ${p.plan}" }}")
-        if p.read_at is .Some(at) { out.push("  (${if p.origin == "pushed" { "from its last reply" } else { "asked" }} ${headroom.ago_text(n.at - at)})") }
+        if p.read_at is .Some(at) { out.push("  (${if p.was_asked() { "asked" } else { "from its last reply" }} ${headroom.ago_text(n.at - at)})") }
         out.push("\n")
         if p.error != "" { out.push("  ${p.error}\n") }
         if p.limits.is_empty() && p.error == "" { out.push("  No limits read yet\n") }

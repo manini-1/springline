@@ -3,7 +3,7 @@ namespace headroom.server
 const T: i64 = 1_798_024_800
 
 priv fn reading(used: f64, at: i64) -> headroom.Reading {
-    headroom.Reading { source: .Codex, kind: "five_hour", minutes: .Some(300), used, resets_at: .Some(T + 9_600), at, origin: "asked" }
+    headroom.Reading { source: .Codex, kind: "five_hour", minutes: .Some(300), used, resets_at: .Some(T + 9_600), at, origin: .Asked }
 }
 
 priv fn reply(id: str, at: i64, project: str = "") -> headroom.Usage {

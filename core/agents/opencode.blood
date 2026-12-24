@@ -20,8 +20,7 @@ priv fn given(n: Option<i64>) -> i64 fails { Strange } { count(n ?? fail Strange
 /// OpenCode already takes cached tokens out of `input`, and it also takes reasoning out of
 /// `output`. Reasoning is written by the model, so it is put back here. Some providers report more
 /// reasoning than output, and OpenCode's `output` is then below zero: the reasoning is what is known
-/// to have been written. Every finished reply has
-/// all five counts, so one that lacks any fails.
+/// to have been written. Every finished reply has all five counts, so one that lacks any fails.
 pub fn OpenCodeRow.usage(r: OpenCodeRow) -> Usage fails { Strange } {
     let reasoning = given(r.reasoning)?
     let output = r.output ?? fail Strange {}
@@ -37,15 +36,15 @@ pub fn OpenCodeRow.usage(r: OpenCodeRow) -> Usage fails { Strange } {
 pub fn parse_go_usage(body: [u8], now: i64) -> Status fails { std.json.Bad } {
     let out = Status { plan: "Go" }
     let u = std.json.Cursor.new(body).opt_field("usage")? ?? return out
-    let kinds: [(str, str, Option<i64>); 3] = [
-        ("rolling", "five_hour", .Some(300)), ("weekly", "weekly", .Some(10080)), ("monthly", "monthly", .None),
-    ]
-    for k in kinds {
-        let m = u.opt_field(k.0)? ?? continue
+    // Its month is a calendar month, which has no fixed length.
+    let windows: [(str, Option<i64>); 3] = [("rolling", .Some(FIVE_HOURS)), ("weekly", .Some(ONE_WEEK)), ("monthly", .None)]
+    for (key, minutes) in windows {
+        let m = u.opt_field(key)? ?? continue
         let used = m.opt_f64("percent")? ?? continue
         out.add(Reading {
-            source: .OpenCode, kind: k.1.clone(), minutes: k.2, used
-            resets_at: parse_time(m.str_or("resetsAt", "")?), at: now, origin: "asked"
+            source: .OpenCode, minutes, used
+            kind: match minutes { .Some(m) => kind_of_minutes(m), .None => "monthly" }
+            resets_at: parse_time(m.str_or("resetsAt", "")?), at: now, origin: .Asked
         })
     }
     out

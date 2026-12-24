@@ -50,7 +50,7 @@ pub fn pool_short(pool: str) -> str { if pool == "3p" { "Claude/GPT" } else { po
 
 /// A window whose first use hasn't happened yet has a reset that keeps moving away.
 pub fn NowLimit.unstarted(l: NowLimit) -> bool {
-    l.used <= 0.0 && l.kind == "five_hour" && (l.elapsed ?? 0.0) < 0.05
+    l.used <= 0.0 && l.is_short() && (l.elapsed ?? 0.0) < 0.05
 }
 
 /// The text beside a meter.
@@ -143,7 +143,7 @@ pub fn Now.say(n: Now, z: Zone) -> (str, str) {
             for i in 0..n.plans[p].limits.len() {
                 let o = n.plans[p].limits[i]
                 // A short window with room is no use when the same pool's longer one is used up.
-                if o.kind != "five_hour" || !(o.state is .Fine) || n.blocked(p, o.pool) { continue }
+                if !o.is_short() || !(o.state is .Fine) || n.blocked(p, o.pool) { continue }
                 let more = match room { .None => true, .Some(r) => o.used < n.at_spot(r).used }
                 if more { room = .Some(Spot { plan: p, limit: i }) }
             }

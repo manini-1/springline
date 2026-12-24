@@ -12,13 +12,12 @@ pub fn ask_claude(p: Places, now: i64) -> headroom.Status needs { std.sys.Fs, st
         "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config", "--tools", "", "--no-chrome"
     ])
     cmd.timeout_ns = 30 * SECOND
-    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch { _ => fail Silent { text: "Claude Code didn't start" } }
-    let hello = """
+    let child = start_and_ask(cmd, """
         {"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}
         {"type":"control_request","request_id":"2","request":{"subtype":"get_usage","skip_behaviors":true}}
 
-        """
-    let told = hear_claude(mut child, hello, now) catch { Silent { text } => { std.sys.IoChild.abort(move child); fail Silent { text } } }
+        """, "Claude Code")?
+    let told = hear_claude(mut child, now) catch { Silent { text } => { std.sys.IoChild.abort(move child); fail Silent { text } } }
     // It ends by itself once its input does, which leaves its own files whole.
     child.close_stdin()
     let _ = try std.sys.IoChild.close(move child)
@@ -26,26 +25,16 @@ pub fn ask_claude(p: Places, now: i64) -> headroom.Status needs { std.sys.Fs, st
     told
 }
 
-priv fn hear_claude(mut child: std.sys.IoChild, hello: str, now: i64) -> headroom.Status needs { std.sys.Process, std.sys.Clock } fails { Silent } {
-    child.write_all(hello) catch { _ => fail Silent { text: "Claude Code stopped early" } }
-    let buf = std.bytes.Bytes.new()
-    let start: u64 = 0
+priv fn hear_claude(mut child: std.sys.IoChild, now: i64) -> headroom.Status fails { Silent } {
+    let printed = Printed { bytes: std.bytes.Bytes.new() }
     loop {
-        let got = child.read_stdout_within(mut buf, 25 * SECOND) catch { _ => fail Silent { text: "Claude Code didn't answer in time" } }
-        if got == 0 { fail Silent { text: "Claude Code stopped before answering" } }
-        while start < buf.len() {
-            let end = std.bytes.find_byte(buf.view_of(), start, buf.len(), '\n')
-            if end == buf.len() { break }
-            let line = buf.view_of()[start..end]
-            start = end + 1
-            match claude_answer(line, now) catch { _ => fail Silent { text: "Claude Code's answer wasn't understood" } } {
-                .Some(s) => return s.clone()
-                .None => {}
-            }
-        }
+        let line = next_line(mut child, mut printed, "Claude Code")?
+        let told = claude_answer(line, now) catch { _ => fail Silent { text: "Claude Code's answer wasn't understood" } }
+        if told is .Some(s) { return s.clone() }
     }
 }
 
+/// The limits, when a line is the answer to the question about them.
 priv fn claude_answer(line: [u8], now: i64) -> Option<headroom.Status> fails { std.json.Bad } {
     if !has(line, "control_response") { return .None }
     let r = std.json.Cursor.new(line).opt_field("response")? ?? return .None

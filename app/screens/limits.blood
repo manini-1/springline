@@ -5,7 +5,7 @@ priv fn read_when(s: State, p: headroom.NowPlan) -> str {
     let at = p.read_at ?? return ""
     if !s.up() { return "Last known at ${headroom.when_text(s.zone, at, s.at)}" }
     let ago = headroom.ago_text(std.num.max(s.at - at, 0))
-    if p.origin == "asked" { return "Asked $ago" }
+    if p.was_asked() { return "Asked $ago" }
     if p.id == .Claude { "From your last Claude Code reply, $ago" } else { "From its status line, $ago" }
 }
 
@@ -13,7 +13,7 @@ priv fn read_when(s: State, p: headroom.NowPlan) -> str {
 /// come when an agent is used or someone presses Refresh.
 priv fn is_stale(s: State, p: headroom.NowPlan) -> bool {
     let age = s.at - (p.read_at ?? s.at)
-    let wait: i64 = if p.origin != "asked" || p.id == .Antigravity { 24 * 3_600 } else if p.id == .Claude { 1_500 } else { 600 }
+    let wait: i64 = if !p.was_asked() || p.id == .Antigravity { 24 * 3_600 } else if p.id == .Claude { 1_500 } else { 600 }
     !s.up() || age > wait
 }
 

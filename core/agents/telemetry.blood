@@ -22,7 +22,6 @@ priv struct Rec {
 pub struct Logs {
     pub usages: Vec<Usage> = []
     pub plan: str = ""
-    pub ignored: u64 = 0
     /// Replies with a figure that can't be right. The sender is told how many were refused.
     pub refused: u64 = 0
 }
@@ -81,12 +80,9 @@ pub fn parse_logs(body: [u8]) -> Logs fails { std.json.Bad } {
                 if r.plan != "" { out.plan = r.plan.clone() }
                 let claude = r.name == "api_request" || r.name == "claude_code.api_request"
                 let codex = r.name == "codex.sse_event" && r.kind == "response.completed"
-                if (!claude && !codex) || r.input is .None || r.at is .None || (claude && r.request == "") {
-                    out.ignored += 1
-                    continue
-                }
-                let input = r.input ?? 0
-                let at = r.at ?? 0
+                if (!claude && !codex) || (claude && r.request == "") { continue }
+                let input = r.input ?? continue
+                let at = r.at ?? continue
                 if r.odd || !is_moment(at) { out.refused += 1; continue }
                 if claude {
                     out.usages.push(Usage {
@@ -94,7 +90,8 @@ pub fn parse_logs(body: [u8]) -> Logs fails { std.json.Bad } {
                         fresh: input, cache_read: r.read, cache_write: r.write, output: r.output
                     })
                 } else {
-                    out.usages.push(codex_usage(r.session, r.model, "", at, input, r.read, r.write, r.output, r.reasoning) catch { Strange {} => { out.refused += 1; continue } })
+                    let c = CodexCounts { input, cached: r.read, cache_write: r.write, output: r.output, reasoning: r.reasoning }
+                    out.usages.push(c.usage(r.session, r.model, "", at) catch { Strange {} => { out.refused += 1; continue } })
                 }
             }
         }

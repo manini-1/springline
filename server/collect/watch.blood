@@ -60,10 +60,10 @@ pub fn watch_limits(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, 
         }
         if w.go && w.go_key != "" && now - go_at >= GO_EVERY {
             go_at = now
-            match ask_go(w.go_key, now) {
-                .Ok(r) => { let _ = out.send(.Limits { source: .OpenCode, told: r.clone() }) }
-                .Err(text) => { let _ = out.send(.Trouble { source: .OpenCode, text: text.clone() }) }
-            }
+            try {
+                let l = ask_go(w.go_key, now)?
+                let _ = out.send(.Limits { source: .OpenCode, told: l })
+            } catch { Silent { text } => { let _ = out.send(.Trouble { source: .OpenCode, text }) } }
         }
         if w.claude && now - claude_at >= claude_wait {
             claude_at = now

@@ -31,10 +31,14 @@ priv fn file_mark(path: str) -> (str, i64) needs { std.sys.Fs } {
     ("${s.len}:${s.modified.ns}", s.modified.ns / 1_000_000_000)
 }
 
+/// What came of reading one conversation file. A file in use may be free a moment later, and a broken
+/// one stays broken until it changes.
+priv enum AgyRows { Read(str), InUse, Broken }
+
 /// Prints a conversation's rows as `KIND|HEX`. `immutable` keeps SQLite from making files of its own
 /// beside the database, which even reading does. It would miss what still waits in Antigravity's
 /// `-wal` file, so it's only for when that has nothing in it.
-priv fn agy_rows(path: str, waiting: bool) -> Result<str, bool> needs { std.sys.Process } {
+priv fn agy_rows(path: str, waiting: bool) -> AgyRows needs { std.sys.Process } {
     let query = """
         SELECT 't', hex(data) FROM trajectory_metadata_blob;
         SELECT 'g', hex(data) FROM gen_metadata ORDER BY idx;
@@ -43,10 +47,9 @@ priv fn agy_rows(path: str, waiting: bool) -> Result<str, bool> needs { std.sys.
     let cmd = std.sys.command("/usr/bin/sqlite3")
     cmd.args = ["-readonly", "-list", "-separator", "|", "-cmd", ".timeout 3000", "file:$path?mode=ro${if waiting { "" } else { "&immutable=1" }}", query]
     cmd.timeout_ns = 30 * SECOND
-    let out = std.sys.Process.run_status(cmd) catch { _ => return .Err(true) }
-    if out.status is .Code(0) { return .Ok(out.stdout) }
-    // `true` when another moment may do better.
-    .Err(out.stderr.contains("locked") || out.stderr.contains("busy"))
+    let out = std.sys.Process.run_status(cmd) catch { _ => return .InUse }
+    if out.status is .Code(0) { return .Read(out.stdout) }
+    if out.stderr.contains("locked") || out.stderr.contains("busy") { .InUse } else { .Broken }
 }
 
 /// What is remembered about Antigravity's files between looks.
@@ -87,8 +90,9 @@ priv fn read_agy(p: Places, mut cursors: Map<str, CursorRow>, mut notes: AgyNote
         let (path, now_mark, changed) = files[i].clone()
         if std.sys.Clock.now() >= until || out.is_closed() { return (files.len() - i).to_i64() }
         match agy_rows(path, !now_mark.ends_with("/")) {
-            .Err(again) => if !again { notes.strange.insert(path, now_mark) }
-            .Ok(rows) => {
+            .InUse => {}
+            .Broken => notes.strange.insert(path, now_mark)
+            .Read(rows) => {
                 let session = headroom.folder_name(path).replace(".db", "")
                 let file = headroom.parse_agy_rows(session, rows, changed, mut notes.models)
                 // What could be read counts. The rest is told, and tried again when the file changes.

@@ -21,9 +21,6 @@ pub fn Agent.from_id(id: str) -> Option<Agent> {
     .None
 }
 
-/// The name of its plan, as on the Limits screen.
-pub fn Agent.plan_name(a: Agent) -> str { match a { .Claude => "Claude", .Codex => "Codex", .OpenCode => "OpenCode", .Antigravity => "Antigravity" } }
-
 /// The name of the program that writes the tokens.
 pub fn Agent.name(a: Agent) -> str { match a { .Claude => "Claude Code", .Codex => "Codex", .OpenCode => "OpenCode", .Antigravity => "Antigravity" } }
 

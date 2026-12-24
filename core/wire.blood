@@ -25,12 +25,20 @@ pub struct NowPlan {
     pub id: Agent
     pub name: str
     pub plan: str = ""
-    /// `pushed` by the agent or `asked` by the server.
+    /// The text of an `Origin`, or nothing without limits.
     pub origin: str = ""
     pub read_at: Option<i64> = .None
     pub error: str = ""
     pub limits: Vec<NowLimit> = []
 }
+
+pub fn NowPlan.was_asked(p: NowPlan) -> bool { p.origin == Origin.Asked.id() }
+
+/// The window that a working day runs into first.
+pub fn NowLimit.is_short(l: NowLimit) -> bool { l.kind == kind_of_minutes(FIVE_HOURS) }
+
+/// Antigravity has a pool of its own models and one of others. The other agents have a single one.
+pub fn is_main_pool(pool: str) -> bool { pool == "" || pool == "gemini" }
 
 @derive(Eq, Show, std.Json)
 pub struct Now {

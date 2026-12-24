@@ -8,7 +8,7 @@ priv fn codex_window(limit: std.json.Cursor, key: str, pool: str, now: i64) -> O
     .Some(Reading {
         source: .Codex, pool: pool.clone(), minutes
         kind: match minutes { .Some(m) => kind_of_minutes(m), .None => key.clone() }
-        used, resets_at: w.opt_i64("resetsAt")?, at: now, origin: "asked"
+        used, resets_at: w.opt_i64("resetsAt")?, at: now, origin: .Asked
     })
 }
 
@@ -55,24 +55,26 @@ pub fn CodexFile.resume(note: str) -> CodexFile {
     CodexFile { project: p[0].clone(), model: p[1].clone(), thread: p[2].clone(), records: p[3] == "1", total: p[4].clone() }
 }
 
-/// Codex counts cached tokens inside its input figure, so they are taken out here.
-pub fn codex_usage(thread: str, model: str, project: str, at: i64, input: i64, cached: i64, write: i64, output: i64, reasoning: i64) -> Usage fails { Strange } {
+/// What Codex says about one reply. Its input holds the cached tokens and the ones it wrote to the
+/// cache, and its output holds the reasoning.
+pub struct CodexCounts { pub input: i64, pub cached: i64, pub cache_write: i64, pub output: i64, pub reasoning: i64 }
+
+/// The same counts as in the other agents' replies, where nothing overlaps.
+pub fn CodexCounts.usage(c: CodexCounts, thread: str, model: str, project: str, at: i64) -> Usage fails { Strange } {
     Usage {
-        id: "codex:$thread:$input:$cached:$output", source: .Codex, at: moment(at)?
+        id: "codex:$thread:${c.input}:${c.cached}:${c.output}", source: .Codex, at: moment(at)?
         session: thread.clone(), model: model.clone(), project: project.clone()
-        fresh: count(input - cached - write)?, cache_read: cached, cache_write: write, output, reasoning
+        fresh: count(c.input - c.cached - c.cache_write)?, cache_read: c.cached, cache_write: c.cache_write
+        output: c.output, reasoning: c.reasoning
     }
 }
 
-priv fn codex_counts(id: str, u: std.json.Cursor, thread: str, model: str, project: str, at: i64) -> Usage fails { std.json.Bad, Strange } {
-    let r = codex_usage(
-        thread, model, project, at
-        tokens(u, "input_tokens")?, tokens(u, "cached_input_tokens")?
-        count(u.i64_or("cache_write_input_tokens", 0)?)?, tokens(u, "output_tokens")?
-        count(u.i64_or("reasoning_output_tokens", 0)?)?
-    )?
-    if id != "" { r.id = id.clone() }
-    r
+priv fn read_counts(u: std.json.Cursor) -> CodexCounts fails { std.json.Bad, Strange } {
+    CodexCounts {
+        input: tokens(u, "input_tokens")?, cached: tokens(u, "cached_input_tokens")?
+        cache_write: count(u.i64_or("cache_write_input_tokens", 0)?)?, output: tokens(u, "output_tokens")?
+        reasoning: count(u.i64_or("reasoning_output_tokens", 0)?)?
+    }
 }
 
 /// One line of a Codex session file. Since late 2026 a `token_usage_record` line carries one reply.
@@ -96,7 +98,7 @@ pub fn CodexFile.line(mut f: CodexFile, line: [u8]) -> Option<Usage> fails { std
         f.records = true
         let u = p.opt_field("usage")? ?? fail Strange {}
         let at = parse_time(c.str_or("timestamp", "")?) ?? fail Strange {}
-        return .Some(codex_counts("", u, p.str_or("thread_id", "")?, p.str_or("model", "")?, f.project, at)?)
+        return .Some(read_counts(u)?.usage(p.str_or("thread_id", "")?, p.str_or("model", "")?, f.project, at)?)
     }
     if kind != "event_msg" || f.records || p.str_or("type", "")? != "token_count" { return .None }
     let info = p.opt_field("info")? ?? return .None
@@ -108,9 +110,12 @@ pub fn CodexFile.line(mut f: CodexFile, line: [u8]) -> Option<Usage> fails { std
     f.total = total.clone()
     if tokens(last, "input_tokens")? + tokens(last, "output_tokens")? == 0 { return .None }
     let at = parse_time(c.str_or("timestamp", "")?) ?? fail Strange {}
+    let usage = read_counts(last)?.usage(f.thread, f.model, f.project, at)?
     // A fork's file starts with copies of its parent's lines. They have the same two sets of figures,
-    // so an id made of these, without the thread, counts each reply once.
-    .Some(codex_counts("codex:count:${codex_figures(last)?}:$total", last, f.thread, f.model, f.project, at)?)
+    // so an id made of these, without the thread, counts each reply once. The price is that two different
+    // replies with all eight figures alike would count as one.
+    usage.id = "codex:count:${codex_figures(last)?}:$total"
+    .Some(usage)
 }
 
 priv fn codex_figures(u: std.json.Cursor) -> str fails { std.json.Bad } {

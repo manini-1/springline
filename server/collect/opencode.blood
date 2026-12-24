@@ -5,24 +5,25 @@ priv fn opencode_db(p: Places) -> str { "${p.home}/.local/share/opencode/opencod
 
 /// The one call that leaves this Mac with a key. macOS's own curl makes it, because Blood's TLS is
 /// unaudited, and the key goes in through standard input so that it never shows in `ps`.
-pub fn ask_go(key: str, now: i64) -> Result<headroom.Status, str> needs { std.sys.Process } {
-    for c in key.chars() { if c <= ' ' || c == '"' || c == '\\' { return .Err("That doesn't look like an OpenCode Go key") } }
+pub fn ask_go(key: str, now: i64) -> headroom.Status needs { std.sys.Process } fails { Silent } {
+    for c in key.chars() { if c <= ' ' || c == '"' || c == '\\' { fail Silent { text: "That doesn't look like an OpenCode Go key" } } }
     let cmd = std.sys.command("/usr/bin/curl")
     cmd.args = ["--silent", "--max-time", "15", "--proto", "=https", "--write-out", "\n%{http_code}", "--config", "-"]
     cmd.timeout_ns = 20 * SECOND
     let config = "url = \"https://opencode.ai/inference/go/v1/usage\"\nheader = \"Authorization: Bearer $key\"\n"
-    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch { _ => return .Err("curl didn't start") }
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch { _ => fail Silent { text: "curl didn't start" } }
     let _ = try child.write_all(config)
     child.close_stdin()
-    let out = std.sys.IoChild.close(move child) catch { _ => return .Err("OpenCode couldn't be reached") }
+    let out = std.sys.IoChild.close(move child) catch { _ => fail Silent { text: "OpenCode couldn't be reached" } }
     let lines = out.stdout.lines()
     let code = if lines.is_empty() { "" } else { lines[lines.len() - 1].clone() }
-    if code == "401" { return .Err("OpenCode refused the key") }
-    if code == "403" { return .Err("That key isn't on an OpenCode Go plan") }
-    if code != "200" { return .Err("OpenCode couldn't be reached") }
+    if code == "401" { fail Silent { text: "OpenCode refused the key" } }
+    if code == "403" { fail Silent { text: "That key isn't on an OpenCode Go plan" } }
+    if code != "200" { fail Silent { text: "OpenCode couldn't be reached" } }
     let body = out.stdout[0..out.stdout.len() - code.len() - 1]
     let told = try { headroom.parse_go_usage(body, now)? } catch { _ => headroom.Status {} }
-    if told.is_empty() { .Err("OpenCode's answer wasn't understood") } else { .Ok(told) }
+    if told.is_empty() { fail Silent { text: "OpenCode's answer wasn't understood" } }
+    told
 }
 
 /// A reply's five counts. One that isn't a whole number comes as NULL, because a single row of

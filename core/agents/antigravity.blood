@@ -1,23 +1,30 @@
 namespace headroom
 
-/// Splits a bucket id such as `gemini-weekly` into its pool and window.
-priv fn split_bucket(id: str) -> (str, str, Option<i64>) {
-    let ends: [(str, str, i64); 6] = [
-        ("weekly", "weekly", 10080), ("5h", "five_hour", 300), ("5hr", "five_hour", 300),
-        ("5-hour", "five_hour", 300), ("five-hour", "five_hour", 300), ("daily", "daily", 1440),
+/// Splits a bucket id such as `gemini-weekly` into its pool and the length of its window. An id in
+/// another form is a pool whose window isn't known.
+priv fn split_bucket(id: str) -> (str, Option<i64>) {
+    let ends: [(str, i64); 6] = [
+        ("weekly", ONE_WEEK), ("5h", FIVE_HOURS), ("5hr", FIVE_HOURS), ("5-hour", FIVE_HOURS), ("five-hour", FIVE_HOURS)
+        ("daily", ONE_DAY)
     ]
-    for e in ends {
-        if id == e.0 { return ("", e.1.clone(), .Some(e.2)) }
-        if id.ends_with("-${e.0}") || id.ends_with("_${e.0}") {
-            return (id[0..id.len() - e.0.len() - 1].clone(), e.1.clone(), .Some(e.2))
-        }
+    for (end, minutes) in ends {
+        if id == end { return ("", .Some(minutes)) }
+        if id.ends_with("-$end") || id.ends_with("_$end") { return (id[0..id.len() - end.len() - 1].clone(), .Some(minutes)) }
     }
-    (id.clone(), "limit", .None)
+    (id.clone(), .None)
 }
 
-/// Antigravity's status line JSON. It reports what is left, so the figure is turned round here.
-/// Its token counts are left alone: they cover only the latest call, and the conversation files
-/// hold every one.
+/// A reading from one bucket. Antigravity tells what is left, so the figure is turned round here.
+priv fn bucket_reading(id: str, left: f64, resets_at: Option<i64>, now: i64, origin: Origin) -> Reading {
+    let (pool, minutes) = split_bucket(id)
+    Reading {
+        source: .Antigravity, kind: match minutes { .Some(m) => kind_of_minutes(m), .None => "limit" }, pool, minutes
+        used: (1.0 - left) * 100.0, resets_at, at: now, origin
+    }
+}
+
+/// Antigravity's status line JSON. Its token counts are left alone: they cover only the latest call,
+/// and the conversation files hold every one.
 pub fn parse_antigravity_status(body: [u8], now: i64) -> Status fails { std.json.Bad } {
     let c = std.json.Cursor.new(body)
     let out = Status { session: c.str_or("session_id", "")?, plan: c.str_or("plan_tier", "")? }
@@ -27,12 +34,7 @@ pub fn parse_antigravity_status(body: [u8], now: i64) -> Status fails { std.json
         while fields.next_field()? is .Some(f) {
             if f.value.bool_or("disabled", false)? { continue }
             let left = f.value.opt_f64("remaining_fraction")? ?? continue
-            let (pool, kind, minutes) = split_bucket(f.key_str()?)
-            out.add(Reading {
-                source: .Antigravity, kind, pool, minutes
-                used: (1.0 - left) * 100.0
-                resets_at: begun(f.value.str_or("reset_time", "")?), at: now, origin: "pushed"
-            })
+            out.add(bucket_reading(f.key_str()?, left, begun(f.value.str_or("reset_time", "")?), now, .Pushed))
         }
     }
     out
@@ -55,13 +57,8 @@ pub fn parse_agy_usage(body: [u8], now: i64) -> Status fails { std.json.Bad } {
         let buckets = g.opt_field("buckets")? ?? continue
         while buckets.next_elem()? is .Some(b) {
             let left = b.opt_f64("remaining_fraction")? ?? continue
-            let (pool, kind, minutes) = split_bucket(b.str_or("id", "")?)
-            if kind == "limit" { continue }
-            out.add(Reading {
-                source: .Antigravity, kind, pool, minutes
-                used: (1.0 - left) * 100.0
-                resets_at: begun(b.str_or("reset_time", "")?), at: now, origin: "asked"
-            })
+            let r = bucket_reading(b.str_or("id", "")?, left, begun(b.str_or("reset_time", "")?), now, .Asked)
+            if r.minutes.is_some() { out.add(r) }
         }
     }
     out

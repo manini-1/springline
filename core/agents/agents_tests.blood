@@ -24,7 +24,7 @@ test "Antigravity's remaining fraction is turned into percent used" {
 test "agy's own answer gives two pools, and a window nobody used has no reset" {
     let r = parse_agy_usage(r#"{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.25,"reset_time":"2026-12-27T12:00:00Z"},{"id":"gemini-5h","window":"5h","remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z"}]},{"name":"Claude and GPT models","buckets":[{"id":"3p-weekly","window":"weekly"},{"id":"3p-5h","window":"5h","remaining_fraction":0}]}]}}}"#, 7)?.readings
     assert r.len() == 3
-    assert r[0].window_id() == "agy/gemini/weekly" && r[0].used == 75.0 && r[0].origin == "asked"
+    assert r[0].window_id() == "agy/gemini/weekly" && r[0].used == 75.0 && r[0].origin == .Asked
     assert r[1].used == 0.0 && r[1].resets_at == .None
     assert r[2].window_id() == "agy/3p/five_hour" && r[2].used == 100.0
 }
@@ -64,7 +64,7 @@ test "Codex's cached tokens leave the fresh count" {
 
 test "a Claude reply keeps its request id from telemetry and from the session file" {
     let l = parse_logs(r#"{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"attributes":[{"key":"event.name","value":{"stringValue":"user_prompt"}}]},{"attributes":[{"key":"event.name","value":{"stringValue":"api_request"}},{"key":"input_tokens","value":{"intValue":2}},{"key":"output_tokens","value":{"intValue":4}},{"key":"cache_creation_tokens","value":{"intValue":64000}},{"key":"request_id","value":{"stringValue":"req_1"}},{"key":"event.timestamp","value":{"stringValue":"2026-12-24T05:10:00.500Z"}}]}]}]}]}"#)?
-    assert l.usages.len() == 1 && l.ignored == 1
+    assert l.usages.len() == 1
     let u = parse_claude_line(r#"{"type":"assistant","requestId":"req_1","timestamp":"2026-12-24T05:10:00Z","cwd":"/w/app","message":{"model":"claude","content":[{"type":"text","text":"hi"}],"usage":{"input_tokens":2,"cache_creation_input_tokens":64000,"cache_read_input_tokens":0,"output_tokens":4}}}"#)? ?? fail NoReply {}
     assert u.id == l.usages[0].id && u.cache_write == 64000 && u.project == "app"
     assert parse_claude_line(r#"{"type":"user","message":{"content":"hello"}}"#)? is .None
