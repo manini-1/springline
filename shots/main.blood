@@ -120,7 +120,7 @@ fn film(p: Pose, out: str, width: f32, height: f32, press: str) -> bool needs { 
     headroom.shots.fonts(mut win)
     let scene = ui.Scene.open<headroom.app.Msg>(1024, width, height)
     let page = if p.screen == "sources" { "sources" } else { "limits" }
-    let whole = ui.key("root").child("win").child("page").child(page).child("all").child("view")
+    let whole = ui.key("root").child("win").child("page-0").child(page).child("all").child("view")
     let now: u64 = 1
     for frame in 0..60u64 {
         if frame == 4 {

@@ -375,3 +375,17 @@ test "the sidebar says so when every source is off" {
     let s = State { server: .Up }
     assert s.chrome().status == "No sources are on"
 }
+
+test "the tokens are asked for once at the start, and then only while they are on screen" {
+    let s = State {}
+    s.hear(.Up)
+    assert s.asks.any({ a => a is .Usage { .. } })
+    let none = headroom.UsageReply { from: 0, to: 1, by: .Agent, bucket: .Day }
+    s.usage = .Some(none)
+    s.asks = []
+    s.hear(.Changed)
+    assert s.asks.len() == 3 && !s.asks.any({ a => a is .Usage { .. } })
+    s.screen = .Tokens
+    s.hear(.Changed)
+    assert s.asks.any({ a => a is .Usage { .. } })
+}

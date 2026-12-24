@@ -36,17 +36,39 @@ priv fn melting(mut v: ui.View<Msg>, name: str, ink: ui.Color) -> ui.Color {
     c
 }
 
-/// Words that fade in when they change while someone looks. Those of a panel that opens are there at once.
+/// Words that melt into others when they change while someone looks: the old ones go as the new ones come, so
+/// there is never a gap. Those of a panel that opens are there at once. So is a new figure in the same words, as
+/// a forecast has one with nearly every answer of the server.
 @inline
 priv fn renewed(mut v: ui.View<Msg>, words: str, waits: bool, gap: f32, body: |mut ui.View<Msg>| -> ()) {
-    let st = v.style(ui.Style { fade_enter: !waits })
-    v.col("words-$words", ui.Box { style: st, gap }) { mut v => body(mut v) }
+    let st = v.style(ui.Style { fade_enter: !waits, fade_exit: !waits })
+    v.stack("renewed", ui.Box {}) { mut v =>
+        v.col("words-${without_figures(words)}", ui.Box { style: st, gap }) { mut v => body(mut v) }
+    }
+}
+
+/// `Codex runs out around # PM`, whatever the time.
+priv fn without_figures(words: str) -> str {
+    let kept: Vec<u8> = []
+    let last = false
+    for b in std.bytes.of_str(words) {
+        let is_figure = (b >= '0' && b <= '9') || (last && b == ':')
+        if !is_figure { kept.push(b) } else if !last { kept.push('#') }
+        last = is_figure
+    }
+    std.text.from_utf8_lossy(kept)
 }
 
 /// The window's figures arrive once each time it opens, not when someone comes back from another screen.
 /// Goes one step on, and says whether to draw again: first with nothing, so that there is a start to go from.
+/// Each opening has a page of its own, or the figures of the last one would first have to go back to nothing.
 pub fn State.follow_page(mut s: State) -> bool {
-    if !s.shown { s.page_waits = true; s.page_drawn = false; return false }
+    if !s.shown {
+        if !s.page_waits { s.openings += 1 }
+        s.page_waits = true
+        s.page_drawn = false
+        return false
+    }
     if !s.page_waits || s.now.is_none() { return false }
     if s.page_drawn { s.page_waits = false } else { s.page_drawn = true }
     true

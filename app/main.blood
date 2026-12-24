@@ -62,6 +62,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
     let told_item: Option<MenuBarItem> = .None
     let told_chrome = ""
     let told_shown = true
+    let is_veiled = false
     let told_apps: Map<headroom.Agent, str> = Map.new()
     let zone_read_at = start
     let panel_closed_at: Option<u64> = .None
@@ -107,7 +108,14 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         if follow_panel(mut s, mut runner) { changed = true }
         if s.follow_page() { changed = true }
         for ask in std.mem.replace(mut s.asks, []) { let _ = asks.send(ask.clone()) }
-        if s.shown != told_shown { told_shown = s.shown; Mac.dock(if told_shown { 1 } else { 0 }) }
+        if s.shown != told_shown {
+            told_shown = s.shown
+            if told_shown { Mac.veil(1); is_veiled = true }
+            Mac.dock(if told_shown { 1 } else { 0 })
+        } else if is_veiled && !(s.page_waits && s.now.is_some()) {
+            Mac.veil(0)
+            is_veiled = false
+        }
         show_item(s, mut told_item)
         if changed {
             runner.invalidate_all()

@@ -65,7 +65,7 @@ pub fn Stage.send(mut t: Stage, move msg: Msg) {
 /// The place of a node on the page, by the keys on the way to it.
 pub fn Stage.at(t: Stage, path: str) -> ui.Rect {
     let page = match t.s.screen { .Limits => "limits", .Tokens => "tokens", .Sources => "sources" }
-    let id = ui.key("root").child("win").child("page").child(page).child("all").child("view")
+    let id = ui.key("root").child("win").child("page-0").child(page).child("all").child("view")
     for part in path.split("/") {
         id = match part { "0" => id.child("limit").index(0), "1" => id.child("limit").index(1), _ => id.child(part) }
     }

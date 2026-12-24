@@ -23,12 +23,12 @@ priv fn State.want_usage(mut s: State) {
     s.asks.push(.Usage { range: s.range, by: s.by })
 }
 
-/// Asks for everything on screen again.
+/// Asks for everything on screen again, and once for the tokens, or their screen would first be empty.
 priv fn State.fetch(mut s: State) {
     s.asks.push(.Settings)
     s.asks.push(.Now)
     s.asks.push(.Sources)
-    if s.screen is .Tokens { s.asks.push(.Usage { range: s.range, by: s.by }) }
+    if s.screen is .Tokens || s.usage.is_none() { s.asks.push(.Usage { range: s.range, by: s.by }) }
 }
 
 priv fn State.save(mut s: State) { s.asks.push(.Save { settings: s.settings.clone() }) }

@@ -16,6 +16,7 @@ priv extern service Mac {
     fn action(mut out: [u8]) -> u64 = "headroom_action"
     fn open_settings() = "headroom_open_settings"
     fn dock(shown: u32) = "headroom_dock"
+    fn veil(on: u32) = "headroom_veil"
     fn notify(title: [u8], body: [u8]) -> i32 = "headroom_notify"
     fn muted() -> u32 = "headroom_muted"
     fn open_notes() = "headroom_open_notes"

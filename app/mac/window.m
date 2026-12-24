@@ -153,6 +153,16 @@ void headroom_show(const uint8_t *json, uint64_t len) {
     }
 }
 
+void headroom_veil(uint32_t on) {
+    static int turn;
+    int mine = ++turn;
+    if (on) { g_window.alphaValue = 0; return; }
+    // The new picture is drawn, but it takes a few refreshes of the display until it is also what shows.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        if (mine == turn) g_window.alphaValue = 1;
+    });
+}
+
 // Mid-animation the sidebar slides out to the left, and the page follows its right edge.
 static float side_width(void) {
     NSSplitView *s = g_split.splitView;

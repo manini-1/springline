@@ -28,7 +28,7 @@ pub fn draw_window(mut v: ui.View<Msg>, s: State) {
                 v.rect("side", ui.Box { style: hole, w: .Fixed(s.system.side), h: .Fill })
                 v.decorative()
             }
-            v.stack("page", ui.Box.fill()) { mut v =>
+            v.stack("page-${s.openings}", ui.Box.fill()) { mut v =>
                 v.scroll(
                     if s.is_first_start() {
                         "first"

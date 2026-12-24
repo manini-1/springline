@@ -65,6 +65,9 @@ void headroom_show(const uint8_t *json, uint64_t len);
 uint64_t headroom_action(uint8_t *out, uint64_t cap);
 void headroom_open_settings(void);
 void headroom_dock(uint32_t shown);
+// 1 before the window comes up: it stays unseen, because it still has its last picture from before it closed.
+// 0 once it has a new one.
+void headroom_veil(uint32_t on);
 
 // Returns 0 when the app isn't packaged, which macOS requires for notifications.
 int32_t headroom_notify(const uint8_t *title, uint64_t title_len, const uint8_t *body, uint64_t body_len);

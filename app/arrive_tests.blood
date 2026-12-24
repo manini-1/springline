@@ -120,11 +120,22 @@ test "the window's figures arrive once each time it opens, and wait until there 
     assert s.follow_page() && !s.page_waits
     assert !s.follow_page()
     for screen in [Screen.Tokens, .Limits] { s.screen = screen; assert !s.follow_page() && !s.page_waits }
+    let openings = s.openings
     s.shown = false
-    let _ = s.follow_page()
+    for _ in 0..3u64 { let _ = s.follow_page() }
+    // Its next page is another one, so that no figure has to go back to nothing first.
+    assert s.openings == openings + 1
     s.shown = true
     assert s.follow_page() && s.page_waits
     assert s.follow_page() && !s.page_waits
+}
+
+test "a new time in the same words is no reason to fade" {
+    let before = without_figures("Codex runs out around 9:59 PM, two hours before it resets.")
+    assert before == "Codex runs out around # PM, two hours before it resets."
+    assert without_figures("Codex runs out around 10:01 PM, two hours before it resets.") == before
+    assert without_figures("Claude runs out around 10:01 PM, two hours before it resets.") != before
+    assert without_figures("Größe: 5 – 12") == "Größe: # – #"
 }
 
 test "a changed figure is glided to in every look, and then nothing moves" {
