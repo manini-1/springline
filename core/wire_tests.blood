@@ -50,3 +50,10 @@ test "small groups are added up, never dropped" {
     assert t.groups.len() == 5 && t.groups[4].key == "Other" && t.groups[4].sum.new_total() == 6
     assert t.cells[4][0].new_total() == 6
 }
+
+test "settings outside their choices are named" {
+    assert Settings {}.problem() is .None
+    assert Settings { level: 95 }.problem() is .None
+    assert Settings { level: -5 }.problem() == .Some("level goes from 50 to 95")
+    assert Settings { level: 100 }.problem() is .Some(_)
+}

@@ -1,0 +1,31 @@
+namespace headroom
+
+test "Antigravity's remaining fraction is turned into percent used" {
+    let s = parse_antigravity_status(
+        r#"{"quota":{"3p-5h":{"remaining_fraction":1},"gemini-weekly":{"remaining_fraction":0.25,"reset_time":"2026-12-27T12:00:00Z"},"old-5h":{"remaining_fraction":0,"disabled":true}},"context_window":{"current_usage":null}}"#,
+        7
+    )?
+    assert s.readings.len() == 2
+    assert s.readings[0].window_id() == "agy/3p/five_hour" && s.readings[0].used == 0.0 && s.readings[0].resets_at == .None
+    assert s.readings[1].window_id() == "agy/gemini/weekly" && s.readings[1].used == 75.0
+}
+
+test "agy's own answer gives two pools, and a window nobody used has no reset" {
+    let r = parse_agy_usage(
+        r#"{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.25,"reset_time":"2026-12-27T12:00:00Z"},{"id":"gemini-5h","window":"5h","remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z"}]},{"name":"Claude and GPT models","buckets":[{"id":"3p-weekly","window":"weekly"},{"id":"3p-5h","window":"5h","remaining_fraction":0}]}]}}}"#,
+        7
+    )?.readings
+    assert r.len() == 3
+    assert r[0].window_id() == "agy/gemini/weekly" && r[0].used == 75.0 && r[0].origin == .Asked
+    assert r[1].used == 0.0 && r[1].resets_at == .None
+    assert r[2].window_id() == "agy/3p/five_hour" && r[2].used == 100.0
+}
+
+test "an answer from agy in another form gives no reading, not zero" {
+    assert parse_agy_usage(r#"{"status":"ERROR"}"#, 1)?.is_empty()
+    assert parse_agy_usage(
+        r#"{"status":"SUCCESS","command":{"name":"usage","data":{"limits":[1]}}}"#, 1
+    )?.is_empty()
+    assert agy_can_tell("1.5.22\n") && agy_can_tell("1.6.4") && agy_can_tell("2.0.0")
+    assert !agy_can_tell("1.5.21") && !agy_can_tell("1.4.90") && !agy_can_tell("what?")
+}

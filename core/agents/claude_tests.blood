@@ -1,0 +1,70 @@
+namespace headroom
+
+/// A reader that found no reply where there is one. Failing here fails the test.
+@derive(Show) struct NoReply {}
+
+test "Claude's status line gives two limits and the project's folder name" {
+    let s = parse_claude_status(
+        r#"{"session_id":"s1","workspace":{"project_dir":"/Users/ada/work/storefront"},"rate_limits":{"five_hour":{"used_percentage":5,"resets_at":1798100000},"seven_day":{"used_percentage":87.5,"resets_at":1798500000}}}"#,
+        100
+    )?
+    assert s.project == "storefront" && s.session == "s1" && s.readings.len() == 2
+    assert s.readings[0].window_id() == "claude/five_hour" && s.readings[0].used == 5.0
+    assert s.readings[1].kind == "weekly" && s.readings[1].resets_at == .Some(1798500000)
+}
+
+test "a status line without limits gives no reading, not zero" {
+    assert parse_claude_status(r#"{"session_id":"s1"}"#, 1)?.readings.is_empty()
+}
+
+test "a limit with a wrong reset time still says how much is used" {
+    let s = parse_claude_status(
+        r#"{"rate_limits":{"five_hour":{"used_percentage":41,"resets_at":1798100000000},"seven_day":{"used_percentage":1e40}}}"#,
+        T
+    )?
+    assert s.readings.len() == 1 && s.readings[0].used == 41.0 && s.readings[0].resets_at is .None
+    assert s.odd == 2 && !s.is_empty()
+}
+
+test "Claude Code's own answer gives its limits, dated when it read them" {
+    let answer = std.json.Cursor.new(
+        r#"{"subscription_type":"pro","rate_limits_available":true,"rate_limits":{"five_hour":{"utilization":42,"utilization_precise":41.5,"resets_at":"2026-12-24T09:00:00+00:00"},"seven_day":{"utilization":63,"resets_at":null},"seven_day_opus":null,"model_scoped":[{"display_name":"Opus","utilization":12,"resets_at":null},{"display_name":"Haiku","utilization":null}],"seven_day_breakdown":{"as_of":"2026-12-24T06:30:00.250000+00:00"}}}"#
+    )
+    let s = parse_claude_usage(answer, 1_798_094_000)?
+    assert s.plan == "pro" && s.readings.len() == 3
+    assert s.readings[0].window_id() == "claude/five_hour" && s.readings[0].used == 41.5 && s.readings[0].at == 1_798_093_800
+    assert s.readings[1].window_id() == "claude/weekly" && s.readings[1].used == 63.0 && s.readings[1].resets_at == .None
+    assert s.readings[2].window_id() == "claude/Opus/weekly"
+}
+
+test "Claude Code's answer without limits gives no reading, not zero" {
+    assert parse_claude_usage(
+        std.json.Cursor.new(r#"{"rate_limits_available":false,"rate_limits":null}"#), 1
+    )?.readings.is_empty()
+    assert parse_claude_usage(
+        std.json.Cursor.new(r#"{"rate_limits":{"five_hour":{"share":0.5}}}"#), 1
+    )?.readings.is_empty()
+}
+
+priv fn claude_refuses(line: str) -> bool {
+    try { let _ = parse_claude_line(line)?; false } catch { Strange {} => true, _ => false }
+}
+
+test "a reply whose figures can't be right fails, and doesn't count as nothing" {
+    let line = r#"{"type":"assistant","requestId":"r","timestamp":"2026-12-24T05:10:00Z","message":{"model":"m","usage":{"input_tokens":2,"cache_creation_input_tokens":3,"cache_read_input_tokens":4,"output_tokens":5}}}"#
+    assert parse_claude_line(line)? is .Some(_)
+    // Missing, renamed, too large or below zero. Each one alone is enough.
+    for (from, to) in [
+        ("\"input_tokens\":2", "\"tokens_in\":2"), (
+            "\"output_tokens\":5", "\"output_tokens\":9223372036854775807"
+        )
+        (
+            "\"cache_read_input_tokens\":4", "\"cache_read_input_tokens\":-4"
+        ), ("\"usage\"", "\"use\""), ("\"requestId\"", "\"id\"")
+        ("2026-12-24T05:10:00Z", "yesterday"), ("2026-12-24T05:10:00Z", "1970-01-01T00:00:00Z")
+    ] {
+        assert line.contains(from)
+        assert claude_refuses(line.replace(from, to))
+    }
+    assert parse_claude_line(line.replace("\"model\":\"m\"", "\"model\":\"<synthetic>\""))? is .None
+}

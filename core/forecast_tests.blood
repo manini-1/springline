@@ -32,6 +32,12 @@ test "a calendar month opens on the same day of the month before" {
     assert window_start(1_799_193_600, .None) == 1_799_193_600 - 31 * 86_400
 }
 
+test "a trace of use says nothing about when a limit runs out" {
+    // Antigravity's remaining fraction can be 0.9999999999999999.
+    let f = forecast(0.00000000000001, .Some(T + 9_000), .Some(300), T)
+    assert f.state == .Fine && f.dry_at is .None
+}
+
 test "the forecast never leaves the window" (seed: u64, mut random: std.Tape) {
     let used = (random.pick(1000) + 1).to_f64() / 10.0
     let into = random.pick(18_000).to_i64()

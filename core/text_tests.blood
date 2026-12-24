@@ -122,3 +122,9 @@ test "a plan's most pressing limit is used up, then running out, then the furthe
     ) == .Some(0)
     assert pressing([]) == .None
 }
+
+test "any time can be written down" (seed: u64, mut random: std.Tape) {
+    let at = random.draw<i64>()
+    let z = Zone.scan(T, { when => if when < T { -14_400 } else { 50_400 } })
+    assert when_text(z, at, T) != "" && z.local(at).date.year >= 2019
+}

@@ -1,0 +1,80 @@
+namespace headroom
+
+test "Codex on the free plan has one 30-day window" {
+    let l = parse_codex_limits(
+        std.json.Cursor.new(
+            r#"{"rateLimits":{"limitId":"codex","primary":{"usedPercent":0},"planType":"free"},"rateLimitsByLimitId":{"codex":{"limitId":"codex","primary":{"usedPercent":12,"windowDurationMins":43200,"resetsAt":1800600000},"secondary":null,"planType":"free"}}}"#
+        ),
+        5
+    )?
+    assert l.plan == "free" && l.readings.len() == 1
+    assert l.readings[0].window_id() == "codex/monthly" && l.readings[0].used == 12.0
+}
+
+test "a window longer than a year isn't believed" {
+    let s = parse_codex_limits(
+        std.json.Cursor.new(
+            r#"{"rateLimits":{"primary":{"usedPercent":5,"windowDurationMins":9223372036854775807}}}"#
+        ),
+        T
+    )?
+    assert s.readings.is_empty() && s.odd == 1
+}
+
+priv fn count_line(at: str, last: (i64, i64, i64), total: (i64, i64, i64)) -> str {
+    "{\"timestamp\":\"$at\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":${total.0},\"cached_input_tokens\":${total.1},\"output_tokens\":${total.2},\"total_tokens\":${total.0 + total.2}},\"last_token_usage\":{\"input_tokens\":${last.0},\"cached_input_tokens\":${last.1},\"output_tokens\":${last.2},\"total_tokens\":${last.0 + last.2}}}}}"
+}
+
+test "Codex's older files count each reply once, also across forks and a pause" {
+    let f = CodexFile {}
+    let _ = f.line(r#"{"type":"session_meta","payload":{"id":"t1","cwd":"/w/shop"}}"#)?
+    let _ = f.line(r#"{"type":"turn_context","payload":{"cwd":"/w/shop","model":"gpt-5"}}"#)?
+    let a = f.line(count_line("2026-03-18T20:20:44Z", (1000, 600, 50), (1000, 600, 50)))? ?? fail NoReply {}
+    assert a.fresh == 400 && a.cache_read == 600 && a.output == 50 && a.model == "gpt-5" && a.project == "shop" && a.session == "t1"
+    let again = CodexFile.resume(f.note())
+    assert again.line(count_line("2026-03-18T20:20:45Z", (1000, 600, 50), (1000, 600, 50)))? is .None
+    let b = again.line(
+        count_line("2026-03-18T20:22:00Z", (1000, 600, 50), (2000, 1200, 100))
+    )? ?? fail NoReply {}
+    assert b.id != a.id
+    let fork = CodexFile {}
+    let _ = fork.line(r#"{"type":"session_meta","payload":{"id":"t2","cwd":"/w/shop"}}"#)?
+    let copy = fork.line(
+        count_line("2026-03-19T08:00:00Z", (1000, 600, 50), (1000, 600, 50))
+    )? ?? fail NoReply {}
+    assert copy.id == a.id
+}
+
+test "a Codex file with records doesn't count its totals too" {
+    let f = CodexFile {}
+    let r = f.line(
+        r#"{"type":"token_usage_record","timestamp":"2026-12-24T05:00:00Z","payload":{"thread_id":"t","model":"gpt","usage":{"input_tokens":1000,"cached_input_tokens":600,"output_tokens":50}}}"#
+    )?
+    assert r.is_some()
+    let later = CodexFile.resume(f.note())
+    assert later.line(count_line("2026-12-24T05:00:01Z", (1000, 600, 50), (1000, 600, 50)))? is .None
+}
+
+priv fn codex_refuses(line: str) -> bool {
+    let f = CodexFile {}
+    try { let _ = f.line(line)?; false } catch { Strange {} => true, _ => false }
+}
+
+test "a Codex reply whose figures can't be right fails too" {
+    let line = r#"{"type":"token_usage_record","timestamp":"2026-12-24T05:00:00Z","payload":{"thread_id":"t","model":"gpt","usage":{"input_tokens":1000,"cached_input_tokens":600,"output_tokens":50}}}"#
+    for (from, to) in [
+        ("\"input_tokens\":1000", "\"input\":1000"), ("\"usage\"", "\"use\""), ("\"timestamp\"", "\"at\"")
+        // More cached than there was input, and two that would overflow together.
+        ("\"cached_input_tokens\":600", "\"cached_input_tokens\":1600")
+        (
+            "\"cached_input_tokens\":600",
+            "\"cached_input_tokens\":9223372036854775807,\"cache_write_input_tokens\":9223372036854775807"
+        )
+    ] {
+        assert line.contains(from)
+        assert codex_refuses(line.replace(from, to))
+    }
+    // Written before the first reply of a session.
+    let f = CodexFile {}
+    assert f.line(r#"{"type":"event_msg","payload":{"type":"token_count","info":null}}"#)? is .None
+}

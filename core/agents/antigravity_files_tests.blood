@@ -100,3 +100,15 @@ test "a conversation in an unknown form is told, not counted as nothing" {
     ).strange == 0
     assert parse_agy_rows("c", "", 5, mut Map.new()).strange == 0
 }
+
+test "no bytes stop the reader of Antigravity's files" (seed: u64) {
+    let random = std.tape.fresh(seed)
+    let rows = ""
+    for kind in ["t", "g", "s"] {
+        let b = std.bytes.Bytes.new()
+        for _ in 0..random.pick(60) { b.push_hex(random.pick(256), 2, .Upper) }
+        rows.push("$kind|${b.to_str()?}\n")
+    }
+    let f = parse_agy_rows("c", rows, T, mut Map.new())
+    for u in f.usages { assert is_moment(u.at) && u.fresh <= MOST_TOKENS }
+}

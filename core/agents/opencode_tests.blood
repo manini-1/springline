@@ -1,0 +1,41 @@
+namespace headroom
+
+test "OpenCode's reasoning is added back to its output" {
+    let u = OpenCodeRow {
+        id: "m", session: "s", at: 1_798_000_000, output: .Some(300), reasoning: .Some(60)
+        input: .Some(1500), cache_read: .Some(48000), cache_write: .Some(0)
+    }.usage()?
+    assert u.output == 360 && u.reasoning == 60 && u.fresh == 1500
+}
+
+priv fn opencode_row() -> OpenCodeRow {
+    OpenCodeRow {
+        id: "m", session: "s", at: T, input: .Some(1), output: .Some(2), reasoning: .Some(3)
+        cache_read: .Some(4), cache_write: .Some(5)
+    }
+}
+
+test "an OpenCode reply without one of its counts fails" {
+    assert opencode_row().usage()?.output == 5
+    // More reasoning than output, which some of OpenCode's providers report.
+    assert OpenCodeRow { output: .Some(-2), ..opencode_row() }.usage()?.output == 3
+    assert (try OpenCodeRow { output: .Some(-4), ..opencode_row() }.usage()) is .Err(_)
+    assert (try OpenCodeRow { cache_read: .None, ..opencode_row() }.usage()) is .Err(_)
+    assert (try OpenCodeRow { output: .Some(std.i64.MAX), ..opencode_row() }.usage()) is .Err(_)
+    assert (try OpenCodeRow { at: T * 1_000, ..opencode_row() }.usage()) is .Err(_)
+}
+
+test "OpenCode Go has a five-hour, weekly and calendar month limit" {
+    let r = parse_go_usage(
+        r#"{"usage":{"rolling":{"status":"ok","percent":12,"resetsAt":"2026-12-23T18:05:00Z"},"weekly":{"percent":30,"resetsAt":"2026-12-28T00:00:00Z"},"monthly":{"percent":41,"resetsAt":"2027-01-06T00:00:00Z"}}}"#,
+        1
+    )?.readings
+    assert r.len() == 3 && r[2].kind == "monthly" && r[2].minutes == .None && r[0].used == 12.0
+}
+
+test "a Go key with a quote or a line break in it is refused" {
+    assert can_be_go_key("sk-go_ABC.123")
+    for bad in ["", "two words", "quote\"d", "quote'd", "back\\slash", "line\nbreak"] {
+        assert !can_be_go_key(bad)
+    }
+}
