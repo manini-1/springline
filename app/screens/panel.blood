@@ -9,7 +9,7 @@ priv fn panel_height(s: State) -> f32 {
     let rows: f32 = 0.0
     if s.now is .Some(now) {
         for p in now.plans {
-            if p.most_pressing() is .Some(_) { rows += PANEL_ROW }
+            if p.tightest() is .Some(_) { rows += PANEL_ROW }
         }
     }
     28.0 + 46.0 + rows + 30.0
@@ -40,7 +40,7 @@ pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
         }
         v.spacer("s", .Fill, .Fixed(8.0))
         for plan in now.plans {
-            let i = plan.most_pressing() ?? continue
+            let i = plan.tightest() ?? continue
             let limit = plan.limits[i]
             let pool = headroom.pool_short(limit.pool)
             let st = v.style(look.ringed(ui.Style { radius: 6.0 }))

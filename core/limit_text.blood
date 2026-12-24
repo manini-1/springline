@@ -114,7 +114,17 @@ pub fn Now.at_spot(now: Now, spot: Spot) -> view NowLimit from { now } {
     now.plans[spot.plan].limits[spot.limit]
 }
 
-/// The limit that matters most: used up first, then running out, then the fullest.
+/// Whether a limit matters more than another: used up first, then running out, then the fullest.
+/// The headline, the menu bar and the panel all go by this.
+priv fn NowLimit.presses(limit: NowLimit, other: NowLimit) -> bool {
+    let (mine, its) = (rank(limit.state), rank(other.state))
+    mine > its || (mine == its && limit.used > other.used)
+}
+
+/// Whether any limit has a mark for an even pace, which then needs a legend.
+pub fn Now.has_pace(now: Now) -> bool { now.plans.any({ p => p.limits.any({ l => l.elapsed.is_some() }) }) }
+
+/// The limit that matters most of all plans.
 pub fn Now.tightest(now: Now) -> Option<Spot> {
     let best: Option<Spot> = .None
     for plan in 0..now.plans.len() {
@@ -123,11 +133,7 @@ pub fn Now.tightest(now: Now) -> Option<Spot> {
             if limit.state is .Unknown { continue }
             let better = match best {
                 .None => true
-                .Some(spot) => {
-                    let other = now.at_spot(spot)
-                    let (mine, its) = (rank(limit.state), rank(other.state))
-                    mine > its || (mine == its && limit.used > other.used)
-                }
+                .Some(spot) => limit.presses(now.at_spot(spot))
             }
             if better { best = .Some(Spot { plan, limit: index }) }
         }
@@ -135,26 +141,12 @@ pub fn Now.tightest(now: Now) -> Option<Spot> {
     best
 }
 
-/// How far ahead of an even pace a limit is: 2 when it goes twice as fast. A used-up one has no pace.
-priv fn NowLimit.ahead(limit: NowLimit) -> f64 {
-    if limit.state is .Out { 0.0 } else { limit.used / std.num.max(limit.elapsed ?? 1.0, 0.02) }
-}
-
-/// A plan's limit to worry about first, for the panel: used up, then running out, then the furthest
-/// ahead of its pace. `tightest` compares plans by what is left instead, because the menu bar shows
-/// that number. Within one plan, the fullest limit is often a week that is nearly over.
-pub fn NowPlan.most_pressing(plan: NowPlan) -> Option<u64> {
+/// A plan's limit to worry about first, for the panel, by the same rule as `tightest`. One without a
+/// reading since its reset comes last.
+pub fn NowPlan.tightest(plan: NowPlan) -> Option<u64> {
     let best: Option<u64> = .None
     for index in 0..plan.limits.len() {
-        let limit = plan.limits[index]
-        let more = match best {
-            .None => true
-            .Some(first) => {
-                let other = plan.limits[first]
-                let (mine, its) = (rank(limit.state), rank(other.state))
-                mine > its || (mine == its && limit.ahead() > other.ahead())
-            }
-        }
+        let more = match best { .None => true, .Some(first) => plan.limits[index].presses(plan.limits[first]) }
         if more { best = .Some(index) }
     }
     best

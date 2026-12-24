@@ -146,18 +146,24 @@ test "a time in a sentence takes the word its day needs" {
 }
 
 priv fn pressing(limits: Vec<NowLimit>) -> Option<u64> {
-    NowPlan { id: .Claude, name: "Claude", limits: limits.clone() }.most_pressing()
+    NowPlan { id: .Claude, name: "Claude", limits: limits.clone() }.tightest()
 }
 
-test "a plan's most pressing limit is used up, then running out, then the furthest ahead of its pace" {
-    // A week that is nearly over is fuller, but the five hours go faster.
+test "a plan's limit to worry about is used up, then running out, then the fullest, as in the headline" {
+    // The five hours go faster than an even pace, but the week is fuller.
     let week = NowLimit {
         id: "w", kind: "weekly", used: 80.0, read_at: 0, elapsed: .Some(0.95), state: .Fine
     }
     let short = NowLimit {
         id: "s", kind: "five_hour", used: 40.0, read_at: 0, elapsed: .Some(0.2), state: .Fine
     }
-    assert pressing([week.clone(), short.clone()]) == .Some(1)
+    assert pressing([week.clone(), short.clone()]) == .Some(0)
+    assert pressing([short.clone(), week.clone()]) == .Some(1)
+    let plan = NowPlan { id: .Claude, name: "Claude", limits: [short.clone(), week.clone()] }
+    let now = Now { at: T, plans: [plan.clone()] }
+    let spot = now.tightest() ?? Spot { plan: 9, limit: 9 }
+    let same: Option<u64> = .Some(spot.limit)
+    assert same == plan.tightest()
     let low = NowLimit { state: .Low, ..week.clone() }
     assert pressing([short.clone(), low.clone()]) == .Some(1)
     let out = NowLimit { state: .Out, used: 100.0, ..week.clone() }
@@ -168,6 +174,15 @@ test "a plan's most pressing limit is used up, then running out, then the furthe
     assert pressing([unknown.clone(), short.clone()]) == .Some(1)
     assert pressing([unknown.clone(), unknown.clone()]) == .Some(0)
     assert pressing([]) == .None
+}
+
+test "the legend shows only when a limit has a mark to explain" {
+    let limit = NowLimit { id: "x", kind: "weekly", used: 10.0, read_at: 0, state: .Fine }
+    let plan = NowPlan { id: .Claude, name: "Claude", limits: [limit.clone()] }
+    assert !Now { at: T }.has_pace()
+    assert !Now { at: T, plans: [plan.clone()] }.has_pace()
+    plan.limits.push(NowLimit { elapsed: .Some(0.5), ..limit.clone() })
+    assert Now { at: T, plans: [plan.clone()] }.has_pace()
 }
 
 test "any time can be written down" (seed: u64, mut random: std.Tape) {

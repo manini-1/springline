@@ -125,7 +125,7 @@ priv fn draw_limits(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
     let (head, under) = now.say(s.zone)
     headline(mut v, look, head, under)
     if now.plans.is_empty() { return }
-    if now.plans.any({ p => p.limits.any({ l => l.elapsed.is_some() }) }) {
+    if now.has_pace() {
         meter_legend(mut v, look, s.shows_time)
     }
     for plan in now.plans {
