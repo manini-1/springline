@@ -22,4 +22,5 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - Objective-C that Blood calls needs its own `@autoreleasepool`: its loop has none, so what is left over is never freed.
 - `scripts/drive.sh` keeps the app behind other windows. Set `HEADROOM_FRONT=1` only when the front itself is under test.
 - A row that listens with `v.on_input` gets a Tab stop and swallows clicks. For hover use `is_rested`.
+- `Style.animate` slides things to a new place but never grows a box. What a row opens onto goes in a `drawer`.
 - Never time anything with an animation: `v.spring` draws 120 times a second until it settles. Use `sh.every`.

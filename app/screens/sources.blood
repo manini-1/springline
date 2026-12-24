@@ -66,10 +66,34 @@ priv fn source_tag(mut v: ui.View<Msg>, look: Look, key: str, head: str, basis: 
     }
 }
 
+priv const KEY_HINT: str = "Copy your Go key first. It goes to Keychain and never shows here."
+
+/// How tall `source_details` is in a list that is `width` wide.
+priv fn details_height(mut v: ui.View<Msg>, s: State, source: headroom.SourceInfo, width: f32) -> f32 {
+    let w = std.num.min(width, 680.0) - 84.0
+    let parts: Vec<f32> = []
+    for words in [source.error.clone(), source_about(source.id), source_past(s, source)] {
+        if words != "" { parts.push(paragraph_height(mut v, words, BODY, SANS, w)) }
+    }
+    for lines in s.lines {
+        if lines.id != source.id { continue }
+        parts.push(line_height(12.0) + 2.0)
+        let pre: f32 = 20.0
+        for row in lines.text.trim_end().split("\n") {
+            pre += paragraph_height(mut v, row, 12.0, MONO, w - 24.0)
+        }
+        parts.push(pre)
+        parts.push(24.0)
+    }
+    if source.id == .OpenCode { parts.push(24.0) }
+    let sum: f32 = 16.0 + 10.0 * (parts.len() - 1).to_f32()
+    for part in parts { sum += part }
+    sum
+}
+
 priv fn source_details(mut v: ui.View<Msg>, s: State, look: Look, source: headroom.SourceInfo) {
-    let come = v.style(ui.Style { fade_enter: true })
-    v.col("more", ui.Box {
-        style: come, max_w: 680.0, pad: ui.Insets { left: 72.0, top: 2.0, right: 12.0, bottom: 14.0 }
+    v.col("in", ui.Box {
+        max_w: 680.0, pad: ui.Insets { left: 72.0, top: 2.0, right: 12.0, bottom: 14.0 }
         gap: 10.0
     }) { mut v =>
         if source.error != "" { paragraph(mut v, "err", source.error, BODY, MEDIUM, look.warn) }
@@ -108,8 +132,7 @@ priv fn source_details(mut v: ui.View<Msg>, s: State, look: Look, source: headro
                 } else {
                     button(mut v, look, "b", "Save Key from Clipboard", false, .PasteKey)
                     paragraph(
-                        mut v, "t", "Copy your Go key first. It goes to Keychain and never shows here.", BODY,
-                        SANS, look.mute
+                        mut v, "t", KEY_HINT, BODY, SANS, look.mute
                     )
                 }
             }
@@ -122,8 +145,8 @@ priv fn draw_sources(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
     let box = card(mut v, look, "list", ui.Insets.xy(0.0, 0.0))
     for i in 0..s.sources.len() {
         let source = s.sources[i]
-        let clip = v.style(ui.Style { clip_children: look.glide, animate: look.glide })
-        v.col(source.id.id(), ui.Box { style: clip }) { mut v =>
+        let open = s.open_source == .Some(source.id)
+        v.col(source.id.id(), ui.Box {}) { mut v =>
             if i > 0 {
                 v.col("line", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v => divider(mut v, look, "l") }
             }
@@ -136,15 +159,9 @@ priv fn draw_sources(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
                 }))
                 v.row("b", ui.Box { style: st, h: .Fixed(54.0), gap: 12.0, align: .Center }) { mut v =>
                     v.on_click(.OpenSource { id: source.id })
-                    v.describe(if s.open_source == .Some(source.id) { ui.EXPANDED } else { 0 }, "")
-                    symbol(
-                        mut v, "c", if s.open_source == .Some(source.id) {
-                            "chevron.down"
-                        } else {
-                            "chevron.right"
-                        },
-                        10.0, 10.0, 12.0, look.mute, 2
-                    )
+                    v.describe(if open { ui.EXPANDED } else { 0 }, "")
+                    let arrow = if open { "chevron.down" } else { "chevron.right" }
+                    symbol(mut v, "c", arrow, 10.0, 10.0, 12.0, look.mute, 2)
                     agent_icon(mut v, s, look, source.id, 26.0)
                     v.col("n", ui.Box { min_w: (room.w - 130.0) * 0.4, gap: 2.0 }) { mut v =>
                         label(mut v, "a", source_title(source.id), BODY, SANS, look.ink)
@@ -160,7 +177,9 @@ priv fn draw_sources(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
                     id: source.id, on: !source.enabled
                 })
             }
-            if s.open_source == .Some(source.id) { source_details(mut v, s, look, source) }
+            drawer(mut v, "open", open, { mut v => details_height(mut v, s, source, room.w) }) { mut v =>
+                source_details(mut v, s, look, source)
+            }
         }
     }
     v.end(move box)

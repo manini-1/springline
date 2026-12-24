@@ -235,19 +235,6 @@ test "a control that says where a switch stands never flips it twice" {
     assert s.read("view table") is .None
 }
 
-test "rows slide only while one opens, and never with Reduce Motion" {
-    let s = State {}
-    let cmds = ui.Cmds.new<Msg>()
-    assert !s.look().glide
-    State.on(mut s, .Open { id: "a" }, mut cmds)
-    assert s.look().glide
-    s.system.still = true
-    assert !s.look().glide
-    s.system.still = false
-    State.on(mut s, .Slid, mut cmds)
-    assert !s.look().glide
-}
-
 test "a row of the menu bar panel opens that limit in the window" {
     let s = State { shown: false, panel_open: true, screen: .Tokens }
     let cmds = ui.Cmds.new<Msg>()

@@ -9,11 +9,6 @@ pub fn State.say(mut s: State, text: str) {
     s.toast = .Some(Toast { text: text.clone(), until: s.at + TOAST_FOR })
 }
 
-priv fn State.slide(mut s: State, mut cmds: ui.Cmds<Msg>) {
-    s.moving += 1
-    cmds.after(std.time.millis(600), .Slid)
-}
-
 priv fn State.want_usage(mut s: State) {
     s.hover = .None
     s.asks.push(.Usage { range: s.range, by: s.by })
@@ -124,9 +119,7 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .ShowTime { on } => s.shows_time = on
         .Open { id } => {
             s.open = if s.opened() == .Some(id.clone()) { .Nothing } else { .Limit { id: move id } }
-            s.slide(mut cmds)
         }
-        .Slid => if s.moving > 0 { s.moving -= 1 }
         .Days { range } => { s.range = range; s.want_usage() }
         .By { by } => { s.by = by; s.picked = .None; s.want_usage() }
         .Cache => { s.cache = !s.cache; s.want_usage() }
@@ -154,7 +147,6 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .OpenSource { id } => {
             s.copied = .None
             s.open_source = if s.open_source == .Some(id) { .None } else { .Some(id) }
-            s.slide(mut cmds)
             if s.open_source is .Some(open) {
                 if headroom.settings_file(open).is_some() { s.asks.push(.Connect { id: open }) }
             }

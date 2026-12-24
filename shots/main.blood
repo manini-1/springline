@@ -1,6 +1,10 @@
 /// Draws the window off screen into PNG files, for comparing with the design.
 ///
 ///     headroom-shots STATE.json OUT.png WIDTH HEIGHT
+///     headroom-shots STATE.json OUT.png WIDTH HEIGHT PRESS
+///
+/// With PRESS, a limit's id or a source's, it presses that row and draws every third frame of what
+/// follows into OUT-00.png, OUT-01.png and so on. It says how tall the page is in each frame.
 namespace headroom.shots
 
 @derive(std.Json)
@@ -86,13 +90,71 @@ fn shoot(p: Pose, out: str, width: f32, height: f32) -> bool needs { ui.WindowHo
     win.screenshot(out)
 }
 
+priv const FRAME: u64 = 16_000_000
+
+priv fn draw(s: headroom.app.State, mut v: ui.View<headroom.app.Msg>) { headroom.app.draw_window(mut v, s) }
+
+priv fn step(
+    mut s: headroom.app.State, move msg: headroom.app.Msg, move cmds: ui.Cmds<headroom.app.Msg>
+) -> ui.Cmds<headroom.app.Msg> {
+    headroom.app.State.on(mut s, move msg, mut cmds)
+    move cmds
+}
+
+/// Presses a row and follows it, by a clock of its own.
+fn film(p: Pose, out: str, width: f32, height: f32, press: str) -> bool needs { std.sys.Host, ui.WindowHost } {
+    let s = pose(p)
+    let win = ui.Window.open(
+        width, height, "Headroom", if s.system.dark { .Dark } else { .Light }, .Headless {}
+    )
+    if !win.is_open() { return false }
+    defer win.close()
+    headroom.shots.fonts(mut win)
+    let scene = ui.Scene.open<headroom.app.Msg>(1024, width, height)
+    let page = if p.screen == "sources" { "sources" } else { "limits" }
+    let whole = ui.key("root").child("win").child("page").child(page).child("view")
+    let now: u64 = 1
+    for frame in 0..60u64 {
+        if frame == 4 {
+            let msg: headroom.app.Msg = match headroom.Agent.from_id(press) {
+                .Some(id) => .OpenSource { id }
+                .None => .Open { id: press.clone() }
+            }
+            ui.dispatch_with(mut scene, mut s, move msg, draw, step)
+        }
+        scene.input_with(mut s, .Tick { now_ns: now }, draw, step)
+        let kind = scene.step_host_with(s, mut win, draw)
+        let _ = win.present_offscreen(mut scene, kind, false)
+        now += FRAME
+        if frame < 3 { continue }
+        let tall = match scene.rect_of(whole) { .Some(at) => at.h, .None => 0.0 }
+        std.sys.Stdio.write_out("$tall\n") ?? return false
+        let i = frame / 3 - 1
+        let file = out.replace(".png", "-${i / 10}${i % 10}.png")
+        if frame % 3 == 0 && !win.screenshot(file) { return false }
+        if frame > 6 && !scene.wants_frame_now() { break }
+    }
+    true
+}
+
 pub fn main() -> u8 needs { std.sys.Host } {
     let args = std.os.args()
-    if args.len() < 4 { std.sys.Stdio.eprintln("headroom-shots STATE.json OUT.png WIDTH HEIGHT"); return 2 }
+    if args.len() < 4 {
+        std.sys.Stdio.eprintln("headroom-shots STATE.json OUT.png WIDTH HEIGHT [PRESS]")
+        return 2
+    }
     let p = try { std.json.decode<Pose>(std.sys.Fs.read_text(args[0])?)? } catch {
         _ => { std.sys.Stdio.eprintln("the state file can't be read"); return 1 }
     }
     let w = std.num.parse_u64(args[2]) ?? 1_060
     let h = std.num.parse_u64(args[3]) ?? 740
-    provide { ui.WindowHost } { if headroom.shots.shoot(p, args[1], w.to_f32(), h.to_f32()) { 0 } else { 1 } }
+    let (w, h) = (w.to_f32(), h.to_f32())
+    provide { ui.WindowHost } {
+        let drawn = if args.len() > 4 {
+            headroom.shots.film(p, args[1], w, h, args[4])
+        } else {
+            headroom.shots.shoot(p, args[1], w, h)
+        }
+        if drawn { 0 } else { 1 }
+    }
 }

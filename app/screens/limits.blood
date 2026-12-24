@@ -64,13 +64,16 @@ priv fn limit_row(
         }
     }
     meter_tip(mut v, look, limit, tip, 12.0 + 10.0 + 12.0 + NAME_W + 12.0, long)
-    if open {
-        let come = v.style(ui.Style { fade_enter: true })
-        v.col("open", ui.Box {
-            style: come, pad: ui.Insets { left: 34.0, top: 6.0, right: 12.0, bottom: 14.0 }, gap: 8.0
+    let say = limit.explain(s.zone, s.at)
+    drawer(
+        mut v, "open", open
+        { mut v => 20.0 + curve_height(limit) + paragraph_height(mut v, say, BODY, SANS, width - 46.0) }
+    ) { mut v =>
+        v.col("in", ui.Box {
+            pad: ui.Insets { left: 34.0, top: 6.0, right: 12.0, bottom: 14.0 }, gap: CURVE_GAP
         }) { mut v =>
             limit_curve(mut v, s, look, limit, width - 46.0)
-            paragraph(mut v, "say", limit.explain(s.zone, s.at), BODY, SANS, look.mute)
+            paragraph(mut v, "say", say, BODY, SANS, look.mute)
         }
     }
 }
@@ -124,9 +127,8 @@ priv fn draw_limits(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
     if now.plans.is_empty() { return }
     meter_legend(mut v, look, s.shows_time)
     for plan in now.plans {
-        let glide = v.style(ui.Style { animate: look.glide })
         v.row("head-${plan.id.id()}", ui.Box {
-            style: glide, gap: 6.0, align: .Center
+            gap: 6.0, align: .Center
             pad: ui.Insets { left: 12.0, top: 0.0, right: 12.0, bottom: 7.0 }
         }) { mut v =>
             agent_icon(mut v, s, look, plan.id, 16.0)
@@ -149,8 +151,7 @@ priv fn draw_limits(mut v: ui.View<Msg>, s: State, look: Look, room: Room) {
         }
         for i in 0..plan.limits.len() {
             let limit = plan.limits[i]
-            let clip = v.style(ui.Style { clip_children: look.glide, animate: look.glide })
-            v.col_at("limit", i, ui.Box { style: clip }) { mut v =>
+            v.col_at("limit", i, ui.Box {}) { mut v =>
                 if i > 0 {
                     v.col("line", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
                         divider(mut v, look, "l")

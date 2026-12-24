@@ -16,14 +16,14 @@ priv const SERIF: u8 = 16
 priv const BODY: f32 = 13.0
 priv const SMALL: f32 = 11.0
 
+/// How far apart the lines of a paragraph are.
+priv fn line_height(size: f32) -> f32 { size * 1.193 }
+
 pub const FONT_FILES: [(u8, str); 1] = [(16, ".AppleSystemUIFontSerif")]
 
 @derive(Copy)
 pub struct Look {
     pub dark: bool
-    /// A row has just opened or closed: what lies below slides to its new place. Never while the
-    /// window changes its size, when it would lag behind.
-    pub glide: bool = false
     /// The window, a group on it, and what lies on a group: the track of a meter, a push button.
     pub paper: ui.Color, pub card: ui.Color, pub soft: ui.Color, pub press: ui.Color, pub raise: ui.Color
     pub ink: ui.Color, pub mute: ui.Color, pub line: ui.Color

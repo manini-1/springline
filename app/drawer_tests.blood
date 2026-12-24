@@ -1,0 +1,150 @@
+/// Rows that open and shut, frame by frame as Blood lays them out.
+namespace headroom.app
+
+const FRAME: u64 = 16
+const PAGE_W: f32 = 1_060.0
+
+priv fn a_limit(id: str, kind: str, resets_at: i64) -> headroom.NowLimit {
+    headroom.NowLimit {
+        id: id.clone(), kind: kind.clone(), used: 38.0, state: .Fine, read_at: 9_000
+        starts_at: .Some(0), resets_at: .Some(resets_at), elapsed: .Some(9_000.0 / resets_at.to_f64())
+    }
+}
+
+priv fn a_plan(id: headroom.Agent) -> headroom.NowPlan {
+    headroom.NowPlan {
+        id, name: id.name()
+        limits: [
+            a_limit("${id.id()}..five_hour", "five_hour", 18_000)
+            a_limit("${id.id()}..weekly", "weekly", 604_800)
+        ]
+    }
+}
+
+priv fn a_source(id: headroom.Agent) -> headroom.SourceInfo {
+    headroom.SourceInfo { id, name: id.name(), enabled: true, limits: .None, tokens: .Local }
+}
+
+/// Two plans of two limits each, and all the sources.
+priv fn still_state() -> State {
+    State {
+        at: 9_000, open: .Nothing, server: .Up, settings: headroom.Settings { setup: true }
+        now: .Some(headroom.Now { at: 9_000, plans: [a_plan(.Claude), a_plan(.Codex)] })
+        sources: [a_source(.Claude), a_source(.Codex), a_source(.OpenCode), a_source(.Antigravity)]
+    }
+}
+
+/// A window without a screen.
+priv struct Stage { s: State, scene: ui.Scene<Msg>, now: u64 = 1 }
+
+priv fn step(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    State.on(mut s, move msg, mut cmds)
+    move cmds
+}
+
+priv fn draw(s: State, mut v: ui.View<Msg>) { draw_window(mut v, s) }
+
+priv fn Stage.open(move s: State) -> Stage {
+    let stage = Stage { s: move s, scene: ui.Scene.open<Msg>(1_024, PAGE_W, 740.0) }
+    stage.frame()
+    stage
+}
+
+priv fn Stage.frame(mut t: Stage) {
+    let shell = ui.FakeShell {}
+    t.scene.input_with(mut t.s, .Tick { now_ns: t.now * 1_000_000 }, draw, step)
+    let _ = t.scene.step_with(t.s, mut shell, ui.OutlineText {}, draw)
+    t.now += FRAME
+}
+
+priv fn Stage.send(mut t: Stage, move msg: Msg) {
+    ui.dispatch_with(mut t.scene, mut t.s, move msg, draw, step)
+    t.frame()
+}
+
+/// The place of a node on the page, by the keys on the way to it.
+priv fn Stage.at(t: Stage, path: str) -> ui.Rect {
+    let page = match t.s.screen { .Limits => "limits", .Tokens => "tokens", .Sources => "sources" }
+    let id = ui.key("root").child("win").child("page").child(page).child("view")
+    for part in path.split("/") {
+        id = match part { "0" => id.child("limit").index(0), "1" => id.child("limit").index(1), _ => id.child(part) }
+    }
+    t.scene.rect_of(id) ?? ui.Rect.zero()
+}
+
+/// One row to press: its drawer, the box it is in, and what comes after that box.
+priv struct Row { drawer: str, card: str, after: str }
+
+/// Follows a press on a row until all is still. In every frame the drawer is full, what comes after
+/// begins below it, and the box moves on by a small step only. Returns how many frames that took.
+priv fn Stage.follow(mut t: Stage, row: Row, move msg: Msg) -> u64 {
+    let tall: Vec<f32> = [t.at(row.card).h]
+    t.send(move msg)
+    let frames: u64 = 0
+    loop {
+        let (drawer, inside, card, after) = (
+            t.at(row.drawer), t.at("${row.drawer}/in"), t.at(row.card), t.at(row.after)
+        )
+        assert inside.h >= drawer.h - 0.5
+        assert drawer.y + drawer.h <= card.y + card.h + 0.5
+        assert card.y + card.h <= after.y
+        tall.push(card.h)
+        if !t.scene.wants_frame_now() { break }
+        frames += 1
+        assert frames < 100
+        t.frame()
+    }
+    let (from, to) = (tall[0], tall[tall.len() - 1])
+    let way = std.f32.abs(to - from)
+    assert way > 50.0
+    for i in 1..tall.len() {
+        let step = (tall[i] - tall[i - 1]) * (if to > from { 1.0 } else { -1.0 })
+        assert step > -0.01
+        assert step < way * 0.2
+    }
+    frames
+}
+
+test "a limit opens and shuts in small steps, and pushes the other plans along" {
+    let t = Stage.open(still_state())
+    let first = Row { drawer: "claude/0/open", card: "claude", after: "head-codex" }
+    let last = Row { drawer: "codex/1/open", card: "codex", after: "s-codex" }
+    assert t.follow(first, .Open { id: "claude..five_hour" }) > 10
+    assert t.follow(first, .Open { id: "claude..five_hour" }) > 10
+    assert t.at("claude/0/open").h == 0.0
+    assert t.follow(last, .Open { id: "codex..weekly" }) > 10
+    assert t.follow(last, .Open { id: "codex..weekly" }) > 10
+}
+
+test "every source opens and shuts in small steps, the last one too" {
+    let t = Stage.open(still_state())
+    t.s.screen = .Sources
+    t.send(.Tick)
+    for id in headroom.AGENTS {
+        let row = Row { drawer: "list/${id.id()}/open", card: "list", after: "foot" }
+        assert t.follow(row, .OpenSource { id }) > 10
+        assert t.follow(row, .OpenSource { id }) > 10
+    }
+}
+
+test "a second press midway turns the row around where it is" {
+    let t = Stage.open(still_state())
+    let shut = t.at("claude").h
+    t.send(.Open { id: "claude..weekly" })
+    for _ in 0..8u64 { t.frame() }
+    let half = t.at("claude").h
+    assert half > shut + 20.0
+    t.send(.Open { id: "claude..weekly" })
+    assert std.f32.abs(t.at("claude").h - half) < 30.0
+    for _ in 0..60u64 { t.frame() }
+    assert t.at("claude").h == shut
+    assert !t.scene.wants_frame_now()
+}
+
+test "with Reduce Motion a row is open at once" {
+    let t = Stage.open(still_state())
+    t.scene.prefer(.Reduced)
+    t.send(.Open { id: "claude..weekly" })
+    assert t.at("claude/1/open").h > 200.0
+    assert !t.scene.wants_frame_now()
+}

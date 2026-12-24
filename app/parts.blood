@@ -37,9 +37,32 @@ priv fn symbol(
 /// Opens a group, the flat box that System Settings puts its rows in. Close it with `v.end`.
 priv fn card(mut v: ui.View<Msg>, look: Look, key: str, pad: ui.Insets, gap: f32 = 0.0) -> ui.Group {
     let st = v.style(ui.Style {
-        bg: .Some(look.card), radius: 12.0, squircle: true, animate: look.glide, clip_children: look.glide
+        bg: .Some(look.card), radius: 12.0, squircle: true
     })
     v.open_col(key, ui.Box { style: st, pad, gap })
+}
+
+/// Opening and shutting take as long, so that a row which shuts makes room for the one that opens.
+priv const DRAWER: ui.motion.Token = ui.motion.Token {
+    enter: ui.motion.Spring { duration: 0.36, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.36, bounce: 0.0 }
+}
+
+/// What a row opens onto. It grows from nothing to its own height and shrinks back again, so whatever
+/// comes after it moves along, and a click midway turns it around. What it holds stays until it is shut.
+/// `height` says how tall that is, and is asked only while the drawer moves: `Style.animate` slides
+/// things to a new place but never grows one, and Blood tells `draw` no sizes.
+@inline
+priv fn drawer(
+    mut v: ui.View<Msg>, key: str, open: bool, height: |mut ui.View<Msg>| -> f32
+    body: |mut ui.View<Msg>| -> ()
+) {
+    let part = v.spring("$key-part", if open { 1.0 } else { 0.0 }, DRAWER)
+    if part <= 0.0 { return }
+    let moves = part < 1.0
+    // Not quite nothing, which would mean no limit at all.
+    let tall = if moves { std.num.max(height(mut v) * part, 0.01) } else { 0.0 }
+    let st = v.style(ui.Style { clip_children: moves })
+    v.col(key, ui.Box { style: st, max_h: tall }) { mut v => body(mut v) }
 }
 
 priv fn divider(mut v: ui.View<Msg>, look: Look, key: str) {
@@ -99,15 +122,15 @@ priv fn tool_button(mut v: ui.View<Msg>, look: Look, key: str, name: str, words:
 /// The small switch that System Settings uses in its rows.
 priv fn toggle(mut v: ui.View<Msg>, look: Look, key: str, words: str, on: bool, move msg: Msg) {
     let fill = if on { look.accent } else { look.off }
-    let st = v.style(ui.Style {
-        bg: .Some(fill), hover_bg: .Some(fill)
-        pressed_bg: .Some(
-            if on { ui.Color.mix_srgb(fill, ui.Color.from_rgb(0, 1.0), 0.2) } else { look.press }
-        )
-        radius: 8.0, color: .Some(ui.Color.clear()), hover_color: .Some(ui.Color.clear())
-    })
     let x = v.spring("$key-x", if on { 13.5 } else { 1.5 }, ui.motion.SNAP)
     v.stack(key, ui.Box { w: .Fixed(36.0), h: .Fixed(16.0) }) { mut v =>
+        let st = v.style(ui.Style {
+            bg: .Some(fill), hover_bg: .Some(fill)
+            pressed_bg: .Some(
+                if on { ui.Color.mix_srgb(fill, ui.Color.from_rgb(0, 1.0), 0.2) } else { look.press }
+            )
+            radius: 8.0, color: .Some(ui.Color.clear()), hover_color: .Some(ui.Color.clear())
+        })
         v.button_box("hit", words, .Fixed(36.0), .Fixed(16.0), st, move msg)
         v.describe_switch(on)
         let knob = v.style(look.shadow(
@@ -118,6 +141,22 @@ priv fn toggle(mut v: ui.View<Msg>, look: Look, key: str, words: str, on: bool, 
         }
         v.decorative()
     }
+}
+
+/// How tall `paragraph` makes `s` when its lines are `w` wide. The lines break between words, where a
+/// line's words no longer fit.
+priv fn paragraph_height(mut v: ui.View<Msg>, s: str, size: f32, face: u8, w: f32) -> f32 {
+    let font = ui.Font.sized(size, face)
+    let lines: u64 = 1
+    let line: Option<str> = .None
+    for word in s.split(" ") {
+        let before = line ?? { line = .Some(word.clone()); continue }
+        let longer = "$before $word"
+        if v.measure_text(longer, font) <= w { line = .Some(longer); continue }
+        lines += 1
+        line = .Some(word.clone())
+    }
+    lines.to_f32() * line_height(size)
 }
 
 /// The end of `s` gives way to dots where it doesn't fit.

@@ -77,8 +77,6 @@ pub enum Msg {
     /// The arrow keys: the next column, or the one before.
     Step { back: bool }
     OpenSource { id: headroom.Agent }
-    /// A row has finished opening or closing.
-    Slid
     Switch { id: headroom.Agent, on: bool }
     /// Ticks an agent on the first start's page, or takes the tick away.
     Choose { id: headroom.Agent, on: bool }

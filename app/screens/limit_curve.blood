@@ -60,17 +60,29 @@ priv fn pace_end(limit: headroom.NowLimit, axes: Axes) -> Option<ui.canvas.Pt> {
     }
 }
 
+priv const CURVE_H: f32 = 190.0
+/// Between the curve and the words under it.
+priv const CURVE_GAP: f32 = 8.0
+
+/// When a limit's window begins and ends, if that is known. Without it there is no curve.
+priv fn window_of(limit: headroom.NowLimit) -> Option<(i64, i64)> {
+    let start = limit.starts_at ?? return .None
+    let end = limit.resets_at ?? return .None
+    if end > start { .Some((start, end)) } else { .None }
+}
+
+/// The room that `limit_curve` takes, with the gap after it.
+priv fn curve_height(limit: headroom.NowLimit) -> f32 {
+    if window_of(limit).is_some() { CURVE_H + CURVE_GAP } else { 0.0 }
+}
+
 priv fn limit_curve(mut v: ui.View<Msg>, s: State, look: Look, limit: headroom.NowLimit, width: f32) {
-    let (start, end) = match (limit.starts_at, limit.resets_at) {
-        (.Some(start), .Some(end)) => (start, end)
-        _ => return
-    }
-    if end <= start { return }
+    let (start, end) = window_of(limit) ?? return
     let axes = Axes { a: start, b: end, left: 40.0, far: width - 10.0, top: 20.0, low: 164.0 }
     let ink = match limit.state { .Out => look.red, .Low => look.a3, .Fine => look.a1, .Unknown => look.gone }
     let now = std.num.min(s.at, end)
     let nowx = axes.x(now)
-    v.stack("curve", ui.Box { w: .Fixed(width), h: .Fixed(190.0) }) { mut v =>
+    v.stack("curve", ui.Box { w: .Fixed(width), h: .Fixed(CURVE_H) }) { mut v =>
         for (text, used) in [("0%", 0.0f64), ("50%", 50.0), ("100%", 100.0)] {
             axis_word(mut v, look, text, 0.0, axes.y(used) - 9.0, 34.0, .Right)
         }
@@ -81,7 +93,7 @@ priv fn limit_curve(mut v: ui.View<Msg>, s: State, look: Look, limit: headroom.N
         if nowx - axes.left > 110.0 && axes.far - nowx > 110.0 {
             axis_word(mut v, look, "Now", nowx - 30.0, 171.0, 60.0, .Center)
         }
-        v.canvas_static("c", ui.Size { w: width, h: 190.0 }) { mut c =>
+        v.canvas_static("c", ui.Size { w: width, h: CURVE_H }) { mut c =>
             let line = used_so_far(limit, start, now)
             curve_wash(mut c, axes, line, ui.Color.mix_srgb(look.card, ink, 0.12))
             let hair = ui.canvas.StrokeStyle { width: 1.0, ink: look.line }
@@ -103,7 +115,7 @@ priv fn limit_curve(mut v: ui.View<Msg>, s: State, look: Look, limit: headroom.N
                 })
             }
         }
-        v.stack("dot", ui.Box { w: .Fixed(width), h: .Fixed(190.0) }) { mut v =>
+        v.stack("dot", ui.Box { w: .Fixed(width), h: .Fixed(CURVE_H) }) { mut v =>
             let at = ui.canvas.Pt.new(nowx, axes.y(limit.used))
             for (radius, fill) in [(6.0f32, look.card), (4.0, ink)] {
                 let dot = ui.Rect.new(at.x - radius, at.y - radius, radius * 2.0, radius * 2.0)

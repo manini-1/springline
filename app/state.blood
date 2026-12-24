@@ -54,8 +54,6 @@ pub struct State {
 
     /// The source whose details are open.
     pub open_source: Option<headroom.Agent> = .None
-    /// How many rows are still sliding open or shut.
-    pub moving: u64 = 0
     /// The agents without a tick on the first start's page.
     pub unticked: Set<headroom.Agent> = Set.new()
     /// Where each agent's app is on this Mac, for its icon. Not everyone has the app.
@@ -86,7 +84,7 @@ pub struct State {
 
 pub fn State.is_first_start(s: State) -> bool { !s.settings.setup }
 pub fn State.is_up(s: State) -> bool { !(s.server is .Down { .. }) }
-pub fn State.look(s: State) -> Look { Look { glide: s.moving > 0 && !s.system.still, ..Look.make(s.system) } }
+pub fn State.look(s: State) -> Look { Look.make(s.system) }
 
 pub fn State.source(s: State, id: headroom.Agent) -> Option<view headroom.SourceInfo> from { s } {
     for source in s.sources { if source.id == id { return .Some(source) } }
