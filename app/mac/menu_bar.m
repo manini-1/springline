@@ -1,14 +1,13 @@
-#import <AppKit/AppKit.h>
-#import <UserNotifications/UserNotifications.h>
+// The menu bar item, what the system tells the app (a click, a wish to quit), and the pipe that wakes
+// Blood's loop for it.
+#import "shared.h"
 #include <fcntl.h>
 #include <stdatomic.h>
 #include <unistd.h>
-#import "chrome.h"
 
 static int g_pipe[2] = {-1, -1};
 static _Atomic uint32_t g_events;
 static NSStatusItem *g_item;
-static id g_target;
 
 int32_t headroom_pipe(void) {
     if (g_pipe[0] >= 0) return g_pipe[0];
@@ -30,17 +29,19 @@ void headroom_drain(void) {
     while (g_pipe[0] >= 0 && read(g_pipe[0], buf, sizeof buf) > 0) {}
 }
 
-static void happened(uint32_t what) {
+void HeadroomHappened(uint32_t what) {
     atomic_fetch_or(&g_events, what);
     headroom_wake();
 }
 
-@interface HeadroomTarget : NSObject <UNUserNotificationCenterDelegate>
+@interface HeadroomTarget : NSObject
 @end
+
+static HeadroomTarget *g_target;
 
 @implementation HeadroomTarget
 - (void)clicked:(id)sender {
-    if (NSApp.currentEvent.type != NSEventTypeRightMouseDown) { happened(1u); return; }
+    if (NSApp.currentEvent.type != NSEventTypeRightMouseDown) { HeadroomHappened(HEADROOM_CLICKED); return; }
     // With the window closed there is no app menu, so quitting is here too.
     NSMenu *menu = [NSMenu new];
     [menu addItemWithTitle:@"Open Headroom" action:@selector(active:) keyEquivalent:@""].target = self;
@@ -48,27 +49,21 @@ static void happened(uint32_t what) {
     [menu addItemWithTitle:@"Settings…" action:@selector(settings:) keyEquivalent:@""].target = self;
     [menu addItem:NSMenuItem.separatorItem];
     [menu addItemWithTitle:@"Quit Headroom" action:@selector(quit:) keyEquivalent:@""].target = self;
-    [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, g_item.button.bounds.size.height + 5) inView:g_item.button];
+    NSStatusBarButton *button = g_item.button;
+    [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, button.bounds.size.height + 5) inView:button];
 }
-- (void)active:(id)sender { happened(4u); }
-- (void)inactive:(NSNotification *)note { happened(2u); }
-- (void)quit:(id)sender { happened(8u); }
-- (void)refresh:(id)sender { HRDo(@"refresh"); }
-- (void)settings:(id)sender { HRDo(@"settings"); }
-- (void)quitEvent:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply { happened(8u); }
-- (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+- (void)active:(id)sender { HeadroomHappened(HEADROOM_OPENED); }
+- (void)inactive:(NSNotification *)note { HeadroomHappened(HEADROOM_OUTSIDE); }
+- (void)quit:(id)sender { HeadroomHappened(HEADROOM_QUIT); }
+- (void)refresh:(id)sender { HeadroomDo(@"refresh"); }
+- (void)settings:(id)sender { HeadroomDo(@"settings"); }
+- (void)quitEvent:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply {
+    HeadroomHappened(HEADROOM_QUIT);
+}
+// The system went from light to dark, or back.
+- (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change
+                       context:(void *)context {
     headroom_wake();
-}
-- (void)userNotificationCenter:(UNUserNotificationCenter *)center
-       willPresentNotification:(UNNotification *)note
-         withCompletionHandler:(void (^)(UNNotificationPresentationOptions))done {
-    done(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList);
-}
-- (void)userNotificationCenter:(UNUserNotificationCenter *)center
-    didReceiveNotificationResponse:(UNNotificationResponse *)response
-             withCompletionHandler:(void (^)(void))done {
-    happened(4u);
-    done();
 }
 @end
 
@@ -96,10 +91,11 @@ static void prepare(void) {
                                                name:NSApplicationDidResignActiveNotification object:nil];
     [NSApp addObserver:g_target forKeyPath:@"effectiveAppearance" options:0 context:NULL];
     [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown
-                                           handler:^(NSEvent *event) { happened(2u); }];
+                                           handler:^(NSEvent *event) { HeadroomHappened(HEADROOM_OUTSIDE); }];
     [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown
                                           handler:^NSEvent *(NSEvent *event) {
-        if (event.window != g_item.button.window && ![event.window isKindOfClass:NSPanel.class]) happened(2u);
+        BOOL item = event.window == g_item.button.window, panel = [event.window isKindOfClass:NSPanel.class];
+        if (!item && !panel) HeadroomHappened(HEADROOM_OUTSIDE);
         return event;
     }];
 }
@@ -114,7 +110,7 @@ static NSImage *gauge(uint32_t level, uint32_t used) {
         arc.lineCapStyle = NSLineCapStyleRound;
         [NSColor.blackColor setStroke];
         [arc stroke];
-        if (level != 3) {
+        if (level != HEADROOM_UNKNOWN) {
             double angle = (215 - 250 * MIN(used, 1000u) / 1000.0) * M_PI / 180;
             NSBezierPath *needle = [NSBezierPath bezierPath];
             [needle moveToPoint:mid];
@@ -129,10 +125,6 @@ static NSImage *gauge(uint32_t level, uint32_t used) {
     return image;
 }
 
-static NSString *text(const uint8_t *bytes, uint64_t len) {
-    return [[NSString alloc] initWithBytes:bytes length:(NSUInteger)len encoding:NSUTF8StringEncoding] ?: @"";
-}
-
 int32_t headroom_tray(const uint8_t *title, uint64_t len, uint32_t level, uint32_t used) {
     if (!NSThread.isMainThread || !NSApp) return 0;
     @autoreleasepool {
@@ -145,7 +137,7 @@ int32_t headroom_tray(const uint8_t *title, uint64_t len, uint32_t level, uint32
             g_item.button.imagePosition = NSImageLeading;
         }
         g_item.button.image = gauge(level, used);
-        NSString *words = text(title, len);
+        NSString *words = HeadroomString(title, len);
         g_item.button.title = words.length ? [@" " stringByAppendingString:words] : @"";
         g_item.button.accessibilityLabel = words.length ? [@"Headroom, " stringByAppendingString:words] : @"Headroom";
     }
@@ -157,7 +149,7 @@ uint32_t headroom_events(float *x, float *y) {
     uint32_t events = atomic_exchange(&g_events, 0u);
     *x = 0;
     *y = 0;
-    if ((events & 1u) && g_item.button.window) {
+    if ((events & HEADROOM_CLICKED) && g_item.button.window) {
         NSRect frame = g_item.button.window.frame;
         *x = (float)NSMidX(frame);
         *y = (float)NSMinY(frame);
@@ -175,41 +167,5 @@ void headroom_dock(uint32_t shown) {
             [NSApp hide:nil];
             [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
         }
-    }
-}
-
-int32_t headroom_notify(const uint8_t *title, uint64_t title_len, const uint8_t *body, uint64_t body_len) {
-    if (!NSBundle.mainBundle.bundleIdentifier) return 0;
-    @autoreleasepool {
-        UNMutableNotificationContent *content = [UNMutableNotificationContent new];
-        content.title = text(title, title_len);
-        content.body = text(body, body_len);
-        UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
-        center.delegate = g_target;
-        [center requestAuthorizationWithOptions:UNAuthorizationOptionAlert
-                              completionHandler:^(BOOL granted, NSError *error) {
-            if (!granted) return;
-            [center addNotificationRequest:[UNNotificationRequest requestWithIdentifier:NSUUID.UUID.UUIDString content:content trigger:nil]
-                     withCompletionHandler:nil];
-        }];
-    }
-    return 1;
-}
-
-uint32_t headroom_notes(void) {
-    static _Atomic uint32_t known;
-    if (!NSBundle.mainBundle.bundleIdentifier) return 0;
-    @autoreleasepool {
-        [UNUserNotificationCenter.currentNotificationCenter getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *now) {
-            uint32_t is = now.authorizationStatus == UNAuthorizationStatusDenied ? 2u : now.authorizationStatus == UNAuthorizationStatusNotDetermined ? 0u : 1u;
-            if (atomic_exchange(&known, is) != is) headroom_wake();
-        }];
-    }
-    return atomic_load(&known);
-}
-
-void headroom_open_notes(void) {
-    @autoreleasepool {
-        [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=local.headroom"]];
     }
 }

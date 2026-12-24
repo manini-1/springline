@@ -1,141 +1,208 @@
 // The settings window. All of it is AppKit: every control in it is one of the system's own.
-#import "chrome.h"
+#import "shared.h"
 
-@interface HRGroup : NSView
+// The flat box that System Settings puts its rows in.
+@interface HeadroomGroup : NSView
 @end
-@implementation HRGroup
+@implementation HeadroomGroup
 - (BOOL)isFlipped { return YES; }
 - (void)drawRect:(NSRect)dirty {
     [NSColor.quaternarySystemFillColor setFill];
     NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:12 yRadius:12];
     [p fill];
-    if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast) { [NSColor.separatorColor setStroke]; [p stroke]; }
+    if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast) {
+        [NSColor.separatorColor setStroke];
+        [p stroke];
+    }
 }
 @end
 
-@interface HRSettings : NSObject <NSWindowDelegate>
+@interface HeadroomSettings : NSObject
 @property NSWindow *window;
-@property NSMutableDictionary<NSString *, NSControl *> *parts;
+@property NSSwitch *dry, *near, *back;
+@property NSSlider *level;
+@property NSTextField *percent, *status, *address, *file;
+@property NSPopUpButton *tray;
+@property NSSegmentedControl *appearance;
+@property NSButton *restart;
+// The row that says that macOS holds the alerts back. Hidden while it doesn't.
 @property NSView *muted;
 @end
 
-@implementation HRSettings
+static NSArray<NSString *> *appearances(void) { return @[@"auto", @"light", @"dark"]; }
+
 static NSTextField *label(NSString *text) {
     NSTextField *l = [NSTextField labelWithString:text];
     l.font = [NSFont systemFontOfSize:NSFont.systemFontSize];
     return l;
 }
 
-- (NSView *)row:(NSString *)text control:(NSView *)control last:(BOOL)last {
-    NSView *row = [NSView new];
-    NSTextField *l = label(text);
-    [l setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
-    if ([control isKindOfClass:NSControl.class]) { control.accessibilityLabel = text; ((NSControl *)control).cell.accessibilityLabel = text; }
-    for (NSView *v in @[l, control]) { v.translatesAutoresizingMaskIntoConstraints = NO; [row addSubview:v]; }
-    [NSLayoutConstraint activateConstraints:@[
-        [row.heightAnchor constraintEqualToConstant:38], [l.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:10], [l.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
-        [control.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-10], [control.centerYAnchor constraintEqualToAnchor:row.centerYAnchor], [control.leadingAnchor constraintGreaterThanOrEqualToAnchor:l.trailingAnchor constant:12]]];
-    if (!last) {
-        NSBox *line = [NSBox new];
-        line.boxType = NSBoxSeparator;
-        line.translatesAutoresizingMaskIntoConstraints = NO;
-        [row addSubview:line];
-        [NSLayoutConstraint activateConstraints:@[[line.leadingAnchor constraintEqualToAnchor:l.leadingAnchor], [line.trailingAnchor constraintEqualToAnchor:control.trailingAnchor], [line.bottomAnchor constraintEqualToAnchor:row.bottomAnchor], [line.heightAnchor constraintEqualToConstant:1]]];
+static void add(NSView *to, NSArray<NSView *> *views) {
+    for (NSView *v in views) {
+        v.translatesAutoresizingMaskIntoConstraints = NO;
+        [to addSubview:v];
     }
+}
+
+// One line of a group: words on the left, a control on the right, and a thin line below unless it's the last.
+static NSView *row(NSString *text, NSView *control, BOOL last) {
+    NSView *row = [NSView new];
+    NSTextField *words = label(text);
+    [words setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
+                                    forOrientation:NSLayoutConstraintOrientationHorizontal];
+    if ([control isKindOfClass:NSControl.class]) {
+        control.accessibilityLabel = text;
+        ((NSControl *)control).cell.accessibilityLabel = text;
+    }
+    add(row, @[words, control]);
+    [NSLayoutConstraint activateConstraints:@[
+        [row.heightAnchor constraintEqualToConstant:38],
+        [words.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:10],
+        [words.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+        [control.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-10],
+        [control.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+        [control.leadingAnchor constraintGreaterThanOrEqualToAnchor:words.trailingAnchor constant:12],
+    ]];
+    if (last) return row;
+    NSBox *line = [NSBox new];
+    line.boxType = NSBoxSeparator;
+    add(row, @[line]);
+    [NSLayoutConstraint activateConstraints:@[
+        [line.leadingAnchor constraintEqualToAnchor:words.leadingAnchor],
+        [line.trailingAnchor constraintEqualToAnchor:control.trailingAnchor],
+        [line.bottomAnchor constraintEqualToAnchor:row.bottomAnchor],
+        [line.heightAnchor constraintEqualToConstant:1],
+    ]];
     return row;
 }
 
-- (NSView *)group:(NSArray<NSView *> *)rows {
-    HRGroup *g = [HRGroup new];
+static NSView *group(NSArray<NSView *> *rows) {
+    HeadroomGroup *g = [HeadroomGroup new];
     NSStackView *s = [NSStackView stackViewWithViews:rows];
     s.orientation = NSUserInterfaceLayoutOrientationVertical;
     s.spacing = 0;
-    s.translatesAutoresizingMaskIntoConstraints = NO;
-    [g addSubview:s];
-    [NSLayoutConstraint activateConstraints:@[[s.leadingAnchor constraintEqualToAnchor:g.leadingAnchor], [s.trailingAnchor constraintEqualToAnchor:g.trailingAnchor], [s.topAnchor constraintEqualToAnchor:g.topAnchor], [s.bottomAnchor constraintEqualToAnchor:g.bottomAnchor]]];
+    add(g, @[s]);
+    [NSLayoutConstraint activateConstraints:@[
+        [s.leadingAnchor constraintEqualToAnchor:g.leadingAnchor],
+        [s.trailingAnchor constraintEqualToAnchor:g.trailingAnchor],
+        [s.topAnchor constraintEqualToAnchor:g.topAnchor],
+        [s.bottomAnchor constraintEqualToAnchor:g.bottomAnchor],
+    ]];
     for (NSView *r in rows) [r.widthAnchor constraintEqualToAnchor:s.widthAnchor].active = YES;
     return g;
 }
 
-- (NSSwitch *)toggle:(NSString *)key {
+// A value that can be selected and copied.
+static NSTextField *value(void) {
+    NSTextField *f = label(@"");
+    f.textColor = NSColor.secondaryLabelColor;
+    f.selectable = YES;
+    f.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    [f setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow - 1
+                                forOrientation:NSLayoutConstraintOrientationHorizontal];
+    return f;
+}
+
+@implementation HeadroomSettings
+- (void)press:(NSButton *)b { HeadroomDo(b.identifier ?: @""); }
+- (void)changed:(NSControl *)c {
+    HeadroomDo([NSString stringWithFormat:@"%@ %ld", c.identifier, (long)c.integerValue]);
+}
+- (void)pick:(NSPopUpButton *)p {
+    HeadroomDo([NSString stringWithFormat:@"tray %@", p.selectedItem.representedObject]);
+}
+- (void)look:(NSSegmentedControl *)s {
+    HeadroomDo([@"appearance " stringByAppendingString:appearances()[(NSUInteger)s.selectedSegment]]);
+}
+
+// A switch that sends `LINE 1` or `LINE 0`.
+- (NSSwitch *)toggle:(NSString *)line {
     NSSwitch *s = [NSSwitch new];
     s.controlSize = NSControlSizeMini;
     s.target = self;
     s.action = @selector(changed:);
-    s.identifier = key;
-    self.parts[key] = s;
+    s.identifier = line;
     return s;
 }
+
 - (NSButton *)button:(NSString *)title line:(NSString *)line {
     NSButton *b = [NSButton buttonWithTitle:title target:self action:@selector(press:)];
     b.identifier = line;
     return b;
 }
-// A value that can be selected and copied.
-- (NSTextField *)value:(NSString *)key {
-    NSTextField *f = label(@"");
-    f.textColor = NSColor.secondaryLabelColor;
-    f.selectable = YES;
-    f.lineBreakMode = NSLineBreakByTruncatingMiddle;
-    [f setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow - 1 forOrientation:NSLayoutConstraintOrientationHorizontal];
-    self.parts[key] = f;
-    return f;
+
+- (NSView *)alerts {
+    NSButton *open = [self button:@"Open System Settings…" line:@"notes"];
+    self.muted = row(@"macOS isn’t letting Headroom show alerts yet.", open, NO);
+    self.dry = [self toggle:@"dry"];
+    self.near = [self toggle:@"near"];
+    self.back = [self toggle:@"back"];
+    self.level = [NSSlider sliderWithValue:80 minValue:50 maxValue:95 target:self action:@selector(changed:)];
+    self.level.identifier = @"level";
+    self.level.numberOfTickMarks = 10;
+    self.level.allowsTickMarkValuesOnly = YES;
+    self.level.accessibilityLabel = self.level.cell.accessibilityLabel = @"Level";
+    self.percent = label(@"80%");
+    self.percent.font = [NSFont monospacedDigitSystemFontOfSize:NSFont.systemFontSize weight:NSFontWeightRegular];
+    self.percent.alignment = NSTextAlignmentRight;
+    [self.level.widthAnchor constraintEqualToConstant:170].active = YES;
+    [self.percent.widthAnchor constraintEqualToConstant:36].active = YES;
+    return group(@[
+        self.muted,
+        row(@"When a limit will run out before it resets", self.dry, NO),
+        row(@"When a limit passes a set level", self.near, NO),
+        row(@"Level", [NSStackView stackViewWithViews:@[self.level, self.percent]], NO),
+        row(@"When a used-up limit opens again", self.back, YES),
+    ]);
 }
 
-- (void)press:(NSButton *)b { HRDo(b.identifier); }
-- (void)changed:(NSControl *)c { HRDo([NSString stringWithFormat:@"%@ %ld", c.identifier, (long)c.integerValue]); }
-- (void)pick:(NSPopUpButton *)p { HRDo([@"tray " stringByAppendingString:p.selectedItem.representedObject]); }
-- (void)look:(NSSegmentedControl *)s { HRDo([@"appearance " stringByAppendingString:@[@"auto", @"light", @"dark"][(NSUInteger)s.selectedSegment]]); }
+- (NSView *)display {
+    self.tray = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    self.tray.target = self;
+    self.tray.action = @selector(pick:);
+    self.appearance = [NSSegmentedControl segmentedControlWithLabels:@[@"Auto", @"Light", @"Dark"]
+                                                        trackingMode:NSSegmentSwitchTrackingSelectOne
+                                                              target:self action:@selector(look:)];
+    return group(@[row(@"Menu bar shows", self.tray, NO), row(@"Appearance", self.appearance, YES)]);
+}
+
+- (NSView *)server {
+    self.status = value();
+    self.address = value();
+    self.file = value();
+    self.restart = [self button:@"Restart" line:@"restart"];
+    return group(@[
+        row(@"Status", self.status, NO), row(@"Address", self.address, NO), row(@"Data file", self.file, NO),
+        row(@"Restart if something looks stuck", self.restart, YES),
+    ]);
+}
+
+static void add_section(NSStackView *all, NSString *title, NSView *group) {
+    NSTextField *h = label(title);
+    h.font = [NSFont systemFontOfSize:NSFont.systemFontSize weight:NSFontWeightBold];
+    NSStackView *indent = [NSStackView stackViewWithViews:@[h]];
+    indent.edgeInsets = NSEdgeInsetsMake(0, 10, 0, 0);
+    [all addArrangedSubview:indent];
+    [all addArrangedSubview:group];
+    [group.widthAnchor constraintEqualToConstant:480].active = YES;
+    [group.trailingAnchor constraintEqualToAnchor:all.trailingAnchor constant:-20].active = YES;
+    [all setCustomSpacing:18 afterView:group];
+}
 
 - (void)build {
-    self.parts = [NSMutableDictionary new];
-    NSSlider *level = [NSSlider sliderWithValue:80 minValue:50 maxValue:95 target:self action:@selector(changed:)];
-    level.identifier = @"level";
-    level.numberOfTickMarks = 10;
-    level.allowsTickMarkValuesOnly = YES;
-    level.accessibilityLabel = level.cell.accessibilityLabel = @"Level";
-    self.parts[@"level"] = level;
-    NSTextField *percent = label(@"80%");
-    percent.font = [NSFont monospacedDigitSystemFontOfSize:NSFont.systemFontSize weight:NSFontWeightRegular];
-    percent.alignment = NSTextAlignmentRight;
-    self.parts[@"percent"] = percent;
-    NSStackView *slide = [NSStackView stackViewWithViews:@[level, percent]];
-    [level.widthAnchor constraintEqualToConstant:170].active = YES;
-    [percent.widthAnchor constraintEqualToConstant:36].active = YES;
-
-    NSPopUpButton *tray = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
-    tray.target = self;
-    tray.action = @selector(pick:);
-    self.parts[@"tray"] = tray;
-    NSSegmentedControl *look = [NSSegmentedControl segmentedControlWithLabels:@[@"Auto", @"Light", @"Dark"] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(look:)];
-    self.parts[@"appearance"] = look;
-    NSButton *restart = [self button:@"Restart" line:@"restart"];
-    self.parts[@"restart"] = restart;
-
-    self.muted = [self row:@"macOS isn’t letting Headroom show alerts yet." control:[self button:@"Open System Settings…" line:@"notes"] last:NO];
-    NSArray *sections = @[
-        @[@"Alerts", [self group:@[self.muted, [self row:@"When a limit will run out before it resets" control:[self toggle:@"dry"] last:NO], [self row:@"When a limit passes a set level" control:[self toggle:@"near"] last:NO],
-            [self row:@"Level" control:slide last:NO], [self row:@"When a used-up limit opens again" control:[self toggle:@"back"] last:YES]]]],
-        @[@"Display", [self group:@[[self row:@"Menu bar shows" control:tray last:NO], [self row:@"Appearance" control:look last:YES]]]],
-        @[@"Server", [self group:@[[self row:@"Status" control:[self value:@"status"] last:NO], [self row:@"Address" control:[self value:@"address"] last:NO], [self row:@"Data file" control:[self value:@"file"] last:NO], [self row:@"Restart if something looks stuck" control:restart last:YES]]]],
-    ];
     NSStackView *all = [NSStackView new];
     all.orientation = NSUserInterfaceLayoutOrientationVertical;
     all.alignment = NSLayoutAttributeLeading;
     all.edgeInsets = NSEdgeInsetsMake(14, 20, 20, 20);
     all.spacing = 8;
-    for (NSArray *s in sections) {
-        NSTextField *h = label(s[0]);
-        h.font = [NSFont systemFontOfSize:NSFont.systemFontSize weight:NSFontWeightBold];
-        NSStackView *indent = [NSStackView stackViewWithViews:@[h]];
-        indent.edgeInsets = NSEdgeInsetsMake(0, 10, 0, 0);
-        [all addArrangedSubview:indent];
-        [all addArrangedSubview:s[1]];
-        [((NSView *)s[1]).widthAnchor constraintEqualToConstant:480].active = YES;
-        [((NSView *)s[1]).trailingAnchor constraintEqualToAnchor:all.trailingAnchor constant:-20].active = YES;
-        [all setCustomSpacing:18 afterView:s[1]];
-    }
-    NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 520, 600) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:YES];
+    add_section(all, @"Alerts", self.alerts);
+    add_section(all, @"Display", self.display);
+    add_section(all, @"Server", self.server);
+    self.muted.hidden = !HeadroomYes(@"muted");
+
+    NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 520, 600)
+                                              styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
+                                                backing:NSBackingStoreBuffered defer:YES];
     w.title = @"Headroom Settings";
     w.releasedWhenClosed = NO;
     w.restorable = NO;
@@ -145,49 +212,57 @@ static NSTextField *label(NSString *text) {
     [w setContentSize:all.fittingSize];
     if (![w setFrameUsingName:@"Headroom Settings"]) [w center];
     [w setFrameAutosaveName:@"Headroom Settings"];
+    // The remembered place can come with the height of a time when the muted row was the other way.
+    [w setContentSize:all.fittingSize];
     self.window = w;
 }
 
+static void set(NSSwitch *s, id on) {
+    NSControlStateValue state = [on boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
+    if (s.state != state) s.animator.state = state;
+}
+
 - (void)update {
-    if (!self.window || !HRShown) return;
-    NSDictionary *d = HRShown[@"settings"];
-    for (NSArray *k in @[@[@"dry", @"alert_dry"], @[@"near", @"alert_near"], @[@"back", @"alert_back"]]) {
-        NSSwitch *s = (NSSwitch *)self.parts[k[0]];
-        NSControlStateValue v = [d[k[1]] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
-        if (s.state != v) s.animator.state = v;
+    if (!self.window || !HeadroomIsTold()) return;
+    NSDictionary *settings = HeadroomValue(@"settings");
+    set(self.dry, settings[@"alert_dry"]);
+    set(self.near, settings[@"alert_near"]);
+    set(self.back, settings[@"alert_back"]);
+    NSInteger level = [settings[@"level"] integerValue];
+    if (self.level.integerValue != level) self.level.integerValue = level;
+    self.level.enabled = [settings[@"alert_near"] boolValue];
+    self.percent.stringValue = [NSString stringWithFormat:@"%ld%%", (long)level];
+    if (!self.tray.numberOfItems) for (NSArray<NSString *> *choice in HeadroomValue(@"trays")) {
+        [self.tray addItemWithTitle:choice[1]];
+        self.tray.lastItem.representedObject = choice[0];
     }
-    NSInteger level = [d[@"level"] integerValue];
-    if (self.parts[@"level"].integerValue != level) self.parts[@"level"].integerValue = level;
-    self.parts[@"level"].enabled = [d[@"alert_near"] boolValue];
-    self.parts[@"percent"].stringValue = [NSString stringWithFormat:@"%ld%%", (long)level];
-    NSPopUpButton *tray = (NSPopUpButton *)self.parts[@"tray"];
-    if (!tray.numberOfItems) for (NSArray *t in HRShown[@"trays"]) { [tray addItemWithTitle:t[1]]; tray.lastItem.representedObject = t[0]; }
-    for (NSMenuItem *i in tray.itemArray) if ([i.representedObject isEqual:d[@"tray"]] && tray.selectedItem != i) [tray selectItem:i];
-    ((NSSegmentedControl *)self.parts[@"appearance"]).selectedSegment = (NSInteger)[@[@"auto", @"light", @"dark"] indexOfObject:d[@"appearance"]];
-    self.parts[@"status"].stringValue = HRShown[@"server"];
-    self.parts[@"address"].stringValue = HRShown[@"address"];
-    self.parts[@"file"].stringValue = HRShown[@"file"];
-    ((NSButton *)self.parts[@"restart"]).title = [HRShown[@"up"] boolValue] ? @"Restart" : @"Start";
-    BOOL muted = [HRShown[@"muted"] boolValue];
-    if (self.muted.hidden == muted) {
-        self.muted.hidden = !muted;
-        NSRect f = [self.window frameRectForContentRect:(NSRect){NSZeroPoint, self.window.contentView.fittingSize}], now = self.window.frame;
-        [self.window setFrame:NSMakeRect(now.origin.x, NSMaxY(now) - f.size.height, f.size.width, f.size.height) display:YES];
+    for (NSMenuItem *i in self.tray.itemArray) {
+        if ([i.representedObject isEqual:settings[@"tray"]] && self.tray.selectedItem != i) [self.tray selectItem:i];
     }
+    self.appearance.selectedSegment = (NSInteger)[appearances() indexOfObject:settings[@"appearance"] ?: @"auto"];
+    self.status.stringValue = HeadroomText(@"server");
+    self.address.stringValue = HeadroomText(@"address");
+    self.file.stringValue = HeadroomText(@"file");
+    self.restart.title = HeadroomYes(@"up") ? @"Restart" : @"Start";
+    BOOL muted = HeadroomYes(@"muted");
+    if (self.muted.hidden != muted) return;
+    // The window grows or shrinks by the row, and its upper edge stays where it is.
+    self.muted.hidden = !muted;
+    NSRect now = self.window.frame, content = {NSZeroPoint, self.window.contentView.fittingSize};
+    NSSize size = [self.window frameRectForContentRect:content].size;
+    [self.window setFrame:NSMakeRect(NSMinX(now), NSMaxY(now) - size.height, size.width, size.height) display:YES];
 }
 @end
 
-static HRSettings *g_settings;
+static HeadroomSettings *g_settings;
 
-void HRSettingsUpdate(void) { [g_settings update]; }
+void HeadroomUpdateSettings(void) { [g_settings update]; }
 
 void headroom_open_settings(void) {
     @autoreleasepool {
         if (!g_settings) {
-            g_settings = [HRSettings new];
+            g_settings = [HeadroomSettings new];
             [g_settings build];
-            g_settings.muted.hidden = ![HRShown[@"muted"] boolValue];
-            [g_settings.window setContentSize:g_settings.window.contentView.fittingSize];
         }
         [g_settings update];
         // The app may have no Dock icon while its main window is closed.
