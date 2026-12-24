@@ -4,8 +4,8 @@
 // Reads one command a line from the file HEADROOM_DRIVE (a FIFO) and answers in HEADROOM_DRIVE.out:
 //   windows | click X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
 //   size W H | tree | press LABEL | use LABEL (a control of the toolbar or Settings) | close | front | quit | dark | light | auto | title | notes
-//   back [pop|settings] | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still
-//   [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
+//   back [pop|settings] | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still|
+//   no-apps [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import <UserNotifications/UserNotifications.h>
@@ -56,6 +56,12 @@ static void wishes(void) {
              @[@"still", @"accessibilityDisplayShouldReduceMotion"]
          ])
         swap(NSWorkspace.class, p[1], ^BOOL(NSWorkspace *w) { return g_wish[p[0]].boolValue; });
+    // With `no-apps`, none of the agents has its app here. Headroom looks again when it comes to the front.
+    SEL find = @selector(URLForApplicationWithBundleIdentifier:);
+    NSURL *(*real)(id, SEL, NSString *) = (void *)class_getMethodImplementation(NSWorkspace.class, find);
+    swap(NSWorkspace.class, NSStringFromSelector(find), ^NSURL *(NSWorkspace *w, NSString *bundle) {
+        return g_wish[@"no-apps"].boolValue ? nil : real(w, find, bundle);
+    });
 }
 
 // A test asks nobody whether it may show alerts, and shows none.

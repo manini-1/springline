@@ -69,6 +69,10 @@ def walk(log):
     drive("menu Sources")
     row = until(lambda: re.search(r'AXButton "(Claude Code .*?)" =', drive("tree")))
     drive(f"press {row[1]}" if row else "tree")
+    # The letter that stands in for a missing icon is a picture too, so VoiceOver doesn't read it.
+    drive("wish no-apps", "key-window", "wait 0.5")
+    check("a source's name is read without its icon", 'AXButton "Claude Code' in drive("tree"), drive("tree"))
+    drive("wish no-apps off", "behind")
     check("an opened source asks for its lines", asked("GET /v1/connect/claude"), log.read_text()[-400:])
     check("and shows them", shows("~/.agent/settings.json"), drive("tree"))
     drive("press Codex on")
