@@ -4,7 +4,7 @@ test "an agent's text is the same everywhere, and stays as older data has it" {
     let texts = ""
     for a in AGENTS {
         assert std.json.encode(a) == "\"${a.id()}\"" && std.json.decode<Agent>("\"${a.id()}\"")? == a
-        assert Agent.from_id(a.id()) == .Some(a)
+        assert Agent.from_id(a.id()) == .Some(a) && "$a" == a.id()
         texts = "$texts${a.id()} "
     }
     assert texts == "claude codex go agy "
@@ -12,10 +12,13 @@ test "an agent's text is the same everywhere, and stays as older data has it" {
 }
 
 test "every choice keeps the text that saved settings and the running version use" {
-    for id in ["hour", "day", "week", "month"] { assert std.json.encode(Period.from_id(id)) == "\"$id\"" }
+    for id in ["hour", "day", "week", "month"] {
+        let p = Period.from_id(id) ?? .Hour
+        assert std.json.encode(p) == "\"$id\"" && "$p" == id
+    }
     for id in ["agent", "model", "project"] {
         let by = GroupBy.from_id(id) ?? .Agent
-        assert std.json.encode(by) == "\"$id\"" && by.id() == id
+        assert std.json.encode(by) == "\"$id\"" && "$by" == id
     }
     for id in ["none", "official", "local"] { assert std.json.encode(std.json.decode<Basis>("\"$id\"")?) == "\"$id\"" }
     for id in ["auto", "light", "dark"] { assert std.json.encode(std.json.decode<Appearance>("\"$id\"")?) == "\"$id\"" }

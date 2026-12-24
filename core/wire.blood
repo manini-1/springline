@@ -55,10 +55,11 @@ pub struct Tokens {
 pub struct UsageGroup { pub key: str, pub sum: Tokens = Tokens {} }
 
 /// What tokens are added up by.
-@derive(Copy, Eq, Show, std.Json) @std.Json(rename_all: "lowercase")
+@derive(Copy, Eq, std.Json) @std.Json(rename_all: "lowercase")
 pub enum GroupBy { Agent, Model, Project }
 
 pub fn GroupBy.id(by: GroupBy) -> str { match by { .Agent => "agent", .Model => "model", .Project => "project" } }
+impl std.Show for GroupBy { fn show(by: GroupBy, mut out: str) { out.push(by.id()) } }
 
 pub fn GroupBy.from_id(id: str) -> Option<GroupBy> {
     match id { "agent" => .Some(.Agent), "model" => .Some(.Model), "project" => .Some(.Project), _ => .None }

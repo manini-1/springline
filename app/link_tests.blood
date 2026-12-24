@@ -1,0 +1,36 @@
+namespace headroom.app
+
+// Wednesday 23 December 2026, 2:20 PM at UTC+3.
+const NOW: i64 = 1_798_024_800
+
+priv fn sent(a: Ask) -> str {
+    let q = a.question(NOW, headroom.Zone.fixed(10_800)) ?? return "nothing"
+    "${match q.method { .Get => "GET", .Put => "PUT", .Post => "POST", .Patch => "PATCH", _ => "?" }} ${q.path} ${q.body ?? ""}".trim().clone()
+}
+
+test "each ask goes to the address the server has for it" {
+    assert sent(.Now) == "GET /v1/now" && sent(.Refresh) == "POST /v1/refresh"
+    assert sent(.Connect { id: .Antigravity }) == "GET /v1/connect/agy"
+    assert sent(.Switch { id: .OpenCode, on: true }) == "PATCH /v1/sources/go {\"enabled\":true,\"key\":null}"
+    assert sent(.Key { key: "k" }) == "PATCH /v1/sources/go {\"enabled\":null,\"key\":\"k\"}"
+    assert sent(.Save { settings: headroom.Settings {} }).starts_with("PUT /v1/settings {")
+    assert sent(.Restart) == "nothing"
+}
+
+test "days are counted back from today's midnight, and all of them from 0" {
+    assert sent(.Usage { days: 7, by: .Model }) == "GET /v1/usage?from=1797454800&to=1798024801&by=model&bucket=day"
+    assert sent(.Usage { days: 1, by: .Agent }) == "GET /v1/usage?from=1797973200&to=1798024801&by=agent&bucket=hour"
+    assert sent(.Usage { days: 0, by: .Project }) == "GET /v1/usage?from=0&to=1798024801&by=project&bucket=auto"
+}
+
+test "a later question makes the same earlier one pointless, but never a switch" {
+    assert covers(.Now, .Now) && covers(.Usage { days: 7, by: .Agent }, .Usage { days: 1, by: .Model })
+    assert !covers(.Now, .Sources)
+    assert !covers(.Switch { id: .Claude, on: true }, .Switch { id: .Codex, on: true })
+}
+
+test "events of the stream are understood, and unknown ones do no harm" {
+    assert news_in("event: changed\ndata: {}") is .Some(.Changed)
+    assert news_in("event: alert\ndata: {\"title\":\"a\",\"body\":\"b\"}") is .Some(.Alert { .. })
+    assert news_in("event: alert\ndata: {") is .None && news_in(": still here") is .None
+}
