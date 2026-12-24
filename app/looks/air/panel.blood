@@ -69,9 +69,10 @@ priv fn air_panel(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview) {
         if head_lines(mut v, words, size.w) > (if view.cheer == "" { 2.1 } else { 1.1 }) {
             words = view.glance_brief.clone()
         }
-        paragraph(mut v, "h", words, 15.0, SEMIBOLD, sky.ink)
-        if view.cheer != "" && head_lines(mut v, words, size.w) < 1.1 {
-            paragraph(mut v, "u", view.cheer, 12.0, SANS, sky.mute)
+        let cheers = view.cheer != "" && head_lines(mut v, words, size.w) < 1.1
+        renewed(mut v, words, s.panel_waits, 3.0) { mut v =>
+            paragraph(mut v, "h", words, 15.0, SEMIBOLD, sky.ink)
+            if cheers { paragraph(mut v, "u", view.cheer, 12.0, SANS, sky.mute) }
         }
     }
     let order: u64 = 0

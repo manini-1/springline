@@ -126,3 +126,18 @@ test "the window's figures arrive once each time it opens, and wait until there 
     assert s.follow_page() && s.page_waits
     assert s.follow_page() && !s.page_waits
 }
+
+test "a changed figure is glided to in every look, and then nothing moves" {
+    for (_, look) in headroom.LOOKS {
+        let s = three_plans([40.0, 82.0, 20.0])
+        s.settings.look = look.clone()
+        s.page_waits = false
+        let t = Stage.open(move s)
+        while t.scene.wants_frame_now() { t.frame() }
+        t.s.now = three_plans([40.0, 10.0, 20.0]).now
+        t.send(.Tick)
+        let frames: u64 = 0
+        while t.scene.wants_frame_now() { t.frame(); frames += 1; assert frames < 300 }
+        assert frames > 20
+    }
+}

@@ -27,6 +27,22 @@ priv fn filling(
 /// How well words can be seen in a part that arrives. They come well before it has stopped.
 priv fn seen_at(there: f32) -> f32 { std.num.min(there * 1.5, 1.0) }
 
+/// A colour that melts into the next one, as when a limit has reset and is no longer low.
+priv fn melting(mut v: ui.View<Msg>, name: str, ink: ui.Color) -> ui.Color {
+    let c = ink
+    c.r = v.spring("$name-r", ink.r, FILLING)
+    c.g = v.spring("$name-g", ink.g, FILLING)
+    c.b = v.spring("$name-b", ink.b, FILLING)
+    c
+}
+
+/// Words that fade in when they change while someone looks. Those of a panel that opens are there at once.
+@inline
+priv fn renewed(mut v: ui.View<Msg>, words: str, waits: bool, gap: f32, body: |mut ui.View<Msg>| -> ()) {
+    let st = v.style(ui.Style { fade_enter: !waits })
+    v.col("words-$words", ui.Box { style: st, gap }) { mut v => body(mut v) }
+}
+
 /// The window's figures arrive once each time it opens, not when someone comes back from another screen.
 /// Goes one step on, and says whether to draw again: first with nothing, so that there is a start to go from.
 pub fn State.follow_page(mut s: State) -> bool {
