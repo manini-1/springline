@@ -28,9 +28,12 @@ priv const FILLED: f32 = 0.805
 /// it lines up with text. The name beside it says who it is, so it isn't read out.
 priv fn agent_icon(mut v: ui.View<Msg>, s: State, look: Look, agent: headroom.Agent, size: f32) {
     v.row("icon", ui.Box { w: .Fixed(size), h: .Fixed(size), align: .Center, justify: .Center }) { mut v =>
-        if s.apps.lookup(agent) is .Some(app) {
+        if s.apps.contains(agent) {
             let whole = size / FILLED
-            v.icon("app", app, ui.Size { w: whole, h: whole }, ui.IconSpec { kind: .File, tint: .Native })
+            let icons = if look.on_panel { s.panel_icons } else { s.window_icons }
+            // For a moment a new window has none yet. Blood's own way to show an app's icon would put a
+            // blank document there meanwhile.
+            if icons.lookup(agent) is .Some(icon) { v.image("app", ui.Size { w: whole, h: whole }, icon) }
         } else {
             letter_tile(mut v, look, agent, size)
         }

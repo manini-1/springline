@@ -31,6 +31,22 @@ priv fn find_apps() -> Map<headroom.Agent, str> needs { Mac } {
     apps
 }
 
+/// Gives a window the agents' icons. Says whether it has them now: there may be no window yet.
+priv fn hand_icons(
+    mut runner: ui.app.Runner<Win, Msg>, win: Win, apps: Map<headroom.Agent, str>
+    mut icons: Map<headroom.Agent, ui.ImageId>
+) -> bool needs { ui.WindowHost, Mac } {
+    let side = ICON_SIDE.to_u64()
+    runner.with_window(win, { mut w =>
+        for agent in headroom.AGENTS {
+            let path = apps.lookup(agent) ?? continue
+            let pixels: Vec<u8> = Vec.filled(side * side * 4, 0)
+            if Mac.icon(path, mut pixels) == 0 { continue }
+            icons.insert(agent, w.upload_image(pixels, side, side))
+        }
+    })
+}
+
 /// Tells the Mac what the menu bar item shows, when that has changed.
 priv fn show_item(s: State, mut told: Option<MenuBarItem>) needs { Mac } {
     let item = s.menu_bar_item()
@@ -59,6 +75,11 @@ priv fn take_in(mut s: State, news: std.sync.Channel<News>) -> bool needs { Mac 
     }
 }
 
+/// Where the panel goes when the middle of the menu bar item's lower edge is at `x` and `y`.
+priv fn panel_place(s: State, x: f32, y: f32) -> ui.app.Point {
+    ui.app.Point { x: x - PANEL_W / 2.0, y: y - 6.0 - panel_height(s) }
+}
+
 /// How long after the panel closed a click on the menu bar item is still the click that closed it.
 priv const SAME_CLICK: u64 = 300_000_000
 
@@ -67,10 +88,14 @@ priv const SAME_CLICK: u64 = 300_000_000
 priv fn take_clicks(mut s: State, mut closed_at: Option<u64>, events: u32, x: f32, y: f32) -> bool
     needs { std.sys.Clock } {
     let changed = false
-    if events & CLICKED != 0 {
+    if events & BEGAN != 0 {
+        s.panel_open = true
+        s.panel_at = panel_place(s, x, y)
+        changed = true
+    } else if events & CLICKED != 0 {
         // A click on the item can first count as one outside the panel, which has then just closed.
         s.panel_open = !s.panel_open && !(closed_at is .Some(at) && std.sys.Clock.now() - at < SAME_CLICK)
-        s.panel_at = ui.app.Point { x: x - PANEL_W / 2.0, y: y - 6.0 - panel_height(s) }
+        s.panel_at = panel_place(s, x, y)
         changed = true
     } else if events & OUTSIDE != 0 && s.panel_open {
         s.panel_open = false

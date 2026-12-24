@@ -20,8 +20,9 @@ enum {
     HEADROOM_OUTSIDE = 2, // a click beside the panel, or another app came to the front
     HEADROOM_OPENED = 4,  // the app was opened again
     HEADROOM_QUIT = 8,
+    HEADROOM_BEGAN = 16, // the menu bar wants the panel, from macOS 27 on
 };
-// What happened since the last call. With HEADROOM_CLICKED, x and y are the middle of the item's
+// What happened since the last call. With HEADROOM_CLICKED or HEADROOM_BEGAN, x and y are the middle of the item's
 // lower edge in macOS's own screen coordinates, where y grows upwards.
 uint32_t headroom_events(float *x, float *y);
 
@@ -41,8 +42,9 @@ int32_t headroom_item(const uint8_t *json, uint64_t len);
 
 // Dresses the main window: toolbar, sidebar material, menus, remembered place. Cheap to call again.
 void headroom_dress(void);
-// Dresses the menu bar item's panel.
-void headroom_dress_panel(void);
+// Shows the menu bar item's panel, which stays invisible until its first picture is whole, and with 0
+// tells the menu bar that it is closed.
+void headroom_panel(uint32_t open);
 // Everything the toolbar, the menus and the settings window show, as JSON.
 void headroom_show(const uint8_t *json, uint64_t len);
 // The next thing someone did in them, such as `days 7`. Returns its length, or 0 when there is none.
@@ -59,5 +61,8 @@ void headroom_open_notes(void);
 // Where the app with this bundle id is, such as /Applications/Claude.app. Returns the length of the
 // path, or 0 when this Mac has no such app.
 uint64_t headroom_app(const uint8_t *id, uint64_t len, uint8_t *out, uint64_t cap);
+enum { HEADROOM_ICON_SIDE = 64 };
+// The icon of the app at `path`: rows of red, green, blue and alpha, HEADROOM_ICON_SIDE pixels each way.
+int32_t headroom_icon(const uint8_t *path, uint64_t len, uint8_t *out, uint64_t cap);
 
 #pragma clang assume_nonnull end

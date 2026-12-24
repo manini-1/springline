@@ -25,6 +25,8 @@ NSImage *HeadroomSymbol(NSString *name, NSString *_Nullable description);
 
 // menu_bar.m: adds to what headroom_events answers next.
 void HeadroomHappened(uint32_t what);
+// Lets the menu bar show that the item's panel is open, or that it has closed.
+void HeadroomLightItem(BOOL on);
 
 // menus.m
 @interface HeadroomMenus : NSObject <NSMenuItemValidation>
@@ -60,7 +62,7 @@ void HeadroomUpdateSettings(void);
 
 // blood_views.m
 NSView *_Nullable HeadroomDrawing(NSWindow *window);
-BOOL HeadroomIsBloodPanel(NSWindow *window);
+void HeadroomBeforePanel(void (^ready)(NSWindow *panel));
 void HeadroomPassClicks(NSView *drawing, BOOL (^through)(NSView *view, NSPoint point));
 
 NS_ASSUME_NONNULL_END

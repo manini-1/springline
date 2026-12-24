@@ -60,6 +60,9 @@ pub struct State {
     pub unticked: Set<headroom.Agent> = Set.new()
     /// Where each agent's app is on this Mac, for its icon. Not everyone has the app.
     pub apps: Map<headroom.Agent, str> = Map.new()
+    /// Those icons as the window and the panel have them. Each needs its own.
+    pub window_icons: Map<headroom.Agent, ui.ImageId> = Map.new()
+    pub panel_icons: Map<headroom.Agent, ui.ImageId> = Map.new()
     /// macOS holds the alerts back.
     pub muted: bool = false
     /// The row under the pointer that has a tooltip. Drawing it sets this, since Blood says only

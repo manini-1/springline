@@ -99,51 +99,6 @@ static void add_context_menu(NSView *drawing) {
     }];
 }
 
-static void update_window(void) {
-    NSWindow *w = g_window;
-    if (!w || !HeadroomIsTold()) return;
-    if (!HeadroomIs(@"title", w.title)) w.title = HeadroomText(@"title");
-    if (!HeadroomIs(@"subtitle", w.subtitle)) w.subtitle = HeadroomText(@"subtitle");
-    [g_toolbar update];
-    [g_sidebar update];
-}
-
-void headroom_dress(void) {
-    if (!NSThread.isMainThread || !NSApp) return;
-    @autoreleasepool {
-        [HeadroomMenus.shared fill];
-        if (g_window) return;
-        NSWindow *w = nil;
-        for (NSWindow *x in NSApp.windows) if (![x isKindOfClass:NSPanel.class] && [x.title isEqual:@"Headroom"]) w = x;
-        NSView *drawing = w ? HeadroomDrawing(w) : nil;
-        if (!w || !drawing) return;
-        g_window = w;
-        for (NSView *v in w.contentView.subviews.copy) if (v != drawing) v.hidden = YES;
-        add_split(w, drawing);
-        watch_all(w);
-        g_toolbar = [HeadroomToolbar new];
-        [g_toolbar addTo:w split:g_split.splitView];
-        w.titleVisibility = NSWindowTitleVisible;
-        w.collectionBehavior |= NSWindowCollectionBehaviorFullScreenPrimary;
-        w.tabbingMode = NSWindowTabbingModeDisallowed;
-        // Its place is remembered below, and the app opens this window itself.
-        w.restorable = NO;
-        if (![w setFrameUsingName:@"Headroom Main"]) [w center];
-        [w setFrameAutosaveName:@"Headroom Main"];
-        update_window();
-        add_context_menu(drawing);
-        watch_clicks();
-    }
-}
-
-void headroom_show(const uint8_t *json, uint64_t len) {
-    @autoreleasepool {
-        if (!HeadroomTake(json, len)) return;
-        update_window();
-        HeadroomUpdateSettings();
-    }
-}
-
 // What lies behind the panel: glass, the older menu material, or a plain colour for Reduce Transparency.
 static NSView *panel_material(void) {
     if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceTransparency) {
@@ -192,17 +147,68 @@ static void dress_panel(NSWindow *w, NSView *drawing) {
     }
 }
 
-// Blood makes a new panel each time it opens.
-void headroom_dress_panel(void) {
-    static char dressed;
+// Blood makes a new panel each time it opens. This one stays invisible until the app has its picture.
+static __weak NSWindow *g_panel;
+
+static void take_panel(NSWindow *w) {
+    NSView *drawing = HeadroomDrawing(w);
+    if (!drawing) return;
+    g_panel = w;
+    w.alphaValue = 0;
+    dress_panel(w, drawing);
+}
+
+void headroom_panel(uint32_t open) {
+    if (!NSThread.isMainThread || !NSApp) return;
     @autoreleasepool {
-        for (NSWindow *w in NSApp.windows) {
-            if (!HeadroomIsBloodPanel(w) || !w.visible || objc_getAssociatedObject(w, &dressed)) continue;
-            NSView *drawing = HeadroomDrawing(w);
-            if (!drawing) continue;
-            objc_setAssociatedObject(w, &dressed, @YES, OBJC_ASSOCIATION_RETAIN);
-            dress_panel(w, drawing);
-        }
+        HeadroomLightItem(open != 0);
+        if (open) g_panel.alphaValue = 1;
+    }
+}
+
+static void update_window(void) {
+    NSWindow *w = g_window;
+    if (!w || !HeadroomIsTold()) return;
+    if (!HeadroomIs(@"title", w.title)) w.title = HeadroomText(@"title");
+    if (!HeadroomIs(@"subtitle", w.subtitle)) w.subtitle = HeadroomText(@"subtitle");
+    [g_toolbar update];
+    [g_sidebar update];
+}
+
+void headroom_dress(void) {
+    if (!NSThread.isMainThread || !NSApp) return;
+    @autoreleasepool {
+        [HeadroomMenus.shared fill];
+        if (g_window) return;
+        NSWindow *w = nil;
+        for (NSWindow *x in NSApp.windows) if (![x isKindOfClass:NSPanel.class] && [x.title isEqual:@"Headroom"]) w = x;
+        NSView *drawing = w ? HeadroomDrawing(w) : nil;
+        if (!w || !drawing) return;
+        g_window = w;
+        for (NSView *v in w.contentView.subviews.copy) if (v != drawing) v.hidden = YES;
+        add_split(w, drawing);
+        watch_all(w);
+        g_toolbar = [HeadroomToolbar new];
+        [g_toolbar addTo:w split:g_split.splitView];
+        w.titleVisibility = NSWindowTitleVisible;
+        w.collectionBehavior |= NSWindowCollectionBehaviorFullScreenPrimary;
+        w.tabbingMode = NSWindowTabbingModeDisallowed;
+        // Its place is remembered below, and the app opens this window itself.
+        w.restorable = NO;
+        if (![w setFrameUsingName:@"Headroom Main"]) [w center];
+        [w setFrameAutosaveName:@"Headroom Main"];
+        update_window();
+        add_context_menu(drawing);
+        watch_clicks();
+        HeadroomBeforePanel(^(NSWindow *panel) { take_panel(panel); });
+    }
+}
+
+void headroom_show(const uint8_t *json, uint64_t len) {
+    @autoreleasepool {
+        if (!HeadroomTake(json, len)) return;
+        update_window();
+        HeadroomUpdateSettings();
     }
 }
 

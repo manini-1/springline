@@ -34,6 +34,28 @@ void HeadroomHappened(uint32_t what) {
     headroom_wake();
 }
 
+// On macOS 27 the menu bar itself says when the panel opens and closes. It keeps the item lit meanwhile,
+// which an app can't do for itself there. Before that, a click is all there is.
+API_AVAILABLE(macos(27.0))
+@interface HeadroomSession : NSObject <NSStatusItemExpandedInterfaceDelegate>
+@end
+
+@implementation HeadroomSession
+- (void)statusItem:(NSStatusItem *)item didBeginExpandedInterfaceSession:(NSStatusItemExpandedInterfaceSession *)s {
+    HeadroomHappened(HEADROOM_BEGAN);
+}
+- (void)statusItemDidEndExpandedInterfaceSession:(NSStatusItem *)item animated:(BOOL)animated {
+    HeadroomHappened(HEADROOM_OUTSIDE);
+}
+@end
+
+static id g_session;
+
+static BOOL in_session(void) {
+    if (@available(macOS 27.0, *)) return g_item.expandedInterfaceSession != nil;
+    return NO;
+}
+
 @interface HeadroomTarget : NSObject
 @end
 
@@ -41,7 +63,11 @@ static HeadroomTarget *g_target;
 
 @implementation HeadroomTarget
 - (void)clicked:(id)sender {
-    if (NSApp.currentEvent.type != NSEventTypeRightMouseDown) { HeadroomHappened(HEADROOM_CLICKED); return; }
+    if (NSApp.currentEvent.type != NSEventTypeRightMouseDown) {
+        // The menu bar has already told of a click that began a session, and tells of its end.
+        if (!in_session()) HeadroomHappened(HEADROOM_CLICKED);
+        return;
+    }
     // With the window closed there is no app menu, so quitting is here too.
     NSMenu *menu = [NSMenu new];
     [menu addItemWithTitle:@"Open Headroom" action:@selector(active:) keyEquivalent:@""].target = self;
@@ -53,7 +79,7 @@ static HeadroomTarget *g_target;
     [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, button.bounds.size.height + 5) inView:button];
 }
 - (void)active:(id)sender { HeadroomHappened(HEADROOM_OPENED); }
-- (void)inactive:(NSNotification *)note { HeadroomHappened(HEADROOM_OUTSIDE); }
+- (void)outside:(NSNotification *)note { HeadroomHappened(HEADROOM_OUTSIDE); }
 - (void)quit:(id)sender { HeadroomHappened(HEADROOM_QUIT); }
 - (void)refresh:(id)sender { HeadroomDo(HeadroomRefresh); }
 - (void)settings:(id)sender { HeadroomDo(HeadroomSettingsWindow); }
@@ -87,11 +113,17 @@ static void prepare(void) {
     g_target = [HeadroomTarget new];
     [NSNotificationCenter.defaultCenter addObserver:g_target selector:@selector(active:)
                                                name:NSApplicationDidBecomeActiveNotification object:nil];
-    [NSNotificationCenter.defaultCenter addObserver:g_target selector:@selector(inactive:)
+    [NSNotificationCenter.defaultCenter addObserver:g_target selector:@selector(outside:)
                                                name:NSApplicationDidResignActiveNotification object:nil];
+    [NSWorkspace.sharedWorkspace.notificationCenter addObserver:g_target selector:@selector(outside:)
+                                                           name:NSWorkspaceActiveSpaceDidChangeNotification
+                                                         object:nil];
     [NSApp addObserver:g_target forKeyPath:@"effectiveAppearance" options:0 context:NULL];
     [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown
-                                           handler:^(NSEvent *event) { HeadroomHappened(HEADROOM_OUTSIDE); }];
+                                           handler:^(NSEvent *event) {
+        // The item answers for itself, also when it lies in the menu bar's own window.
+        if (!NSPointInRect(NSEvent.mouseLocation, g_item.button.window.frame)) HeadroomHappened(HEADROOM_OUTSIDE);
+    }];
     [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown
                                           handler:^NSEvent *(NSEvent *event) {
         BOOL item = event.window == g_item.button.window, panel = [event.window isKindOfClass:NSPanel.class];
@@ -184,6 +216,10 @@ int32_t headroom_item(const uint8_t *json, uint64_t len) {
             [g_item.button sendActionOn:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown];
             g_item.button.imagePosition = NSImageLeading;
             g_item.button.imageHugsTitle = YES;
+            if (@available(macOS 27.0, *)) {
+                g_session = [HeadroomSession new];
+                g_item.expandedInterfaceDelegate = g_session;
+            }
         }
         NSString *app = item[@"app"], *letter = item[@"letter"], *said = item[@"said"];
         NSImage *stand_in = letter.length ? letter_tile(letter, item[@"colour"]) : gauge();
@@ -196,12 +232,21 @@ int32_t headroom_item(const uint8_t *json, uint64_t len) {
     return 1;
 }
 
+void HeadroomLightItem(BOOL on) {
+    if (@available(macOS 27.0, *)) {
+        if (!on) [g_item.expandedInterfaceSession cancel];
+        return;
+    }
+    // After the click that opened the panel, which switches the light off when it ends.
+    dispatch_async(dispatch_get_main_queue(), ^{ [g_item.button highlight:on]; });
+}
+
 uint32_t headroom_events(float *x, float *y) {
     take_quit();
     uint32_t events = atomic_exchange(&g_events, 0u);
     *x = 0;
     *y = 0;
-    if ((events & HEADROOM_CLICKED) && g_item.button.window) {
+    if ((events & (HEADROOM_CLICKED | HEADROOM_BEGAN)) && g_item.button.window) {
         NSRect frame = g_item.button.window.frame;
         *x = (float)NSMidX(frame);
         *y = (float)NSMinY(frame);

@@ -7,7 +7,7 @@ The app runs on a made-up day from sample-server.py, behind other windows and wi
 keyboard. A second menu bar item shows for the few seconds that it takes. The app in build/ and its
 server stay as they are.
 """
-import os, pathlib, re, socket, subprocess, sys, tempfile, time
+import os, pathlib, platform, re, socket, subprocess, sys, tempfile, time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 APP = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "build/next/Headroom.app").resolve()
@@ -38,6 +38,43 @@ def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
+
+
+def icons(picture):
+    """The left edge of the panel, where the agents' icons are, as bare pixels."""
+    crop = picture.with_suffix(".bmp")
+    subprocess.run(
+        ["sips", "-s", "format", "bmp", "-c", "420", "56", "--cropOffset", "120", "24", picture, "--out", crop],
+        capture_output=True,
+    )
+    return crop.read_bytes()
+
+
+def panel():
+    """Opens and closes the menu bar item's panel in every way there is. Leaves it open."""
+    is_open = lambda: '"Headroom limits" visible 1' in drive("windows")
+    is_lit = lambda: drive("lit").strip() == "lit"
+    new = int(platform.mac_ver()[0].split(".")[0]) >= 27
+    with tempfile.TemporaryDirectory(prefix="headroom-film-") as d:
+        drive(f"film {d} 600", "tray")
+        check("the menu bar item opens its panel", until(is_open), drive("windows"))
+        time.sleep(1)
+        seen = sorted(p for p in pathlib.Path(d).glob("*.png") if "unseen" not in p.name)
+        check("the panel has its icons as soon as it shows", seen and icons(seen[0]) == icons(seen[-1]), seen[:1])
+    # Only from macOS 27 on does the menu bar say so.
+    if new:
+        check("the item stays lit while the panel is open", is_lit(), drive("lit"))
+    for how, does in {
+        "the item": "tray", "Escape": "key esc 53 pop", "a click on the window": "click 700 60",
+        "Open Headroom": "click 75 278 pop",
+    }.items():
+        drive(does)
+        check(f"{how} closes the panel", until(lambda: not is_open()), drive("windows"))
+        if new:
+            check("and the item is no longer lit", until(lambda: not is_lit()), drive("lit"))
+        drive("tray")
+        check("it opens again", until(is_open), drive("windows"))
+        drive("wait 0.3")
 
 
 def walk(log):
@@ -98,11 +135,8 @@ def walk(log):
     )
     check("and is counted", shows("Reading 3 sources"), drive("tree"))
 
-    drive("tray")
-    check(
-        "the menu bar item opens its panel",
-        until(lambda: re.search(r'"Headroom limits" visible 1', drive("windows"))), drive("windows"),
-    )
+    panel()
+
     drive("menu Settings…")
     check(
         "Settings opens and the panel closes",

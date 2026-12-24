@@ -24,6 +24,8 @@ pub const FONT_FILES: [(u8, str); 1] = [(16, ".AppleSystemUIFontSerif")]
 @derive(Copy)
 pub struct Look {
     pub dark: bool
+    /// This is the menu bar item's panel, not the window.
+    pub on_panel: bool = false
     /// The window, a group on it, and what lies on a group: the track of a meter, a push button.
     pub paper: ui.Color, pub card: ui.Color, pub soft: ui.Color, pub press: ui.Color, pub raise: ui.Color
     pub ink: ui.Color, pub mute: ui.Color, pub line: ui.Color

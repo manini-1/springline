@@ -18,9 +18,20 @@ NSView *HeadroomDrawing(NSWindow *window) {
     return nil;
 }
 
-// Blood's floating panel, and not one of the system's own, such as the colour picker.
-BOOL HeadroomIsBloodPanel(NSWindow *window) {
-    return [window isKindOfClass:NSPanel.class] && [NSStringFromClass(window.class) hasPrefix:PANEL];
+// Calls `ready` with each of Blood's panels right before it first comes up, when nobody can see it yet.
+void HeadroomBeforePanel(void (^ready)(NSWindow *)) {
+    Class panel = NSClassFromString(@"UiPanel");
+    SEL show = @selector(orderFrontRegardless);
+    void (*real)(id, SEL) = (void *)class_getMethodImplementation(panel ?: NSPanel.class, show);
+    if (!panel) { NSLog(@"headroom: no class UiPanel. Has Blood changed?"); return; }
+    static char seen;
+    class_replaceMethod(panel, show, imp_implementationWithBlock(^(NSWindow *w) {
+        if (!objc_getAssociatedObject(w, &seen)) {
+            objc_setAssociatedObject(w, &seen, @YES, OBJC_ASSOCIATION_RETAIN);
+            ready(w);
+        }
+        real(w, show);
+    }), "v@:");
 }
 
 static NSView *(*g_hit)(id, SEL, NSPoint);

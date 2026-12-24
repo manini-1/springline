@@ -3,7 +3,7 @@
 //
 // Reads one command a line from the file HEADROOM_DRIVE (a FIFO) and answers in HEADROOM_DRIVE.out:
 //   windows | click X Y | down X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
-//   item [FILE light|dark] (the menu bar's) | frames | size W H | tree | press LABEL | close | front | quit |
+//   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | frames | size W H | tree | press LABEL | close | front | quit |
 //   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | notes |
 //   back [pop|settings] | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still|
 //   no-apps [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
@@ -12,6 +12,7 @@
 #import <UserNotifications/UserNotifications.h>
 #import <dlfcn.h>
 #import <fcntl.h>
+#import <objc/message.h>
 #import <objc/runtime.h>
 #import <stdatomic.h>
 #import <unistd.h>
@@ -230,6 +231,87 @@ static BOOL use(NSView *v, NSString *label) {
     return NO;
 }
 
+// The menu bar item. It has a copy for each screen and Space, so this is one that shows, if any does.
+static NSStatusBarButton *item(void) {
+    NSStatusBarButton *found = nil;
+    for (NSWindow *v in NSApp.windows) {
+        if (![NSStringFromClass(v.class) hasPrefix:@"NSStatusBar"]) continue;
+        NSView *b = v.contentView;
+        while (b && ![b isKindOfClass:NSStatusBarButton.class]) b = b.subviews.firstObject;
+        BOOL shows = NO;
+        for (NSScreen *s in NSScreen.screens) if (NSContainsRect(s.frame, v.frame)) shows = YES;
+        if (b && (!found || shows)) found = (NSStatusBarButton *)b;
+        if (b && shows) break;
+    }
+    return found;
+}
+
+// A click on the menu bar item. From macOS 27 on, the menu bar itself takes a real one and then begins
+// or ends a session, so this asks it for the same.
+static BOOL click_item(NSStatusBarButton *button) {
+    if (@available(macOS 27.0, *)) {
+        NSStatusItem *item = [button.window valueForKey:@"statusItem"];
+        SEL ask = NSSelectorFromString(@"_requestExpandedInterfaceSession");
+        if (item.expandedInterfaceDelegate && [item respondsToSelector:ask]) {
+            if (item.expandedInterfaceSession) [item.expandedInterfaceSession cancel];
+            else ((void (*)(id, SEL))objc_msgSend)(item, ask);
+            return YES;
+        }
+    }
+    [button performClick:nil];
+    return NO;
+}
+
+// Whether the menu bar shows the item as open. With a file, also a picture of the item's own spot in it.
+static void lit(NSWindow *bar, NSString *_Nullable file) {
+    BOOL on = NO;
+    if (@available(macOS 27.0, *)) on = [[bar valueForKey:@"statusItem"] expandedInterfaceSession] != nil;
+    fprintf(g_out, "%s\n", on ? "lit" : "dark");
+    if (!file) return;
+    NSRect f = bar.frame;
+    CGFloat top = NSMaxY(NSScreen.screens.firstObject.frame) - NSMaxY(f);
+    NSString *at = [NSString stringWithFormat:@"-R%.0f,%.0f,%.0f,%.0f", NSMinX(f), top, NSWidth(f), NSHeight(f)];
+    [NSTask launchedTaskWithExecutableURL:[NSURL fileURLWithPath:@"/usr/sbin/screencapture"]
+                                arguments:@[@"-x", at, file] error:nil terminationHandler:nil];
+}
+
+// Pictures of the panel, one after the other as fast as they come, from now on for `ms`. Each file's
+// name says when it was taken, and whether the panel was still invisible then. The app goes on meanwhile.
+static void film(NSString *folder, int ms) {
+    static dispatch_queue_t camera;
+    if (!camera) camera = dispatch_queue_create("camera", DISPATCH_QUEUE_SERIAL);
+    FromArray shot = (FromArray)dlsym(RTLD_DEFAULT, "CGWindowListCreateImageFromArray");
+    CFTimeInterval start = CACurrentMediaTime();
+    __block NSInteger number = 0;
+    __block NSRect frame = NSZeroRect;
+    __block BOOL seen = NO;
+    dispatch_async(camera, ^{
+        while ((CACurrentMediaTime() - start) * 1000 < ms) {
+            dispatch_sync(dispatch_get_main_queue(), ^{
+                NSWindow *pop = window(YES);
+                number = pop.visible ? pop.windowNumber : 0;
+                frame = pop.frame;
+                seen = pop.alphaValue > 0;
+            });
+            if (!number) { usleep(2000); continue; }
+            const void *ids[1] = {(void *)(uintptr_t)number};
+            CFArrayRef list = CFArrayCreate(NULL, ids, 1, NULL);
+            int now = (int)((CACurrentMediaTime() - start) * 1000);
+            CGFloat top = NSMaxY(NSScreen.screens.firstObject.frame) - NSMaxY(frame);
+            CGImageRef image = shot(CGRectMake(NSMinX(frame), top, NSWidth(frame), NSHeight(frame)), list, 8);
+            CFRelease(list);
+            if (!image) continue;
+            NSString *name = [folder stringByAppendingFormat:@"/%04d%@.png", now, seen ? @"" : @"-unseen"];
+            NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithCGImage:image];
+            CGImageRelease(image);
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+                NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+                [png writeToFile:name atomically:YES];
+            });
+        }
+    });
+}
+
 static void act(NSArray<NSString *> *a) {
     NSString *c = a[0];
     NSWindow *w = window(NO), *pop = window(YES);
@@ -307,45 +389,33 @@ static void act(NSArray<NSString *> *a) {
                                            keyCode:(unsigned short)a[2].intValue];
             [NSApp postEvent:e atStart:NO];
         }
-    if ([c isEqual:@"tray"] || [c isEqual:@"title"])
-        for (NSWindow *v in NSApp.windows)
-            if ([NSStringFromClass(v.class) hasPrefix:@"NSStatusBar"]) {
-                NSView *b = v.contentView;
-                while (b && ![b isKindOfClass:NSStatusBarButton.class]) b = b.subviews.firstObject;
-                if (!b) continue;
-                if ([c isEqual:@"title"])
-                    fprintf(g_out, "%s\n", ((NSStatusBarButton *)b).title.UTF8String);
-                else
-                    [(NSStatusBarButton *)b performClick:nil];
-            }
+    if ([c isEqual:@"tray"]) click_item(item());
+    if ([c isEqual:@"title"]) fprintf(g_out, "%s\n", item().title.UTF8String);
+    if ([c isEqual:@"lit"]) lit(item().window, a.count > 1 ? a[1] : nil);
+    if ([c isEqual:@"film"]) film(a[1], a[2].intValue);
     if ([c isEqual:@"frames"]) fprintf(g_out, "%d\n", atomic_load(&g_frames));
-    if ([c isEqual:@"item"])
-        for (NSWindow *v in NSApp.windows)
-            if ([NSStringFromClass(v.class) hasPrefix:@"NSStatusBar"]) {
-                NSView *b = v.contentView;
-                while (b && ![b isKindOfClass:NSStatusBarButton.class]) b = b.subviews.firstObject;
-                if (!b) continue;
-                NSStatusBarButton *button = (NSStatusBarButton *)b;
-                fprintf(g_out, "%.1f wide, tooltip \"%s\", read out as \"%s\"\n", NSWidth(button.bounds),
-                        button.toolTip.UTF8String, button.accessibilityLabel.UTF8String);
-                if (a.count < 3) continue;
-                // On nothing, as it would lie on a menu bar of that look.
-                NSAppearance *kept = button.appearance;
-                BOOL dark = [a[2] isEqual:@"dark"];
-                button.appearance = [NSAppearance
-                    appearanceNamed:dark ? NSAppearanceNameVibrantDark : NSAppearanceNameVibrantLight];
-                NSInteger wide = (NSInteger)ceil(NSWidth(button.bounds) * 2);
-                NSInteger high = (NSInteger)ceil(NSHeight(button.bounds) * 2);
-                NSBitmapImageRep *into = [[NSBitmapImageRep alloc]
-                    initWithBitmapDataPlanes:NULL pixelsWide:wide pixelsHigh:high bitsPerSample:8 samplesPerPixel:4
-                                    hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0
-                                bitsPerPixel:0];
-                into.size = button.bounds.size;
-                [button cacheDisplayInRect:button.bounds toBitmapImageRep:into];
-                button.appearance = kept;
-                NSData *png = [into representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
-                [png writeToFile:a[1] atomically:YES];
-            }
+    if ([c isEqual:@"item"]) {
+            NSStatusBarButton *button = item();
+            fprintf(g_out, "%.1f wide, tooltip \"%s\", read out as \"%s\"\n", NSWidth(button.bounds),
+                    button.toolTip.UTF8String, button.accessibilityLabel.UTF8String);
+            if (a.count < 3) return;
+            // On nothing, as it would lie on a menu bar of that look.
+            NSAppearance *kept = button.appearance;
+            BOOL dark = [a[2] isEqual:@"dark"];
+            button.appearance = [NSAppearance
+                appearanceNamed:dark ? NSAppearanceNameVibrantDark : NSAppearanceNameVibrantLight];
+            NSInteger wide = (NSInteger)ceil(NSWidth(button.bounds) * 2);
+            NSInteger high = (NSInteger)ceil(NSHeight(button.bounds) * 2);
+            NSBitmapImageRep *into = [[NSBitmapImageRep alloc]
+                initWithBitmapDataPlanes:NULL pixelsWide:wide pixelsHigh:high bitsPerSample:8 samplesPerPixel:4
+                                hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0
+                            bitsPerPixel:0];
+            into.size = button.bounds.size;
+            [button cacheDisplayInRect:button.bounds toBitmapImageRep:into];
+            button.appearance = kept;
+            NSData *png = [into representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+            [png writeToFile:a[1] atomically:YES];
+    }
     if ([c isEqual:@"shot"]) {
         // Only our own two windows go into the picture.
         FromArray shot = (FromArray)dlsym(RTLD_DEFAULT, "CGWindowListCreateImageFromArray");
