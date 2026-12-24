@@ -3,7 +3,7 @@
 
     scripts/check-live.py path/to/headroom
 """
-import json, os, pathlib, re, socket, sqlite3, sys, tempfile, time
+import json, os, pathlib, re, socket, sqlite3, subprocess, sys, tempfile, time
 
 try:
     from compression import zstd
@@ -40,6 +40,9 @@ def main():
             run(srv, home, log, last)
         finally:
             srv.proc.kill()
+            srv.proc.wait()
+            # An agent that the server had just started still writes into the folder for a moment.
+            until(lambda: subprocess.run(["pgrep", "-f", d], capture_output=True).returncode != 0, 10)
     return result()
 
 
