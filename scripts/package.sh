@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Headroom.app: the window, the server beside it, the fonts and the icon.
+# Builds Headroom.app: the window, the server beside it and the icon.
 #
 #     package.sh [FOLDER]     build/ by default. Use another one while the app in build/ is open.
 set -euo pipefail
@@ -16,10 +16,9 @@ clang -fobjc-arc app/mac/icon.m -framework AppKit -o "$tmp/icon"
 iconutil -c icns "$tmp/Headroom.iconset" -o "$tmp/Headroom.icns"
 
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/fonts"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$tmp/headroom-app" "$tmp/headroom" "$app/Contents/MacOS/"
 cp "$tmp/Headroom.icns" "$app/Contents/Resources/"
-cp app/fonts/* "$app/Contents/Resources/fonts/"
 cat > "$app/Contents/Info.plist" <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -34,6 +33,8 @@ cat > "$app/Contents/Info.plist" <<'P'
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
+<key>NSHumanReadableCopyright</key><string>Everything stays on this Mac.</string>
 </dict></plist>
 P
 codesign --force --sign - "$app/Contents/MacOS/headroom"

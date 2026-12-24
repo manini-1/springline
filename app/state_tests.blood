@@ -105,3 +105,25 @@ test "All asks for everything, and an answer for some days is dropped" {
     s.hear(.Usage { days: 0, by: "agent", usage: hr.UsageReply { from: 0, to: 1, by: "agent", bucket: "week" } })
     assert s.usage is .Some(_)
 }
+
+test "what the toolbar and the menus send is understood" {
+    let s = State { screen: .Limits, shown: false }
+    told(mut s, s.read("go tokens") ?? .Woke)
+    assert s.screen is .Tokens && s.shown
+    told(mut s, s.read("days 0") ?? .Woke)
+    told(mut s, s.read("by model") ?? .Woke)
+    told(mut s, s.read("mode last") ?? .Woke)
+    assert s.days == 0 && s.by == "model" && s.last
+    told(mut s, s.read("level 70") ?? .Woke)
+    assert s.settings.level == 70
+    assert s.read("days many") is .None && s.read("level") is .None && s.read("") is .None && s.read("nonsense 1") is .None
+}
+
+test "a control that says where a switch stands never flips it twice" {
+    let s = State {}
+    s.settings.alert_near = false
+    told(mut s, s.read("near 1") ?? .Woke)
+    assert s.settings.alert_near && s.read("near 1") is .None
+    told(mut s, s.read("view table") ?? .Woke)
+    assert s.table && s.read("view table") is .None
+}

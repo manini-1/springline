@@ -8,17 +8,22 @@ priv const OUTSIDE: u32 = 2
 priv const OPENED: u32 = 4
 priv const QUIT: u32 = 8
 
-/// The fonts lie in the app's Resources, or where `HEADROOM_FONTS` says while developing.
-fn fonts() -> ui.app.FontSet needs { std.sys.Env, std.sys.Process } {
-    let own = link.folder(std.sys.Process.self_path() ?? "")
-    let dir = std.sys.Env.var("HEADROOM_FONTS") ?? "$own/../Resources/fonts"
+fn fonts() -> ui.app.FontSet {
     let set = ui.app.FontSet.new()
-    for f in look.FILES { set.add(f.0, "$dir/${f.1}") }
+    for f in look.FILES { set.add(f.0, f.1) }
     set
 }
 
-fn is_dark(s: state.State) -> bool needs { native.Mac } {
-    match s.settings.appearance { "light" => false, "dark" => true, _ => native.Mac.dark() == 1 }
+/// Takes over what the system wants: its appearance, accent colour, accessibility settings, and how
+/// far the sidebar has slid. Says whether anything changed.
+fn obey(mut s: state.State) -> bool needs { native.Mac } {
+    let (side, accent): (f32, u32) = (200.0, 0)
+    let w = native.Mac.wishes(mut side, mut accent)
+    let dark = match s.settings.appearance { "light" => false, "dark" => true, _ => w & 1 != 0 }
+    let (contrast, solid, still, active) = (w & 2 != 0, w & 4 != 0, w & 8 != 0, w & 16 != 0)
+    if dark == s.dark && accent == s.accent && contrast == s.contrast && solid == s.solid && still == s.still && active == s.active && side == s.side { return false }
+    s.dark = dark; s.accent = accent; s.contrast = contrast; s.solid = solid; s.still = still; s.active = active; s.side = side
+    true
 }
 
 /// The menu bar item: a gauge, and what is left of one limit.
@@ -46,8 +51,9 @@ fn run(site: client.Site, asks: std.sync.Channel<state.Ask>, news: std.sync.Chan
     r.set_fonts(headroom.app.fonts())
     let s = state.State { at: clock.now(), zone: clock.zone(clock.now()), address: "127.0.0.1:${site.port}" }
     s.data_file = if site.dir == "${site.home}/.headroom" { "~/.headroom/headroom.db" } else { "${site.dir}/headroom.db" }
-    s.dark = is_dark(s)
+    let _ = obey(mut s)
     let tray = ""
+    let told = ""
     let shown = true
     let zoned = s.at
     let left: u64 = 0
@@ -55,7 +61,7 @@ fn run(site: client.Site, asks: std.sync.Channel<state.Ask>, news: std.sync.Chan
         mut s
         { s, mut sh =>
             let theme: ui.tokens.Theme = if s.dark { .Dark } else { .Light }
-            sh.window_with(.Main, "Headroom", ui.app.WindowSpec { kind: .Standard { initial_size: ui.app.Size { w: 1_060.0, h: 740.0 }, min: .Some(ui.app.Size { w: 800.0, h: 560.0 }), visible: s.shown }, theme })
+            sh.window_with(.Main, "Headroom", ui.app.WindowSpec { kind: .Standard { initial_size: ui.app.Size { w: 1_060.0, h: 740.0 }, min: .Some(ui.app.Size { w: 800.0, h: 560.0 }), toolbar: .Unified { sidebar_w: 200.0 }, visible: s.shown }, theme, motion: if s.still { .Reduced } else { .Full } })
             sh.on_close(.Hide)
             // Only while it is open: with a second window, even a hidden one, Blood wakes 60 times a second.
             if s.pop {
@@ -71,7 +77,19 @@ fn run(site: client.Site, asks: std.sync.Channel<state.Ask>, news: std.sync.Chan
         { mut s, move msg, mut cmds => state.on(mut s, move msg, mut cmds) }
     ) {
         native.Mac.drain()
+        native.Mac.dress()
+        if s.pop { native.Mac.dress_panel() }
         let heard = false
+        loop {
+            let line: [u8; 128] = [0; 128]
+            let n = native.Mac.action(mut line)
+            if n == 0 { break }
+            let text = std.text.from_utf8_lossy(line[0..n])
+            let msg = s.read(text) ?? continue
+            let cmds = ui.Cmds.new<state.Msg>()
+            state.on(mut s, move msg, mut cmds)
+            heard = true
+        }
         loop {
             match news.try_recv() { .Ok(n) => { s.hear(move n); heard = true }, .Err(_) => break }
         }
@@ -88,17 +106,20 @@ fn run(site: client.Site, asks: std.sync.Channel<state.Ask>, news: std.sync.Chan
         if events & OPENED != 0 && !s.shown && !s.pop { s.shown = true; s.pop = false; heard = true }
 
         let at = clock.now()
-        if at / 10 != s.at / 10 { heard = true }
+        let tick = at / 10 != s.at / 10
+        if tick { heard = true }
         s.at = at
         if s.toast != "" && at > s.toast_until { s.toast = ""; heard = true }
         if at - zoned > 3_600 { s.zone = clock.zone(at); zoned = at }
-        if s.screen is .Settings || s.muted {
+        if tick || s.open_settings {
             let muted = native.Mac.notes() == 2
             if muted != s.muted { s.muted = muted; heard = true }
         }
         if s.allow { s.allow = false; native.Mac.open_notes() }
-        let dark = is_dark(s)
-        if dark != s.dark { s.dark = dark; heard = true }
+        if obey(mut s) { heard = true }
+        let now = std.json.encode(said.shown(s))
+        if now != told { native.Mac.show(now); told = now }
+        if s.open_settings { s.open_settings = false; s.pop = false; native.Mac.open_settings() }
 
         if s.clip != "" {
             let text = s.clip.clone()

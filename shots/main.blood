@@ -1,6 +1,6 @@
 /// Draws the window off screen into PNG files, for comparing with the design.
 ///
-///     headroom-shots STATE.json OUT.png WIDTH HEIGHT FONTS
+///     headroom-shots STATE.json OUT.png WIDTH HEIGHT
 namespace headroom.shots
 
 @derive(std.Json)
@@ -22,18 +22,18 @@ struct Pose {
     only: str = ""
     hover: i64 = -1
     expand: str = ""
-    tray_menu: bool = false
     down: bool = false
     pop: bool = false
     toast: str = ""
+    contrast: bool = false
 }
 
 priv fn pose(p: Pose) -> state.State {
     let s = state.State {
         at: p.at, zone: hr.Zone.fixed(p.offset), dark: p.dark, settings: p.settings.clone(), sources: p.sources.clone(), now: p.now.clone()
         last: p.last, open: p.open.clone(), days: p.days, by: p.by.clone(), cache: p.cache, table: p.table, only: p.only.clone(), hover: p.hover
-        expand: p.expand.clone(), tray_menu: p.tray_menu, toast: p.toast.clone()
-        screen: match p.screen { "tokens" => .Tokens, "sources" => .Sources, "settings" => .Settings, _ => .Limits }
+        expand: p.expand.clone(), toast: p.toast.clone(), contrast: p.contrast
+        screen: match p.screen { "tokens" => .Tokens, "sources" => .Sources, _ => .Limits }
         server: if p.down { .Down { since: p.at - 1_680, text: "" } } else { .Up }
     }
     for id in ["claude", "codex", "agy"] {
@@ -43,16 +43,16 @@ priv fn pose(p: Pose) -> state.State {
     s
 }
 
-pub fn fonts(mut w: ui.Window, dir: str) needs { ui.WindowHost } {
-    for f in look.FILES { let _ = w.font(f.0, "$dir/${f.1}", 0) }
+pub fn fonts(mut w: ui.Window) needs { ui.WindowHost } {
+    for f in look.FILES { let _ = w.font(f.0, f.1, 0) }
 }
 
-fn shoot(p: Pose, out: str, w: f32, h: f32, dir: str) -> bool needs { ui.WindowHost } {
+fn shoot(p: Pose, out: str, w: f32, h: f32) -> bool needs { ui.WindowHost } {
     let s = pose(p)
     let win = ui.Window.open(w, h, "Headroom", if s.dark { .Dark } else { .Light }, .Headless {})
     if !win.is_open() { return false }
     defer win.close()
-    headroom.shots.fonts(mut win, dir)
+    headroom.shots.fonts(mut win)
     let scene = ui.Scene.open<state.Msg>(1024, w, h)
     scene.prefer(.Instant)
     for _ in 0..3u64 {
@@ -64,9 +64,9 @@ fn shoot(p: Pose, out: str, w: f32, h: f32, dir: str) -> bool needs { ui.WindowH
 
 pub fn main() -> u8 needs { std.sys.Host } {
     let args = std.os.args()
-    if args.len() < 5 { std.sys.Stdio.eprintln("headroom-shots STATE.json OUT.png WIDTH HEIGHT FONTS"); return 2 }
+    if args.len() < 4 { std.sys.Stdio.eprintln("headroom-shots STATE.json OUT.png WIDTH HEIGHT"); return 2 }
     let p = try { std.json.decode<Pose>(std.sys.Fs.read_text(args[0])?)? } catch { _ => { std.sys.Stdio.eprintln("the state file can't be read"); return 1 } }
     let w = std.num.parse_u64(args[2]) ?? 1_060
     let h = std.num.parse_u64(args[3]) ?? 740
-    provide { ui.WindowHost } { if headroom.shots.shoot(p, args[1], w.to_f32(), h.to_f32(), args[4]) { 0 } else { 1 } }
+    provide { ui.WindowHost } { if headroom.shots.shoot(p, args[1], w.to_f32(), h.to_f32()) { 0 } else { 1 } }
 }

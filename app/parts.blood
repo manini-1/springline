@@ -17,19 +17,17 @@ pub fn right(mut v: ui.View<state.Msg>, key: str, s: str, w: f32, size: f32, fac
     v.text_box(key, s, .Fixed(w), .Hug, st)
 }
 
-/// Opens a white card. Close it with `card_end`.
-pub fn card(mut v: ui.View<state.Msg>, l: look.Look, key: str, pad: ui.Insets, gap: f32 = 0.0) -> (ui.Group, ui.Group) {
-    let far = v.style(l.shadow(ui.Style { bg: .Some(l.card), radius: 16.0 }, 4.0, 16.0, 0.07, 0.3))
-    let near = v.style(l.shadow(ui.Style { bg: .Some(l.card), radius: 16.0 }, 1.0, 2.0, 0.05, 0.4))
-    let a = v.open_col(key, ui.Box { style: far })
-    let b = v.open_col("in", ui.Box { style: near, pad, gap })
-    (move a, move b)
+/// One of the system's symbols. The words beside it say the same, so it isn't read out.
+pub fn symbol(mut v: ui.View<state.Msg>, key: str, name: str, pt: f32, w: f32, h: f32, ink: ui.Color, weight: u8 = 0) {
+    let st = v.style(ui.Style { color: .Some(ink) })
+    v.icon_styled(key, name, ui.Size { w, h }, ui.IconSpec { pt_size: pt, weight }, st)
+    v.decorative()
 }
 
-pub fn card_end(mut v: ui.View<state.Msg>, move g: (ui.Group, ui.Group)) {
-    let (a, b) = move g
-    v.end(move b)
-    v.end(move a)
+/// Opens a group, the flat box that System Settings puts its rows in. Close it with `v.end`.
+pub fn card(mut v: ui.View<state.Msg>, l: look.Look, key: str, pad: ui.Insets, gap: f32 = 0.0) -> ui.Group {
+    let st = v.style(ui.Style { bg: .Some(l.card), radius: 12.0, squircle: true })
+    v.open_col(key, ui.Box { style: st, pad, gap })
 }
 
 pub fn rule(mut v: ui.View<state.Msg>, l: look.Look, key: str) {
@@ -39,168 +37,99 @@ pub fn rule(mut v: ui.View<state.Msg>, l: look.Look, key: str) {
 
 /// Words on a coloured patch.
 pub fn patch(mut v: ui.View<state.Msg>, key: str, s: str, size: f32, face: u8, ink: ui.Color, bg: ui.Color, pad: ui.Insets) {
-    let st = v.style(ui.Style { bg: .Some(bg), radius: 6.0 })
+    let st = v.style(ui.Style { bg: .Some(bg), radius: 4.0 })
     v.row(key, ui.Box { style: st, w: .Hug, pad }) { mut v => parts.text(mut v, "t", s, size, face, ink) }
 }
 
-/// One choice of a segmented control.
-pub struct Seg { pub label: str, pub on: bool, pub msg: state.Msg }
-
-pub fn segments(mut v: ui.View<state.Msg>, l: look.Look, key: str, items: Vec<Seg>) {
-    let bed = v.style(ui.Style { bg: .Some(l.soft), radius: 22.0 })
-    v.row(key, ui.Box { style: bed, w: .Hug, pad: ui.Insets.all(2.0), align: .Center }) { mut v =>
-        for i in 0..items.len() {
-            let it = items[i]
-            let st = v.style(if it.on { l.lift(ui.Style { corners: .Capsule }, l.soft) } else { l.flat(ui.Style { corners: .Capsule }, ui.Color.clear()) })
-            v.row_ix(i, ui.Box { style: st, w: .Hug, h: .Fixed(40.0), pad: ui.Insets.xy(15.0, 0.0), align: .Center }) { mut v =>
-                v.on_click(it.msg.clone())
-                v.describe(if it.on { ui.SELECTED } else { 0 }, "")
-                parts.text(mut v, "t", it.label, 14.0, look.MEDIUM, if it.on { l.ink } else { l.mute })
-            }
-        }
-    }
-}
-
-/// The raised look of a button, a chosen segment and the chosen screen: a hairline ring in the
-/// colour it would have over `under`, and a small shadow. The ring takes one point on each side.
-pub fn look.Look.lift(l: look.Look, base: ui.Style, under: ui.Color) -> ui.Style {
-    let ring = if l.dark { ui.Color.mix_srgb(under, ui.Color.from_rgb(0xffffff, 1.0), 0.08) } else { ui.Color.mix_srgb(under, l.ink, 0.07) }
-    l.shadow(ui.Style { bg: .Some(l.raise), hover_bg: .Some(l.raise), pressed_bg: .Some(l.raise), border_w: 1.0, border: .Some(ring), ..base }, 1.0, 2.0, 0.07, 0.5)
-}
-
-/// The same size as `lift`, with nothing drawn until the pointer is over it.
-pub fn look.Look.flat(l: look.Look, base: ui.Style, hover: ui.Color) -> ui.Style {
-    let _ = l
-    ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(hover), pressed_bg: .Some(hover), border_w: 1.0, border: .Some(ui.Color.clear()), ..base }
-}
-
-/// `under` is what the button lies on.
-pub fn button(mut v: ui.View<state.Msg>, l: look.Look, key: str, label: str, main: bool, move msg: state.Msg, under: ui.Color, w: ui.Sizing = .Hug) {
-    let dim = ui.Color.mix_srgb(l.ink, l.paper, 0.12)
-    let base = ui.Style { corners: .Capsule }
-    let st = v.style(if main { ui.Style { bg: .Some(l.ink), hover_bg: .Some(dim), pressed_bg: .Some(dim), border_w: 1.0, border: .Some(under), ..base } }
-        else { ui.Style { hover_bg: .Some(l.soft), pressed_bg: .Some(l.soft), ..l.lift(base, under) } })
-    v.row(key, ui.Box { style: st, w, h: .Fixed(40.0), pad: ui.Insets.xy(15.0, 0.0), align: .Center, justify: .Center }) { mut v =>
+/// A push button in macOS's size. `main` is the one that Return presses.
+pub fn button(mut v: ui.View<state.Msg>, l: look.Look, key: str, label: str, main: bool, move msg: state.Msg, glass: bool = false) {
+    let (bg, press, ink) = if main { (l.accent, ui.Color.mix_srgb(l.accent, ui.Color.from_rgb(0, 1.0), 0.14), ui.Color.from_rgb(0xffffff, 1.0)) } else if glass { (l.glass, l.press, l.ink) } else { (l.soft, l.press, l.ink) }
+    let st = v.style(l.ringed(ui.Style { bg: .Some(bg), hover_bg: .Some(bg), pressed_bg: .Some(press), radius: 6.0 }))
+    v.row(key, ui.Box { style: st, w: .Hug, h: .Fixed(24.0), pad: ui.Insets.xy(12.0, 0.0), align: .Center, justify: .Center }) { mut v =>
         v.on_click(move msg)
-        parts.text(mut v, "t", label, 14.0, look.MEDIUM, if main { l.paper } else { l.ink })
+        parts.text(mut v, "t", label, look.BODY, look.SANS, ink)
     }
 }
 
+/// A button that is only a symbol, for the menu bar item's panel.
+pub fn tool(mut v: ui.View<state.Msg>, l: look.Look, key: str, name: str, label: str, move msg: state.Msg) {
+    let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(l.glass), pressed_bg: .Some(l.glass), radius: 6.0 })
+    v.row(key, ui.Box { style: st, w: .Fixed(28.0), h: .Fixed(24.0), align: .Center, justify: .Center }) { mut v =>
+        v.on_click(move msg)
+        v.describe(0, label)
+        parts.symbol(mut v, "i", name, 14.0, 18.0, 18.0, l.ink)
+    }
+}
+
+/// The small switch that System Settings uses in its rows.
 pub fn switch(mut v: ui.View<state.Msg>, l: look.Look, key: str, label: str, on: bool, move msg: state.Msg) {
-    let fill = if on { l.a1 } else { l.off }
-    let st = v.style(ui.Style { bg: .Some(fill), hover_bg: .Some(fill), pressed_bg: .Some(fill), radius: 12.0, color: .Some(ui.Color.clear()), hover_color: .Some(ui.Color.clear()) })
-    let x = v.spring("$key-x", if on { 19.0 } else { 3.0 }, ui.motion.SNAP)
-    v.stack(key, ui.Box { w: .Fixed(40.0), h: .Fixed(24.0) }) { mut v =>
-        v.button_box("hit", label, .Fixed(40.0), .Fixed(24.0), st, move msg)
+    let fill = if on { l.accent } else { l.off }
+    let st = v.style(ui.Style { bg: .Some(fill), hover_bg: .Some(fill), pressed_bg: .Some(if on { ui.Color.mix_srgb(fill, ui.Color.from_rgb(0, 1.0), 0.2) } else { l.press }), radius: 8.0, color: .Some(ui.Color.clear()), hover_color: .Some(ui.Color.clear()) })
+    let x = v.spring("$key-x", if on { 13.5 } else { 1.5 }, ui.motion.SNAP)
+    v.stack(key, ui.Box { w: .Fixed(36.0), h: .Fixed(16.0) }) { mut v =>
+        v.button_box("hit", label, .Fixed(36.0), .Fixed(16.0), st, move msg)
         v.describe_switch(on)
-        let knob = v.style(l.shadow(ui.Style { bg: .Some(ui.Color.from_rgb(0xffffff, 1.0)), corners: .Circle }, 1.0, 3.0, 0.3, 0.3))
-        v.row("way", ui.Box { pad: ui.Insets { left: x, top: 3.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-            v.rect("knob", ui.Box { style: knob, w: .Fixed(18.0), h: .Fixed(18.0) })
+        let knob = v.style(l.shadow(ui.Style { bg: .Some(ui.Color.from_rgb(0xffffff, 1.0)), corners: .Capsule }, 0.5, 2.0, 0.18, 0.3))
+        v.row("way", ui.Box { pad: ui.Insets { left: x, top: 1.5, right: 0.0, bottom: 0.0 } }) { mut v =>
+            v.rect("knob", ui.Box { style: knob, w: .Fixed(21.0), h: .Fixed(13.0) })
         }
         v.decorative()
     }
 }
 
-/// A switch with its words beside it.
-pub fn switch_row(mut v: ui.View<state.Msg>, l: look.Look, key: str, label: str, on: bool, move msg: state.Msg) {
-    v.row(key, ui.Box { w: .Hug, h: .Fixed(38.0), gap: 10.0, align: .Center }) { mut v =>
-        parts.switch(mut v, l, "s", label, on, move msg)
-        parts.text(mut v, "t", label, 14.0, look.SANS, l.ink)
-    }
-}
-
-priv fn line(mut c: ui.canvas.Ctx, st: ui.canvas.StrokeStyle, x0: f32, y0: f32, x1: f32, y1: f32) {
-    c.line(ui.canvas.Pt.new(x0 * 0.75, y0 * 0.75), ui.canvas.Pt.new(x1 * 0.75, y1 * 0.75), st)
-}
-
-/// The four screen icons, drawn on a 24-point grid at 18 points.
-pub fn icon(mut v: ui.View<state.Msg>, key: str, screen: state.Screen, ink: ui.Color) {
-    v.canvas_static(key, ui.Size { w: 18.0, h: 18.0 }) { mut c =>
-        let st = ui.canvas.StrokeStyle { width: 1.275, ink, caps: ui.CAP_ROUND }
-        let pi: f32 = 3.14159265
-        match screen {
-            .Limits => {
-                c.arc(ui.canvas.Pt.new(9.0, 11.25), 6.0, pi, 2.0 * pi, st)
-                line(mut c, st, 12.0, 15.0, 16.0, 10.0)
-            }
-            .Tokens => {
-                line(mut c, st, 5.0, 19.0, 5.0, 11.0)
-                line(mut c, st, 10.0, 19.0, 10.0, 5.0)
-                line(mut c, st, 15.0, 19.0, 15.0, 13.0)
-                line(mut c, st, 20.0, 19.0, 20.0, 8.0)
-            }
-            .Sources => {
-                line(mut c, st, 12.0, 4.0, 12.0, 10.0)
-                line(mut c, st, 9.0, 4.0, 15.0, 4.0)
-                line(mut c, st, 7.0, 20.0, 7.0, 16.0)
-                line(mut c, st, 17.0, 20.0, 17.0, 16.0)
-                c.arc(ui.canvas.Pt.new(9.0, 12.0), 3.75, pi, 2.0 * pi, st)
-            }
-            .Settings => {
-                line(mut c, st, 4.0, 8.0, 14.0, 8.0)
-                line(mut c, st, 18.0, 8.0, 20.0, 8.0)
-                line(mut c, st, 4.0, 16.0, 6.0, 16.0)
-                line(mut c, st, 10.0, 16.0, 20.0, 16.0)
-                line(mut c, st, 16.0, 6.0, 16.0, 10.0)
-                line(mut c, st, 8.0, 14.0, 8.0, 18.0)
-            }
-        }
-    }
-    v.decorative()
-}
-
 /// Slanted red stripes: the part of a window with nothing left.
 priv fn stripes(mut v: ui.View<state.Msg>, l: look.Look, key: str, w: f32) {
-    let st = v.style(ui.Style { bg: .Some(l.badbg), radius: 6.0, clip_children: true })
-    v.stack(key, ui.Box { style: st, w: .Fixed(w), h: .Fixed(12.0) }) { mut v =>
-        v.canvas_static("s", ui.Size { w, h: 12.0 }) { mut c =>
+    let st = v.style(ui.Style { bg: .Some(l.badbg), radius: 4.0, clip_children: true })
+    v.stack(key, ui.Box { style: st, w: .Fixed(w), h: .Fixed(8.0) }) { mut v =>
+        v.canvas_static("s", ui.Size { w, h: 8.0 }) { mut c =>
             let ink = ui.canvas.StrokeStyle { width: 3.0, ink: l.red }
             let x: f32 = -12.0
             while x < w + 12.0 {
-                c.line(ui.canvas.Pt.new(x - 1.0, 13.0), ui.canvas.Pt.new(x + 13.0, -1.0), ink)
+                c.line(ui.canvas.Pt.new(x - 1.0, 9.0), ui.canvas.Pt.new(x + 9.0, -1.0), ink)
                 x += 9.9
             }
         }
     }
 }
 
-priv fn bar(x: f32, wide: f32) -> ui.Rect { ui.Rect.new(x, 4.0, wide, 12.0) }
+priv fn bar(x: f32, wide: f32) -> ui.Rect { ui.Rect.new(x, 6.0, wide, 8.0) }
 
 /// A limit's bar. `last` shows time instead of use: what has passed, what is covered, what isn't.
 pub fn meter(mut v: ui.View<state.Msg>, l: look.Look, n: hr.NowLimit, last: bool, w: f32, back: ui.Color) {
     let gone = (std.num.clamp(n.elapsed ?? 0.0, 0.0, 1.0)).to_f32()
     let known = n.elapsed.is_some() && !(n.state is .Unknown)
     let used = (std.num.clamp(n.used, 0.0, 100.0) / 100.0).to_f32()
-    let (bed, fill) = match n.state {
-        .Out => (l.badbg, l.red), .Low => (l.warnbg, l.a3), .Fine => (l.pale, l.a1), .Unknown => (l.soft, l.gone)
-    }
+    let fill = match n.state { .Out => l.red, .Low => l.a3, .Fine => l.a1, .Unknown => l.gone }
+    // New numbers slide into place.
+    let shown = v.spring("used", used, ui.motion.SETTLE)
     let dry: f32 = match (n.starts_at, n.resets_at, n.dry_at) {
         (.Some(a), .Some(b), .Some(d)) => if b > a { ((d - a).to_f64() / (b - a).to_f64()).to_f32() } else { 1.0 }
         _ => if n.state is .Out { gone } else { 1.0 }
     }
+    let track = if back == ui.Color.clear() { l.glass } else { l.soft }
     v.stack("meter", ui.Box { w: .Fixed(w), h: .Fixed(20.0) }) { mut v =>
         if last && known {
-            let _ = v.paint_rect(ui.PaintRect { at: bar(0.0, w), fill: l.soft, radius: 6.0 })
-            let _ = v.paint_rect(ui.PaintRect { at: bar(0.0, w * gone), fill: l.gone, radius: 6.0 })
+            let _ = v.paint_rect(ui.PaintRect { at: bar(0.0, w), fill: track, radius: 4.0 })
+            let _ = v.paint_rect(ui.PaintRect { at: bar(0.0, w * gone), fill: l.gone, radius: 4.0 })
             let until = std.num.clamp(dry, gone, 1.0)
-            let round: f32 = if until >= 1.0 { 6.0 } else { 0.0 }
+            let round: f32 = if until >= 1.0 { 4.0 } else { 0.0 }
             let from = w * gone
             let _ = v.paint_rect(ui.PaintRect { at: bar(from, w * until - from), fill: l.a1, radius: round })
-            if round > 0.0 && w * until - from > 6.0 { let _ = v.paint_rect(ui.PaintRect { at: bar(from, 6.0), fill: l.a1 }) }
+            if round > 0.0 && w * until - from > 4.0 { let _ = v.paint_rect(ui.PaintRect { at: bar(from, 4.0), fill: l.a1 }) }
         } else {
-            let _ = v.paint_rect(ui.PaintRect { at: bar(0.0, w), fill: bed, radius: 6.0 })
-            if used > 0.0 { let _ = v.paint_rect(ui.PaintRect { at: bar(0.0, std.num.max(w * used, 6.0)), fill, radius: 6.0 }) }
+            let _ = v.paint_rect(ui.PaintRect { at: bar(0.0, w), fill: track, radius: 4.0 })
+            if shown > 0.001 { let _ = v.paint_rect(ui.PaintRect { at: bar(0.0, std.num.max(w * shown, 8.0)), fill, radius: 4.0 }) }
         }
         if known {
             let x = std.num.clamp(w * gone, 1.0, w - 1.0) - 1.0
             if last && dry < 1.0 {
-                v.row("dry", ui.Box { pad: ui.Insets { left: w * std.num.max(dry, gone), top: 4.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                v.row("dry", ui.Box { pad: ui.Insets { left: w * std.num.max(dry, gone), top: 6.0, right: 0.0, bottom: 0.0 } }) { mut v =>
                     stripes(mut v, l, "s", w * (1.0 - std.num.max(dry, gone)))
                 }
             }
             v.stack("tick", ui.Box { w: .Fixed(w), h: .Fixed(20.0) }) { mut v =>
-                let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x - 2.0, -2.0, 6.0, 24.0), fill: back, radius: 3.0 })
-                let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x, 0.0, 2.0, 20.0), fill: l.ink, radius: 1.0 })
+                let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x - 1.5, 2.0, 5.0, 16.0), fill: back, radius: 2.5 })
+                let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x, 3.0, 2.0, 14.0), fill: l.ink, radius: 1.0 })
             }
         }
     }
@@ -208,9 +137,9 @@ pub fn meter(mut v: ui.View<state.Msg>, l: look.Look, n: hr.NowLimit, last: bool
 
 /// The striped sample beside "nothing left".
 pub fn swatch(mut v: ui.View<state.Msg>, l: look.Look, key: str) {
-    let st = v.style(ui.Style { bg: .Some(l.badbg), radius: 5.0, clip_children: true })
-    v.stack(key, ui.Box { style: st, w: .Fixed(22.0), h: .Fixed(10.0) }) { mut v =>
-        v.canvas_static("s", ui.Size { w: 22.0, h: 10.0 }) { mut c =>
+    let st = v.style(ui.Style { bg: .Some(l.badbg), radius: 4.0, clip_children: true })
+    v.stack(key, ui.Box { style: st, w: .Fixed(22.0), h: .Fixed(8.0) }) { mut v =>
+        v.canvas_static("s", ui.Size { w: 22.0, h: 8.0 }) { mut c =>
             let ink = ui.canvas.StrokeStyle { width: 3.0, ink: l.red }
             for i in 0..5u64 {
                 let x = i.to_f32() * 9.9 - 10.0

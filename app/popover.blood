@@ -1,7 +1,7 @@
 /// What the menu bar item opens: the headline and each plan's most pressing limit.
 namespace popover
 
-pub const W: f32 = 340.0
+pub const W: f32 = 320.0
 
 priv fn rank(n: hr.NowLimit) -> f64 {
     let ahead = n.used / std.num.max(n.elapsed ?? 1.0, 0.02)
@@ -22,44 +22,46 @@ pub fn height(s: state.State) -> f32 {
     let rows: f32 = 0.0
     if s.now is .Some(now) {
         for p in now.plans {
-            if popover.worst(p) is .Some(i) { rows += if p.limits[i].pool == "" { 54.0 } else { 73.5 } }
+            if popover.worst(p) is .Some(i) { rows += if p.limits[i].pool == "" { 50.0 } else { 66.0 } }
         }
     }
-    32.0 + 57.5 + rows + 52.0
+    28.0 + 46.0 + rows + 30.0
 }
 
 pub fn draw(mut v: ui.View<state.Msg>, s: state.State) {
     let l = s.look()
-    let st = v.style(ui.Style { bg: .Some(l.paper), radius: 16.0, border_w: 1.0, border: .Some(l.line) })
-    v.col("pop", ui.Box { style: st, w: .Fill, h: .Fill, pad: ui.Insets.all(16.0) }) { mut v =>
+    // The system's material lies behind this window, see `headroom_dress_panel`.
+    let st = v.style(ui.Style { vibrancy: true })
+    v.col("pop", ui.Box { style: st, w: .Fill, h: .Fill, pad: ui.Insets.all(14.0) }) { mut v =>
         let now = match s.now { .Some(n) => n.clone(), .None => hr.Now { at: s.at } }
         let (head, _) = now.say(s.zone)
-        parts.para(mut v, "h", if s.first() { "Nothing is being read yet." } else { head }, 19.0, look.SERIF_SMALL, l.ink)
-        v.spacer("s", .Fill, .Fixed(10.0))
+        v.col("head", ui.Box { h: .Fixed(38.0), justify: .Center }) { mut v => parts.para(mut v, "h", if s.first() { "Nothing is being read yet." } else { head }, 14.0, look.SEMIBOLD, l.ink) }
+        v.spacer("s", .Fill, .Fixed(8.0))
         for p in now.plans {
             let i = popover.worst(p) ?? continue
             let n = p.limits[i]
-            v.col(p.id, ui.Box {}) { mut v =>
-                parts.rule(mut v, l, "l")
-                v.spacer("a", .Fill, .Fixed(7.0))
-                let pool = hr.pool_text(n.pool)
+            let pool = hr.pool_text(n.pool)
+            v.col(p.id, ui.Box { h: .Fixed(if pool == "" { 50.0 } else { 66.0 }) }) { mut v =>
                 let kind = hr.kind_text(n.kind).lower()
                 let ink = match n.state { .Out => l.bad, .Low => l.warn, _ => l.mute }
-                v.row("t", ui.Box { gap: 4.0, align: .Baseline }) { mut v =>
-                    parts.text(mut v, "n", p.name, 14.0, look.SEMIBOLD, l.ink)
-                    parts.text(mut v, "k", if pool == "" { kind } else { "$pool $kind" }, 13.0, look.SANS, l.mute)
+                v.row("t", ui.Box { gap: 5.0, align: .Baseline }) { mut v =>
+                    parts.text(mut v, "n", p.name, look.BODY, look.SEMIBOLD, l.ink)
+                    parts.text(mut v, "k", if pool == "" { kind } else { "$pool $kind" }, look.SMALL, look.SANS, l.mute)
                     v.space()
-                    if pool == "" { parts.text(mut v, "w", n.when(s.zone, s.at), 13.0, look.SANS, ink) }
+                    if pool == "" { parts.text(mut v, "w", n.when(s.zone, s.at), look.SMALL, look.SANS, ink) }
                 }
                 // Two names and a time don't fit on one line.
-                if pool != "" { parts.text(mut v, "w", n.when(s.zone, s.at), 13.0, look.SANS, ink) }
-                v.spacer("b", .Fill, .Fixed(2.0))
-                parts.meter(mut v, l, n, false, W - 32.0, l.paper)
-                v.spacer("c", .Fill, .Fixed(3.0))
+                if pool != "" { parts.text(mut v, "w", n.when(s.zone, s.at), look.SMALL, look.SANS, ink) }
+                parts.meter(mut v, l, n, false, W - 28.0, ui.Color.clear())
             }
         }
         v.space()
-        parts.button(mut v, l, "open", "Open Headroom", true, .Show, l.paper, .Fill)
+        v.row("do", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+            parts.button(mut v, l, "open", "Open Headroom", false, .Show, true)
+            v.space()
+            if s.up() && !now.plans.is_empty() { parts.tool(mut v, l, "again", "arrow.clockwise", if now.asking { "Asking every source" } else { "Refresh limits" }, .Refresh) }
+            parts.tool(mut v, l, "set", "gearshape", "Settings", .Settings)
+        }
     }
     v.key(ui.KeyIn.Escape, ui.Mods {}, .PopLeft)
 }

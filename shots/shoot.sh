@@ -6,7 +6,7 @@ bin=$1 out=$2
 shift 2
 mkdir -p "$out"
 shot() { # NAME POSE [W H]
-  node sample.mjs "$2" > "$out/$1.json" && "$bin" "$out/$1.json" "$out/$1.png" "${3:-1060}" "${4:-740}" ../app/fonts || echo "failed: $1"
+  node sample.mjs "$2" > "$out/$1.json" && "$bin" "$out/$1.json" "$out/$1.png" "${3:-1060}" "${4:-740}" || echo "failed: $1"
   rm -f "$out/$1.json"
 }
 all='limits {}
@@ -22,19 +22,24 @@ tokens-tip {"screen":"tokens","hover":5}
 sources {"screen":"sources","expand":"claude"}
 sources-agy {"screen":"sources","expand":"agy"}
 sources-reading {"screen":"sources","expand":"agy","reading":true}
-settings {"screen":"settings"} 1060 1180
 first {"first":true}
 down {"down":true}
 limit {"out":true}
 asking {"asking":true}
 limits-dark {"dark":true}
 tokens-dark {"dark":true,"screen":"tokens"}
-settings-dark {"dark":true,"screen":"settings","tray_menu":true} 1060 1180
 narrow {} 800 740
 narrow-tokens {"screen":"tokens"} 800 740
 narrow-all {"screen":"tokens","days":0} 800 740
-pop {"pop":true} 340 378
-pop-dark {"pop":true,"dark":true} 340 378'
+wide {} 1600 900
+contrast {"contrast":true}
+contrast-dark {"contrast":true,"dark":true,"screen":"tokens"}
+first-dark {"first":true,"dark":true}
+sources-dark {"dark":true,"screen":"sources","expand":"go"}
+last-dark {"dark":true,"last":true,"out":true}
+narrow-sources {"screen":"sources","expand":"claude"} 800 740
+pop {"pop":true} 320 320
+pop-dark {"pop":true,"dark":true} 320 320'
 while read -r name pose w h; do
   [ $# -gt 0 ] && [[ " $* " != *" $name "* ]] && continue
   shot "$name" "$pose" ${w:-} ${h:-} &

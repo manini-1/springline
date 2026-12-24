@@ -1,0 +1,72 @@
+/// What the app says outside its own drawing: the window's title, and text for the clipboard.
+namespace said
+
+/// What the toolbar, the menus and the settings window need to know.
+@derive(std.Json)
+pub struct Shown {
+    pub title: str, pub subtitle: str, pub screen: str, pub first: bool, pub up: bool, pub asking: bool, pub muted: bool
+    pub mode: str, pub days: str, pub by: str, pub view: str, pub cache: str
+    pub status: str, pub light: str, pub server: str, pub address: str, pub file: str
+    pub settings: hr.Settings
+    pub trays: Vec<Vec<str>>
+}
+
+pub const TRAYS: [(str, str); 5] = [
+    ("tight", "The tightest limit"), ("claude", "Claude, 5-hour"), ("codex", "Codex, first limit")
+    ("go", "OpenCode Go, 5-hour"), ("agy", "Antigravity, Gemini 5-hour")
+]
+
+/// The small line under the title.
+pub fn subtitle(s: state.State) -> str {
+    if s.first() { return "" }
+    if !s.up() { return "Server stopped" }
+    match s.screen {
+        .Limits => {
+            let n = s.now ?? return ""
+            if n.asking { return "Asking every source…" }
+            let at: i64 = 0
+            for p in n.plans { at = std.num.max(at, p.read_at ?? 0) }
+            if at == 0 { "" } else { "Updated ${hr.ago_text(std.num.max(s.at - at, 0))}" }
+        }
+        .Tokens => match s.days { 1 => "Today", 7 => "Last 7 days", 30 => "Last 30 days", _ => "All of the history" }
+        .Sources => "Where each number comes from"
+    }
+}
+
+pub fn shown(s: state.State) -> Shown {
+    let trays: Vec<Vec<str>> = []
+    for t in TRAYS { trays.push([t.0.clone(), t.1.clone()]) }
+    Shown {
+        title: if s.first() { "Welcome" } else { match s.screen { .Limits => "Limits", .Tokens => "Tokens", .Sources => "Sources" } }
+        subtitle: said.subtitle(s), first: s.first(), up: s.up(), muted: s.muted
+        screen: match s.screen { .Limits => "limits", .Tokens => "tokens", .Sources => "sources" }
+        asking: match s.now { .Some(n) => n.asking, .None => false }
+        mode: if s.last { "last" } else { "used" }, days: "${s.days}", by: s.by.clone(), view: if s.table { "table" } else { "chart" }, cache: if s.cache { "1" } else { "0" }
+        status: match s.server {
+            .Up => if s.first() { "Waiting for a source" } else { let n = s.count_on(); if n == 1 { "Reading 1 source" } else { "Reading $n sources" } }
+            .Starting => "Server starting"
+            .Down { since, .. } => if since > 0 { "Stopped since ${hr.time_text(s.zone, since)}" } else { "Server stopped" }
+        }
+        light: match s.server { .Up => "up", .Starting => "starting", .Down { .. } => "down" }
+        server: match s.server { .Up => "Running on this Mac", .Starting => "Starting", .Down { .. } => "Stopped" }
+        address: s.address.clone(), file: s.data_file.clone(), settings: s.settings.clone(), trays
+    }
+}
+
+/// What is on screen as lines with tabs, which paste into a table.
+pub fn all(s: state.State) -> str {
+    let out: Vec<str> = []
+    if s.screen is .Limits {
+        let now = s.now ?? return ""
+        for p in now.plans { for n in p.limits {
+            let kind = hr.kind_text(n.kind)
+            out.push("${p.name}\t${if n.pool == "" { kind } else { "${hr.pool_text(n.pool)} $kind" }}\t${hr.percent_text(n.used)}\t${n.when(s.zone, s.at)}")
+        } }
+    }
+    if s.screen is .Tokens {
+        let u = s.usage ?? return ""
+        out.push("Name\tFresh input\tCache writes\tOutput\tCache reads")
+        for g in u.groups { out.push("${tokens.name(s.by, g.key)}\t${g.sum.fresh}\t${g.sum.cache_write}\t${g.sum.output}\t${g.sum.cache_read}") }
+    }
+    std.text.join(out, "\n")
+}

@@ -1,5 +1,6 @@
-// The parts of macOS that Blood's window kit doesn't cover: a menu bar item, the system's light or
-// dark setting, notifications, and a pipe that lets a background thread wake the window.
+// The parts of macOS that Blood's window kit doesn't cover: the menu bar item, the toolbar, the
+// sidebar's material, the menus, the settings window, the system's colours and wishes,
+// notifications, and a pipe that lets a background thread wake the window.
 #pragma once
 #include <stdint.h>
 
@@ -15,7 +16,18 @@ int32_t headroom_tray(const uint8_t *title, uint64_t len, uint32_t level, uint32
 // macOS's own screen coordinates, where y grows upwards.
 uint32_t headroom_events(float *x, float *y);
 
-uint32_t headroom_dark(void);
+// The system's wishes: 1 dark, 2 more contrast, 4 less transparency, 8 less motion, 16 the main
+// window is in front, 32 it fills the screen. `side` is how much of the sidebar shows, `accent` the accent colour as 0xRRGGBB.
+uint32_t headroom_wishes(float *side, uint32_t *accent);
+// Dresses the main window: toolbar, sidebar material, menus, remembered place. Cheap to call again.
+void headroom_dress(void);
+// Dresses the menu bar item's panel.
+void headroom_dress_panel(void);
+// Everything the toolbar, the menus and the settings window show, as JSON.
+void headroom_show(const uint8_t *json, uint64_t len);
+// The next thing someone did in them, such as `days 7`. Its length, or 0 when there is none.
+uint64_t headroom_action(uint8_t *out, uint64_t cap);
+void headroom_open_settings(void);
 void headroom_dock(uint32_t shown);
 // 0 when the app isn't packaged, which macOS requires for notifications.
 int32_t headroom_notify(const uint8_t *title, uint64_t title_len, const uint8_t *body, uint64_t body_len);

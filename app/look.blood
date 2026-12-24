@@ -1,59 +1,80 @@
-/// The Linen look: warm paper, borderless cards, serif headings, blue meters. Every colour, size
-/// and face the window uses is named here.
+/// The app's colours and faces. The window, its text and its controls take the system's own values,
+/// so that they sit beside Apple's. Linen's palette stays for the data: meters, charts and warnings.
 namespace look
 
-pub const SERIF: u8 = 16
-pub const SERIF_SMALL: u8 = 17
-pub const SANS: u8 = 18
-pub const MEDIUM: u8 = 19
-pub const SEMIBOLD: u8 = 20
+// Blood's faces 0 to 6 are the system font in its weights.
+pub const SANS: u8 = 0
+pub const MEDIUM: u8 = 1
+pub const SEMIBOLD: u8 = 2
+pub const BOLD: u8 = 3
+pub const MONO: u8 = 4
 /// Figures of one width, so that columns of numbers line up.
-pub const TAB: u8 = 21
-pub const TAB_SEMIBOLD: u8 = 22
-pub const FIGURE: u8 = 23
-pub const MONO: u8 = 24
+pub const TAB: u8 = 6
+/// New York, Apple's serif, for the one sentence at the top of Limits.
+pub const SERIF: u8 = 16
 
-pub const FILES: [(u8, str); 9] = [
-    (16, "HeadroomSerif-Large.ttf"), (17, "HeadroomSerif-Small.ttf"), (18, "HeadroomSans-Regular.ttf")
-    (19, "HeadroomSans-Medium.ttf"), (20, "HeadroomSans-Semibold.ttf"), (21, "HeadroomSans-TabRegular.ttf")
-    (22, "HeadroomSans-TabSemibold.ttf"), (23, "HeadroomSans-Figure.ttf"), (24, "HeadroomMono-Regular.ttf")
-]
+/// macOS's text sizes.
+pub const BODY: f32 = 13.0
+pub const SMALL: f32 = 11.0
+
+pub const FILES: [(u8, str); 1] = [(16, ".AppleSystemUIFontSerif")]
 
 @derive(Copy)
 pub struct Look {
     pub dark: bool
-    pub paper: ui.Color, pub card: ui.Color, pub raise: ui.Color, pub side: ui.Color, pub soft: ui.Color
+    /// The window, a group on it, and what lies on a group: the track of a meter, a push button.
+    pub paper: ui.Color, pub card: ui.Color, pub soft: ui.Color, pub press: ui.Color, pub raise: ui.Color
     pub ink: ui.Color, pub mute: ui.Color, pub line: ui.Color
-    pub brand: ui.Color, pub pale: ui.Color
+    /// The Mac's accent colour. Grey while the window is behind others, as in Apple's controls.
+    pub accent: ui.Color, pub off: ui.Color
+    /// A row that is pressed or has the keyboard, and the ring around whatever has it.
+    pub touch: ui.Color, pub ring: ui.Color
+    /// Tracks and buttons on the panel's glass. Solid, since Blood mixes thin colours wrongly there.
+    pub glass: ui.Color
     /// Chart colours: blue, coral, butter, teal, violet. Checked for colour-blind readers.
     pub a1: ui.Color, pub a2: ui.Color, pub a3: ui.Color, pub a4: ui.Color, pub a5: ui.Color
-    pub warn: ui.Color, pub bad: ui.Color, pub warnbg: ui.Color, pub badbg: ui.Color, pub red: ui.Color
-    pub gone: ui.Color, pub mint: ui.Color, pub off: ui.Color
+    pub warn: ui.Color, pub bad: ui.Color, pub badbg: ui.Color, pub red: ui.Color
+    pub gone: ui.Color, pub mint: ui.Color, pub pale: ui.Color
 }
 
 priv fn c(rgb: u32) -> ui.Color { ui.Color.from_rgb(rgb, 1.0) }
 
-pub fn light() -> Look {
+pub fn make(dark: bool, accent: u32, contrast: bool, active: bool) -> Look {
+    let l = if dark { look.dark() } else { look.light() }
+    l.accent = if active { c(accent) } else { l.gone }
+    l.ring = ui.Color.mix_srgb(c(accent), l.paper, 0.35)
+    if contrast {
+        l.ring = c(accent)
+        l.ink = c(if dark { 0xffffff } else { 0x000000 })
+        l.mute = c(if dark { 0xcfcfcf } else { 0x454545 })
+        l.line = c(if dark { 0x7a7a7a } else { 0x9a9a9a })
+        l.gone = c(if dark { 0x8c8c8c } else { 0x7c7c7c })
+        l.soft = c(if dark { 0x484848 } else { 0xd2d2d2 })
+    }
+    l
+}
+
+priv fn light() -> Look {
     Look {
         dark: false
-        paper: c(0xfcf9f7), card: c(0xffffff), raise: c(0xffffff), side: c(0xf7f4f2), soft: c(0xf2eeec)
-        ink: c(0x1f2225), mute: c(0x5f6367), line: c(0xe4e0de)
-        brand: c(0x0068c9), pale: c(0xdbedfe)
+        paper: c(0xffffff), card: c(0xf7f7f7), soft: c(0xe6e6e6), press: c(0xd8d8d8), raise: c(0xffffff)
+        ink: c(0x262626), mute: c(0x757575), line: c(0xe6e6e6)
+        accent: c(0x0088ff), off: c(0xdcdcdc), glass: c(0xd9d9dc), touch: c(0xefefef), ring: ui.Color.clear()
         a1: c(0x037fed), a2: c(0xe56c46), a3: c(0xdc9e12), a4: c(0x0f9f8f), a5: c(0x8a63d2)
-        warn: c(0xb85a00), bad: c(0xb3261e), warnbg: c(0xfdebd6), badbg: c(0xfbe3e0), red: c(0xd0453a)
-        gone: c(0xb9b4b0), mint: c(0xcdebd4), off: c(0xcdc8c4)
+        warn: c(0xb85a00), bad: c(0xb3261e), badbg: c(0xfbe3e0), red: c(0xd0453a)
+        gone: c(0xb4b4b4), mint: c(0xd3efd9), pale: c(0xdbedfe)
     }
 }
 
-pub fn dark() -> Look {
+priv fn dark() -> Look {
     Look {
         dark: true
-        paper: c(0x171615), card: c(0x22201f), raise: c(0x2a2827), side: c(0x1d1b1a), soft: c(0x2c2a29)
-        ink: c(0xeeebe9), mute: c(0xa8a4a1), line: c(0x353231)
-        brand: c(0x5ba9f8), pale: c(0x17344f)
-        a1: c(0x3295f6), a2: c(0xdd6d49), a3: c(0xc39227), a4: c(0x1f9f8e), a5: c(0x9b7be0)
-        warn: c(0xf0a04b), bad: c(0xf2857b), warnbg: c(0x43301c), badbg: c(0x48231f), red: c(0xe0675c)
-        gone: c(0x5a5552), mint: c(0x1f3a28), off: c(0x4b4744)
+        paper: c(0x1e1e1e), card: c(0x262626), soft: c(0x393939), press: c(0x474747), raise: c(0x303030)
+        ink: c(0xdfdfdf), mute: c(0x9e9e9e), line: c(0x353535)
+        accent: c(0x0091ff), off: c(0x3f3f3f), glass: c(0x4c4c50), touch: c(0x2e2e2e), ring: ui.Color.clear()
+        a1: c(0x3295f6), a2: c(0xdd6d49), a3: c(0xd19b2c), a4: c(0x1f9f8e), a5: c(0x9b7be0)
+        warn: c(0xf0a04b), bad: c(0xf2857b), badbg: c(0x4a2521), red: c(0xe0675c)
+        gone: c(0x5e5e5e), mint: c(0x234230), pale: c(0x1c3a56)
     }
 }
 
@@ -69,4 +90,9 @@ pub fn font(size: f32, face: u8, color: ui.Color) -> ui.Style { ui.Style { font:
 pub fn Look.shadow(l: Look, base: ui.Style, dy: f32, blur: f32, light: f32, dark: f32) -> ui.Style {
     let keep = 1.0 - (if l.dark { dark } else { light * 0.87 })
     ui.Style { shadow_dy: dy, shadow_blur: blur / 2.0, shadow_alpha: 1.0 - std.f32.pow(keep, 2.2), ..base }
+}
+
+/// Blood paints what has the keyboard as if it were pressed, so the ring is a pressed border.
+pub fn Look.ringed(l: Look, base: ui.Style) -> ui.Style {
+    ui.Style { border_w: 2.0, border: .Some(ui.Color.clear()), hover_border: .Some(ui.Color.clear()), pressed_border: .Some(l.ring), ..base }
 }

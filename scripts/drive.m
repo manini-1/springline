@@ -4,23 +4,54 @@
 // Reads one command a line from the file HEADROOM_DRIVE (a FIFO) and answers in HEADROOM_DRIVE.out:
 //   windows | click X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
 //   size W H | tree | press LABEL | close | front | quit | dark | light | auto | title | notes
-//   keep-clip | set-clip TEXT | clip | put-clip
+//   back [pop|settings] | behind | key-window | menu TITLE | menus | right X Y | full | keep-clip | set-clip TEXT | clip | put-clip
 #import <AppKit/AppKit.h>
+#import <QuartzCore/QuartzCore.h>
 #import <UserNotifications/UserNotifications.h>
 #import <dlfcn.h>
 #import <fcntl.h>
 #import <unistd.h>
 
-typedef CGImageRef (*Shot)(CGRect, uint32_t, uint32_t, uint32_t);
+typedef CGImageRef (*FromArray)(CGRect, CFArrayRef, uint32_t);
 static FILE *g_out;
 
+static NSWindow *g_back;
+
+// Blood's windows hold its drawing view. The main one is no panel.
 static NSWindow *window(BOOL pop) {
-    for (NSWindow *w in NSApp.windows) {
-        if ([NSStringFromClass(w.class) hasPrefix:@"NSStatusBar"]) continue;
-        BOOL panel = [w isKindOfClass:NSPanel.class];
-        if (panel == pop && [w.title hasPrefix:@"Headroom"]) return w;
-    }
+    for (NSWindow *w in NSApp.windows) for (NSView *v in w.contentView.subviews)
+        if ([NSStringFromClass(v.class) hasPrefix:@"UiMetal"] && [w isKindOfClass:NSPanel.class] == pop) return w;
     return nil;
+}
+
+static NSWindow *settings(void) {
+    for (NSWindow *w in NSApp.windows) if ([w.title isEqual:@"Headroom Settings"]) return w;
+    return nil;
+}
+
+@interface Backdrop : NSWindow
+@end
+@implementation Backdrop
+- (BOOL)canBecomeKeyWindow { return YES; }
+- (BOOL)canBecomeMainWindow { return YES; }
+@end
+
+// A plain window of our own right behind another one, so that see-through materials show it and
+// never what else is on the screen.
+static void backdrop(NSWindow *w) {
+    NSRect f = NSInsetRect(w.frame, -40, -40);
+    if (!g_back) {
+        g_back = [[Backdrop alloc] initWithContentRect:f styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+        g_back.releasedWhenClosed = NO;
+        g_back.title = @"Backdrop";
+        CAGradientLayer *g = [CAGradientLayer layer];
+        g.colors = @[(id)[NSColor colorWithSRGBRed:0.36 green:0.47 blue:0.62 alpha:1].CGColor, (id)[NSColor colorWithSRGBRed:0.62 green:0.55 blue:0.62 alpha:1].CGColor];
+        g_back.contentView.layer = g;
+        g_back.contentView.wantsLayer = YES;
+    }
+    [g_back setFrame:f display:YES];
+    g_back.level = w.level;
+    [g_back orderWindow:NSWindowBelow relativeTo:w.windowNumber];
 }
 
 static void mouse(NSWindow *w, NSEventType type, double x, double y) {
@@ -44,6 +75,11 @@ static void walk(id e, int depth, NSString *press) {
     if ([e respondsToSelector:@selector(accessibilityChildren)]) for (id c in [e accessibilityChildren]) walk(c, depth + 1, press);
 }
 
+static void list(NSView *v, int depth) {
+    fprintf(g_out, "%*s%s %.0f,%.0f %.0fx%.0f hidden %d%s\n", depth * 2, "", NSStringFromClass(v.class).UTF8String, v.frame.origin.x, v.frame.origin.y, v.frame.size.width, v.frame.size.height, v.hidden, v.layer.opaque ? " opaque" : "");
+    if (depth < 9) for (NSView *c in v.subviews) list(c, depth + 1);
+}
+
 static void act(NSArray<NSString *> *a) {
     NSString *c = a[0];
     NSWindow *w = window(NO), *pop = window(YES);
@@ -52,7 +88,11 @@ static void act(NSArray<NSString *> *a) {
         for (NSWindow *v in NSApp.windows) fprintf(g_out, "%ld %s \"%s\" visible %d %.0fx%.0f at %.0f,%.0f scale %.0f\n", v.windowNumber, NSStringFromClass(v.class).UTF8String, v.title.UTF8String, v.visible, v.frame.size.width, v.frame.size.height, v.frame.origin.x, v.frame.origin.y, v.backingScaleFactor);
         fprintf(g_out, "policy %ld active %d\n", NSApp.activationPolicy, NSApp.active);
     }
-    NSWindow *to = [a.lastObject isEqual:@"pop"] ? pop : w;
+    NSWindow *to = [a.lastObject isEqual:@"pop"] ? pop : [a.lastObject isEqual:@"settings"] ? settings() : w;
+    if ([c isEqual:@"back"]) backdrop(to);
+    if ([c isEqual:@"behind"]) { backdrop(w); [g_back makeKeyWindow]; [g_back makeMainWindow]; }
+    if ([c isEqual:@"key-window"]) { [NSApp activateIgnoringOtherApps:YES]; [w makeKeyAndOrderFront:nil]; }
+    if ([c isEqual:@"menu"]) for (NSMenuItem *i in NSApp.mainMenu.itemArray) if ([i.submenu update], 1) for (NSMenuItem *j in i.submenu.itemArray) if ([j.title isEqual:[[a subarrayWithRange:NSMakeRange(1, a.count - 1)] componentsJoinedByString:@" "]]) [NSApp sendAction:j.action to:j.target from:j];
     if ([c isEqual:@"click"]) { mouse(to, NSEventTypeMouseMoved, x, y); mouse(to, NSEventTypeLeftMouseDown, x, y); mouse(to, NSEventTypeLeftMouseUp, x, y); }
     if ([c isEqual:@"move"]) mouse(to, NSEventTypeMouseMoved, x, y);
     if ([c isEqual:@"scroll"]) {
@@ -78,8 +118,14 @@ static void act(NSArray<NSString *> *a) {
         if ([c isEqual:@"title"]) fprintf(g_out, "%s\n", ((NSStatusBarButton *)b).title.UTF8String); else [(NSStatusBarButton *)b performClick:nil];
     }
     if ([c isEqual:@"shot"]) {
-        Shot shot = (Shot)dlsym(RTLD_DEFAULT, "CGWindowListCreateImage");
-        CGImageRef image = shot ? shot(CGRectNull, 8, (uint32_t)to.windowNumber, 1 | 8) : NULL;
+        // Only our own two windows go into the picture.
+        FromArray shot = (FromArray)dlsym(RTLD_DEFAULT, "CGWindowListCreateImageFromArray");
+        const void *ids[2] = {(void *)(uintptr_t)to.windowNumber, (void *)(uintptr_t)g_back.windowNumber};
+        CFArrayRef list = CFArrayCreate(NULL, ids, g_back.visible ? 2 : 1, NULL);
+        NSRect f = NSInsetRect(to.frame, g_back.visible ? -24 : 0, g_back.visible ? -24 : 0);
+        CGRect at = CGRectMake(f.origin.x, NSMaxY(NSScreen.screens.firstObject.frame) - NSMaxY(f), f.size.width, f.size.height);
+        CGImageRef image = shot && to ? shot(at, list, 8) : NULL;
+        CFRelease(list);
         if (!image) { fprintf(g_out, "no picture\n"); return; }
         NSData *png = [[[NSBitmapImageRep alloc] initWithCGImage:image] representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
         fprintf(g_out, "%zux%zu %d\n", CGImageGetWidth(image), CGImageGetHeight(image), [png writeToFile:a[1] atomically:YES]);
@@ -107,8 +153,25 @@ static void act(NSArray<NSString *> *a) {
         dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC));
     }
     if ([c isEqual:@"size"]) { NSRect f = w.frame; f.origin.y += f.size.height - y; f.size = NSMakeSize(x, y); [w setFrame:f display:YES]; }
+    if ([c isEqual:@"views"]) {
+        fprintf(g_out, "style %lx opaque %d toolbar %s titlebar %d bg %s\n", (unsigned long)w.styleMask, w.opaque, w.toolbar.description.UTF8String ?: "-", w.titlebarAppearsTransparent, w.backgroundColor.description.UTF8String);
+        list(w.contentView.superview, 0);
+        for (NSMenuItem *i in NSApp.mainMenu.itemArray) { fprintf(g_out, "menu %s:", i.submenu.title.UTF8String); for (NSMenuItem *j in i.submenu.itemArray) fprintf(g_out, " %s[%s]", j.title.UTF8String, j.keyEquivalent.UTF8String); fprintf(g_out, "\n"); }
+    }
+    if ([c isEqual:@"menus"]) for (NSMenuItem *i in NSApp.mainMenu.itemArray) { [i.submenu update]; fprintf(g_out, "%s:", i.submenu.title.UTF8String); for (NSMenuItem *j in i.submenu.itemArray) fprintf(g_out, " %s%s[%lx %s]%s", j.state ? "*" : "", j.separatorItem ? "|" : j.title.UTF8String, (unsigned long)j.keyEquivalentModifierMask >> 16, j.keyEquivalent.UTF8String, j.enabled ? "" : "-"); fprintf(g_out, "\n"); }
     if ([c isEqual:@"tree"]) walk(to.contentView, 0, nil);
     if ([c isEqual:@"press"]) walk(to.contentView, 0, [[a subarrayWithRange:NSMakeRange(1, a.count - 1)] componentsJoinedByString:@" "]);
+    // Opens the menu of the right button, lists it and closes it.
+    if ([c isEqual:@"right"]) {
+        __block id seen = [NSNotificationCenter.defaultCenter addObserverForName:NSMenuDidBeginTrackingNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
+            NSMenu *m = n.object;
+            for (NSMenuItem *i in m.itemArray) fprintf(g_out, "%s%s\n", i.state ? "* " : "  ", i.separatorItem ? "-" : i.title.UTF8String);
+            [NSNotificationCenter.defaultCenter removeObserver:seen];
+            [m performSelector:@selector(cancelTrackingWithoutAnimation) withObject:nil afterDelay:0 inModes:@[NSEventTrackingRunLoopMode]];
+        }];
+        mouse(to, NSEventTypeRightMouseDown, x, y);
+    }
+    if ([c isEqual:@"full"]) [w toggleFullScreen:nil];
     if ([c isEqual:@"close"]) [w performClose:nil];
     if ([c isEqual:@"front"]) [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidBecomeActiveNotification object:NSApp];
     if ([c isEqual:@"quit"]) for (NSMenuItem *i in NSApp.mainMenu.itemArray.firstObject.submenu.itemArray) if ([i.keyEquivalent isEqual:@"q"]) [NSApp sendAction:i.action to:i.target from:i];

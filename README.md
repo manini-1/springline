@@ -26,13 +26,15 @@ blood check && blood test
 blood build headroom.main -o build/headroom && scripts/check-live.py build/headroom
 blood build headroom.shots.main -o build/shots && shots/shoot.sh build/shots build/pictures
 scripts/drive.sh open /tmp/headroom-test 4790    # the real app on data of its own
-scripts/drive.sh do "click 68 109" "shot /tmp/tokens.png" quit
+scripts/drive.sh do "menu Tokens" "shot /tmp/tokens.png" quit
 ```
 
 `check-live.py` runs the server against a made-up home folder. `drive.sh` clicks, types and takes
 pictures from inside the app's own process; `scripts/drive.m` lists its commands.
 
-`scripts/make-fonts.py` cuts the fonts in `app/fonts` from the Linen design system.
+The page is drawn by Blood. The toolbar, the sidebar, the menus and the settings window are the
+system's own, from `app/mac`. To look at all of it without anyone's own numbers, start
+`node scripts/sample-server.mjs /tmp/headroom-sample 4795` and open the app on that folder and port.
 
 Blood is pinned in `workspace.blood`. Its language still changes, so move the pin on purpose.
 

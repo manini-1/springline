@@ -8,4 +8,7 @@ Run `blood check` and `blood test` after edits (both auto-sync disk).
 - `http.ClientFetch` waits for a whole answer. Only `http.Client.Reactor` can follow the server's stream.
 - A second window, even a hidden one, makes Blood wake 60 times a second. Declare the popover only while it is open.
 - Blood reports Cmd-Q as a closed window, so `app/mac/headroom_mac.m` takes the Quit item over.
-- A label drawn with `v.text` has no background, and only some line heights keep the last line of a wrapped text. `scripts/make-fonts.py` says which.
+- A label drawn with `v.text` has no background.
+- The toolbar, the sidebar, the menus and the settings window are AppKit, in `app/mac/chrome.m` and `settings.m`. Blood draws the page beside the sidebar and leaves a hole (`Style.vibrancy`) where the system's own views show. `said.shown` tells them what to show, `State.read` hears what someone did.
+- Blood paints whatever has the keyboard as if it were pressed: `Look.ringed` makes that a focus ring.
+- See the real window with `scripts/sample-server.mjs` and `scripts/drive.sh`, never with someone's own numbers. Off-screen shots show no toolbar, sidebar or material.

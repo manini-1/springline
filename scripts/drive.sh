@@ -5,12 +5,12 @@
 cd "$(dirname "$0")/.."
 fifo=build/parts/drive
 if [ "$1" = open ]; then
-    clang -dynamiclib -fobjc-arc -Wno-deprecated-declarations scripts/drive.m -framework AppKit -framework UserNotifications -o build/parts/drive.dylib || exit 1
+    clang -dynamiclib -fobjc-arc -Wno-deprecated-declarations scripts/drive.m -framework AppKit -framework QuartzCore -framework UserNotifications -o build/parts/drive.dylib || exit 1
     rm -f $fifo $fifo.out; mkfifo $fifo
     # Not through nohup or env: macOS drops the DYLD setting on its way through them.
     trap '' HUP
     HEADROOM_HOME=$2 HEADROOM_PORT=$3 HEADROOM_DRIVE=$PWD/$fifo DYLD_INSERT_LIBRARIES=$PWD/build/parts/drive.dylib \
-        ${APP:-build/Headroom.app}/Contents/MacOS/headroom-app >build/parts/app.log 2>&1 &
+        ${APP:-build/Headroom.app}/Contents/MacOS/headroom-app -ApplePersistenceIgnoreState YES >build/parts/app.log 2>&1 &
     echo $! >build/parts/app.pid
     for _ in $(seq 40); do [ -e $fifo.out ] && exit; sleep 0.1; done
     echo "the driver didn't load"; exit 1

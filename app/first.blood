@@ -13,30 +13,31 @@ pub fn draw(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, r: frame.Ro
     for x in s.sources { if x.found { found += 1 } }
     let words: [str; 5] = ["No agents are on this Mac yet", "One agent is already on this Mac", "Two agents are already on this Mac", "Three agents are already on this Mac", "Four agents are already on this Mac"]
     v.col("mid", ui.Box { align: .Center }) { mut v =>
-        v.spacer("s0", .Fill, .Fixed(r.h * 0.04))
-        v.col("box", ui.Box { max_w: 560.0 }) { mut v =>
+        v.spacer("s0", .Fill, .Fixed(std.num.max(r.h * 0.06, 8.0)))
+        v.col("box", ui.Box { max_w: 520.0 }) { mut v =>
             limits.banner(mut v, s, l)
-            parts.para(mut v, "title", words[std.num.min(found, 4)], r.title, look.SERIF, l.ink)
+            parts.para(mut v, "title", words[std.num.min(found, 4)], 26.0, look.SERIF, l.ink)
             v.spacer("s1", .Fill, .Fixed(8.0))
-            parts.para(mut v, "sub", "Choose what Headroom may read. It keeps counts and times, never your prompts, and stores them only on this Mac.", 14.0, look.SANS, l.mute)
+            parts.para(mut v, "sub", "Choose what Headroom may read. It keeps counts and times, never your prompts, and stores them only on this Mac.", look.BODY, look.SANS, l.mute)
             v.spacer("s2", .Fill, .Fixed(18.0))
-            let g = parts.card(mut v, l, "found", ui.Insets.xy(16.0, 6.0))
+            let g = parts.card(mut v, l, "found", ui.Insets.xy(12.0, 0.0))
             for i in 0..4u64 {
                 let here = match s.source(state.ORDER[i]) { .Some(x) => x.found, .None => false }
                 v.col_ix(i, ui.Box {}) { mut v =>
                     if i > 0 { parts.rule(mut v, l, "l") }
-                    v.row("r", ui.Box { h: .Fixed(56.5), gap: 10.0, align: .Center }) { mut v =>
+                    v.row("r", ui.Box { h: .Fixed(50.0), gap: 10.0, align: .Center }) { mut v =>
                         v.col("w", ui.Box {}) { mut v =>
-                            parts.text(mut v, "a", WHAT[i].0, 14.0, look.SANS, l.ink)
-                            parts.text(mut v, "b", if here || s.sources.is_empty() { WHAT[i].1.clone() } else { "Not found on this Mac" }, 13.0, look.SANS, l.mute)
+                            parts.text(mut v, "a", WHAT[i].0, look.BODY, look.SANS, l.ink)
+                            parts.text(mut v, "b", if here || s.sources.is_empty() { WHAT[i].1.clone() } else { "Not found on this Mac" }, look.SMALL, look.SANS, l.mute)
                         }
                         parts.switch(mut v, l, "s", WHAT[i].0, s.picks[i], .Pick { i })
                     }
                 }
             }
-            parts.card_end(mut v, move g)
+            v.end(move g)
             v.spacer("s3", .Fill, .Fixed(18.0))
-            parts.button(mut v, l, "go", "Start reading", true, .Begin, l.paper)
+            v.row("go", ui.Box { justify: .End }) { mut v => parts.button(mut v, l, "b", "Start Reading", true, .Begin) }
         }
     }
+    v.key(ui.KeyIn.Enter, ui.Mods {}, .Begin)
 }

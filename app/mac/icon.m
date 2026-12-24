@@ -3,13 +3,26 @@
 
 static NSColor *rgb(int c) { return [NSColor colorWithSRGBRed:(c >> 16) / 255.0 green:((c >> 8) & 255) / 255.0 blue:(c & 255) / 255.0 alpha:1]; }
 
+// Most of a circle, open at the bottom. `from` and `to` run along it from 0 to 1.
 static void arc(double from, double to, NSColor *ink) {
     NSBezierPath *p = [NSBezierPath bezierPath];
-    [p appendBezierPathWithArcWithCenter:NSMakePoint(512, 420) radius:250 startAngle:180 - 180 * from endAngle:180 - 180 * to clockwise:YES];
-    p.lineWidth = 84;
+    [p appendBezierPathWithArcWithCenter:NSMakePoint(512, 480) radius:232 startAngle:215 - 250 * from endAngle:215 - 250 * to clockwise:YES];
+    p.lineWidth = 74;
     p.lineCapStyle = NSLineCapStyleRound;
     [ink setStroke];
     [p stroke];
+}
+
+// Apple's icon shape, whose sides run into the corners without a break.
+static NSBezierPath *tile(void) {
+    NSBezierPath *p = [NSBezierPath bezierPath];
+    for (int i = 0; i < 720; i++) {
+        double t = i * M_PI / 360, c = cos(t), s = sin(t), n = 2.0 / 5.2;
+        NSPoint at = NSMakePoint(512 + 412 * copysign(pow(fabs(c), n), c), 512 + 412 * copysign(pow(fabs(s), n), s));
+        if (i) [p lineToPoint:at]; else [p moveToPoint:at];
+    }
+    [p closePath];
+    return p;
 }
 
 int main(int argc, char **argv) {
@@ -28,19 +41,30 @@ int main(int argc, char **argv) {
             shadow.shadowOffset = NSMakeSize(0, -10 * px / 1024.0);
             [NSGraphicsContext saveGraphicsState];
             [shadow set];
-            [rgb(0xfcf9f7) setFill];
-            [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(100, 100, 824, 824) xRadius:186 yRadius:186] fill];
+            [rgb(0x0a66e0) setFill];
+            [tile() fill];
             [NSGraphicsContext restoreGraphicsState];
-            arc(0, 1, rgb(0xdbedfe));
-            arc(0, 0.68, rgb(0x037fed));
-            double a = M_PI * (1 - 0.68);
+            [[[NSGradient alloc] initWithStartingColor:rgb(0x46abff) endingColor:rgb(0x0a5fdc)] drawInBezierPath:tile() angle:-90];
+            // Light from above, on the edge.
+            [NSGraphicsContext saveGraphicsState];
+            [tile() addClip];
+            NSBezierPath *edge = tile();
+            edge.lineWidth = 9;
+            [[NSColor colorWithWhite:1 alpha:0.28] setStroke];
+            [edge stroke];
+            [NSGraphicsContext restoreGraphicsState];
+            arc(0, 1, [NSColor colorWithWhite:1 alpha:0.3]);
+            arc(0, 0.66, NSColor.whiteColor);
+            double a = (215 - 250 * 0.66) * M_PI / 180;
             NSBezierPath *needle = [NSBezierPath bezierPath];
-            [needle moveToPoint:NSMakePoint(512, 420)];
-            [needle lineToPoint:NSMakePoint(512 + 165 * cos(a), 420 + 165 * sin(a))];
-            needle.lineWidth = 48;
+            [needle moveToPoint:NSMakePoint(512, 480)];
+            [needle lineToPoint:NSMakePoint(512 + 128 * cos(a), 480 + 128 * sin(a))];
+            needle.lineWidth = 44;
             needle.lineCapStyle = NSLineCapStyleRound;
-            [rgb(0x1f2225) setStroke];
+            [NSColor.whiteColor setStroke];
             [needle stroke];
+            [NSColor.whiteColor setFill];
+            [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(512 - 46, 480 - 46, 92, 92)] fill];
             [NSGraphicsContext restoreGraphicsState];
             NSString *name = [NSString stringWithFormat:@"%@/icon_%dx%d%@.png", dir, size, size, scale == 2 ? @"@2x" : @""];
             [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:name atomically:YES];

@@ -3,7 +3,7 @@
 #include <fcntl.h>
 #include <stdatomic.h>
 #include <unistd.h>
-#include "headroom_mac.h"
+#import "chrome.h"
 
 static int g_pipe[2] = {-1, -1};
 static _Atomic uint32_t g_events;
@@ -44,6 +44,8 @@ static void happened(uint32_t what) {
     // With the window closed there is no app menu, so quitting is here too.
     NSMenu *menu = [NSMenu new];
     [menu addItemWithTitle:@"Open Headroom" action:@selector(active:) keyEquivalent:@""].target = self;
+    [menu addItemWithTitle:@"Refresh Limits" action:@selector(refresh:) keyEquivalent:@""].target = self;
+    [menu addItemWithTitle:@"Settings…" action:@selector(settings:) keyEquivalent:@""].target = self;
     [menu addItem:NSMenuItem.separatorItem];
     [menu addItemWithTitle:@"Quit Headroom" action:@selector(quit:) keyEquivalent:@""].target = self;
     [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, g_item.button.bounds.size.height + 5) inView:g_item.button];
@@ -51,6 +53,8 @@ static void happened(uint32_t what) {
 - (void)active:(id)sender { happened(4u); }
 - (void)inactive:(NSNotification *)note { happened(2u); }
 - (void)quit:(id)sender { happened(8u); }
+- (void)refresh:(id)sender { HRDo(@"refresh"); }
+- (void)settings:(id)sender { HRDo(@"settings"); }
 - (void)quitEvent:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply { happened(8u); }
 - (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
     headroom_wake();
@@ -100,21 +104,21 @@ static void prepare(void) {
     }];
 }
 
-// The gauge from the app's Limits icon: an arc, with a needle that follows the use.
+// The gauge from the app's icon, with a needle that follows the use.
 static NSImage *gauge(uint32_t level, uint32_t used) {
     NSImage *image = [NSImage imageWithSize:NSMakeSize(18, 16) flipped:NO drawingHandler:^BOOL(NSRect rect) {
-        NSPoint mid = NSMakePoint(9, 4.5);
+        NSPoint mid = NSMakePoint(9, 7.2);
         NSBezierPath *arc = [NSBezierPath bezierPath];
-        [arc appendBezierPathWithArcWithCenter:mid radius:7 startAngle:180 endAngle:0 clockwise:YES];
+        [arc appendBezierPathWithArcWithCenter:mid radius:6.6 startAngle:215 endAngle:-35 clockwise:YES];
         arc.lineWidth = 1.6;
         arc.lineCapStyle = NSLineCapStyleRound;
         [NSColor.blackColor setStroke];
         [arc stroke];
         if (level != 3) {
-            double angle = M_PI * (1.0 - MIN(used, 1000u) / 1000.0);
+            double angle = (215 - 250 * MIN(used, 1000u) / 1000.0) * M_PI / 180;
             NSBezierPath *needle = [NSBezierPath bezierPath];
             [needle moveToPoint:mid];
-            [needle lineToPoint:NSMakePoint(mid.x + 4.6 * cos(angle), mid.y + 4.6 * sin(angle))];
+            [needle lineToPoint:NSMakePoint(mid.x + 3.6 * cos(angle), mid.y + 3.6 * sin(angle))];
             needle.lineWidth = 1.6;
             needle.lineCapStyle = NSLineCapStyleRound;
             [needle stroke];
@@ -159,14 +163,6 @@ uint32_t headroom_events(float *x, float *y) {
         *y = (float)NSMinY(frame);
     }
     return events;
-}
-
-uint32_t headroom_dark(void) {
-    @autoreleasepool {
-        NSAppearance *now = NSApp ? NSApp.effectiveAppearance : NSAppearance.currentDrawingAppearance;
-        NSAppearanceName best = [now bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]];
-        return [best isEqualToString:NSAppearanceNameDarkAqua] ? 1u : 0u;
-    }
 }
 
 void headroom_dock(uint32_t shown) {

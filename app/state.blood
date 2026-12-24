@@ -2,7 +2,7 @@
 /// what it wants from the server goes into `asks`, and `main` sends that on.
 namespace state
 
-@derive(Copy, Eq) pub enum Screen { Limits, Tokens, Sources, Settings }
+@derive(Copy, Eq) pub enum Screen { Limits, Tokens, Sources }
 
 @derive(Eq) pub enum Server { Starting, Up, Down { since: i64, text: str } }
 
@@ -58,7 +58,6 @@ pub enum Msg {
     AlertNear
     AlertBack
     Level { level: i64 }
-    TrayMenu
     Tray { tray: str }
     Appearance { to: str }
     Start
@@ -73,12 +72,25 @@ pub enum Msg {
     Poll
     PopLeft
     AllowAlerts
+    /// Opens the settings window, which is the system's own.
+    Settings
+    /// Puts what is on screen on the clipboard, as text.
+    CopyAll
 }
 
 pub struct State {
     pub at: i64 = 0
     pub zone: hr.Zone = hr.Zone.fixed(0)
     pub dark: bool = false
+    /// The Mac's accent colour, and what someone set in Accessibility.
+    pub accent: u32 = 0x0088ff
+    pub contrast: bool = false
+    pub solid: bool = false
+    pub still: bool = false
+    /// The window is in front. Behind others, its controls lose their colour.
+    pub active: bool = true
+    /// How much of the sidebar shows. It slides.
+    pub side: f32 = 200.0
     pub server: Server = .Starting
     pub screen: Screen = .Limits
     pub now: Option<hr.Now> = .None
@@ -107,11 +119,11 @@ pub struct State {
 
     pub expand: str = ""
     pub picks: Vec<bool> = [true, true, true, true]
-    pub tray_menu: bool = false
     /// macOS holds the alerts back.
     pub muted: bool = false
     /// Set for `main`, which can open the system's own settings.
     pub allow: bool = false
+    pub open_settings: bool = false
     /// Set for `main`, which can read the clipboard.
     pub paste_key: bool = false
     pub toast: str = ""
@@ -136,7 +148,7 @@ pub const ORDER: [str; 4] = ["claude", "codex", "go", "agy"]
 
 pub fn State.first(s: State) -> bool { !s.settings.setup }
 pub fn State.up(s: State) -> bool { !(s.server is .Down { .. }) }
-pub fn State.look(s: State) -> look.Look { if s.dark { look.dark() } else { look.light() } }
+pub fn State.look(s: State) -> look.Look { look.make(s.dark, s.accent, s.contrast, s.active) }
 
 pub fn State.source(s: State, id: str) -> Option<hr.SourceInfo> {
     for x in s.sources { if x.id == id { return .Some(x.clone()) } }
@@ -243,7 +255,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
         .Go { screen } => {
             s.screen = screen
-            s.tray_menu = false
+            s.shown = true
             if screen is .Tokens { s.want_usage() }
         }
         .Mode { last } => s.last = last
@@ -294,8 +306,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             let to = std.num.clamp(level, 50, 95)
             if to != s.settings.level { s.settings.level = to; s.save() }
         }
-        .TrayMenu => s.tray_menu = !s.tray_menu
-        .Tray { tray } => { s.settings.tray = move tray; s.tray_menu = false; s.save() }
+        .Tray { tray } => { s.settings.tray = move tray; s.save() }
         .Appearance { to } => { s.settings.appearance = move to; s.save() }
         .Start => { s.server = .Starting; s.asks.push(.Start) }
         .Restart => { s.server = .Starting; s.asks.push(.Restart) }
@@ -308,5 +319,35 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Poll => if s.up() { s.asks.push(.Now) }
         .PopLeft => s.pop = false
         .AllowAlerts => s.allow = true
+        .Settings => s.open_settings = true
+        .CopyAll => { s.clip = said.all(s); if s.clip != "" { s.say("Copied") } }
+    }
+}
+
+/// What someone did in the toolbar, the menus or the settings window, which are the system's own.
+/// These say where a thing should go, not that it should flip, so a late one does no harm.
+pub fn State.read(s: State, line: str) -> Option<Msg> {
+    let p = std.text.split_once(line, " ") ?? std.text.Pair { before: line.clone(), after: "" }
+    let (verb, rest) = (p.before.clone(), p.after.clone())
+    let on = rest == "1"
+    match verb {
+        "go" => .Some(.Go { screen: match rest { "tokens" => .Tokens, "sources" => .Sources, _ => .Limits } })
+        "mode" => .Some(.Mode { last: rest == "last" })
+        "days" => { let days = std.num.parse_i64(rest) catch { _ => return .None }; .Some(.Days { days }) }
+        "by" => .Some(.By { by: rest.clone() })
+        "view" => if (rest == "table") == s.table { .None } else { .Some(.Table) }
+        "cache" => .Some(.Cache)
+        "refresh" => .Some(.Refresh)
+        "settings" => .Some(.Settings)
+        "copy" => .Some(.CopyAll)
+        "dry" => if on == s.settings.alert_dry { .None } else { .Some(.AlertDry) }
+        "near" => if on == s.settings.alert_near { .None } else { .Some(.AlertNear) }
+        "back" => if on == s.settings.alert_back { .None } else { .Some(.AlertBack) }
+        "level" => { let level = std.num.parse_i64(rest) catch { _ => return .None }; .Some(.Level { level }) }
+        "tray" => .Some(.Tray { tray: rest.clone() })
+        "appearance" => .Some(.Appearance { to: rest.clone() })
+        "restart" => .Some(if s.up() { .Restart } else { .Start })
+        "notes" => .Some(.AllowAlerts)
+        _ => .None
     }
 }

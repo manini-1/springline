@@ -1,11 +1,17 @@
 // The sample day from the design's prototype, in the server's own format.
 //
 //     node sample.mjs '{"screen":"tokens","days":30}' > pose.json
+//
+// With LIVE set, all times lie around the real now, for scripts/sample-server.mjs.
 const H = 3600, D = 24 * H
 const ask = { screen: 'limits', days: 7, by: 'agent', ...JSON.parse(process.argv[2] ?? '{}') }
-const date = (d, h = 0, m = 0, mo = 11, y = 2026) => new Date(y, mo, d, h, m)
-const at = (...a) => date(...a) / 1000
-const NOW = at(23, 14, 20)
+const real = new Date()
+const date = (d, h = 0, m = 0, mo = 11, y = 2026) =>
+  process.env.LIVE ? new Date(real.getFullYear() + y - 2026, real.getMonth() + mo - 11, real.getDate() + d - 23, h, m) : new Date(y, mo, d, h, m)
+const NOW = process.env.LIVE ? Math.floor(real / 1000) : date(23, 14, 20) / 1000
+// The limits' windows keep their distance from now.
+const at = (...a) => date(...a) / 1000 + (process.env.LIVE ? NOW - date(23, 14, 20) / 1000 : 0)
+const midnight = (d) => date(d) / 1000
 
 const plan = (id, name, plan, origin, ago, ...limits) => ({ id, name, plan, origin, read_at: NOW - ago, error: '', limits })
 const plans = [
@@ -65,7 +71,7 @@ else for (const r of recs) {
   for (const f in r.sum) { cells[r[ask.by]][k][f] += r.sum[f]; sums[r[ask.by]][f] += r.sum[f] }
 }
 for (const t of [...cells.flat(), ...sums]) for (const f in t) t[f] = Math.round(t[f])
-const buckets = Array.from({ length: n }, (_, i) => ask.days === 1 ? at(23, i) : ask.days === 0 ? at(21 - 7 * (n - 1 - i)) : at(23 - (n - 1 - i)))
+const buckets = Array.from({ length: n }, (_, i) => ask.days === 1 ? date(23, i) / 1000 : ask.days === 0 ? midnight(21 - 7 * (n - 1 - i)) : midnight(23 - (n - 1 - i)))
 
 const source = (id, name, ago, limits = 'official', tokens = 'local') => ({ id, name, enabled: true, found: true, last_seen: NOW - ago, last_limits: null, last_tokens: null, limits, tokens, error: '', first: at(16, 9, 0, { claude: 5, codex: 1, go: -1, agy: 4 }[id]), left: ask.reading ? 412 : 0, sealed: id === 'agy' ? 26 : 0, has_key: false })
 console.log(JSON.stringify({
