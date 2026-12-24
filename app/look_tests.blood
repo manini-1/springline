@@ -1,0 +1,20 @@
+namespace headroom.app
+
+/// How bright a colour is, as in the Web's rules for contrast. Blood's colours are in linear light.
+priv fn brightness(c: ui.Color) -> f32 { 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b }
+
+priv fn contrast(a: ui.Color, b: ui.Color) -> f32 {
+    let (x, y) = (brightness(a), brightness(b))
+    (std.num.max(x, y) + 0.05) / (std.num.min(x, y) + 0.05)
+}
+
+test "the panel's text can be read over any screen" {
+    for dark in [false, true] {
+        let look = Look.make(System { dark }).for_panel()
+        let index: u64 = if dark { 1 } else { 0 }
+        let (low, high) = PANEL_BACKS[index]
+        for back in [rgb_color(low), rgb_color(high)] {
+            for ink in [look.ink, look.mute, look.warn, look.bad] { assert contrast(ink, back) >= 4.5 }
+        }
+    }
+}

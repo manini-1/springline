@@ -5,7 +5,7 @@
 //   windows | click X Y | down X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
 //   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | frames | size W H | tree | press LABEL | close | front | quit |
 //   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | notes |
-//   other-space | other-app | back [pop|settings] | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still|
+//   other-space | other-app | back [[white|black] pop|settings] | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still|
 //   no-apps [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
@@ -122,7 +122,7 @@ static NSWindow *settings(void) {
 
 // A plain window of our own right behind another one, so that see-through materials show it and
 // never what else is on the screen.
-static void backdrop(NSWindow *w) {
+static void backdrop(NSWindow *w, NSString *colour) {
     NSRect f = NSInsetRect(w.frame, -40, -40);
     if (!g_back) {
         g_back = [[Backdrop alloc] initWithContentRect:f
@@ -138,6 +138,11 @@ static void backdrop(NSWindow *w) {
         ];
         g_back.contentView.layer = g;
         g_back.contentView.wantsLayer = YES;
+    }
+    if (colour) {
+        CGFloat grey = [colour isEqual:@"white"] ? 1 : 0;
+        id one = (id)[NSColor colorWithSRGBRed:grey green:grey blue:grey alpha:1].CGColor;
+        ((CAGradientLayer *)g_back.contentView.layer).colors = @[one, one];
     }
     [g_back setFrame:f display:YES];
     g_back.level = w.level;
@@ -324,14 +329,14 @@ static void act(NSArray<NSString *> *a) {
         fprintf(g_out, "policy %ld active %d\n", NSApp.activationPolicy, NSApp.active);
     }
     NSWindow *to = [a.lastObject isEqual:@"pop"] ? pop : [a.lastObject isEqual:@"settings"] ? settings() : w;
-    if ([c isEqual:@"back"]) backdrop(to);
+    if ([c isEqual:@"back"]) backdrop(to, a.count > 2 ? a[1] : nil);
     if ([c isEqual:@"behind"] && g_quiet) {
         g_active = NO;
-        backdrop(w);
+        backdrop(w, nil);
         [w resignKeyWindow];
         [w resignMainWindow];
     } else if ([c isEqual:@"behind"]) {
-        backdrop(w);
+        backdrop(w, nil);
         [g_back makeKeyWindow];
         [g_back makeMainWindow];
     }

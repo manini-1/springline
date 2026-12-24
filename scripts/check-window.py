@@ -50,6 +50,35 @@ def icons(picture):
     return crop.read_bytes()
 
 
+def back_of(picture):
+    """How bright the panel is behind its words, from 0 to 255: the middle of its upper edge."""
+    size = subprocess.run(["sips", "-g", "pixelWidth", picture], capture_output=True, text=True).stdout
+    middle = str(int(size.split()[-1]) // 2)
+    dot = picture.with_suffix(".bmp")
+    subprocess.run(
+        ["sips", "-s", "format", "bmp", "-c", "2", "2", "--cropOffset", "66", middle, picture, "--out", dot],
+        capture_output=True,
+    )
+    data = dot.read_bytes()
+    return data[int.from_bytes(data[10:14], "little")]
+
+
+def glass():
+    """The panel's background lies between the two that app/look_tests.blood checks the text against."""
+    text = (pathlib.Path(__file__).parent.parent / "app/look.blood").read_text()
+    pairs = re.search(r"PANEL_BACKS.*?= \[(.*)\]", text)[1]
+    ends = [int(x[:2], 16) for x in re.findall(r"0x(\w+)", pairs)]
+    with tempfile.TemporaryDirectory(prefix="headroom-glass-") as d:
+        for mode, low, high in (("light", *ends[:2]), ("dark", *ends[2:])):
+            for over in ("white", "black"):
+                shot = pathlib.Path(d) / f"{mode}-{over}.png"
+                drive(mode, "wait 0.2", "tray", "wait 0.4", f"back {over} pop", "wait 0.4", f"shot {shot} pop", "tray")
+                time.sleep(0.4)
+                seen = back_of(shot)
+                check(f"the {mode} panel can be read over {over}", low - 3 <= seen <= high + 3, (low, seen, high))
+        drive("auto")
+
+
 def panel():
     """Opens and closes the menu bar item's panel in every way there is. Leaves it open."""
     is_open = lambda: '"Headroom limits" visible 1' in drive("windows")
@@ -135,6 +164,7 @@ def walk(log):
     )
     check("and is counted", shows("Reading 3 sources"), drive("tree"))
 
+    glass()
     panel()
 
     drive("menu Settings…")

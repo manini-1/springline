@@ -65,6 +65,20 @@ pub fn Look.make(system: System) -> Look {
     l
 }
 
+/// The same on the panel, whose light glass can be as dark as `PANEL_BACKS` says.
+pub fn Look.for_panel(look: Look) -> Look {
+    let l = Look { on_panel: true, ..look }
+    if !l.dark {
+        l.mute = ui.Color.mix_srgb(l.mute, l.ink, 0.25)
+        l.warn = ui.Color.mix_srgb(l.warn, l.ink, 0.25)
+    }
+    l
+}
+
+/// The panel's darkest and lightest background, light and then dark: over a black and over a white
+/// screen. `scripts/check-window.py` looks whether that is still so.
+pub const PANEL_BACKS: [(u32, u32); 2] = [(0xe0e0e0, 0xfdfdfd), (0x1c1c1c, 0x343434)]
+
 priv fn light_look() -> Look {
     Look {
         dark: false

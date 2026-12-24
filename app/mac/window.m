@@ -112,10 +112,6 @@ static NSView *panel_material(void) {
     if (@available(macOS 26.0, *)) {
         NSGlassEffectView *glass = [NSGlassEffectView new];
         glass.cornerRadius = 18;
-        // Enough of the window's own colour to read small text over any wallpaper.
-        glass.tintColor = [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *a) {
-            return [NSColor.windowBackgroundColor colorWithAlphaComponent:0.72];
-        }];
         return glass;
     }
     NSVisualEffectView *menu = [NSVisualEffectView new];
@@ -127,12 +123,25 @@ static NSView *panel_material(void) {
     return menu;
 }
 
+// Enough of the window's own colour to read small text over any wallpaper. The glass's own tint lets
+// far more through.
+static NSView *panel_veil(NSAppearance *look) {
+    NSView *veil = [NSView new];
+    veil.wantsLayer = YES;
+    [look performAsCurrentDrawingAppearance:^{
+        NSColor *own = [NSColor.windowBackgroundColor colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+        veil.layer.backgroundColor = [own colorWithAlphaComponent:0.8].CGColor;
+    }];
+    return veil;
+}
+
 static void dress_panel(NSWindow *w, NSView *drawing) {
     for (NSView *v in w.contentView.subviews.copy) if (v != drawing) v.hidden = YES;
-    NSView *back = panel_material();
-    back.frame = w.contentView.bounds;
-    back.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    [w.contentView addSubview:back positioned:NSWindowBelow relativeTo:drawing];
+    for (NSView *back in @[panel_material(), panel_veil(w.effectiveAppearance)]) {
+        back.frame = w.contentView.bounds;
+        back.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        [w.contentView addSubview:back positioned:NSWindowBelow relativeTo:drawing];
+    }
     w.opaque = NO;
     w.backgroundColor = NSColor.clearColor;
     w.contentView.wantsLayer = YES;
