@@ -97,7 +97,7 @@ priv fn meter(
             }
         }
         if known {
-            let x = std.num.clamp(width * gone, 1.0, width - 1.0) - 1.0
+            let x = std.num.clamp(width * gone, 1.0, std.num.max(width - 1.0, 1.0)) - 1.0
             if shows_time && dry < 1.0 {
                 v.row("dry", ui.Box {
                     pad: ui.Insets { left: width * std.num.max(dry, gone), top: 6.0, right: 0.0, bottom: 0.0 }

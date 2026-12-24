@@ -44,8 +44,8 @@ priv fn step(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Ms
 
 priv fn draw(s: State, mut v: ui.View<Msg>) { draw_window(mut v, s) }
 
-priv fn Stage.open(move s: State) -> Stage {
-    let stage = Stage { s: move s, scene: ui.Scene.open<Msg>(1_024, PAGE_W, 740.0) }
+priv fn Stage.open(move s: State, width: f32 = PAGE_W) -> Stage {
+    let stage = Stage { s: move s, scene: ui.Scene.open<Msg>(1_024, width, 740.0) }
     stage.frame()
     stage
 }
@@ -103,6 +103,17 @@ priv fn Stage.follow(mut t: Stage, row: Row, move msg: Msg) -> u64 {
         assert step < way * 0.2
     }
     frames
+}
+
+test "every screen can be drawn in a window that is far too narrow" {
+    for width in [120.0f32, 300.0, 420.0] {
+        for screen in [Screen.Limits, .Sources] {
+            let s = still_state()
+            s.screen = screen
+            let stage = Stage.open(move s, width)
+            stage.frame()
+        }
+    }
 }
 
 test "a limit opens and shuts in small steps, and pushes the other plans along" {
