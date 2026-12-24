@@ -86,6 +86,7 @@ pub enum Msg {
     Level { level: i64 }
     Tray { tray: headroom.TrayChoice }
     Appearance { to: headroom.Appearance }
+    Look { to: headroom.Look }
     Start
     Restart
     Hide

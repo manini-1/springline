@@ -1,0 +1,73 @@
+/// Air's sky over its ground. It goes by the time of day where the Mac is.
+namespace headroom.app
+
+@derive(Copy)
+pub struct Sky {
+    /// The sky's top, its horizon, and the ground.
+    pub top: ui.Color, pub low: ui.Color, pub ground: ui.Color
+    /// Words in the sky. Those on the ground have the palette's own colours.
+    pub ink: ui.Color, pub mute: ui.Color, pub warn: ui.Color
+    /// Lines in the sky: the marks for full and half, and for an even pace.
+    pub line: ui.Color
+}
+
+@derive(Copy, Eq) pub enum Daytime { Dawn, Day, Dusk, Night }
+
+pub fn Daytime.at(hour: i64) -> Daytime {
+    if hour < 5 || hour >= 20 { .Night } else if hour < 8 { .Dawn } else if hour < 17 { .Day } else { .Dusk }
+}
+
+/// The sky's top and its horizon.
+priv fn sky_colours(time: Daytime, dark: bool) -> (u32, u32) {
+    if dark {
+        match time {
+            .Dawn => (0x1c2550, 0x65506f)
+            .Day => (0x142c56, 0x365c8d)
+            .Dusk => (0x272250, 0x6b4468)
+            .Night => (0x0d162e, 0x324c7a)
+        }
+    } else {
+        match time {
+            .Dawn => (0xa9c8f5, 0xffecdc)
+            .Day => (0x9ccbf7, 0xeaf5ff)
+            .Dusk => (0xb7b9f2, 0xffe2d0)
+            .Night => (0xb3c5f0, 0xe9eefc)
+        }
+    }
+}
+
+/// `strong` is for Increase Contrast: black or white words, and marks as clear as words.
+pub fn Sky.make(time: Daytime, pal: Palette, strong: bool) -> Sky {
+    let (top, low) = sky_colours(time, pal.dark)
+    let (ink, mute, warn): (u32, u32, u32) = match (pal.dark, strong) {
+        (true, true) => (0xffffff, 0xffffff, 0xffcd8a)
+        (true, false) => (0xffffff, 0xd6deee, 0xffcd8a)
+        (false, true) => (0x000000, 0x101820, 0x7d3800)
+        (false, false) => (0x10233b, 0x3a4b62, 0x7d3800)
+    }
+    Sky {
+        top: rgb_color(top), low: rgb_color(low), ground: pal.paper
+        ink: rgb_color(ink), mute: rgb_color(mute), warn: rgb_color(warn)
+        line: rgb_color(ink).with_alpha(if strong { 0.9 } else { 0.52 })
+    }
+}
+
+pub fn State.daytime(s: State) -> Daytime { Daytime.at(s.zone.local(s.at).time.hour.to_i64()) }
+
+pub fn State.sky(s: State, pal: Palette) -> Sky { Sky.make(s.daytime(), pal, s.system.contrast) }
+
+/// The sky from the top of its group down to the horizon at `h`, and the ground under it. `solid` at the top
+/// is of one colour, which goes on behind the toolbar.
+priv fn draw_sky(mut v: ui.View<Msg>, sky: Sky, h: f32, solid: f32) {
+    v.col("sky", ui.Box { w: .Fill, h: .Fixed(h) }) { mut v =>
+        if solid > 0.0 {
+            let st = v.style(ui.Style { bg: .Some(sky.top) })
+            v.rect("top", ui.Box { style: st, w: .Fill, h: .Fixed(solid) })
+        }
+        let st = v.style(ui.Style {
+            gradient: .Some(ui.Gradient { from: sky.top, to: sky.low, vertical: true })
+        })
+        v.rect("air", ui.Box { style: st, w: .Fill, h: .Fill })
+    }
+    v.decorative()
+}

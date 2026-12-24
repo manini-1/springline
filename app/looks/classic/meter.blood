@@ -18,35 +18,11 @@ priv fn stripes(mut v: ui.View<Msg>, pal: Palette, key: str, w: f32) {
 
 priv fn meter_bar(x: f32, wide: f32) -> ui.Rect { ui.Rect.new(x, 6.0, wide, 8.0) }
 
-/// A tooltip under a row whose meter starts at `from` and is `w` wide. It is drawn, since Blood has
-/// none of its own, and takes no room: an overlay floats, but still counts in the group around it.
+/// The tooltip under a limit's bar, which begins at `from` and is `width` wide.
 priv fn meter_tip(
     mut v: ui.View<Msg>, pal: Palette, limit: LimitView, text: str, from: f32, width: f32
 ) {
-    if text == "" { return }
-    let mid = from + width * (limit.passed ?? 0.0)
-    let wide = v.measure_text(text, ui.Font.sized(SMALL, SANS)) + 17.0
-    v.col("hint", ui.Box { h: .Fixed(0.0) }) { mut v =>
-        let float = v.style(ui.Style { overlay: true, blocks_input: false, fade_enter: true })
-        v.row("f", ui.Box {
-            style: float, w: .Hug
-            pad: ui.Insets {
-                left: std.num.clamp(mid - wide / 2.0, 0.0, std.num.max(from + width - wide, 0.0)), top: 0.0
-                right: 0.0, bottom: 0.0
-            }
-        }) { mut v =>
-            let st = v.style(pal.shadow(
-                ui.Style {
-                    bg: .Some(pal.raise), radius: 6.0, border_w: 0.5, border: .Some(pal.line)
-                }, 2.0, 10.0,
-                0.18, 0.5
-            ))
-            v.row("b", ui.Box { style: st, w: .Hug, pad: ui.Insets.xy(8.0, 4.0) }) { mut v =>
-                label(mut v, "t", text, SMALL, SANS, pal.ink)
-                v.decorative()
-            }
-        }
-    }
+    tooltip(mut v, pal, text, from + width * (limit.passed ?? 0.0), 0.0, from + width)
 }
 
 /// A limit's bar, which fills once its row is `there`, see `arrive.blood`. `shows_time` shows time instead of

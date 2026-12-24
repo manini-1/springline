@@ -2,6 +2,10 @@
 // command as its tag, and a tick while the app says that it holds.
 #import "shared.h"
 
+@interface HeadroomMenus ()
+@property NSMenuItem *modesEnd; // the line after the two ways to show the limits
+@end
+
 @implementation HeadroomMenus
 + (HeadroomMenus *)shared {
     static HeadroomMenus *one;
@@ -65,6 +69,9 @@
 
 - (BOOL)validateMenuItem:(NSMenuItem *)i {
     if (i.action == @selector(choose:)) {
+        // A look that shows its limits in one way only has no use for these two and the line after them.
+        if (i.tag == HeadroomModeUsed || i.tag == HeadroomModeLast) i.hidden = HeadroomIs(@"mode", @"");
+        if (i.tag == HeadroomModeLast) self.modesEnd.hidden = i.hidden;
         i.state = HeadroomHolds(i.tag) ? NSControlStateValueOn : NSControlStateValueOff;
         return !HeadroomYes(@"first");
     }
@@ -107,7 +114,8 @@ static void put(NSMenu *menu, NSArray<NSMenuItem *> *items) {
     [items addObject:[self page:@"Sources" key:@"3" does:HeadroomGoSources]];
     [items addObject:NSMenuItem.separatorItem];
     [items addObjectsFromArray:self.modes];
-    [items addObject:NSMenuItem.separatorItem];
+    self.modesEnd = NSMenuItem.separatorItem;
+    [items addObject:self.modesEnd];
     [items addObjectsFromArray:self.views];
     NSMenuItem *group = [[NSMenuItem alloc] initWithTitle:@"Group Tokens" action:nil keyEquivalent:@""];
     group.submenu = self.groups;
@@ -127,8 +135,10 @@ static void put(NSMenu *menu, NSArray<NSMenuItem *> *items) {
     if (HeadroomIs(@"screen", @"limits")) {
         [m addItem:[self item:@"Refresh Limits" action:@selector(refresh:) key:@""]];
         [m addItem:NSMenuItem.separatorItem];
-        for (NSMenuItem *i in self.modes) [m addItem:i];
-        [m addItem:NSMenuItem.separatorItem];
+        if (!HeadroomIs(@"mode", @"")) {
+            for (NSMenuItem *i in self.modes) [m addItem:i];
+            [m addItem:NSMenuItem.separatorItem];
+        }
         [m addItem:[self choice:@"Copy Limits" does:HeadroomCopy]];
     } else if (HeadroomIs(@"screen", @"tokens")) {
         for (NSMenuItem *i in self.groups.itemArray.copy) { [i.menu removeItem:i]; [m addItem:i]; }

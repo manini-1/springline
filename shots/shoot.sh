@@ -38,14 +38,35 @@ first-dark {"first":true,"dark":true}
 sources-dark {"dark":true,"screen":"sources","expand":"go"}
 last-dark {"dark":true,"last":true,"out":true}
 narrow-sources {"screen":"sources","expand":"claude"} 800 740
-pop {"pop":true} 340 320
-pop-dark {"pop":true,"dark":true} 340 320
-pop-down {"pop":true,"down":true} 340 320
-pop-long {"pop":true,"long":true} 340 320
+pop {"pop":true}
+pop-dark {"pop":true,"dark":true}
+pop-down {"pop":true,"down":true}
+pop-long {"pop":true,"long":true}
 long {"long":true}'
 # The unusual days, in the window and in the panel.
 for day in old unused used_up missing one none; do
-  all+=$'\n'"day-$day {\"case\":\"$day\"}"$'\n'"pop-$day {\"case\":\"$day\",\"pop\":true} 340 320"
+  all+=$'\n'"day-$day {\"case\":\"$day\"}"$'\n'"pop-$day {\"case\":\"$day\",\"pop\":true}"
+done
+# The other looks: their usual and unusual days, an opened limit, and little room.
+for look in air; do
+  while read -r name pose w h; do
+    all+=$'\n'"$look$name {\"look\":\"$look\",$pose} ${w:-} ${h:-}"
+    [ -z "${w:-}" ] && all+=$'\n'"$look-pop$name {\"look\":\"$look\",\"pop\":true,$pose}"
+  done <<< '-today "days":7
+-dark "dark":true
+-contrast "contrast":true
+-down "down":true
+-long "long":true
+-old "case":"old"
+-unused "case":"unused"
+-used_up "case":"used_up","dark":true
+-missing "case":"missing"
+-one "case":"one"
+-none "case":"none"
+-open "open":"codex..five_hour" 1060 740
+-open-dark "open":"agy.3p.weekly","dark":true 1060 740
+-narrow "open":"claude..weekly" 800 560
+-wide "days":7 1600 900'
 done
 while read -r name pose w h; do
   [ $# -gt 0 ] && [[ " $* " != *" $name "* ]] && continue

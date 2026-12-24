@@ -105,7 +105,7 @@ priv fn State.app_of(s: State, agent: headroom.Agent) -> str {
     match s.apps.lookup(agent) { .Some(app) => app.clone(), .None => "" }
 }
 
-priv fn State.colour_of(s: State, agent: headroom.Agent) -> Vec<f32> {
+pub fn State.colour_of(s: State, agent: headroom.Agent) -> Vec<f32> {
     let tint = s.palette().agent_tint(agent)
     [tint.r, tint.g, tint.b]
 }

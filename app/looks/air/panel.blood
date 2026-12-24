@@ -1,0 +1,134 @@
+/// Air's panel: a small sky with each plan's limit to worry about first.
+namespace headroom.app
+
+priv const AIR_COLUMN: f32 = 113.0
+priv const AIR_TILE: f32 = 42.0
+/// The horizon, and the middle of an icon that has everything left.
+priv const AIR_GROUND: f32 = 292.0
+priv const AIR_FULL: f32 = 112.0
+/// Under the horizon: three short lines and the row of buttons.
+priv const AIR_UNDER: f32 = 116.0
+
+/// The panel's columns: how many, where the first one begins and how wide each is.
+@derive(Copy) pub struct AirColumns { n: u64, left: f32, w: f32, whole: f32 }
+
+priv fn air_columns(view: Overview) -> AirColumns {
+    let n = view.plans.filter({ p => p.first.is_some() }).len()
+    let whole = std.num.max(n.to_f32() * AIR_COLUMN + 8.0, 344.0)
+    let w = std.num.min((whole - 8.0) / std.num.max(n, 1).to_f32(), AIR_COLUMN)
+    AirColumns { n, left: (whole - w * n.to_f32()) / 2.0, w, whole }
+}
+
+priv fn air_ground(view: Overview) -> f32 { if air_columns(view).n == 0 { 100.0 } else { AIR_GROUND } }
+
+priv fn air_panel_size(view: Overview) -> ui.app.Size {
+    let columns = air_columns(view)
+    ui.app.Size { w: columns.whole, h: if columns.n == 0 { 152.0 } else { AIR_GROUND + AIR_UNDER } }
+}
+
+priv fn air_place(columns: AirColumns) -> Place {
+    Place { x: columns.w / 2.0, ground: AIR_GROUND, full: AIR_FULL, tile: AIR_TILE, pt: 16.0 }
+}
+
+priv fn air_panel_icon(view: Overview, agent: headroom.Agent) -> Option<ui.Rect> {
+    let columns = air_columns(view)
+    let p = air_place(columns)
+    let x = columns.left
+    for plan in view.plans {
+        let limit = plan.limits[plan.first ?? continue]
+        if plan.id == agent {
+            let half = AIR_TILE / 2.0
+            return .Some(ui.Rect.new(x + p.x - half, p.y(limit.height()) - half, AIR_TILE, AIR_TILE))
+        }
+        x += columns.w
+    }
+    .None
+}
+
+priv fn head_lines(mut v: ui.View<Msg>, words: str, w: f32) -> f32 {
+    paragraph_height(mut v, words, 15.0, SEMIBOLD, w - 36.0) / line_height(15.0)
+}
+
+/// The sky and the ground, all over the panel.
+priv fn air_panel_back(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview) {
+    let sky = s.sky(pal)
+    let st = v.style(ui.Style { bg: .Some(sky.ground) })
+    v.col("back", ui.Box { style: st, w: .Fill, h: .Fill }) { mut v => draw_sky(mut v, sky, air_ground(view), 0.0) }
+    v.decorative()
+}
+
+priv fn air_panel(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview) {
+    let sky = s.sky(pal)
+    let columns = air_columns(view)
+    let size = air_panel_size(view)
+    v.col("head", ui.Box {
+        w: .Fixed(size.w), gap: 3.0, pad: ui.Insets { left: 18.0, top: 15.0, right: 18.0, bottom: 0.0 }
+    }) { mut v =>
+        // Two lines are enough up here: a long sentence, or a short one and a friendly word.
+        let words = view.glance.clone()
+        if head_lines(mut v, words, size.w) > (if view.cheer == "" { 2.1 } else { 1.1 }) {
+            words = view.glance_brief.clone()
+        }
+        paragraph(mut v, "h", words, 15.0, SEMIBOLD, sky.ink)
+        if view.cheer != "" && head_lines(mut v, words, size.w) < 1.1 {
+            paragraph(mut v, "u", view.cheer, 12.0, SANS, sky.mute)
+        }
+    }
+    let order: u64 = 0
+    let tip = ""
+    let over: f32 = 0.0
+    for plan in view.plans {
+        let limit = plan.limits[plan.first ?? continue]
+        let left = columns.left + columns.w * order.to_f32()
+        v.row("at-${plan.id.id()}", ui.Box {
+            pad: ui.Insets { left, top: 0.0, right: 0.0, bottom: 0.0 }
+        }) { mut v =>
+            let told = ""
+            air_column(mut v, s, pal, sky, view, plan, limit, columns, order, mut told)
+            if told != "" { tip = told; over = left + columns.w / 2.0 }
+        }
+        order += 1
+    }
+    let pad = ui.Insets { left: 0.0, top: AIR_GROUND - 24.0, right: 0.0, bottom: 0.0 }
+    v.col("tip", ui.Box { pad }) { mut v =>
+        tooltip(mut v, pal, tip, over, 8.0, size.w - 8.0)
+    }
+}
+
+/// One plan: its icon in the sky and three lines on the ground.
+priv fn air_column(
+    mut v: ui.View<Msg>, s: State, pal: Palette, sky: Sky, view: Overview, plan: PlanView, limit: LimitView
+    columns: AirColumns, order: u64, mut tip: str
+) {
+    let (w, h) = (columns.w, AIR_GROUND + 66.0)
+    let st = v.style(pal.ringed(ui.Style { radius: 10.0 }))
+    v.stack("one", ui.Box { style: st, w: .Fixed(w), h: .Fixed(h) }) { mut v =>
+        v.on_click(.ShowLimit { id: limit.id.clone() })
+        if is_rested(mut v, s) { tip = limit.pace.clone() }
+        let near = v.hover_within(v.scope_id())
+        spoken(mut v, limit.aloud_left, w, h)
+        let how = Hanging {
+            there: arrival(mut v, s.panel_waits, order), near, side: if order % 2 == 0 { 1.0 } else { -1.0 }
+            bare: s.is_flying(view, plan.id)
+        }
+        hang(mut v, s, pal, sky, plan.id, limit, air_place(columns), how, w, h)
+        let is_hot = limit.state is .Low | .Out
+        centred(mut v, "n", plan.name, 16.0, w, 12.0, SEMIBOLD, pal.ink)
+        centred(mut v, "k", limit.brief, 33.0, w, SMALL, SANS, pal.mute)
+        centred(
+            mut v, "w", limit.when_day, 48.0, w, SMALL, if is_hot { MEDIUM } else { SANS }
+            if is_hot { pal.warn } else { pal.mute }
+        )
+        v.decorative()
+    }
+}
+
+/// A line in the middle of a column, `y` under the horizon.
+priv fn centred(mut v: ui.View<Msg>, key: str, s: str, y: f32, w: f32, size: f32, face: u8, ink: ui.Color) {
+    let fits = fit_text(mut v, s, size, face, w - 4.0)
+    let at = ui.Rect.new(0.0, AIR_GROUND + y, w, size * 1.3)
+    v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(at.y + at.h) }) { mut v =>
+        let _ = v.paint_text(fits, ui.PaintText { at, color: ink, font: ui.Font.aligned(size, face, .Center) })
+    }
+    v.decorative()
+}

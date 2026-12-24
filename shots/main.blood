@@ -1,6 +1,6 @@
 /// Draws the window off screen into PNG files, for comparing with the design.
 ///
-///     headroom-shots STATE.json OUT.png WIDTH HEIGHT
+///     headroom-shots STATE.json OUT.png WIDTH HEIGHT          the panel has a size of its own
 ///     headroom-shots STATE.json OUT.png WIDTH HEIGHT PRESS
 ///
 /// With PRESS, a limit's id or a source's, it presses that row and draws every third frame of what
@@ -30,6 +30,7 @@ struct Pose {
     pop: bool = false
     toast: str = ""
     contrast: bool = false
+    look: str = "classic"
 }
 
 priv fn pose(p: Pose) -> headroom.app.State {
@@ -37,7 +38,7 @@ priv fn pose(p: Pose) -> headroom.app.State {
     let s = headroom.app.State {
         at: p.at, zone: headroom.Zone.fixed(p.offset)
         system: headroom.app.System { dark: p.dark, contrast: p.contrast }
-        settings: p.settings.clone(), sources: p.sources.clone(), now: p.now.clone()
+        settings: headroom.Settings { look: p.look.clone(), ..p.settings.clone() }, sources: p.sources.clone(), now: p.now.clone()
         shows_time: p.last, range
         open: match p.open { "auto" => .Tightest, "" => .Nothing, _ => .Limit { id: p.open.clone() } }
         by: p.by, cache: p.cache, table: p.table
@@ -72,6 +73,12 @@ priv fn fonts(mut w: ui.Window) needs { ui.WindowHost } {
 
 fn shoot(p: Pose, out: str, width: f32, height: f32) -> bool needs { ui.WindowHost } {
     let s = pose(p)
+    let (width, height) = if p.pop {
+        let size = headroom.app.panel_size(s, s.overview())
+        (size.w, size.h)
+    } else {
+        (width, height)
+    }
     let win = ui.Window.open(
         width, height, "Headroom", if s.system.dark { .Dark } else { .Light }, .Headless {}
     )
@@ -113,7 +120,7 @@ fn film(p: Pose, out: str, width: f32, height: f32, press: str) -> bool needs { 
     headroom.shots.fonts(mut win)
     let scene = ui.Scene.open<headroom.app.Msg>(1024, width, height)
     let page = if p.screen == "sources" { "sources" } else { "limits" }
-    let whole = ui.key("root").child("win").child("page").child(page).child("view")
+    let whole = ui.key("root").child("win").child("page").child(page).child("all").child("view")
     let now: u64 = 1
     for frame in 0..60u64 {
         if frame == 4 {

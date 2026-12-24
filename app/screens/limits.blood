@@ -1,14 +1,14 @@
-/// The Limits page: what is wrong, if anything is, and then the limits in the look that someone chose.
+/// The Limits page is drawn by the look that someone chose, see `app/looks.blood`. This is what every look has
+/// to show somewhere on it.
 namespace headroom.app
 
-priv fn draw_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
+/// What is wrong, if anything is: the server doesn't run, or Headroom's own data has a problem.
+priv fn limits_notices(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview) {
     server_banner(mut v, s, pal)
-    let view = s.overview()
     if view.notice != "" {
         let box = card(mut v, pal, "notice", ui.Insets.xy(12.0, 10.0))
         paragraph(mut v, "t", view.notice, BODY, SANS, pal.ink)
         v.end(move box)
         v.spacer("ns", .Fill, .Fixed(16.0))
     }
-    limits_page(mut v, s, pal, room, view)
 }

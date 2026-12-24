@@ -1,0 +1,244 @@
+/// Air's Limits page: a sky with one icon for each plan, and under it, on the ground, every limit in words.
+/// An icon shows the limit that is opened, or the one to worry about first. An opened limit also shows its way
+/// through the sky, see `flight.blood`.
+namespace headroom.app
+
+/// The marks for full and half keep to themselves at the left.
+priv const SCALE_W: f32 = 36.0
+/// On the ground: the times of an opened limit, or the rounds of string that lie there.
+priv const STRIP: f32 = 26.0
+
+/// Where the horizon is, from the top of the page's content.
+priv fn air_horizon(room: Room) -> f32 { std.num.clamp(room.h * 0.58 - TOP_BAR, 300.0, 480.0) }
+
+/// The sky behind the page, from the window's upper edge on.
+priv fn air_backdrop(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
+    draw_sky(mut v, s.sky(pal), TOP_BAR + 12.0 + air_horizon(room), TOP_BAR - 8.0)
+}
+
+/// Where the plans float and stand: `n` columns of `w`, from `left` on.
+@derive(Copy) pub struct Field { left: f32, w: f32, whole: f32, ground: f32, full: f32, tile: f32, pt: f32 }
+
+pub fn Field.make(room: Room, head: f32, n: u64) -> Field {
+    let n = std.num.max(n, 1).to_f32()
+    let w = std.num.min((room.w - SCALE_W) / n, 240.0)
+    let tile = std.num.clamp(w * 0.36, 48.0, 66.0)
+    let pt = std.num.clamp(tile * 0.34, 17.0, 22.0)
+    Field {
+        left: SCALE_W + (room.w - SCALE_W - w * n) / 2.0, w, whole: room.w, ground: air_horizon(room)
+        full: head + 14.0 + pt * 1.4 + tile / 2.0, tile, pt
+    }
+}
+
+pub fn Field.place(f: Field, x: f32) -> Place {
+    Place { x, ground: f.ground, full: f.full, tile: f.tile, pt: f.pt }
+}
+
+/// The middle of a plan's column.
+pub fn Field.middle(f: Field, i: u64) -> f32 { f.left + f.w * (i.to_f32() + 0.5) }
+
+/// The limit of a plan that its icon shows.
+pub fn State.shown_limit(s: State, plan: PlanView) -> Option<u64> {
+    if s.opened() is .Some(id) {
+        for i in 0..plan.limits.len() { if plan.limits[i].id == id { return .Some(i) } }
+    }
+    plan.first
+}
+
+priv fn air_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, view: Overview) {
+    let sky = s.sky(pal)
+    let head = paragraph_height(mut v, view.head, 26.0, SERIF, room.w - 24.0) + 4.0
+        + paragraph_height(mut v, view.under, BODY, SANS, room.w - 24.0)
+    let f = Field.make(room, head, view.plans.len())
+    let opened = air_opened(s, view)
+    v.stack("scene", ui.Box { w: .Fixed(room.w), h: .Fixed(f.ground + STRIP) }) { mut v =>
+        if !view.plans.is_empty() { sky_scale(mut v, sky, f) }
+        v.col("head", ui.Box { gap: 4.0, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+            paragraph(mut v, "title", view.head, 26.0, SERIF, sky.ink)
+            paragraph(mut v, "sub", view.under, BODY, SANS, sky.mute)
+        }
+        // Without an answer there are no plans either.
+        let .Some(now) = s.now else { return }
+        if opened is .Some((p, i)) { draw_flight(mut v, s, pal, sky, f, view.plans[p], i, now.plans[p].limits[i]) }
+        for p in 0..view.plans.len() { plan_in_sky(mut v, s, pal, sky, f, view.plans[p], now.plans[p], p, opened) }
+    }
+    limits_notices(mut v, s, pal, view)
+    air_words(mut v, pal, view, opened)
+    v.row("plans", ui.Box { pad: ui.Insets { left: f.left, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        for plan in view.plans {
+            v.col(plan.id.id(), ui.Box { w: .Fixed(f.w), pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
+                plan_on_ground(mut v, s, pal, plan, f.w - 8.0)
+            }
+        }
+    }
+}
+
+/// The plan and the place in it of the limit that someone opened.
+priv fn air_opened(s: State, view: Overview) -> Option<(u64, u64)> {
+    let id = s.opened() ?? return .None
+    for p in 0..view.plans.len() {
+        for i in 0..view.plans[p].limits.len() { if view.plans[p].limits[i].id == id { return .Some((p, i)) } }
+    }
+    .None
+}
+
+/// Whether the icon of a plan has marks beside it.
+priv fn shows_marks(plan: PlanView) -> bool {
+    let first = plan.first ?? return false
+    plan.limits[first].even().is_some()
+}
+
+/// The one line between the sky and the plans: what the marks mean, or the story of the opened limit.
+priv fn air_words(mut v: ui.View<Msg>, pal: Palette, view: Overview, opened: Option<(u64, u64)>) {
+    v.row("say", ui.Box { h: .Fixed(18.0), gap: 6.0, align: .Center, justify: .Center }) { mut v =>
+        if opened is .Some((p, i)) {
+            label(mut v, "story", view.plans[p].limits[i].story_left, BODY, SANS, pal.mute)
+        } else if view.plans.any({ p => shows_marks(p) }) {
+            for side in ["l", "r"] {
+                let mark = v.style(ui.Style { bg: .Some(pal.mute), radius: 1.0 })
+                v.rect(side, ui.Box { style: mark, w: .Fixed(9.0), h: .Fixed(1.5) })
+            }
+            label(mut v, "key", "Where an even pace would be now", SMALL, SANS, pal.mute)
+        }
+    }
+    v.spacer("say-s", .Fill, .Fixed(14.0))
+}
+
+/// How an icon walks from its column to its place in time, and back.
+priv const WALK: ui.motion.Token = ui.motion.Token {
+    enter: ui.motion.Spring { duration: 0.5, bounce: 0.08 }, exit: ui.motion.Spring { duration: 0.5, bounce: 0.08 }
+}
+
+/// One plan's icon. While a limit is opened only that one is there, at the present on its way.
+priv fn plan_in_sky(
+    mut v: ui.View<Msg>, s: State, pal: Palette, sky: Sky, f: Field, plan: PlanView, told: headroom.NowPlan, p: u64
+    opened: Option<(u64, u64)>
+) {
+    let is_open = match opened { .Some((own, _)) => own == p, .None => false }
+    let h = f.ground + STRIP
+    let seen = v.style(ui.Style {
+        opacity: if opened.is_some() && !is_open { 0.0 } else { 1.0 }, animate: true
+        blocks_input: opened.is_none() || is_open
+    })
+    v.stack(plan.id.id(), ui.Box { style: seen, w: .Fixed(f.whole), h: .Fixed(h) }) { mut v =>
+        let .Some(i) = s.shown_limit(plan) else {
+            // Nothing to hang up: the icon waits on the ground.
+            let pad = ui.Insets {
+                left: f.middle(p) - f.tile / 2.0, top: f.ground - f.tile, right: 0.0, bottom: 0.0
+            }
+            v.row("i", ui.Box { pad }) { mut v => agent_icon(mut v, s, pal, plan.id, f.tile) }
+            v.decorative()
+            return
+        }
+        let limit = plan.limits[i]
+        let now: Option<f32> = if is_open { flight_now(s, f, told.limits[i]) } else { .None }
+        let x = v.spring("x", now ?? f.middle(p), WALK)
+        // At the right edge there is no room for the figure beside the icon.
+        let fits = now is .Some(x) && x + f.tile / 2.0 + 110.0 < f.whole
+        let beside = v.spring("beside", if fits { 1.0 } else { 0.0 }, WALK)
+        let near = air_target(mut v, pal, limit, x - f.w / 2.0, f.w, h)
+        let how = Hanging {
+            there: arrival(mut v, s.page_waits, p), near, side: if p % 2 == 0 { 1.0 } else { -1.0 }
+            marks: now.is_none(), beside
+        }
+        hang(mut v, s, pal, sky, plan.id, limit, f.place(x), how, f.whole, h)
+    }
+}
+
+/// What the pointer and the keyboard find of an icon: its column. Says whether the pointer is there.
+priv fn air_target(mut v: ui.View<Msg>, pal: Palette, limit: LimitView, x: f32, w: f32, h: f32) -> bool {
+    let near = false
+    let pad = ui.Insets { left: std.num.max(x, 0.0), top: 0.0, right: 0.0, bottom: 0.0 }
+    v.row("target", ui.Box { pad }) { mut v =>
+        let st = v.style(pal.ringed(ui.Style { radius: 12.0 }))
+        v.stack("t", ui.Box { style: st, w: .Fixed(w), h: .Fixed(h) }) { mut v =>
+            v.on_click(.Open { id: limit.id.clone() })
+            near = v.hover_within(v.scope_id())
+            spoken(mut v, limit.aloud_left, w, 16.0)
+        }
+    }
+    near
+}
+
+/// The lines for a full and a half full limit, all across the sky.
+priv fn sky_scale(mut v: ui.View<Msg>, sky: Sky, f: Field) {
+    let p = f.place(0.0)
+    for (key, word, left) in [("full", "Full", 1.0f32), ("half", "Half", 0.5)] {
+        let at = ui.Rect.new(0.0, p.y(left) - 7.0, SCALE_W, 14.0)
+        v.stack(key, ui.Box { w: .Fixed(at.w), h: .Fixed(at.y + at.h) }) { mut v =>
+            let font = ui.Font.aligned(SMALL, SANS, .Left)
+            let _ = v.paint_text(word, ui.PaintText { at, color: sky.mute, font })
+        }
+        v.decorative()
+    }
+    v.canvas_static("scale", ui.Size { w: f.whole, h: f.ground }) { mut c =>
+        let st = ui.canvas.StrokeStyle {
+            width: 1.0, ink: sky.line.scale_alpha(0.6), dash_period: 7.0, dash_duty: 0.3, caps: ui.CAP_DASH
+        }
+        for left in [1.0f32, 0.5] {
+            c.line(ui.canvas.Pt.new(SCALE_W, p.y(left)), ui.canvas.Pt.new(f.whole, p.y(left)), st)
+        }
+    }
+    v.decorative()
+}
+
+/// A plan's name and its limits.
+priv fn plan_on_ground(mut v: ui.View<Msg>, s: State, pal: Palette, plan: PlanView, w: f32) {
+    v.col("name", ui.Box { pad: ui.Insets { left: 8.0, top: 0.0, right: 8.0, bottom: 4.0 }, gap: 1.0 }) { mut v =>
+        label(mut v, "n", fit_text(mut v, plan.name, 15.0, SEMIBOLD, w - 16.0), 15.0, SEMIBOLD, pal.ink)
+        // Also when it is empty, so that the rows of all plans line up.
+        v.col("p", ui.Box { h: .Fixed(14.0) }) { mut v =>
+            label(mut v, "t", fit_text(mut v, plan.plan, SMALL, SANS, w - 16.0), SMALL, SANS, pal.mute)
+        }
+    }
+    for i in 0..plan.limits.len() {
+        let limit = plan.limits[i]
+        v.col_at("limit", i, ui.Box {}) { mut v =>
+            if limit.part != "" {
+                v.col("part", ui.Box { pad: ui.Insets { left: 8.0, top: 6.0, right: 8.0, bottom: 0.0 } }) { mut v =>
+                    paragraph(mut v, "t", limit.part, SMALL, SEMIBOLD, pal.mute)
+                }
+            }
+            air_row(mut v, s, pal, limit, w)
+        }
+    }
+    v.col("foot", ui.Box { pad: ui.Insets.xy(8.0, 6.0), gap: 3.0 }) { mut v =>
+        let why = if plan.limits.is_empty() { plan.why_none } else { plan.error }
+        let ink = if plan.error == "" { pal.mute } else { pal.warn }
+        if why != "" { paragraph(mut v, "why", why, SMALL, SANS, ink) }
+        if plan.read != "" {
+            paragraph(mut v, "read", plan.read, SMALL, SANS, if plan.is_old { pal.warn } else { pal.mute })
+        }
+    }
+}
+
+/// A limit in words. A click shows its way through the sky, and another one brings the others back.
+priv fn air_row(mut v: ui.View<Msg>, s: State, pal: Palette, limit: LimitView, w: f32) {
+    let open = s.opened() == .Some(limit.id.clone())
+    let st = v.style(pal.ringed(ui.Style {
+        bg: .Some(if open { pal.touch } else { ui.Color.clear() }), pressed_bg: .Some(pal.touch), radius: 8.0
+        squircle: true
+    }))
+    v.stack("row", ui.Box { style: st, w: .Fixed(w) }) { mut v =>
+        v.on_click(.Open { id: limit.id.clone() })
+        v.describe(if open { ui.EXPANDED } else { 0 }, "")
+        spoken(mut v, limit.aloud_left, w, 16.0)
+        v.col("t", ui.Box { pad: ui.Insets.xy(8.0, 5.0), gap: 1.0 }) { mut v =>
+            v.row("a", ui.Box { align: .Baseline }) { mut v =>
+                let known = !(limit.state is .Unknown)
+                label(mut v, "k", limit.kind, BODY, SANS, pal.ink)
+                v.space()
+                label(
+                    mut v, "p", limit.left_text, BODY, if known { SEMIBOLD } else { SANS }
+                    if known { pal.ink } else { pal.mute }
+                )
+            }
+            let hot = limit.state is .Low | .Out
+            let face = if hot { MEDIUM } else { SANS }
+            let fits = v.measure_text(limit.when_brief, ui.Font.sized(SMALL, face)) <= w - 16.0
+            let when = if fits { limit.when_brief } else { limit.when_day }
+            label(mut v, "w", when, SMALL, face, if hot { pal.warn } else { pal.mute })
+        }
+        v.decorative()
+    }
+}

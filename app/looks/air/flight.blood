@@ -1,0 +1,127 @@
+/// An opened limit's way through Air's sky: from full at its start, through now, to where today's pace leads.
+/// The way sinks as the limit is used, and touches the ground when nothing is left.
+namespace headroom.app
+
+/// The window of a limit, laid out from left to right under the sky.
+@derive(Copy) pub struct Course { start: i64, end: i64, left: f32, far: f32, p: Place }
+
+pub fn Course.make(f: Field, told: headroom.NowLimit) -> Option<Course> {
+    let (start, end) = window_of(told) ?? return .None
+    .Some(Course { start, end, left: SCALE_W + f.tile * 0.3, far: f.whole - 12.0, p: f.place(0.0) })
+}
+
+pub fn Course.x(c: Course, at: i64) -> f32 {
+    let part = ((at - c.start).to_f64() / (c.end - c.start).to_f64()).to_f32()
+    c.left + std.num.clamp(part, 0.0, 1.0) * (c.far - c.left)
+}
+
+/// The way runs through the middle of the icon, which stands on the ground when nothing is left. So the way
+/// itself bends down over its last part, to touch the ground there.
+pub fn Course.pt(c: Course, at: i64, used: f64) -> ui.canvas.Pt {
+    let gone = (std.num.clamp(used, 0.0, 100.0) / 100.0).to_f32()
+    ui.canvas.Pt.new(c.x(at), c.p.y(1.0 - gone) + c.p.tile / 2.0 * gone * gone * gone)
+}
+
+/// A line of dashes at one pace, from one moment to another.
+priv fn draw_ahead(
+    mut c: ui.canvas.Ctx, course: Course, from: (i64, f64), to: (i64, f64), st: ui.canvas.StrokeStyle
+) {
+    // Every piece begins its dashes anew, so a piece is one dash and one gap.
+    let (a, b) = (course.pt(from.0, from.1), course.pt(to.0, to.1))
+    let n = std.num.max(((b.x - a.x) / st.dash_period).to_u64(), 1)
+    for i in 0..n {
+        let part = i.to_f64() / n.to_f64()
+        let end = part + st.dash_duty.to_f64() / n.to_f64()
+        c.line(on_way(course, from, to, part), on_way(course, from, to, end), ui.canvas.StrokeStyle {
+            width: st.width, ink: st.ink, caps: ui.CAP_ROUND
+        })
+    }
+}
+
+priv fn on_way(course: Course, from: (i64, f64), to: (i64, f64), part: f64) -> ui.canvas.Pt {
+    let at = from.0 + ((to.0 - from.0).to_f64() * part).to_i64()
+    course.pt(at, from.1 + (to.1 - from.1) * part)
+}
+
+/// Where the present is on a limit's way. Without a known window there is no way to show. The icon walks there
+/// on a spring, so it goes on in steps: with every tick of the clock it would never come to rest.
+priv fn flight_now(s: State, f: Field, told: headroom.NowLimit) -> Option<f32> {
+    let c = Course.make(f, told) ?? return .None
+    let x = std.f32.round(c.x(s.at) / 6.0) * 6.0
+    .Some(std.num.clamp(x, c.left + f.tile / 2.0, c.far - f.tile / 2.0))
+}
+
+priv fn draw_flight(
+    mut v: ui.View<Msg>, s: State, pal: Palette, sky: Sky, f: Field, plan: PlanView, i: u64
+    told: headroom.NowLimit
+) {
+    let course = Course.make(f, told) ?? return
+    let limit = plan.limits[i]
+    let ink = if limit.state is .Unknown { sky.mute } else { string_ink(pal, sky, plan.id) }
+    let now = std.num.min(s.at, course.end)
+    let fades = v.style(ui.Style { fade_enter: true, fade_exit: true, blocks_input: false })
+    v.stack("way-${limit.id}", ui.Box { style: fades, w: .Fixed(f.whole), h: .Fixed(f.ground + STRIP) }) { mut v =>
+        v.canvas_static("c", ui.Size { w: f.whole, h: f.ground + STRIP }) { mut c =>
+            let even = ui.canvas.StrokeStyle {
+                width: 1.5, ink: sky.line.scale_alpha(0.8), dash_period: 5.0, dash_duty: 0.3
+            }
+            draw_ahead(mut c, course, (course.start, 0.0), (course.end, 100.0), even)
+            let st = ui.canvas.StrokeStyle { width: 2.5, ink, caps: ui.CAP_ROUND }
+            let line = used_so_far(told, course.start, now)
+            for k in 1..line.len() {
+                c.line(course.pt(line[k - 1].0, line[k - 1].1), course.pt(line[k].0, line[k].1), st)
+            }
+            if pace_end(told) is .Some((at, used)) {
+                let ahead = ui.canvas.StrokeStyle { dash_period: 8.0, dash_duty: 0.45, ..st }
+                draw_ahead(mut c, course, (now, told.used), (at, used), ahead)
+            }
+        }
+        flight_words(mut v, s, pal, sky, course, f, told, now)
+    }
+    v.decorative()
+}
+
+/// The times under the horizon, and the name of the even line in the sky.
+priv fn flight_words(
+    mut v: ui.View<Msg>, s: State, pal: Palette, sky: Sky, c: Course, f: Field, told: headroom.NowLimit, now: i64
+) {
+    let taken: Vec<(f32, f32)> = []
+    let reset = "Resets ${headroom.when_text(s.zone, c.end, s.at)}"
+    ground_word(mut v, "end", reset, c.far, 1.0, f, pal.mute, mut taken)
+    if told.dry_at is .Some(at) && told.state is .Low | .Fine {
+        ground_word(mut v, "dry", headroom.when_text(s.zone, at, s.at), c.x(at), 0.5, f, pal.warn, mut taken)
+    }
+    ground_word(mut v, "now", "Now", c.x(now), 0.5, f, pal.ink, mut taken)
+    ground_word(mut v, "start", headroom.when_text(s.zone, c.start, s.at), c.left, 0.0, f, pal.mute, mut taken)
+    // Near the line's end, and on the side of it where the way itself isn't.
+    // It gives way to an icon that is there.
+    let gone = (now - c.start).to_f64() / (c.end - c.start).to_f64()
+    let part = if gone > 0.6 && gone < 0.95 { 0.4 } else { 0.8 }
+    let spot = on_way(c, (c.start, 0.0), (c.end, 100.0), part)
+    let is_above = told.dry_at.is_some() || told.state is .Out
+    let name_w = v.measure_text("Even pace", ui.Font.sized(SMALL, SANS)) + 2.0
+    let at = if is_above {
+        ui.Rect.new(spot.x + 6.0, spot.y - 15.0, name_w, 14.0)
+    } else {
+        ui.Rect.new(spot.x - name_w - 8.0, spot.y + 1.0, name_w, 14.0)
+    }
+    v.stack("even", ui.Box { w: .Fixed(at.x + at.w), h: .Fixed(at.y + at.h) }) { mut v =>
+        let font = ui.Font.aligned(SMALL, SANS, .Left)
+        let _ = v.paint_text("Even pace", ui.PaintText { at, color: sky.mute, font })
+    }
+}
+
+/// A time on the ground, `align` from 0 for one that begins at `x` to 1 for one that ends there. It gives way
+/// to those that are there already.
+priv fn ground_word(
+    mut v: ui.View<Msg>, key: str, s: str, x: f32, align: f32, f: Field, ink: ui.Color, mut taken: Vec<(f32, f32)>
+) {
+    let w = v.measure_text(s, ui.Font.sized(SMALL, SANS)) + 2.0
+    let left = std.num.clamp(x - w * align, 0.0, f.whole - w)
+    for (from, to) in taken { if left < to + 10.0 && left + w > from - 10.0 { return } }
+    taken.push((left, left + w))
+    let at = ui.Rect.new(left, f.ground + 8.0, w, 14.0)
+    v.stack(key, ui.Box { w: .Fixed(at.x + at.w), h: .Fixed(at.y + at.h) }) { mut v =>
+        let _ = v.paint_text(s, ui.PaintText { at, color: ink, font: ui.Font.aligned(SMALL, SANS, .Left) })
+    }
+}

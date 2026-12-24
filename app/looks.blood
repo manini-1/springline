@@ -3,27 +3,70 @@
 /// `app/overview.blood`, so a look can't get it wrong or say something else.
 ///
 /// To add one, write its folder and name it in `headroom.LOOKS`. The compiler then asks for its line in each
-/// function here, and nothing else changes.
+/// function here. Its small picture for Settings is in `app/mac/look_pictures.m`.
 namespace headroom.app
 
 pub fn State.look(s: State) -> headroom.Look { headroom.Look.named(s.settings.look) }
 
+/// Whether the limit to worry about first is opened from the start, until someone opens another one.
+priv fn opens_first(look: headroom.Look) -> bool {
+    match look { .Classic => true, .Air => false }
+}
+
+/// Whether its bars can show time as well as use, which the toolbar and the menus then offer.
+priv fn has_two_ways(look: headroom.Look) -> bool {
+    match look { .Classic => true, .Air => false }
+}
+
 /// How large the panel is. It has to be known before anything is drawn.
-priv fn panel_size(s: State, view: Overview) -> ui.app.Size {
-    match s.look() { .Classic => classic_panel_size(view) }
+pub fn panel_size(s: State, view: Overview) -> ui.app.Size {
+    match s.look() { .Classic => classic_panel_size(view), .Air => air_panel_size(view) }
+}
+
+/// The colours of a picture of its own behind the panel: from its top, to the horizon that far down, and the
+/// ground under it. Nothing for the system's glass.
+priv fn panel_scene(s: State, pal: Palette, view: Overview) -> Option<(ui.Color, ui.Color, ui.Color, f32)> {
+    match s.look() {
+        .Classic => .None
+        .Air => {
+            let sky = s.sky(pal)
+            .Some((sky.top, sky.low, sky.ground, air_ground(view)))
+        }
+    }
 }
 
 /// Where an agent's icon is in the panel. The menu bar's own flies there when the panel opens.
 priv fn panel_icon(s: State, view: Overview, agent: headroom.Agent) -> Option<ui.Rect> {
-    match s.look() { .Classic => classic_panel_icon(view, agent) }
+    match s.look() { .Classic => classic_panel_icon(view, agent), .Air => air_panel_icon(view, agent) }
+}
+
+/// What lies behind the panel: the system's glass, or a picture of the look's own.
+priv fn panel_back(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview) {
+    match s.look() { .Classic => {}, .Air => air_panel_back(mut v, s, pal, view) }
 }
 
 /// What the panel shows above its row of buttons.
 priv fn panel_body(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview) {
-    match s.look() { .Classic => classic_panel(mut v, s, pal, view) }
+    match s.look() {
+        .Classic => classic_panel(mut v, s, pal, view)
+        .Air => air_panel(mut v, s, pal, view)
+    }
 }
 
 /// The Limits page.
 priv fn limits_page(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, view: Overview) {
-    match s.look() { .Classic => classic_limits(mut v, s, pal, room, view) }
+    match s.look() {
+        .Classic => classic_limits(mut v, s, pal, room, view)
+        .Air => air_limits(mut v, s, pal, room, view)
+    }
+}
+
+/// What lies behind the Limits page. It begins at the window's upper edge and scrolls with the page.
+priv fn limits_back(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
+    match s.look() { .Classic => {}, .Air => air_backdrop(mut v, s, pal, room) }
+}
+
+/// The colour behind the toolbar, into which the page fades when it scrolls.
+priv fn limits_edge(s: State, pal: Palette) -> ui.Color {
+    match s.look() { .Classic => pal.paper, .Air => s.sky(pal).top }
 }

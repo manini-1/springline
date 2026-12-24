@@ -186,6 +186,7 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         .Tray { tray } => { s.settings.tray = tray; s.save() }
         .Appearance { to } => { s.settings.appearance = to; s.save() }
+        .Look { to } => { s.settings.look = to.name(); s.save() }
         .Start => { s.server = .Starting; s.asks.push(.Start) }
         .Restart => { s.server = .Starting; s.asks.push(.Restart) }
         .Hide => s.shown = false

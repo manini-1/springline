@@ -61,7 +61,11 @@ static NSToolbarItemIdentifier const REFRESH = @"headroom.refresh";
     NSToolbarItemIdentifier const space = NSToolbarSpaceItemIdentifier;
     NSArray *left = @[flexible, SIDE, GAP, flexible];
     if (HeadroomYes(@"first")) return left;
-    if (HeadroomIs(@"screen", @"limits")) return [left arrayByAddingObjectsFromArray:@[MODE, space, REFRESH]];
+    if (HeadroomIs(@"screen", @"limits")) {
+        // A look that shows its limits in one way only has none to choose from.
+        NSArray *right = HeadroomIs(@"mode", @"") ? @[REFRESH] : @[MODE, space, REFRESH];
+        return [left arrayByAddingObjectsFromArray:right];
+    }
     if (HeadroomIs(@"screen", @"tokens")) return [left arrayByAddingObjectsFromArray:@[DAYS, space, BY, VIEW]];
     return left;
 }

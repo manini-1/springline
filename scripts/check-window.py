@@ -87,7 +87,12 @@ def motion(is_open):
         check("the menu bar item opens its panel", until(is_open), drive("windows"))
         check("the item's icon is in the panel", drive("icon").strip() == "panel", drive("icon"))
         time.sleep(2.6)
-        seen = sorted(pathlib.Path(d).glob("*.png"))
+        # The app itself writes the pictures, which takes it a while and would count as its work below.
+        count, seen = -1, []
+        while len(seen) != count:
+            count = len(seen)
+            time.sleep(0.5)
+            seen = sorted(pathlib.Path(d).glob("*.png"))
         rest = [p for p in seen if int(p.name[:4]) >= 1700]
         check("it shows its way there", len(seen) > len(rest) + 10, len(seen))
         moves = [b.name for a, b in zip(rest, rest[1:]) if a.read_bytes() != b.read_bytes()]
@@ -233,12 +238,31 @@ def walk(log):
     drive("use When a used-up limit opens again")
     check("and so is a switch", sent('"alert_back":false'), log.read_text()[-400:])
 
+    drive("use Auto")
+    air(log)
+
     drive("menu Refresh Limits")
     busy = drive("item-menu")
     check("Refresh asks once", asked("POST /v1/refresh"), log.read_text()[-400:])
     check("the item's own menu can't refresh meanwhile", "(Refresh Limits)" in busy, busy)
     again = until(lambda: "  Refresh Limits" in drive("item-menu"))
     check("and can again after it", again, drive("item-menu"))
+
+
+def air(log):
+    """The look can be changed at once, and Air's panel and page work like Classic's."""
+    drive("menu Limits", "use Air")
+    saved = until(lambda: '"look":"air"' in log.read_text())
+    check("another look is saved", saved, log.read_text()[-400:])
+    check("and is there at once", until(lambda: "5-hour: 18% left" in drive("tree")), drive("tree"))
+    check("it has no use for Classic's two ways", "Used So Far" not in drive("tree all"), drive("tree all"))
+    limit = re.search(r'AXButton "(Claude, Weekly: 39% left[^"]*)"', drive("tree"))
+    drive(f"press {limit[1]}" if limit else "tree", "wait 1")
+    check("a limit shows its way through the sky", "At this pace" in drive("tree"), drive("tree"))
+    is_open = lambda: '"Headroom limits" visible 1' in drive("windows")
+    motion(is_open)
+    drive("tray")
+    until(lambda: not is_open())
 
 
 def quits_while_starting(env):

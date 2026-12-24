@@ -50,7 +50,9 @@ void headroom_dress(void);
 
 // The menu bar item's panel, see stage.m. It grows out of the item: `at` has its left, bottom, width and
 // height on the screen, then the left, top and side of where the item's icon comes to rest in it, from the
-// panel's own top left corner. Without an icon that side is 0.
+// panel's own top left corner. Without an icon that side is 0. A panel with a picture of its own instead of
+// glass adds the picture's top, horizon and ground, each as linear red, green and blue, and how far down the
+// horizon is.
 void headroom_open_panel(const float *at, uint64_t len);
 // Its first picture is whole. Until then it has no words.
 void headroom_panel_is_drawn(void);

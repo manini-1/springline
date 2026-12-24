@@ -34,6 +34,15 @@ NSRect HeadroomItemIcon(NSImage *_Nonnull *_Nonnull picture);
 // While the icon is in the panel, Headroom's own gauge stands in for it.
 void HeadroomItemIsAway(BOOL away);
 
+// A colour told as linear red, green and blue parts.
+NSColor *HeadroomLinearColour(NSArray<NSNumber *> *rgb);
+
+// look_pictures.m: a look to choose in Settings, with a small picture of it. Its `state` is on for the chosen one.
+@interface HeadroomLookTile : NSButton
+- (instancetype)initWithName:(NSString *)name;
+@property (readonly) NSString *name;
+@end
+
 // stage.m: gives the panel its glass and its way in and out.
 void HeadroomTakePanel(NSWindow *panel);
 

@@ -4,21 +4,23 @@ namespace headroom.app
 pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
     let pal = s.palette().for_panel()
     let view = s.overview()
-    // The system's material lies behind this window, see `app/mac/window.m`.
+    // The system's material lies behind this window, see `app/mac/stage.m`.
     let st = v.style(ui.Style { vibrancy: true })
-    v.col("pop", ui.Box { style: st, w: .Fill, h: .Fill, pad: ui.Insets.all(14.0) }) { mut v =>
+    v.stack("pop", ui.Box { style: st, w: .Fill, h: .Fill }) { mut v =>
+        panel_back(mut v, s, pal, view)
         panel_body(mut v, s, pal, view)
-        v.space()
-        v.row("do", ui.Box { gap: 4.0, align: .Center }) { mut v =>
-            button(mut v, pal, "open", "Open Headroom", false, .Show, true)
-            v.space()
-            if s.is_up() && !view.plans.is_empty() {
-                tool_button(
-                    mut v, pal, "again", "arrow.clockwise",
-                    if view.is_asking { "Asking every source" } else { "Refresh limits" }, .Refresh
-                )
+        v.col("low", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(14.0), justify: .End }) { mut v =>
+            v.row("do", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+                button(mut v, pal, "open", "Open Headroom", false, .Show, true)
+                v.space()
+                if s.is_up() && !view.plans.is_empty() {
+                    tool_button(
+                        mut v, pal, "again", "arrow.clockwise",
+                        if view.is_asking { "Asking every source" } else { "Refresh limits" }, .Refresh
+                    )
+                }
+                tool_button(mut v, pal, "set", "gearshape", "Settings", .Settings)
             }
-            tool_button(mut v, pal, "set", "gearshape", "Settings", .Settings)
         }
     }
     v.key(ui.KeyIn.Escape, ui.Mods {}, .PanelClosed)

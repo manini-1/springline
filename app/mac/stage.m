@@ -36,10 +36,44 @@ static double way(double x, double from, double to) { return MAX(0, MIN(1, (x - 
 
 static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion; }
 
+// A sky over its ground, for a look that has them in place of glass. Blood draws the same over it, a moment
+// later.
+@interface HeadroomSky : NSView
+@property (nonatomic) NSArray *colours; // the top, the horizon and the ground
+@property (nonatomic) double horizon;   // how far down it is, as a part of the height
+@end
+
+@implementation HeadroomSky {
+    CAGradientLayer *_air;
+}
+- (instancetype)initWithFrame:(NSRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        self.wantsLayer = YES;
+        _air = [CAGradientLayer layer];
+        _air.startPoint = CGPointMake(0.5, 1);
+        _air.endPoint = CGPointMake(0.5, 0);
+        [self.layer addSublayer:_air];
+    }
+    return self;
+}
+- (void)setColours:(NSArray *)colours {
+    _colours = colours;
+    _air.colors = [colours subarrayWithRange:NSMakeRange(0, 2)];
+    self.layer.backgroundColor = (__bridge CGColorRef)colours[2];
+}
+- (void)setFrameSize:(NSSize)size {
+    [super setFrameSize:size];
+    double high = size.height * _horizon;
+    _air.frame = NSMakeRect(0, size.height - high, size.width, high);
+}
+@end
+
 @interface HeadroomStage : NSObject
 + (HeadroomStage *)shared;
 // Where the panel and the icon in it come to rest, on the screen. Without an icon `hero` is empty.
 @property (nonatomic) NSRect panel, hero;
+// The sky behind the panel, or nil for glass.
+@property (nonatomic) HeadroomSky *sky;
 @end
 
 @implementation HeadroomStage {
@@ -224,6 +258,11 @@ static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDis
 // window's own colour to read small text on any wallpaper: the glass's own tint lets far more through.
 - (void)addGlass:(NSWindow *)w {
     NSView *content = w.contentView;
+    if (_sky) {
+        _glass = _sky;
+        [content addSubview:_sky positioned:NSWindowBelow relativeTo:nil];
+        return;
+    }
     double veil = 0.8;
     if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceTransparency) {
         _glass = nil;
@@ -376,6 +415,28 @@ static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDis
 
 void HeadroomTakePanel(NSWindow *w) { [HeadroomStage.shared takeWords:w]; }
 
+// `parts` has a top, a horizon and a ground, each as linear red, green and blue, and then how many points
+// down the horizon is.
+static HeadroomSky *sky_from(const float *parts, double height) {
+    CGColorSpaceRef linear = CGColorSpaceCreateWithName(kCGColorSpaceLinearSRGB);
+    NSMutableArray *colours = [NSMutableArray new];
+    for (int i = 0; i < 9; i += 3) {
+        CGFloat rgb[] = {parts[i], parts[i + 1], parts[i + 2], 1};
+        CGColorRef colour = CGColorCreate(linear, rgb);
+        // Blended between in the usual way, as Blood does it.
+        // Not quite opaque: macOS skips the shadow behind what is, and shows a hole in it for a moment when
+        // the panel shrinks.
+        NSColor *usual = [[NSColor colorWithCGColor:colour] colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+        [colours addObject:(id)[usual colorWithAlphaComponent:0.99].CGColor];
+        CGColorRelease(colour);
+    }
+    CGColorSpaceRelease(linear);
+    HeadroomSky *sky = [HeadroomSky new];
+    sky.colours = colours;
+    sky.horizon = parts[9] / height;
+    return sky;
+}
+
 static NSRect hero_in(NSRect panel, float left, float top, float side) {
     return NSMakeRect(NSMinX(panel) + left, NSMaxY(panel) - top - side, side, side);
 }
@@ -386,6 +447,7 @@ void headroom_open_panel(const float *at, uint64_t len) {
         HeadroomStage *stage = HeadroomStage.shared;
         stage.panel = NSMakeRect(at[0], at[1], at[2], at[3]);
         stage.hero = hero_in(stage.panel, at[4], at[5], at[6]);
+        stage.sky = len < 17 ? nil : sky_from(at + 7, at[3]);
         [stage open];
     }
 }

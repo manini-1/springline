@@ -236,14 +236,19 @@ static NSImage *app_icon(NSString *path, CGFloat side) {
     return image;
 }
 
-// The same stand-in as in the window: a letter on the agent's colour.
-static NSImage *letter_tile(NSString *letter, NSArray<NSNumber *> *rgb, CGFloat side) {
+NSColor *HeadroomLinearColour(NSArray<NSNumber *> *rgb) {
     CGColorSpaceRef linear = CGColorSpaceCreateWithName(kCGColorSpaceLinearSRGB);
     CGFloat parts[] = {rgb[0].doubleValue, rgb[1].doubleValue, rgb[2].doubleValue, 1};
     CGColorRef fill = CGColorCreate(linear, parts);
     NSColor *colour = [NSColor colorWithCGColor:fill];
     CGColorRelease(fill);
     CGColorSpaceRelease(linear);
+    return colour;
+}
+
+// The same stand-in as in the window: a letter on the agent's colour.
+static NSImage *letter_tile(NSString *letter, NSArray<NSNumber *> *rgb, CGFloat side) {
+    NSColor *colour = HeadroomLinearColour(rgb);
     return [NSImage imageWithSize:NSMakeSize(side, side) flipped:NO drawingHandler:^BOOL(NSRect rect) {
         CGFloat seen = side * 0.8;
         NSRect tile = NSInsetRect(rect, side / 10, side / 10);

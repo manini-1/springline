@@ -17,8 +17,6 @@ priv fn bars(shell: ui.Window, track_w: f32) -> Vec<f32> {
 
 priv const PANEL_TRACK: f32 = PANEL_W - 2.0 * PANEL_PAD - PANEL_WORDS - PANEL_USED
 
-priv fn draw_only_panel(s: State, mut v: ui.View<Msg>) { draw_panel(mut v, s) }
-
 /// Classic's panel without a screen.
 priv struct PanelStage { s: State, scene: ui.Scene<Msg>, shell: ui.Window, now: u64 = 1 }
 

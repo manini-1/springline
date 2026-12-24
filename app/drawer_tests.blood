@@ -35,7 +35,7 @@ priv fn still_state() -> State {
 }
 
 /// A window without a screen.
-priv struct Stage { s: State, scene: ui.Scene<Msg>, now: u64 = 1 }
+pub struct Stage { s: State, scene: ui.Scene<Msg>, now: u64 = 1 }
 
 priv fn step(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     State.on(mut s, move msg, mut cmds)
@@ -44,28 +44,28 @@ priv fn step(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Ms
 
 priv fn draw(s: State, mut v: ui.View<Msg>) { draw_window(mut v, s) }
 
-priv fn Stage.open(move s: State, width: f32 = PAGE_W) -> Stage {
+pub fn Stage.open(move s: State, width: f32 = PAGE_W) -> Stage {
     let stage = Stage { s: move s, scene: ui.Scene.open<Msg>(1_024, width, 740.0) }
     stage.frame()
     stage
 }
 
-priv fn Stage.frame(mut t: Stage) {
+pub fn Stage.frame(mut t: Stage) {
     let shell = ui.FakeShell {}
     t.scene.input_with(mut t.s, .Tick { now_ns: t.now * 1_000_000 }, draw, step)
     let _ = t.scene.step_with(t.s, mut shell, ui.OutlineText {}, draw)
     t.now += FRAME
 }
 
-priv fn Stage.send(mut t: Stage, move msg: Msg) {
+pub fn Stage.send(mut t: Stage, move msg: Msg) {
     ui.dispatch_with(mut t.scene, mut t.s, move msg, draw, step)
     t.frame()
 }
 
 /// The place of a node on the page, by the keys on the way to it.
-priv fn Stage.at(t: Stage, path: str) -> ui.Rect {
+pub fn Stage.at(t: Stage, path: str) -> ui.Rect {
     let page = match t.s.screen { .Limits => "limits", .Tokens => "tokens", .Sources => "sources" }
-    let id = ui.key("root").child("win").child("page").child(page).child("view")
+    let id = ui.key("root").child("win").child("page").child(page).child("all").child("view")
     for part in path.split("/") {
         id = match part { "0" => id.child("limit").index(0), "1" => id.child("limit").index(1), _ => id.child(part) }
     }
@@ -73,11 +73,11 @@ priv fn Stage.at(t: Stage, path: str) -> ui.Rect {
 }
 
 /// One row to press: its drawer, the box it is in, and what comes after that box.
-priv struct Row { drawer: str, card: str, after: str }
+pub struct Row { drawer: str, card: str, after: str }
 
 /// Follows a press on a row until all is still. In every frame the drawer is full, what comes after
 /// begins below it, and the box moves on by a small step only. Returns how many frames that took.
-priv fn Stage.follow(mut t: Stage, row: Row, move msg: Msg) -> u64 {
+pub fn Stage.follow(mut t: Stage, row: Row, move msg: Msg) -> u64 {
     let tall: Vec<f32> = [t.at(row.card).h]
     t.send(move msg)
     let frames: u64 = 0

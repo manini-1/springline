@@ -1,0 +1,113 @@
+// The looks to choose from in Settings, each as a small picture of itself with today's limits in it.
+#import "shared.h"
+
+static const NSSize PICTURE = {76, 50};
+static const CGFloat RING = 4, NAME = 18;
+
+// A plan's colour, and how much is left of the limit to worry about first.
+typedef struct { NSColor *__unsafe_unretained colour; double left; } Plan;
+
+static NSBezierPath *rounded(NSRect r, double radius) {
+    return [NSBezierPath bezierPathWithRoundedRect:r xRadius:radius yRadius:radius];
+}
+
+// Rows with bars, which fill up with what is used.
+static void draw_classic(NSRect r, const Plan *plans, NSUInteger n) {
+    [NSColor.windowBackgroundColor setFill];
+    NSRectFill(r);
+    for (NSUInteger i = 0; i < MIN(n, 4); i++) {
+        double y = NSMaxY(r) - 13 - 9.5 * i, wide = NSWidth(r) - 27;
+        [plans[i].colour setFill];
+        [rounded(NSMakeRect(NSMinX(r) + 8, y, 6, 6), 1.5) fill];
+        NSRect bar = NSMakeRect(NSMinX(r) + 19, y + 1.5, wide, 3);
+        [NSColor.tertiarySystemFillColor setFill];
+        [rounded(bar, 1.5) fill];
+        bar.size.width = MAX(3, wide * (1 - plans[i].left));
+        [(plans[i].left < 0.2 ? NSColor.systemOrangeColor : NSColor.controlAccentColor) setFill];
+        [rounded(bar, 1.5) fill];
+    }
+}
+
+// Tiles on strings in the sky, which float as high as there is left.
+static void draw_air(NSRect r, const Plan *plans, NSUInteger n, BOOL dark) {
+    NSColor *top = dark ? [NSColor colorWithSRGBRed:0.08 green:0.17 blue:0.34 alpha:1]
+                        : [NSColor colorWithSRGBRed:0.61 green:0.80 blue:0.97 alpha:1];
+    NSColor *low = dark ? [NSColor colorWithSRGBRed:0.21 green:0.36 blue:0.55 alpha:1]
+                        : [NSColor colorWithSRGBRed:0.92 green:0.96 blue:1 alpha:1];
+    [[[NSGradient alloc] initWithStartingColor:low endingColor:top] drawInRect:r angle:90];
+    NSRect ground = NSMakeRect(NSMinX(r), NSMinY(r), NSWidth(r), 9);
+    [NSColor.windowBackgroundColor setFill];
+    NSRectFill(ground);
+    double step = (NSWidth(r) - 8) / MAX(MIN(n, 4), 1);
+    for (NSUInteger i = 0; i < MIN(n, 4); i++) {
+        double x = NSMinX(r) + 4 + step * (i + 0.5), y = NSMaxY(ground) + plans[i].left * 24;
+        NSBezierPath *string = [NSBezierPath bezierPath];
+        [string moveToPoint:NSMakePoint(x, y)];
+        [string curveToPoint:NSMakePoint(x, NSMaxY(ground)) controlPoint1:NSMakePoint(x - 3, y - (y - 9) * 0.4)
+               controlPoint2:NSMakePoint(x + 3, y - (y - 9) * 0.6)];
+        string.lineWidth = 1;
+        [plans[i].colour set];
+        [string stroke];
+        [rounded(NSMakeRect(x - 5, y, 10, 10), 2.5) fill];
+    }
+}
+
+@implementation HeadroomLookTile {
+    NSString *_name;
+}
+
+- (instancetype)initWithName:(NSString *)name {
+    if ((self = [super initWithFrame:NSZeroRect])) {
+        _name = name;
+        self.title = name.capitalizedString;
+        [self setButtonType:NSButtonTypeRadio];
+        self.bordered = NO;
+        self.focusRingType = NSFocusRingTypeExterior;
+        self.accessibilityLabel = self.title;
+    }
+    return self;
+}
+- (NSString *)name { return _name; }
+- (NSSize)intrinsicContentSize {
+    return NSMakeSize(PICTURE.width + 2 * RING, PICTURE.height + 2 * RING + NAME);
+}
+- (NSRect)picture {
+    NSRect b = self.bounds;
+    double y = self.flipped ? RING : NSHeight(b) - RING - PICTURE.height;
+    return NSMakeRect(NSMidX(b) - PICTURE.width / 2, y, PICTURE.width, PICTURE.height);
+}
+- (NSRect)focusRingMaskBounds { return NSInsetRect(self.picture, -RING, -RING); }
+- (void)drawFocusRingMask { [rounded(self.focusRingMaskBounds, 10) fill]; }
+- (BOOL)isFlipped { return NO; }
+
+- (void)drawRect:(NSRect)dirty {
+    // Rows of a red, green and blue part, and what is left.
+    NSArray<NSArray<NSNumber *> *> *told = HeadroomValue(@"glimpse");
+    NSUInteger n = MIN(told.count, 4);
+    NSMutableArray<NSColor *> *colours = [NSMutableArray new];
+    Plan plans[4];
+    for (NSUInteger i = 0; i < n; i++) {
+        [colours addObject:HeadroomLinearColour(told[i])];
+        plans[i] = (Plan){colours[i], told[i][3].doubleValue};
+    }
+    BOOL on = self.state == NSControlStateValueOn;
+    BOOL dark = [[self.effectiveAppearance bestMatchFromAppearancesWithNames:
+        @[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqual:NSAppearanceNameDarkAqua];
+    NSRect r = self.picture;
+    [NSGraphicsContext saveGraphicsState];
+    [rounded(r, 6) addClip];
+    if ([_name isEqual:@"air"]) draw_air(r, plans, n, dark);
+    else draw_classic(r, plans, n);
+    [NSGraphicsContext restoreGraphicsState];
+    NSBezierPath *edge = rounded(on ? NSInsetRect(r, -2.5, -2.5) : NSInsetRect(r, -0.25, -0.25), on ? 8.5 : 6);
+    edge.lineWidth = on ? 3 : 0.5;
+    [(on ? NSColor.controlAccentColor : NSColor.separatorColor) setStroke];
+    [edge stroke];
+    NSDictionary *face = @{
+        NSFontAttributeName: [NSFont systemFontOfSize:11 weight:on ? NSFontWeightSemibold : NSFontWeightRegular],
+        NSForegroundColorAttributeName: on ? NSColor.labelColor : NSColor.secondaryLabelColor
+    };
+    NSSize size = [self.title sizeWithAttributes:face];
+    [self.title drawAtPoint:NSMakePoint(NSMidX(r) - size.width / 2, 0) withAttributes:face];
+}
+@end

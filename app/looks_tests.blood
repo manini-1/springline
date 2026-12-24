@@ -1,0 +1,137 @@
+/// What every look has to do, whatever it looks like. The words it draws are tested in `overview_tests.blood`.
+namespace headroom.app
+
+@derive(Copy, Eq)
+priv enum Situation {
+    Plain, Low, UsedUp, Unknown, NotStarted, NoLimits, OnePlan, NoPlans, NoAnswer, Down
+}
+priv const SITUATIONS: [Situation; 10] = [
+    .Plain, .Low, .UsedUp, .Unknown, .NotStarted, .NoLimits, .OnePlan, .NoPlans, .NoAnswer, .Down
+]
+
+priv fn state_in(what: Situation, look: str) -> State {
+    let s = still_state()
+    s.settings.look = look.clone()
+    s.settings.tray = .Tightest
+    s.panel = .Shown
+    let plans: Vec<headroom.NowPlan> = [a_plan(.Claude), a_plan(.Codex), a_plan(.OpenCode), a_plan(.Antigravity)]
+    for p in 0..plans.len() {
+        for i in 0..plans[p].limits.len() {
+            match what {
+                .Low => {
+                    plans[p].limits[i].used = 97.0
+                    plans[p].limits[i].state = .Low
+                    plans[p].limits[i].dry_at = .Some(9_400)
+                }
+                .UsedUp => { plans[p].limits[i].used = 100.0; plans[p].limits[i].state = .Out }
+                .Unknown => plans[p].limits[i].state = .Unknown
+                .NotStarted => { plans[p].limits[i].used = 0.0; plans[p].limits[i].elapsed = .Some(0.0) }
+                _ => {}
+            }
+        }
+        if what == .NoLimits { plans[p].limits = []; plans[p].error = "Codex isn't signed in." }
+    }
+    if what == .OnePlan { plans = [a_plan(.Codex)] }
+    if what == .NoPlans { plans = [] }
+    s.now = if what == .NoAnswer { .None } else { .Some(headroom.Now { at: 9_000, plans }) }
+    if what == .Down { s.server = .Down { since: 8_000, why: .None } }
+    s
+}
+
+test "every look draws every situation, at every width, light and dark, and comes to rest" {
+    for (_, look) in headroom.LOOKS {
+        for what in SITUATIONS {
+            let settings = [(300.0f32, false, false), (800.0, true, false), (1_600.0, false, true)]
+            for (width, dark, contrast) in settings {
+                let s = state_in(what, look)
+                s.system.dark = dark
+                s.system.contrast = contrast
+                let stage = Stage.open(move s, width)
+                for _ in 0..3u64 { stage.frame() }
+                assert !stage.scene.wants_frame_now()
+            }
+        }
+    }
+}
+
+priv fn draw_only_panel(s: State, mut v: ui.View<Msg>) { draw_panel(mut v, s) }
+
+test "every look's panel draws every situation in the room it asks for, and comes to rest" {
+    let shell = ui.FakeShell {}
+    for (_, look) in headroom.LOOKS {
+        for what in SITUATIONS {
+            let s = state_in(what, look)
+            let size = panel_size(s, s.overview())
+            assert size.w >= 300.0 && size.w <= 480.0
+            assert size.h >= 100.0 && size.h <= 480.0
+            let scene = ui.Scene.open<Msg>(1_024, size.w, size.h)
+            for frame in 0..200u64 {
+                scene.input_with(mut s, .Tick { now_ns: frame * FRAME * 1_000_000 + 1 }, draw_only_panel, step)
+                let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw_only_panel)
+            }
+            assert !scene.wants_frame_now()
+        }
+    }
+}
+
+test "the menu bar's icon lands inside the panel, in every look that has a place for it" {
+    for (_, look) in headroom.LOOKS {
+        for what in SITUATIONS {
+            let s = state_in(what, look)
+            let view = s.overview()
+            let size = panel_size(s, view)
+            // With no known limit the menu bar shows Headroom's own gauge, which stays where it is.
+            let has_agent = !(what is .Unknown | .NoLimits | .NoPlans | .NoAnswer)
+            assert s.flying_icon(view).is_some() == has_agent
+            for plan in view.plans {
+                let at = panel_icon(s, view, plan.id) ?? continue
+                assert at.w >= 16.0 && at.w == at.h
+                assert at.x >= 0.0 && at.y >= 0.0 && at.x + at.w <= size.w && at.y + at.h <= size.h
+            }
+        }
+    }
+}
+
+test "someone's choice of a look is saved, and it is there at once" {
+    let t = Stage.open(still_state())
+    assert t.s.look() == .Classic
+    let cmds = ui.Cmds.new<Msg>()
+    State.on(mut t.s, .Look { to: .Air }, mut cmds)
+    assert t.s.look() == .Air
+    assert t.s.settings.look == "air"
+    assert t.s.asks.len() == 1
+    assert t.s.chrome().look == "air" && t.s.chrome().mode == ""
+}
+
+test "in Air nothing is opened until someone does, and a limit opens and shuts with the same press" {
+    let s = still_state()
+    s.settings.look = "air"
+    s.open = .Tightest
+    assert s.opened() is .None
+    let t = Stage.open(move s)
+    t.send(.Open { id: "claude..weekly" })
+    assert t.s.opened() == .Some("claude..weekly")
+    let frames: u64 = 0
+    while t.scene.wants_frame_now() { t.frame(); frames += 1; assert frames < 200 }
+    assert frames > 10
+    t.send(.Open { id: "claude..weekly" })
+    assert t.s.opened() is .None
+}
+
+test "a tick of the clock moves nothing, in any look, also while a limit is opened" {
+    for (_, look) in headroom.LOOKS {
+        let s = still_state()
+        s.settings.look = look.clone()
+        s.open = .Limit { id: "claude..five_hour" }
+        let t = Stage.open(move s)
+        while t.scene.wants_frame_now() { t.frame() }
+        let frames: u64 = 0
+        for _ in 0..6u64 {
+            t.s.at += 10
+            t.send(.Tick)
+            while t.scene.wants_frame_now() { t.frame(); frames += 1; assert frames < 200 }
+        }
+        // In this minute the icon may take one step.
+        assert frames < 110
+    }
+}

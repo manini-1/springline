@@ -112,6 +112,7 @@ pub fn State.opened(s: State) -> Option<str> {
         .Nothing => .None
         .Limit { id } => .Some(id.clone())
         .Tightest => {
+            if !opens_first(s.look()) { return .None }
             let now = s.now ?? return .None
             let tightest = now.tightest() ?? return .None
             .Some(now.at_spot(tightest).id.clone())

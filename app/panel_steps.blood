@@ -33,7 +33,12 @@ priv fn icon_rest(s: State, view: Overview) -> ui.Rect {
 priv fn send_in(s: State) needs { Mac } {
     let view = s.overview()
     let (size, icon) = (panel_size(s, view), icon_rest(s, view))
-    Mac.open_panel([s.panel_at.x, s.panel_at.y, size.w, size.h, icon.x, icon.y, icon.w])
+    let told: Vec<f32> = [s.panel_at.x, s.panel_at.y, size.w, size.h, icon.x, icon.y, icon.w]
+    if panel_scene(s, s.palette().for_panel(), view) is .Some((top, low, ground, horizon)) {
+        for colour in [top, low, ground] { for part in [colour.r, colour.g, colour.b] { told.push(part) } }
+        told.push(horizon)
+    }
+    Mac.open_panel(told)
 }
 
 /// Goes one step on, once each time round. Says whether the panel has to be drawn again.

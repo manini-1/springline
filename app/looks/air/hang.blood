@@ -1,0 +1,192 @@
+/// One limit in Air's sky: an agent's icon on a string. How high it floats is how much is left. The string is
+/// always as long, so the lower the icon the more of it lies on the ground.
+namespace headroom.app
+
+/// Where a limit floats: the foot of its string, the ground, the icon's middle when everything is left, and
+/// how large the icon and its figure are.
+@derive(Copy)
+pub struct Place { pub x: f32, pub ground: f32, pub full: f32, pub tile: f32, pub pt: f32 }
+
+/// The icon's middle, for how much is left from 0 to 1. With nothing left it stands on the ground.
+pub fn Place.y(p: Place, left: f32) -> f32 {
+    let low = p.ground - p.tile / 2.0
+    low - (low - p.full) * left
+}
+
+/// How it is drawn, apart from where.
+@derive(Copy)
+pub struct Hanging {
+    /// How far its part has arrived, see `arrive.blood`. Until then it stays on the ground.
+    pub there: f32 = 1.0
+    /// The pointer is on it, and it leans aside. 1 is to the right, -1 to the left.
+    pub near: bool = false, pub side: f32 = 1.0
+    /// Without the icon itself, which is still on its way here from the menu bar.
+    pub bare: bool = false
+    /// With the marks for an even pace beside it.
+    pub marks: bool = true
+    /// From 0 for a figure above the icon to 1 for one on its right.
+    pub beside: f32 = 0.0
+}
+
+/// Rises with a little life in it, and settles.
+priv const RISE: ui.motion.Token = ui.motion.Token {
+    enter: ui.motion.Spring { duration: 0.55, bounce: 0.22 }, exit: ui.motion.Spring { duration: 0.6, bounce: 0.12 }
+}
+/// Leans away from the pointer and swings back.
+priv const SWAY: ui.motion.Token = ui.motion.Token {
+    enter: ui.motion.Spring { duration: 0.5, bounce: 0.2 }, exit: ui.motion.Spring { duration: 0.9, bounce: 0.5 }
+}
+
+/// What is left as a part of the whole. Nobody knows it once a limit has reset unread.
+pub fn LimitView.height(limit: LimitView) -> f32 { if limit.state is .Unknown { 0.0 } else { limit.left } }
+
+/// How high it would float now at an even pace.
+pub fn LimitView.even(limit: LimitView) -> Option<f32> {
+    if limit.state is .Unknown | .Out { return .None }
+    let passed = limit.passed ?? return .None
+    // Just begun, both are at the top, and the mark would only be in the way.
+    if passed < 0.02 { .None } else { .Some(1.0 - passed) }
+}
+
+/// An agent's colour for its string, a little deeper in a light sky.
+priv fn string_ink(pal: Palette, sky: Sky, agent: headroom.Agent) -> ui.Color {
+    if pal.dark { pal.agent_tint(agent) } else { ui.Color.mix_srgb(pal.agent_tint(agent), sky.ink, 0.16) }
+}
+
+/// Draws one limit in a group that is `w` by `h` large and whose corner `p` counts from.
+priv fn hang(
+    mut v: ui.View<Msg>, s: State, pal: Palette, sky: Sky, agent: headroom.Agent, limit: LimitView, p: Place
+    how: Hanging, w: f32, h: f32
+) {
+    let left = std.num.clamp(filling(mut v, "left", limit.height(), how.there, RISE), 0.0, 1.0)
+    let lean = v.spring("lean", if how.near { how.side * p.tile * 0.12 } else { 0.0 }, SWAY)
+    let y = p.y(left)
+    let is_hot = limit.state is .Low | .Out
+    v.canvas("c", ui.Size { w, h }) { mut c, _ =>
+        draw_shadow(mut c, pal, p, left, lean, is_hot && how.there >= ARRIVED)
+        if how.marks && limit.even() is .Some(even) { draw_marks(mut c, sky, p, p.y(even)) }
+        if !(limit.state is .Unknown) {
+            draw_string(mut c, p, y + p.tile / 2.0 - 2.0, lean, how.side, string_ink(pal, sky, agent))
+        }
+    }
+    v.decorative()
+    if !how.bare {
+        let pad = ui.Insets { left: p.x + lean - p.tile / 2.0, top: y - p.tile / 2.0, right: 0.0, bottom: 0.0 }
+        v.row("i", ui.Box { w: .Fixed(w), h: .Fixed(h), pad }) { mut v => agent_icon(mut v, s, pal, agent, p.tile) }
+        v.decorative()
+    }
+    draw_figure(mut v, sky, limit, p, p.x + lean, y, how.beside, w, h)
+}
+
+/// `18% left` and, if it runs low, a sign after it.
+priv fn draw_figure(
+    mut v: ui.View<Msg>, sky: Sky, limit: LimitView, p: Place, x: f32, y: f32, beside: f32, w: f32, h: f32
+) {
+    let known = !(limit.state is .Unknown)
+    let figure = if known { limit.left_text.replace(" left", "") } else { "?" }
+    let small = p.pt * 0.68
+    let figure_w = v.measure_text(figure, ui.Font.sized(p.pt, SEMIBOLD))
+    let word_w = if known { v.measure_text("left", ui.Font.sized(small, MEDIUM)) + p.pt * 0.2 } else { 0.0 }
+    let above = x - (figure_w + word_w) / 2.0
+    let at = above + (x + p.tile / 2.0 + 9.0 - above) * beside
+    let base = y - p.tile / 2.0 - p.pt * 0.42 + p.pt * 1.1 * beside
+    let ink = if known { sky.ink } else { sky.mute }
+    v.stack("figure", ui.Box { w: .Fixed(w), h: .Fixed(h) }) { mut v =>
+        let _ = v.paint_text(figure, ui.PaintText {
+            at: ui.Rect.new(at, base - p.pt, figure_w + 4.0, p.pt * 1.25), color: ink
+            font: ui.Font.aligned(p.pt, SEMIBOLD, .Left)
+        })
+        if known {
+            // Both stand on one line: a face's letters reach down about a quarter of its size.
+            let _ = v.paint_text("left", ui.PaintText {
+                at: ui.Rect.new(at + figure_w + p.pt * 0.2, base - small * 0.955, word_w + 4.0, small * 1.25)
+                color: sky.mute, font: ui.Font.aligned(small, MEDIUM, .Left)
+            })
+        }
+    }
+    v.decorative()
+    if limit.state is .Low | .Out {
+        let side = p.pt * 0.72
+        let pad = ui.Insets {
+            left: at + figure_w + word_w + 4.0, top: base - side * 1.05, right: 0.0, bottom: 0.0
+        }
+        v.row("sign", ui.Box { w: .Fixed(w), h: .Fixed(h), pad }) { mut v =>
+            symbol(mut v, "s", "exclamationmark.triangle.fill", side, side * 1.25, side * 1.25, sky.warn)
+        }
+        v.decorative()
+    }
+}
+
+/// Where the icon would be now at an even pace: a short line on each side, clear of its figure.
+priv fn draw_marks(mut c: ui.canvas.Ctx, sky: Sky, p: Place, y: f32) {
+    let st = ui.canvas.StrokeStyle { width: 1.5, ink: sky.line, caps: ui.CAP_ROUND }
+    let (near, far) = (std.num.max(p.tile * 0.66, p.pt * 2.0), std.num.max(p.tile * 0.86, p.pt * 2.0 + 8.0))
+    for side in [-1.0f32, 1.0] {
+        c.line(ui.canvas.Pt.new(p.x + near * side, y), ui.canvas.Pt.new(p.x + far * side, y), st)
+    }
+}
+
+/// The string from the icon down to the ground, and the rest of it lying there in loose rounds.
+priv fn draw_string(mut c: ui.canvas.Ctx, p: Place, top: f32, lean: f32, side: f32, ink: ui.Color) {
+    let st = ui.canvas.StrokeStyle { width: std.num.max(p.tile * 0.036, 1.4), ink, caps: ui.CAP_ROUND }
+    let whole = std.num.max(p.ground - p.full - p.tile / 2.0, 1.0)
+    let hangs = std.num.max(p.ground - top, 0.0)
+    let slack = std.num.clamp(1.0 - hangs / whole, 0.0, 1.0)
+    // Where it touches the ground, on the outermost round.
+    let wide = p.tile * (0.1 + slack * 0.34)
+    let foot = p.x + wide * side * std.num.min(slack * 4.0, 1.0)
+    let bend = std.num.min(hangs * 0.12, p.tile * 0.3) * std.num.min(slack * 2.0, 1.0) * side
+    c.cubic_bezier(
+        ui.canvas.Pt.new(p.x + lean, top), ui.canvas.Pt.new(p.x + lean - bend * 1.6, top + hangs * 0.42)
+        ui.canvas.Pt.new(foot + bend * 1.2, top + hangs * 0.66), ui.canvas.Pt.new(foot, p.ground), st
+    )
+    let rounds = slack * 2.3
+    if rounds < 0.15 { return }
+    let steps = (rounds * 22.0).to_u64() + 1
+    let from = ui.canvas.Pt.new(foot, p.ground)
+    for i in 1..steps + 1 {
+        let part = i.to_f32() / steps.to_f32()
+        let turn = part * rounds * 6.2831853
+        let reach = wide * (1.0 - part * 0.6)
+        let to = ui.canvas.Pt.new(
+            p.x + std.f32.cos(turn) * reach * side, p.ground + std.f32.sin(turn) * reach * 0.22
+        )
+        c.line(from, to, st)
+        from = to
+    }
+}
+
+/// Close to the ground the shadow is small and dark, from high up it is wide and faint. A limit that runs
+/// low also glows warmly.
+priv fn draw_shadow(mut c: ui.canvas.Ctx, pal: Palette, p: Place, left: f32, lean: f32, is_hot: bool) {
+    let wide = p.tile * (0.6 + left * 0.5)
+    let dark = (if pal.dark { 0.75 } else { 0.34 }) * (1.0 - left * 0.72)
+    let shade = rgb_color(if pal.dark { 0x000000 } else { 0x24405f }).with_alpha(dark)
+    draw_pool(mut c, p.x + lean * 0.5, p.ground + 1.0, wide, wide * 0.2, shade)
+    if is_hot {
+        let warm = rgb_color(0xff9a3c).with_alpha(if pal.dark { 0.24 } else { 0.32 })
+        draw_pool(mut c, p.x, p.ground + 2.0, p.tile * 1.15, p.tile * 0.26, warm)
+    }
+}
+
+/// The three edges of a triangle that touches others like it, so none of them is softened.
+priv const SHARP: u32 = 8 | 16 | 32
+
+/// A point on a flat round, whose middle is the corner of `r`. `reach` is how far out it is, up to 1.
+priv fn on_rim(r: ui.Rect, turn: f32, reach: f32) -> ui.canvas.Pt {
+    ui.canvas.Pt.new(r.x + std.f32.cos(turn) * r.w * reach, r.y + std.f32.sin(turn) * r.h * reach)
+}
+
+/// A flat round of light or shade on the ground, which fades out to its rim.
+priv fn draw_pool(mut c: ui.canvas.Ctx, x: f32, y: f32, wide: f32, high: f32, ink: ui.Color) {
+    let (half, none) = (ink.scale_alpha(0.42), ink.with_alpha(0.0))
+    let rim = ui.Rect.new(x, y, wide, high)
+    for i in 0..14u64 {
+        let (a, b) = (i.to_f32() / 14.0 * 6.2831853, (i + 1).to_f32() / 14.0 * 6.2831853)
+        let (near_a, near_b) = (on_rim(rim, a, 0.45), on_rim(rim, b, 0.45))
+        let (far_a, far_b) = (on_rim(rim, a, 1.0), on_rim(rim, b, 1.0))
+        c.tri(ui.canvas.Pt.new(x, y), near_a, near_b, ink, half, half, SHARP)
+        c.tri(near_a, far_a, far_b, half, none, none, SHARP)
+        c.tri(near_a, far_b, near_b, half, none, half, SHARP)
+    }
+}

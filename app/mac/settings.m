@@ -24,13 +24,14 @@
 @property NSTextField *percent, *status, *address, *file;
 @property NSPopUpButton *tray;
 @property NSSegmentedControl *appearance;
+@property NSArray<HeadroomLookTile *> *looks;
 @property NSButton *restart;
 // The row that says that macOS holds the alerts back. Hidden while it doesn't.
 @property NSView *muted;
 @end
 
 // In the order of the segments.
-static const HeadroomCommand LOOKS[] = {HeadroomAutoLook, HeadroomLightLook, HeadroomDarkLook};
+static const HeadroomCommand APPEARANCES[] = {HeadroomAutoLook, HeadroomLightLook, HeadroomDarkLook};
 
 static NSTextField *label(NSString *text) {
     NSTextField *l = [NSTextField labelWithString:text];
@@ -57,7 +58,8 @@ static NSView *row(NSString *text, NSView *control, BOOL last) {
     }
     add(row, @[words, control]);
     [NSLayoutConstraint activateConstraints:@[
-        [row.heightAnchor constraintEqualToConstant:38],
+        [row.heightAnchor constraintGreaterThanOrEqualToConstant:38],
+        [row.heightAnchor constraintGreaterThanOrEqualToAnchor:control.heightAnchor constant:16],
         [words.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:10],
         [words.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
         [control.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-10],
@@ -108,7 +110,8 @@ static NSTextField *value(void) {
 - (void)press:(NSButton *)b { HeadroomDo(b.tag); }
 - (void)changed:(NSControl *)c { HeadroomDoWith(c.tag, @(c.integerValue).stringValue); }
 - (void)pick:(NSPopUpButton *)p { HeadroomDoWith(HeadroomTray, p.selectedItem.representedObject ?: @""); }
-- (void)look:(NSSegmentedControl *)s { HeadroomDo(LOOKS[s.selectedSegment]); }
+- (void)appear:(NSSegmentedControl *)s { HeadroomDo(APPEARANCES[s.selectedSegment]); }
+- (void)look:(HeadroomLookTile *)tile { HeadroomDoWith(HeadroomLook, tile.name); }
 
 // A switch whose command comes with 1 or 0.
 - (NSSwitch *)toggle:(HeadroomCommand)command {
@@ -157,8 +160,28 @@ static NSTextField *value(void) {
     self.tray.action = @selector(pick:);
     self.appearance = [NSSegmentedControl segmentedControlWithLabels:@[@"Auto", @"Light", @"Dark"]
                                                         trackingMode:NSSegmentSwitchTrackingSelectOne
-                                                              target:self action:@selector(look:)];
-    return group(@[row(@"Menu bar shows", self.tray, NO), row(@"Appearance", self.appearance, YES)]);
+                                                              target:self action:@selector(appear:)];
+    return group(@[
+        self.pictures, row(@"Appearance", self.appearance, NO), row(@"Menu bar shows", self.tray, YES),
+    ]);
+}
+
+// The looks, side by side. They are radio buttons, so the arrow keys and VoiceOver know what to do.
+- (NSView *)pictures {
+    NSMutableArray<HeadroomLookTile *> *tiles = [NSMutableArray new];
+    for (NSString *name in HeadroomValue(@"looks")) {
+        HeadroomLookTile *tile = [[HeadroomLookTile alloc] initWithName:name];
+        tile.target = self;
+        tile.action = @selector(look:);
+        [tiles addObject:tile];
+    }
+    self.looks = tiles;
+    NSStackView *all = [NSStackView stackViewWithViews:tiles];
+    all.spacing = 6;
+    all.accessibilityElement = YES;
+    all.accessibilityRole = NSAccessibilityRadioGroupRole;
+    all.accessibilityLabel = @"Look";
+    return row(@"Look", all, NO);
 }
 
 - (NSView *)server {
@@ -234,7 +257,11 @@ static void set(NSSwitch *s, id on) {
     for (NSMenuItem *i in self.tray.itemArray) {
         if ([i.representedObject isEqual:settings[@"tray"]] && self.tray.selectedItem != i) [self.tray selectItem:i];
     }
-    for (NSInteger i = 0; i < 3; i++) if (HeadroomHolds(LOOKS[i])) self.appearance.selectedSegment = i;
+    for (NSInteger i = 0; i < 3; i++) if (HeadroomHolds(APPEARANCES[i])) self.appearance.selectedSegment = i;
+    for (HeadroomLookTile *tile in self.looks) {
+        tile.state = HeadroomIs(@"look", tile.name) ? NSControlStateValueOn : NSControlStateValueOff;
+        tile.needsDisplay = YES;
+    }
     self.status.stringValue = HeadroomText(@"server");
     self.address.stringValue = HeadroomText(@"address");
     self.file.stringValue = HeadroomText(@"file");

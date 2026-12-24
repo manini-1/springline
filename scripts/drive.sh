@@ -3,6 +3,7 @@
 #   scripts/drive.sh open HOME PORT    opens a copy of build/Headroom.app, or of $APP, on test data
 #   scripts/drive.sh do "COMMAND"...   sends commands (see scripts/drive.m) and prints the answers
 cd "$(dirname "$0")/.."
+mkdir -p build/parts
 fifo=build/parts/drive
 if [ "$1" = open ]; then
     # The app that someone uses has this folder and this port. A test must never reach it.

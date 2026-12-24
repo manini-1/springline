@@ -35,7 +35,8 @@
     line(HeadroomAlertNear, "near")              \
     line(HeadroomAlertBack, "back")              \
     line(HeadroomLevel, "level")                 \
-    line(HeadroomTray, "tray")
+    line(HeadroomTray, "tray")                   \
+    line(HeadroomLook, "look")
 
 #define HEADROOM_CONSTANT(name, text) name,
 typedef NS_ENUM(NSInteger, HeadroomCommand) { HEADROOM_COMMANDS(HEADROOM_CONSTANT) };

@@ -1,0 +1,60 @@
+namespace headroom.app
+
+test "words in the sky can be read from its top to its horizon, at every time of day" {
+    for time in [Daytime.Dawn, .Day, .Dusk, .Night] {
+        for dark in [false, true] {
+            for strong in [false, true] {
+                let sky = Sky.make(time, Palette.make(System { dark, contrast: strong }), strong)
+                for back in [sky.top, sky.low] {
+                    for ink in [sky.ink, sky.mute, sky.warn] { assert contrast(ink, back) >= 4.5 }
+                }
+            }
+        }
+    }
+}
+
+test "the sky follows the clock" {
+    for (hour, time) in [
+        (0i64, Daytime.Night), (4, .Night), (5, .Dawn), (7, .Dawn), (8, .Day), (16, .Day), (17, .Dusk), (19, .Dusk)
+        (20, .Night), (23, .Night)
+    ] { assert Daytime.at(hour) == time }
+}
+
+priv fn a_field() -> Field { Field.make(Room.of(1_060.0, 740.0, 200.0), 60.0, 4) }
+
+test "an icon stands on the ground when nothing is left, and hangs below the headline when nothing is used" {
+    let p = a_field().place(100.0)
+    assert p.y(0.0) + p.tile / 2.0 == p.ground
+    assert p.y(1.0) == p.full
+    assert p.y(1.0) - p.tile / 2.0 - p.pt > 60.0
+    assert p.y(0.5) > p.y(0.6)
+}
+
+test "the way of a limit begins at full, touches the ground where it runs out, and never leaves the sky" {
+    let limit = a_limit("a", "five_hour", 18_000)
+    limit.used = 82.0
+    limit.state = .Low
+    limit.dry_at = .Some(12_000)
+    let .Some(c) = Course.make(a_field(), limit) else { assert false; return }
+    assert c.pt(c.start, 0.0).y == c.p.full
+    let .Some((at, used)) = pace_end(limit) else { assert false; return }
+    assert at == 12_000
+    let end = c.pt(at, used)
+    assert std.f32.abs(end.y - c.p.ground) < 0.01
+    assert end.x > c.x(9_000) && end.x < c.far
+    let last = c.p.full
+    for used in 0..101i64 {
+        let y = c.pt(9_000, used.to_f64()).y
+        assert y >= last
+        last = y
+    }
+    // Neither a clock that is wrong nor a figure beyond the limit leads out of it.
+    assert c.pt(-50_000, -10.0).x == c.left && c.pt(90_000, 400.0).x == c.far
+}
+
+test "a limit without a known window has no way to show, and its icon stays in its column" {
+    let limit = a_limit("a", "five_hour", 18_000)
+    limit.starts_at = .None
+    assert Course.make(a_field(), limit) is .None
+    assert flight_now(still_state(), a_field(), limit) is .None
+}

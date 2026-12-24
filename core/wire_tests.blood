@@ -46,7 +46,7 @@ test "settings with a choice that doesn't exist are refused" {
 }
 
 test "a look that doesn't exist is Classic, and its name is kept" {
-    for (look, name) in LOOKS { assert Look.named(name) == look }
+    for (look, name) in LOOKS { assert Look.named(name) == look && look.name() == name }
     let s = std.json.decode<Settings>(r#"{"look":"hologram"}"#)?
     assert Look.named(s.look) == .Classic
     assert std.json.encode(s).contains(r#""look":"hologram""#)
