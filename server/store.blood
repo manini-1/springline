@@ -60,6 +60,9 @@ pub fn migrations() -> Vec<sql.Migration> {
           input_fresh INTEGER NOT NULL, cache_read INTEGER NOT NULL,
           cache_write INTEGER NOT NULL, output INTEGER NOT NULL,
           reasoning INTEGER NOT NULL);
+        -- Lines of a file, or rows of OpenCode's, that should be a reply and can't be read. Once
+        -- a new form is known here, a migration that drops these positions reads them again.
+        ALTER TABLE file_cursor ADD COLUMN strange INTEGER NOT NULL DEFAULT 0;
         """ }]
 }
 
@@ -219,14 +222,14 @@ pub fn put_session(session: str, project: str) needs { sql.Db } fails { sql.Erro
 }
 
 @derive(sql.Row)
-pub struct CursorRow { pub path: str, pub offset: i64, pub note: str }
+pub struct CursorRow { pub path: str, pub offset: i64 = 0, pub note: str = "", pub strange: i64 = 0 }
 
 pub fn cursors() -> Vec<CursorRow> needs { sql.Db } fails { sql.Error } {
-    sql"SELECT path, offset, note FROM file_cursor".query_as<CursorRow>()?
+    sql"SELECT path, offset, note, strange FROM file_cursor".query_as<CursorRow>()?
 }
 
 pub fn put_cursor(c: CursorRow) needs { sql.Db } fails { sql.Error } {
-    let _ = sql"INSERT OR REPLACE INTO file_cursor (path, offset, note) VALUES (${c.path}, ${c.offset}, ${c.note})".exec()?
+    let _ = sql"INSERT OR REPLACE INTO file_cursor (path, offset, note, strange) VALUES (${c.path}, ${c.offset}, ${c.note}, ${c.strange})".exec()?
 }
 
 @derive(sql.Row)

@@ -18,14 +18,18 @@ pub struct OpenCodeRow {
 priv fn given(n: Option<i64>) -> i64 fails { Strange } { hr.count(n ?? fail Strange {})? }
 
 /// OpenCode already takes cached tokens out of `input`, and it also takes reasoning out of
-/// `output`. Reasoning is written by the model, so it is put back here. Every finished reply has
+/// `output`. Reasoning is written by the model, so it is put back here. Some providers report more
+/// reasoning than output, and OpenCode's `output` is then below zero: the reasoning is what is known
+/// to have been written. Every finished reply has
 /// all five counts, so one that lacks any fails.
 pub fn OpenCodeRow.usage(r: OpenCodeRow) -> Usage fails { Strange } {
     let reasoning = given(r.reasoning)?
+    let output = r.output ?? fail Strange {}
+    if output < 0 && output >= -reasoning { output = 0 }
     Usage {
         id: "go:${r.id}", source: hr.OPENCODE.clone(), at: hr.moment(r.at)?, session: r.session.clone(), model: r.model.clone()
         project: hr.folder_name(r.dir), fresh: given(r.input)?, cache_read: given(r.cache_read)?
-        cache_write: given(r.cache_write)?, output: given(r.output)? + reasoning, reasoning
+        cache_write: given(r.cache_write)?, output: hr.count(output)? + reasoning, reasoning
     }
 }
 

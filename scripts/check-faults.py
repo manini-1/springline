@@ -7,7 +7,7 @@ in the middle, files it can't read and figures that can't be right.
 Each case has a made-up home folder and a server of its own, so they run side by side. The full disk
 is a small disk image, which is made and removed again.
 """
-import concurrent.futures, json, pathlib, sqlite3, subprocess, sys, tempfile, time
+import concurrent.futures, pathlib, socket, sqlite3, subprocess, sys, tempfile, time
 
 from made_up import *
 
@@ -105,7 +105,78 @@ def full_disk(c):
     yield "and the data file is sound", c.data().execute("PRAGMA integrity_check").fetchone()[0], "ok"
 
 
-CASES = [(locked, None, None), (full_disk, small_disk, eject)]
+def unreadable(c):
+    c.add(claude_line("r1", NOW - 500), "not json\n", '{"type":"user","message":{"content":"the word \\"assistant\\""}}\n', claude_line("half", NOW - 90)[:60])
+    shut = c.claude / "shut.jsonl"
+    shut.write_text(claude_line("r2", NOW - 400))
+    shut.chmod(0)
+    folder = c.codex / "24"
+    folder.mkdir()
+    (folder / "a.jsonl").write_text("".join(codex_lines(NOW - 900)))
+    folder.chmod(0)
+    c.on("claude", "codex")
+    until(lambda: c.source("codex")["error"])
+    yield "a file that can't be opened is told, and a half-written line isn't", (c.source("claude")["error"], c.fresh()), ("One Claude Code session file couldn't be read, so its tokens are missing.", 10)
+    yield "and so is a folder", c.source("codex")["error"], "One Codex session file couldn't be read, so its tokens are missing."
+    shut.chmod(0o600)
+    folder.chmod(0o700)
+    until(lambda: not c.source("claude")["error"] and not c.source("codex")["error"], 25)
+    yield "both are read once they can be", (c.source("claude")["error"], c.source("codex")["error"], c.fresh(), c.fresh("codex")), ("", "", 20, 100)
+
+
+def new_form(c):
+    good = claude_line("r1", NOW - 500)
+    c.add(good, claude_line("r2", NOW - 400).replace("input_tokens", "tokens_in"), claude_line("r3", NOW - 300).replace('"usage"', '"use"'))
+    meta, record = codex_lines(NOW - 900)
+    (c.codex / "a.jsonl").write_text(meta + record + record.replace('"r1"', '"r2"').replace("output_tokens", "tokens_out"))
+    whole = {"input": 300, "output": 40, "reasoning": 10, "cache": {"read": 700, "write": 0}}
+    opencode(c.home, [("m1", NOW - 90000, {"input": 300}), ("m2", NOW - 900, whole), ("m3", NOW - 800, {**whole, "input": "many"}), ("m4", NOW - 700, None)])
+    c.on("claude", "codex", "go")
+    want = {
+        "claude": "2 lines in Claude Code's session files couldn't be read, so their tokens are missing.",
+        "codex": "One line in Codex's session files couldn't be read, so its tokens are missing.",
+        "go": "2 OpenCode replies couldn't be read, so their tokens are missing.",
+    }
+    told = lambda: {i: c.source(i)["error"].replace("OpenCode Go key", "") for i in want}
+    until(lambda: told() == want)
+    yield "replies in a form that isn't known are told", told(), want
+    yield "and the others still count", {i: c.fresh(i) for i in want}, {"claude": 10, "codex": 100, "go": 300}
+    c.srv.stop()
+    c.srv.start()
+    until(lambda: told() == want)
+    time.sleep(11)
+    yield "a restart and another look tell the same", told(), want
+
+
+def impossible(c):
+    """Figures that can't be right, from every side."""
+    huge = 2**63 - 1
+    c.on("claude", "codex")
+    status = {"session_id": "s", "rate_limits": {"five_hour": {"used_percentage": 90, "resets_at": (NOW + 9000) * 1000}}}
+    yield "a reset time in milliseconds is taken without it", (c.srv.ask("POST", "/v1/statusline", status, c.srv.ingest)[0], "can't be right" in c.source("claude")["error"], c.srv.cli("now")[0]), (204, True, 0)
+    meta, record = codex_lines(NOW - 900)
+    (c.codex / "a.jsonl").write_text(meta + record.replace("900", str(huge)) + record.replace('"r1"', '"r2"'))
+    until(lambda: c.fresh("codex") == 100)
+    yield "a huge count in a file is told, and the server goes on", (c.fresh("codex"), c.source("codex")["error"][:8]), (100, "One line")
+    attributes = lambda out: [{"key": k, "value": {"stringValue": v}} for k, v in {"event.name": "codex.sse_event", "event.kind": "response.completed",
+        "input_token_count": str(huge), "output_token_count": out, "event.timestamp": iso(NOW - 60), "conversation.id": "t"}.items()]
+    code, answer = c.srv.ask("POST", "/v1/logs", {"resourceLogs": [{"scopeLogs": [{"logRecords": [{"attributes": attributes(o)} for o in "12"]}]}]}, c.srv.ingest)
+    yield "telemetry with huge counts is refused, not added", (code, answer["partialSuccess"]["rejectedLogRecords"], c.fresh("codex")), (200, "2", 100)
+    # What a Headroom without these checks may have stored.
+    c.srv.stop()
+    db = c.data()
+    db.executemany("INSERT INTO usage_event VALUES (?,'codex',?,'s','m','p',?,?,0,1,0)", [("x1", NOW - 50, huge, huge), ("x2", NOW - 40, huge, 1), ("x3", (NOW - 30) * 1000, 1, 1)])
+    db.execute("UPDATE limit_window SET resets_at = ? WHERE id = 'claude/five_hour'", ((NOW + 9000) * 1000,))
+    db.close()
+    c.srv.start()
+    stream = socket.create_connection(("127.0.0.1", c.srv.port))
+    stream.sendall(f"GET /v1/stream HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {c.srv.client}\r\n\r\n".encode())
+    # Alerts are looked for every 25 seconds, and only while a window listens.
+    time.sleep(28)
+    yield "stored ones neither stop the server nor count", (c.srv.proc.poll(), c.srv.ask("GET", "/v1/now")[0], c.fresh("codex"), "3 stored replies" in c.source("codex")["error"]), (None, 200, 100, True)
+
+
+CASES = [(unreadable, None, None), (new_form, None, None), (impossible, None, None), (locked, None, None), (full_disk, small_disk, eject)]
 
 
 def run(case, prepare, tidy):

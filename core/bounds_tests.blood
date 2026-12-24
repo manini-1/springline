@@ -76,6 +76,9 @@ priv fn opencode_row() -> hr.OpenCodeRow {
 
 test "an OpenCode reply without one of its counts fails" {
     assert opencode_row().usage()?.output == 5
+    // More reasoning than output, which some of OpenCode's providers report.
+    assert hr.OpenCodeRow { output: .Some(-2), ..opencode_row() }.usage()?.output == 3
+    assert (try hr.OpenCodeRow { output: .Some(-4), ..opencode_row() }.usage()) is .Err(_)
     assert (try hr.OpenCodeRow { cache_read: .None, ..opencode_row() }.usage()) is .Err(_)
     assert (try hr.OpenCodeRow { output: .Some(std.i64.MAX), ..opencode_row() }.usage()) is .Err(_)
     assert (try hr.OpenCodeRow { at: T * 1_000, ..opencode_row() }.usage()) is .Err(_)

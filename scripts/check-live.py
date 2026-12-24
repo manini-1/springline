@@ -26,15 +26,7 @@ def main():
         codex.mkdir(parents=True)
         (codex / "rollout.jsonl").write_text("".join(codex_lines(NOW - 1800)))
         install_agents(home)
-        (home / ".local/share/opencode").mkdir(parents=True)
-        db = sqlite3.connect(home / ".local/share/opencode/opencode.db")
-        db.execute("CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT)")
-        db.execute("CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)")
-        db.execute("INSERT INTO session_v2 VALUES ('o1', '/Users/ada/work/billing-api')")
-        db.execute("INSERT INTO session_message VALUES ('m1','o1','assistant',?,?)", ((NOW - 900) * 1000, json.dumps({"model": {"id": "kimi-k3"},
-            "time": {"completed": NOW * 1000}, "tokens": {"input": 300, "output": 40, "reasoning": 10, "cache": {"read": 700, "write": 0}}})))
-        db.commit()
-        db.close()
+        opencode(home, [("m1", NOW - 900, {"input": 300, "output": 40, "reasoning": 10, "cache": {"read": 700, "write": 0}})])
         # The desktop app's folder and the command line tool's. One call is in both, as in a fork.
         app, cli = (home / ".gemini" / n / "conversations" for n in ("antigravity", "antigravity-cli"))
         conversation(app / "a1.db", [("g1", NOW - 5000, 100, 20, 900), ("g2", NOW - 4000, 200, 30, 800)])
