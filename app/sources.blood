@@ -77,7 +77,8 @@ pub fn draw(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, r: frame.Ro
     let g = parts.card(mut v, l, "list", ui.Insets.xy(0.0, 0.0))
     for i in 0..s.sources.len() {
         let x = s.sources[i]
-        v.col(x.id, ui.Box {}) { mut v =>
+        let clip = v.style(ui.Style { clip_children: l.glide, animate: l.glide })
+        v.col(x.id, ui.Box { style: clip }) { mut v =>
             if i > 0 { v.col("line", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v => parts.rule(mut v, l, "l") } }
             v.row("row", ui.Box { gap: 10.0, align: .Center, pad: ui.Insets { left: 0.0, top: 0.0, right: 12.0, bottom: 0.0 } }) { mut v =>
                 let st = v.style(l.ringed(ui.Style { bg: .Some(l.card), pressed_bg: .Some(l.touch), radius: 9.0, squircle: true, pad: ui.Insets.xy(12.0, 0.0) }))
@@ -99,5 +100,5 @@ pub fn draw(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, r: frame.Ro
     }
     v.end(move g)
     v.spacer("fs", .Fill, .Fixed(8.0))
-    v.col("foot", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v => parts.para(mut v, "t", "Official numbers come from the agent's own service. Local files are read on this Mac and never leave it.", look.SMALL, look.SANS, l.mute) }
+    v.col("foot", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v => parts.para(mut v, "t", "Official numbers come from the agent's own service. Local files never leave this Mac.", look.SMALL, look.SANS, l.mute) }
 }

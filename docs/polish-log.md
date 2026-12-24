@@ -13,12 +13,12 @@ measured on macOS 27.3. Pictures come from the real window on made-up data (`scr
 | Colour and material | 2 | 4 | System greys and the Mac's accent colour. The greys are fixed values, so they don't follow a tinted desktop |
 | Controls | 2 | 4 | Toolbar, menus and settings are the system's own. Switches and buttons on the page are drawn, in the system's sizes |
 | Layout | 3 | 5 | Flat groups with hairlines, 36-point rows, nothing cut off from 800 to 1600 points wide |
-| Charts and meters | 4 | 4 | Quieter lines, no seams, bars slide to new values. The columns of the token chart still jump |
-| Motion | 2 | 4 | Opened rows fade in, the sidebar slides, all of it still with Reduce Motion. A row's height still changes at once |
+| Charts and meters | 4 | 4 | Quieter lines, a legend at the top, a tooltip under each meter. The columns of the token chart still jump to new values |
+| Motion | 2 | 4 | Rows slide open and shut, the sidebar slides, and with Reduce Motion a row only fades in. Given 4 too early in round 6, when rows still jumped and Reduce Motion was untested: that was a 3 |
 | Behaviour | 2 | 4 | Full menu bar, shortcuts, right-click menus, tooltips, arrow keys. Text on the page can't be selected, so there is Copy instead |
 | Menu bar item | 3 | 5 | Glass panel with room to read, Refresh and Settings in it |
 | App icon | 3 | 4 | Apple's shape and light. Not made with Icon Composer, so it has no tinted or clear version |
-| Accessibility | 2 | 4 | Rows say plan, limit and use in one go. Focus ring, Increase Contrast. Not listened to with VoiceOver itself |
+| Accessibility | 2 | 4 | Every control has a name, a role and a sensible place in the order, and the token chart reads out its columns. Given 4 too early in round 6: testing found nameless buttons, meters without their figures and settings without labels, so that was a 3. Checked in the accessibility tree, not by ear |
 
 ## Rounds
 
@@ -29,11 +29,19 @@ measured on macOS 27.3. Pictures come from the real window on made-up data (`scr
 5. Focus rings, new icon and menu bar gauge, menus and shortcuts tested.
 6. Release build looked at again in light and dark. Small alignment fixes only. Opening the panel many
    times showed that closed ones stayed in memory, about 2 MB each. Fixed, and level with the old build.
+7. The meaning of the black mark is back, as a legend and as tooltips. Every row of the panel has one
+   shape at any text length. Rows slide. The Phone section is gone until there is a phone app. The View
+   menu can group tokens. The sidebar is dimmed on the first start, when it leads nowhere yet.
+   Faults found by testing: see Accessibility above.
 
-## Seen only off screen
+## How it was checked
 
-Increase Contrast and a 1600-point window. Reduce Transparency and Reduce Motion were not looked at: that
-needs a change in System Settings.
+- In the real window, light and dark: all screens, 800 to 1240 points wide, behind other windows, long
+  names, a used-up limit, a stopped server, the first start. 1600 points wide only off screen.
+- Increase Contrast, Reduce Transparency and Reduce Motion were pretended inside the test app
+  (`wish` in `scripts/drive.m`), so no system setting was changed. What the system does by itself with
+  the sidebar's material under Reduce Transparency can't be seen that way.
+- The test app stays behind other windows and never takes the keyboard, unless `HEADROOM_FRONT` is set.
 
 ## Where Linen and macOS disagreed
 
@@ -45,6 +53,6 @@ needs a change in System Settings.
 
 Used now: vibrancy holes, SF Symbols, the system font, squircles, gradients, springs, `MotionPref`.
 In Objective-C, because Blood has none: toolbar items, the source list, menus with ticks, right clicks,
-tooltips, the settings window, remembering the window's place, glass behind the panel.
-Still missing in Blood 0.0.21: a focus ring of its own on custom rows, thin colours over a hole mix
-wrongly, and text on the page can't be selected.
+the settings window, remembering the window's place, glass behind the panel.
+Still missing in Blood 0.0.21: a focus ring of its own on custom rows, tooltips (ours are drawn), headings
+for VoiceOver, and selectable text on the page. Thin colours over a hole mix wrongly.

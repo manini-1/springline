@@ -4,13 +4,42 @@
 // Reads one command a line from the file HEADROOM_DRIVE (a FIFO) and answers in HEADROOM_DRIVE.out:
 //   windows | click X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
 //   size W H | tree | press LABEL | close | front | quit | dark | light | auto | title | notes
-//   back [pop|settings] | behind | key-window | menu TITLE | menus | right X Y | full | keep-clip | set-clip TEXT | clip | put-clip
+//   back [pop|settings] | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import <UserNotifications/UserNotifications.h>
 #import <dlfcn.h>
 #import <fcntl.h>
+#import <objc/runtime.h>
 #import <unistd.h>
+
+// Unless HEADROOM_FRONT is set, the app stays behind whatever someone is working in: its windows open
+// at the back and never take the keyboard. `key-window` then only makes them look as if they had it.
+static BOOL g_quiet, g_active;
+static NSMutableDictionary<NSString *, NSNumber *> *g_wish;
+
+static void swap(Class c, NSString *name, id block) {
+    Method m = class_getInstanceMethod(c, NSSelectorFromString(name));
+    if (!m) { fprintf(stderr, "no %s\n", name.UTF8String); return; }
+    class_replaceMethod(c, NSSelectorFromString(name), imp_implementationWithBlock(block), method_getTypeEncoding(m));
+}
+static void quiet(void) {
+    void (*order)(id, SEL, NSWindowOrderingMode, NSInteger) = (void *)class_getMethodImplementation(NSWindow.class, @selector(orderWindow:relativeTo:));
+    for (NSString *n in @[@"makeKeyAndOrderFront:", @"orderFront:"]) swap(NSWindow.class, n, ^(NSWindow *w, id sender) { order(w, @selector(orderWindow:relativeTo:), NSWindowBelow, 0); });
+    swap(NSWindow.class, @"orderFrontRegardless", ^(NSWindow *w) { order(w, @selector(orderWindow:relativeTo:), NSWindowBelow, 0); });
+    swap(NSWindow.class, @"makeKeyWindow", ^(NSWindow *w) {});
+    swap(NSApplication.class, @"activateIgnoringOtherApps:", ^(NSApplication *a, BOOL yes) {});
+    swap(NSApplication.class, @"activate", ^(NSApplication *a) {});
+    swap(NSApplication.class, @"isActive", ^BOOL(NSApplication *a) { return g_active; });
+    BOOL (^looks)(NSWindow *) = ^BOOL(NSWindow *w) { return g_active && ![w.title isEqual:@"Backdrop"]; };
+    for (NSString *n in @[@"isKeyWindow", @"isMainWindow", @"hasKeyAppearance", @"hasMainAppearance", @"_hasActiveAppearance", @"_hasActiveControls", @"_hasKeyAppearance", @"_hasMainAppearance"]) swap(NSWindow.class, n, looks);
+}
+// What someone may have set in Accessibility, pretended inside this process only.
+static void wishes(void) {
+    g_wish = [NSMutableDictionary new];
+    for (NSArray *p in @[@[@"contrast", @"accessibilityDisplayShouldIncreaseContrast"], @[@"solid", @"accessibilityDisplayShouldReduceTransparency"], @[@"still", @"accessibilityDisplayShouldReduceMotion"]])
+        swap(NSWorkspace.class, p[1], ^BOOL(NSWorkspace *w) { return g_wish[p[0]].boolValue; });
+}
 
 typedef CGImageRef (*FromArray)(CGRect, CFArrayRef, uint32_t);
 static FILE *g_out;
@@ -72,14 +101,26 @@ static void walk(id e, int depth, NSString *press) {
         if ([label isEqualToString:press] && [e respondsToSelector:@selector(accessibilityPerformPress)]) { fprintf(g_out, "pressed %d\n", [e accessibilityPerformPress]); return; }
     } else if (label.length || value) {
         NSRect f = [e respondsToSelector:@selector(accessibilityFrame)] ? [e accessibilityFrame] : NSZeroRect;
-        fprintf(g_out, "%*s%s \"%s\" =%s (%.0f,%.0f %.0fx%.0f)\n", depth * 2, "", role.UTF8String ?: "-", label.UTF8String ?: "", value ? [value description].UTF8String : "", f.origin.x, f.origin.y, f.size.width, f.size.height);
+        NSMutableString *more = [NSMutableString new];
+        if ([e respondsToSelector:@selector(isAccessibilityExpanded)] && [e isAccessibilityExpanded]) [more appendString:@" expanded"];
+        if ([e respondsToSelector:@selector(isAccessibilitySelected)] && [e isAccessibilitySelected]) [more appendString:@" selected"];
+        if ([e respondsToSelector:@selector(accessibilityHelp)] && [[e accessibilityHelp] length]) [more appendFormat:@" help \"%@\"", [e accessibilityHelp]];
+        fprintf(g_out, "%*s%s \"%s\" =%s%s (%.0f,%.0f %.0fx%.0f)\n", depth * 2, "", role.UTF8String ?: "-", label.UTF8String ?: "", value ? [value description].UTF8String : "", more.UTF8String, f.origin.x, f.origin.y, f.size.width, f.size.height);
     }
-    if ([e respondsToSelector:@selector(accessibilityChildren)]) for (id c in [e accessibilityChildren]) walk(c, depth + 1, press);
+    if ([e isKindOfClass:NSTableView.class]) for (id r in [e accessibilityRows]) { fprintf(g_out, "%*srow%s\n", depth * 2 + 2, "", [r respondsToSelector:@selector(isAccessibilitySelected)] && [r isAccessibilitySelected] ? " selected" : ""); if ([r respondsToSelector:@selector(accessibilityLabel)]) fprintf(g_out, "  label %s\n", [r accessibilityLabel].UTF8String ?: "-"); if ([r respondsToSelector:@selector(accessibilityChildren)]) walk(r, depth + 2, press); }
+    else if ([e respondsToSelector:@selector(accessibilityChildren)]) for (id c in [e accessibilityChildren]) walk(c, depth + 1, press);
 }
 
 static void list(NSView *v, int depth) {
     fprintf(g_out, "%*s%s %.0f,%.0f %.0fx%.0f hidden %d%s\n", depth * 2, "", NSStringFromClass(v.class).UTF8String, v.frame.origin.x, v.frame.origin.y, v.frame.size.width, v.frame.size.height, v.hidden, v.layer.opaque ? " opaque" : "");
     if (depth < 9) for (NSView *c in v.subviews) list(c, depth + 1);
+}
+
+static void choose(NSMenu *m, NSString *title) {
+    [m update];
+    for (NSMenuItem *i in m.itemArray) {
+        if (i.submenu) choose(i.submenu, title); else if ([i.title isEqual:title]) [NSApp sendAction:i.action to:i.target from:i];
+    }
 }
 
 static void act(NSArray<NSString *> *a) {
@@ -92,9 +133,11 @@ static void act(NSArray<NSString *> *a) {
     }
     NSWindow *to = [a.lastObject isEqual:@"pop"] ? pop : [a.lastObject isEqual:@"settings"] ? settings() : w;
     if ([c isEqual:@"back"]) backdrop(to);
-    if ([c isEqual:@"behind"]) { backdrop(w); [g_back makeKeyWindow]; [g_back makeMainWindow]; }
-    if ([c isEqual:@"key-window"]) { [NSApp activateIgnoringOtherApps:YES]; [w makeKeyAndOrderFront:nil]; }
-    if ([c isEqual:@"menu"]) for (NSMenuItem *i in NSApp.mainMenu.itemArray) if ([i.submenu update], 1) for (NSMenuItem *j in i.submenu.itemArray) if ([j.title isEqual:[[a subarrayWithRange:NSMakeRange(1, a.count - 1)] componentsJoinedByString:@" "]]) [NSApp sendAction:j.action to:j.target from:j];
+    if ([c isEqual:@"behind"] && g_quiet) { g_active = NO; backdrop(w); [w resignKeyWindow]; [w resignMainWindow]; }
+    else if ([c isEqual:@"behind"]) { backdrop(w); [g_back makeKeyWindow]; [g_back makeMainWindow]; }
+    if ([c isEqual:@"key-window"] && g_quiet) { g_active = YES; [w becomeKeyWindow]; [w becomeMainWindow]; }
+    else if ([c isEqual:@"key-window"]) { [NSApp activateIgnoringOtherApps:YES]; [w makeKeyAndOrderFront:nil]; }
+    if ([c isEqual:@"menu"]) choose(NSApp.mainMenu, [[a subarrayWithRange:NSMakeRange(1, a.count - 1)] componentsJoinedByString:@" "]);
     if ([c isEqual:@"click"]) { mouse(to, NSEventTypeMouseMoved, x, y); mouse(to, NSEventTypeLeftMouseDown, x, y); mouse(to, NSEventTypeLeftMouseUp, x, y); }
     if ([c isEqual:@"move"]) mouse(to, NSEventTypeMouseMoved, x, y);
     if ([c isEqual:@"scroll"]) {
@@ -154,14 +197,14 @@ static void act(NSArray<NSString *> *a) {
         }];
         dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC));
     }
-    if ([c isEqual:@"size"]) { NSRect f = w.frame; f.origin.y += f.size.height - y; f.size = NSMakeSize(x, y); [w setFrame:f display:YES]; }
+    if ([c isEqual:@"size"]) { NSRect f = w.frame; f.origin.y += f.size.height - y; f.size = NSMakeSize(x, y); f.origin.x = MAX(0, MIN(f.origin.x, NSWidth(NSScreen.screens.firstObject.frame) - x - 30)); [w setFrame:f display:YES]; }
     if ([c isEqual:@"views"]) {
         fprintf(g_out, "style %lx opaque %d toolbar %s titlebar %d bg %s\n", (unsigned long)w.styleMask, w.opaque, w.toolbar.description.UTF8String ?: "-", w.titlebarAppearsTransparent, w.backgroundColor.description.UTF8String);
         list(w.contentView.superview, 0);
         for (NSMenuItem *i in NSApp.mainMenu.itemArray) { fprintf(g_out, "menu %s:", i.submenu.title.UTF8String); for (NSMenuItem *j in i.submenu.itemArray) fprintf(g_out, " %s[%s]", j.title.UTF8String, j.keyEquivalent.UTF8String); fprintf(g_out, "\n"); }
     }
     if ([c isEqual:@"menus"]) for (NSMenuItem *i in NSApp.mainMenu.itemArray) { [i.submenu update]; fprintf(g_out, "%s:", i.submenu.title.UTF8String); for (NSMenuItem *j in i.submenu.itemArray) fprintf(g_out, " %s%s[%lx %s]%s", j.state ? "*" : "", j.separatorItem ? "|" : j.title.UTF8String, (unsigned long)j.keyEquivalentModifierMask >> 16, j.keyEquivalent.UTF8String, j.enabled ? "" : "-"); fprintf(g_out, "\n"); }
-    if ([c isEqual:@"tree"]) walk(to.contentView, 0, nil);
+    if ([c isEqual:@"tree"]) walk(a.count > 1 && [a[1] isEqual:@"all"] ? to : to.contentView, 0, nil);
     if ([c isEqual:@"press"]) walk(to.contentView, 0, [[a subarrayWithRange:NSMakeRange(1, a.count - 1)] componentsJoinedByString:@" "]);
     // Opens the menu of the right button, lists it and closes it.
     if ([c isEqual:@"right"]) {
@@ -173,6 +216,8 @@ static void act(NSArray<NSString *> *a) {
         }];
         mouse(to, NSEventTypeRightMouseDown, x, y);
     }
+    if ([c isEqual:@"wish"]) { g_wish[a[1]] = @(a.count < 3 || ![a[2] isEqual:@"off"]); [NSWorkspace.sharedWorkspace.notificationCenter postNotificationName:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification object:NSWorkspace.sharedWorkspace]; }
+    if ([c isEqual:@"front-app"]) fprintf(g_out, "%s\n", NSWorkspace.sharedWorkspace.frontmostApplication.localizedName.UTF8String);
     if ([c isEqual:@"full"]) [w toggleFullScreen:nil];
     if ([c isEqual:@"close"]) [w performClose:nil];
     if ([c isEqual:@"front"]) [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidBecomeActiveNotification object:NSApp];
@@ -187,6 +232,9 @@ __attribute__((constructor)) static void start(void) {
     unsetenv("DYLD_INSERT_LIBRARIES");
     if (!path) return;
     NSString *fifo = @(path);
+    g_quiet = !getenv("HEADROOM_FRONT");
+    if (g_quiet) quiet();
+    wishes();
     g_out = fopen([fifo stringByAppendingString:@".out"].fileSystemRepresentation, "w");
     [NSThread detachNewThreadWithBlock:^{
         // Plain reads: a waiting FILE holds a lock that the app's exit needs.

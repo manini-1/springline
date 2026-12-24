@@ -21,6 +21,8 @@ const plans = [
   plan('agy', 'Antigravity', 'Google AI Pro', 'asked', 540, ['five_hour', at(23, 12, 40), at(23, 17, 40), 24, 'gemini'], ['weekly', at(20, 8), at(27, 8), 35, 'gemini'], ['five_hour', at(23, 13, 30), at(23, 18, 30), 15, '3p'], ['weekly', at(20, 8), at(27, 8), 41, '3p']),
 ]
 
+if (ask.long) { plans[2].name = 'OpenCode Go for Teams'; plans[2].plan = 'Business plan with extra usage'; plans[3].plan = 'Google AI Ultra for Business' }
+
 let seed = 7
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
 const recs = []
@@ -57,6 +59,8 @@ for (const p of plans) p.limits = p.limits.map(([kind, starts_at, resets_at, use
 const names = {
   agent: ['claude', 'codex', 'go', 'agy'], model: ['Claude Opus', 'GPT', 'Open models', 'Gemini', 'Claude Sonnet'], project: ['storefront', 'mobile-app', 'billing-api', 'scripts'],
 }[ask.by]
+if (ask.long && ask.by === 'project') names[0] = 'customer-storefront-checkout-experiments-2026'
+if (ask.long && ask.by === 'model') names[2] = 'Open models through a self-hosted gateway'
 const none = () => ({ fresh: 0, cache_write: 0, output: 0, cache_read: 0 })
 const n = ask.days === 1 ? 15 : ask.days || 54
 const cells = names.map(() => Array.from({ length: n }, none)), sums = names.map(none)
@@ -79,5 +83,5 @@ console.log(JSON.stringify({
   sources: [source('claude', 'Claude', 240), source('codex', 'Codex', 40), source('go', 'OpenCode Go', 120), source('agy', 'Antigravity', 540, 'none')],
   now: { at: NOW, setup: !ask.first, asking: !!ask.asking, plans }, open: 'auto',
   usage: { from: buckets[0], to: NOW, by: ask.by, bucket: ask.days === 1 ? 'hour' : ask.days === 0 ? 'week' : 'day', buckets, groups: names.map((key, i) => ({ key, sum: sums[i] })), cells },
-  ...Object.fromEntries(Object.entries(ask).filter(([k]) => !['first', 'out', 'asking', 'reading'].includes(k))),
+  ...Object.fromEntries(Object.entries(ask).filter(([k]) => !['first', 'out', 'asking', 'reading', 'long'].includes(k))),
 }))

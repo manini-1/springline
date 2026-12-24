@@ -79,7 +79,8 @@ priv fn bars(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.Usag
         }
         if s.hover >= 0 && s.hover < n.to_i64() { tip(mut v, s, l, u, s.hover.to_u64(), LEFT + step * (s.hover.to_f32() + 0.5), w) }
     }
-    v.describe(0, "Tokens over time. Use the left and right arrow keys to read each column.")
+    // The arrow keys move through the columns, and VoiceOver reads the one they are on.
+    v.describe(0, if s.hover >= 0 && s.hover < n.to_i64() { tokens.column(s, u, s.hover.to_u64()) } else { "Tokens over time. Use the left and right arrow keys to read each column." })
     v.on_input { move e =>
         match e.kind {
             .Move => {
@@ -92,6 +93,16 @@ priv fn bars(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.Usag
             _ => .Pass
         }
     }
+}
+
+/// One column of the chart in words.
+pub fn column(s: state.State, u: hr.UsageReply, b: u64) -> str {
+    let parts: Vec<str> = []
+    for g in 0..u.groups.len() {
+        let q = u.cells[g][b].total(s.cache)
+        if q > 0 { parts.push("${tokens.name(s.by, u.groups[g].key)} ${hr.num_text(q)}") }
+    }
+    "${hr.span_text(s.zone, u.buckets[b], u.bucket, 7)}: ${hr.num_text(bucket_total(u, b, s.cache))} tokens. ${std.text.join(parts, ", ")}"
 }
 
 priv fn tip(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.UsageReply, b: u64, mid: f32, w: f32) {

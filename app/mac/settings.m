@@ -30,7 +30,7 @@ static NSTextField *label(NSString *text) {
     NSView *row = [NSView new];
     NSTextField *l = label(text);
     [l setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
-    if ([control isKindOfClass:NSControl.class]) control.accessibilityLabel = text;
+    if ([control isKindOfClass:NSControl.class]) { control.accessibilityLabel = text; ((NSControl *)control).cell.accessibilityLabel = text; }
     for (NSView *v in @[l, control]) { v.translatesAutoresizingMaskIntoConstraints = NO; [row addSubview:v]; }
     [NSLayoutConstraint activateConstraints:@[
         [row.heightAnchor constraintEqualToConstant:38], [l.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:10], [l.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
@@ -93,7 +93,7 @@ static NSTextField *label(NSString *text) {
     level.identifier = @"level";
     level.numberOfTickMarks = 10;
     level.allowsTickMarkValuesOnly = YES;
-    level.accessibilityLabel = @"Level";
+    level.accessibilityLabel = level.cell.accessibilityLabel = @"Level";
     self.parts[@"level"] = level;
     NSTextField *percent = label(@"80%");
     percent.font = [NSFont monospacedDigitSystemFontOfSize:NSFont.systemFontSize weight:NSFontWeightRegular];
@@ -117,7 +117,6 @@ static NSTextField *label(NSString *text) {
         @[@"Alerts", [self group:@[self.muted, [self row:@"When a limit will run out before it resets" control:[self toggle:@"dry"] last:NO], [self row:@"When a limit passes a set level" control:[self toggle:@"near"] last:NO],
             [self row:@"Level" control:slide last:NO], [self row:@"When a used-up limit opens again" control:[self toggle:@"back"] last:YES]]]],
         @[@"Display", [self group:@[[self row:@"Menu bar shows" control:tray last:NO], [self row:@"Appearance" control:look last:YES]]]],
-        @[@"Phone", [self group:@[[self row:@"No phone is paired" control:({ NSTextField *f = label(@"The phone app comes later"); f.textColor = NSColor.secondaryLabelColor; f; }) last:YES]]]],
         @[@"Server", [self group:@[[self row:@"Status" control:[self value:@"status"] last:NO], [self row:@"Address" control:[self value:@"address"] last:NO], [self row:@"Data file" control:[self value:@"file"] last:NO], [self row:@"Restart if something looks stuck" control:restart last:YES]]]],
     ];
     NSStackView *all = [NSStackView new];

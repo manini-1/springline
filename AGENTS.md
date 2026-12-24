@@ -13,3 +13,5 @@ Run `blood check` and `blood test` after edits (both auto-sync disk).
 - Blood paints whatever has the keyboard as if it were pressed: `Look.ringed` makes that a focus ring.
 - See the real window with `scripts/sample-server.mjs` and `scripts/drive.sh`, never with someone's own numbers. Off-screen shots show no toolbar, sidebar or material.
 - Objective-C that Blood calls needs its own `@autoreleasepool`: its loop has none, so what is left over is never freed.
+- `scripts/drive.sh` keeps the app behind other windows. Set `HEADROOM_FRONT=1` only when the front itself is under test.
+- A row that listens with `v.on_input` gets a Tab stop and swallows clicks. For hover use `parts.rested`.

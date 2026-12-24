@@ -50,6 +50,8 @@ pub enum Msg {
     Hover { bar: i64 }
     Step { by: i64 }
     Expand { id: str }
+    /// A row has finished opening or closing.
+    Slid
     Switch { id: str, on: bool }
     Pick { i: u64 }
     Begin
@@ -64,6 +66,8 @@ pub enum Msg {
     Restart
     Hide
     Show
+    /// The window, with this limit opened.
+    ShowLimit { id: str }
     /// Saves the OpenCode Go key from the clipboard, so that it never shows on screen.
     PasteKey
     DropKey
@@ -118,6 +122,8 @@ pub struct State {
     pub tints: Vec<str> = []
 
     pub expand: str = ""
+    /// How many rows are still sliding open or shut.
+    pub moving: u64 = 0
     pub picks: Vec<bool> = [true, true, true, true]
     /// macOS holds the alerts back.
     pub muted: bool = false
@@ -144,11 +150,13 @@ pub struct State {
 /// Shows a message at the bottom for a few seconds.
 pub fn State.say(mut s: State, text: str) { s.toast = text.clone(); s.toast_until = s.at + 3 }
 
+priv fn State.slide(mut s: State, mut cmds: ui.Cmds<Msg>) { s.moving += 1; cmds.after(std.time.millis(600), .Slid) }
+
 pub const ORDER: [str; 4] = ["claude", "codex", "go", "agy"]
 
 pub fn State.first(s: State) -> bool { !s.settings.setup }
 pub fn State.up(s: State) -> bool { !(s.server is .Down { .. }) }
-pub fn State.look(s: State) -> look.Look { look.make(s.dark, s.accent, s.contrast, s.active) }
+pub fn State.look(s: State) -> look.Look { look.Look { glide: s.moving > 0 && !s.still, ..look.make(s.dark, s.accent, s.contrast, s.active) } }
 
 pub fn State.source(s: State, id: str) -> Option<hr.SourceInfo> {
     for x in s.sources { if x.id == id { return .Some(x.clone()) } }
@@ -259,7 +267,8 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             if screen is .Tokens { s.want_usage() }
         }
         .Mode { last } => s.last = last
-        .Open { id } => { s.open = if s.opened() == id { "" } else { move id } }
+        .Open { id } => { s.open = if s.opened() == id { "" } else { move id }; s.slide(mut cmds) }
+        .Slid => if s.moving > 0 { s.moving -= 1 }
         .Days { days } => { s.days = days; s.want_usage() }
         .By { by } => { s.by = move by; s.only = ""; s.want_usage() }
         .Cache => { s.cache = !s.cache; s.want_usage() }
@@ -281,6 +290,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Expand { id } => {
             s.copied = ""
             s.expand = if s.expand == id { "" } else { move id }
+            s.slide(mut cmds)
             if s.expand != "" && s.expand != "go" { s.asks.push(.Connect { id: s.expand.clone() }) }
         }
         .Switch { id, on } => {
@@ -312,6 +322,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Restart => { s.server = .Starting; s.asks.push(.Restart) }
         .Hide => s.shown = false
         .Show => { s.shown = true; s.pop = false; if !s.first() { s.screen = .Limits } }
+        .ShowLimit { id } => { s.shown = true; s.pop = false; s.screen = .Limits; s.open = move id }
         .PasteKey => s.paste_key = true
         .DropKey => s.asks.push(.Key { key: "" })
         .Woke => {}

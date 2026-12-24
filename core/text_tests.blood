@@ -58,6 +58,17 @@ test "a used-up limit points to the plan with room, unless its longer limit is u
 test "an unopened five-hour window has no reset time to show" {
     let l = NowLimit { id: "x", kind: "five_hour", used: 0.0, state: .Fine, read_at: T, elapsed: .Some(0.0), resets_at: .Some(T + 18_000) }
     assert l.when(zone(), T) == "Not started"
+    assert l.pace(zone(), T, false) == ""
+}
+
+test "a meter's tooltip compares use with the time that has passed" {
+    let l = NowLimit { id: "x", kind: "five_hour", used: 38.0, state: .Fine, read_at: T, elapsed: .Some(0.6), resets_at: .Some(T + 7_200) }
+    assert l.pace(zone(), T, false) == "38% used. An even pace would be 60% by now."
+    assert l.pace(zone(), T, true) == "60% of the time has passed. The rest lasts until it resets."
+    l.dry_at = .Some(T + 3_600)
+    assert l.pace(zone(), T, true).starts_with("60% of the time has passed. The rest runs out ")
+    l.state = .Out
+    assert l.pace(zone(), T, true) == "60% of the time has passed. Nothing is left until it resets."
 }
 
 test "a day starts at local midnight across a clock change" {

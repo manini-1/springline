@@ -128,6 +128,12 @@ static NSString *const SIDE = @"headroom.side", *const GAP = @"headroom.gap", *c
     return m;
 }
 
+- (NSMenuItem *)group {
+    NSMenuItem *i = [[NSMenuItem alloc] initWithTitle:@"Group Tokens" action:nil keyEquivalent:@""];
+    i.submenu = self.groups;
+    return i;
+}
+
 - (void)segment:(NSSegmentedControl *)s {
     HRChoice *c = self.choices[s.identifier];
     HRDo([NSString stringWithFormat:@"%@ %@", c.verb, c.values[(NSUInteger)s.selectedSegment]]);
@@ -223,7 +229,7 @@ static NSString *const SIDE = @"headroom.side", *const GAP = @"headroom.gap", *c
 
     NSMutableArray *items = [self.pages mutableCopy];
     [items addObjectsFromArray:@[NSMenuItem.separatorItem, [self choice:@"Used So Far" key:@"" of:@"mode" value:@"used" line:@"mode used"], [self choice:@"Will It Last" key:@"" of:@"mode" value:@"last" line:@"mode last"], NSMenuItem.separatorItem,
-        [self choice:@"As Chart" key:@"" of:@"view" value:@"chart" line:@"view chart"], [self choice:@"As Table" key:@"" of:@"view" value:@"table" line:@"view table"], [self choice:@"Count Cache Reads" key:@"" of:@"cache" value:@"1" line:@"cache"], NSMenuItem.separatorItem,
+        [self choice:@"As Chart" key:@"" of:@"view" value:@"chart" line:@"view chart"], [self choice:@"As Table" key:@"" of:@"view" value:@"table" line:@"view table"], [self choice:@"Count Cache Reads" key:@"" of:@"cache" value:@"1" line:@"cache"], [self group], NSMenuItem.separatorItem,
         [self item:@"Refresh Limits" action:@selector(refresh:) key:@"r"], NSMenuItem.separatorItem]];
     NSMenuItem *side = [self item:@"Hide Sidebar" action:@selector(side:) key:@"s"];
     side.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagControl;
@@ -288,6 +294,7 @@ static NSArray<NSArray<NSString *> *> *pages(void) {
     self.status.textColor = NSColor.secondaryLabelColor;
     self.dot = [NSImageView imageViewWithImage:[NSImage imageWithSystemSymbolName:@"circle.fill" accessibilityDescription:nil]];
     self.dot.accessibilityElement = NO;
+    self.dot.cell.accessibilityElement = NO;
     self.dot.symbolConfiguration = [NSImageSymbolConfiguration configurationWithPointSize:7 weight:NSFontWeightRegular];
     for (NSView *x in @[scroll, self.dot, self.status]) { x.translatesAutoresizingMaskIntoConstraints = NO; [v addSubview:x]; }
     [NSLayoutConstraint activateConstraints:@[
@@ -307,6 +314,7 @@ static NSArray<NSArray<NSString *> *> *pages(void) {
     for (NSView *x in @[image, label]) { x.translatesAutoresizingMaskIntoConstraints = NO; [cell addSubview:x]; }
     cell.imageView = image;
     cell.textField = label;
+    cell.accessibilityLabel = p[1];
     [NSLayoutConstraint activateConstraints:@[
         [image.centerXAnchor constraintEqualToAnchor:cell.leadingAnchor constant:12], [image.centerYAnchor constraintEqualToAnchor:cell.centerYAnchor],
         [label.leadingAnchor constraintEqualToAnchor:cell.leadingAnchor constant:29], [label.centerYAnchor constraintEqualToAnchor:cell.centerYAnchor]]];
@@ -321,6 +329,8 @@ static NSArray<NSArray<NSString *> *> *pages(void) {
     if (!HRShown) return;
     NSInteger want = -1;
     if (!yes(@"first")) for (NSUInteger i = 0; i < pages().count; i++) if (is(@"screen", pages()[i][0])) want = (NSInteger)i;
+    // There is nowhere to go before the first start is done.
+    self.table.alphaValue = yes(@"first") ? 0.4 : 1;
     if (want != self.table.selectedRow) {
         self.telling = YES;
         if (want < 0) [self.table deselectAll:nil]; else [self.table selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)want] byExtendingSelection:NO];
@@ -450,7 +460,14 @@ void headroom_dress_panel(void) { @autoreleasepool {
         __weak NSWindow *panel = w;
         for (NSView *v in w.contentView.subviews.copy) if (v != drawing) v.hidden = YES;
         NSView *back;
-        if (@available(macOS 26.0, *)) {
+        if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceTransparency) {
+            NSBox *g = [NSBox new];
+            g.boxType = NSBoxCustom;
+            g.cornerRadius = 18;
+            g.fillColor = NSColor.windowBackgroundColor;
+            g.borderColor = NSColor.separatorColor;
+            back = g;
+        } else if (@available(macOS 26.0, *)) {
             NSGlassEffectView *g = [NSGlassEffectView new];
             g.cornerRadius = 18;
             // Enough of the window's own colour to read small text over any wallpaper.

@@ -2,6 +2,7 @@
 namespace popover
 
 pub const W: f32 = 320.0
+priv const ROW: f32 = 50.0
 
 priv fn rank(n: hr.NowLimit) -> f64 {
     let ahead = n.used / std.num.max(n.elapsed ?? 1.0, 0.02)
@@ -22,7 +23,7 @@ pub fn height(s: state.State) -> f32 {
     let rows: f32 = 0.0
     if s.now is .Some(now) {
         for p in now.plans {
-            if popover.worst(p) is .Some(i) { rows += if p.limits[i].pool == "" { 50.0 } else { 66.0 } }
+            if popover.worst(p) is .Some(_) { rows += ROW }
         }
     }
     28.0 + 46.0 + rows + 30.0
@@ -40,19 +41,34 @@ pub fn draw(mut v: ui.View<state.Msg>, s: state.State) {
         for p in now.plans {
             let i = popover.worst(p) ?? continue
             let n = p.limits[i]
-            let pool = hr.pool_text(n.pool)
-            v.col(p.id, ui.Box { h: .Fixed(if pool == "" { 50.0 } else { 66.0 }) }) { mut v =>
+            let pool = hr.pool_short(n.pool)
+            let st = v.style(l.ringed(ui.Style { radius: 6.0 }))
+            v.col(p.id, ui.Box { style: st, h: .Fixed(ROW) }) { mut v =>
+                v.on_click(.ShowLimit { id: n.id.clone() })
+                let tip = if parts.rested(mut v) { n.pace(s.zone, s.at, false) } else { "" }
                 let kind = hr.kind_text(n.kind).lower()
                 let ink = match n.state { .Out => l.bad, .Low => l.warn, _ => l.mute }
-                v.row("t", ui.Box { gap: 5.0, align: .Baseline }) { mut v =>
-                    parts.text(mut v, "n", p.name, look.BODY, look.SEMIBOLD, l.ink)
-                    parts.text(mut v, "k", if pool == "" { kind } else { "$pool $kind" }, look.SMALL, look.SANS, l.mute)
-                    v.space()
-                    if pool == "" { parts.text(mut v, "w", n.when(s.zone, s.at), look.SMALL, look.SANS, ink) }
+                let when = if n.state is .Unknown { "No reading since" } else { n.when(s.zone, s.at) }
+                let small = ui.Font.sized(look.SMALL, look.SANS)
+                // The time always shows whole. Long names give way to it.
+                let free = W - 28.0 - 16.0 - v.measure_text(when, small)
+                let name = parts.fit(mut v, p.name, look.BODY, look.SEMIBOLD, free * 0.7)
+                let left = free - v.measure_text(name, ui.Font.sized(look.BODY, look.SEMIBOLD))
+                v.stack("names", ui.Box { h: .Fixed(16.0) }) { mut v =>
+                    parts.aloud(mut v, "${p.name}, ${if pool == "" { "" } else { "${hr.pool_text(n.pool)} " }}$kind: ${hr.percent_text(n.used)} used. $when", 200.0, 16.0)
+                    v.row("t", ui.Box { gap: 5.0, align: .Baseline }) { mut v =>
+                        parts.text(mut v, "n", name, look.BODY, look.SEMIBOLD, l.ink)
+                        v.decorative()
+                        parts.text(mut v, "k", parts.fit(mut v, if pool == "" { kind } else { "$pool $kind" }, look.SMALL, look.SANS, left), look.SMALL, look.SANS, l.mute)
+                        v.decorative()
+                        v.space()
+                        parts.text(mut v, "w", when, look.SMALL, look.SANS, ink)
+                        v.decorative()
+                    }
+                    v.decorative()
                 }
-                // Two names and a time don't fit on one line.
-                if pool != "" { parts.text(mut v, "w", n.when(s.zone, s.at), look.SMALL, look.SANS, ink) }
                 parts.meter(mut v, l, n, false, W - 28.0, ui.Color.clear())
+                parts.hint(mut v, l, n, tip, 0.0, W - 28.0)
             }
         }
         v.space()

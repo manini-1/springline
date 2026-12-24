@@ -172,6 +172,9 @@ pub fn plan_text(source: str, plan: str) -> str {
     plan.clone()
 }
 
+/// The same where there is little room.
+pub fn pool_short(pool: str) -> str { if pool == "3p" { "Claude/GPT" } else { hr.pool_text(pool) } }
+
 /// A window whose first use hasn't happened yet has a reset that keeps moving away.
 pub fn NowLimit.unstarted(l: NowLimit) -> bool {
     l.used <= 0.0 && l.kind == "five_hour" && (l.elapsed ?? 0.0) < 0.05
@@ -189,6 +192,19 @@ pub fn NowLimit.when(l: NowLimit, z: Zone, now: i64) -> str {
             .Some(d) => "Runs out ${hr.when_text(z, d, now)}"
             .None => "Resets $at"
         }
+    }
+}
+
+/// What a meter's tooltip says. `last` is for the meters that show time.
+pub fn NowLimit.pace(l: NowLimit, z: Zone, now: i64, last: bool) -> str {
+    let gone = l.elapsed ?? return ""
+    if l.state is .Unknown || l.unstarted() { return "" }
+    let part = hr.percent_text(std.num.clamp(gone, 0.0, 1.0) * 100.0)
+    if !last { return "${hr.percent_text(l.used)} used. An even pace would be $part by now." }
+    if l.state is .Out { return "$part of the time has passed. Nothing is left until it resets." }
+    match l.dry_at {
+        .Some(d) => "$part of the time has passed. The rest runs out ${hr.when_text(z, d, now)}."
+        .None => "$part of the time has passed. The rest lasts until it resets."
     }
 }
 
