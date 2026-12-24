@@ -8,6 +8,9 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - Never put a real answer from an agent into `fixtures/` as it is. Keep its form, and make up every name, id, count and time.
 - `http.ClientFetch` waits for a whole answer. Only `http.Client.Reactor` can follow the server's stream.
 - A second window, even a hidden one, makes Blood wake 60 times a second. Declare the popover only while it is open.
+- A message from `sh.every` or `sh.fd` makes Blood draw every window, also a hidden one. So `run` in `app/main.blood`
+  keeps the time itself, and draws the main window only while `State.is_seen`.
+- A test's window counts as seen, although it is behind others, until `cover` or `minimise` in `scripts/drive.sh`.
 - Blood reports Cmd-Q as a closed window, so `app/mac/menu_bar.m` takes the Quit item over.
 - A label drawn with `v.text` has no background.
 - The toolbar, the sidebar, the menus and the settings window are AppKit, one file each in `app/mac/`. Blood draws the page beside the sidebar and leaves a hole (`Style.vibrancy`) where the system's own views show. `State.chrome` tells them what to show, `State.read` hears what someone did. A new command goes into `app/mac/commands.h` too.

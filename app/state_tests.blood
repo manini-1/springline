@@ -193,7 +193,7 @@ test "All asks for everything, and an answer for some days is dropped" {
 test "what the toolbar shows as chosen is named like the command that chooses it" {
     let s = State {}
     for line in ["screen tokens", "mode last", "days 30", "by project", "view table", "appearance dark"] {
-        told(mut s, s.read(line) ?? .Woke)
+        told(mut s, s.read(line) ?? .Tick)
     }
     let c = s.chrome()
     assert c.screen == "tokens"
@@ -206,16 +206,16 @@ test "what the toolbar shows as chosen is named like the command that chooses it
 
 test "what the toolbar and the menus send is understood" {
     let s = State { screen: .Limits, shown: false }
-    told(mut s, s.read("screen tokens") ?? .Woke)
+    told(mut s, s.read("screen tokens") ?? .Tick)
     assert s.screen is .Tokens
     assert s.shown
-    told(mut s, s.read("days 0") ?? .Woke)
-    told(mut s, s.read("by model") ?? .Woke)
-    told(mut s, s.read("mode last") ?? .Woke)
+    told(mut s, s.read("days 0") ?? .Tick)
+    told(mut s, s.read("by model") ?? .Tick)
+    told(mut s, s.read("mode last") ?? .Tick)
     assert s.range == .All
     assert s.by == .Model
     assert s.shows_time
-    told(mut s, s.read("level 70") ?? .Woke)
+    told(mut s, s.read("level 70") ?? .Tick)
     assert s.settings.level == 70
     assert s.read("days many") is .None
     assert s.read("days 5") is .None
@@ -227,10 +227,10 @@ test "what the toolbar and the menus send is understood" {
 test "a control that says where a switch stands never flips it twice" {
     let s = State {}
     s.settings.alert_near = false
-    told(mut s, s.read("near 1") ?? .Woke)
+    told(mut s, s.read("near 1") ?? .Tick)
     assert s.settings.alert_near
     assert s.read("near 1") is .None
-    told(mut s, s.read("view table") ?? .Woke)
+    told(mut s, s.read("view table") ?? .Tick)
     assert s.table
     assert s.read("view table") is .None
 }
@@ -388,4 +388,26 @@ test "the tokens are asked for once at the start, and then only while they are o
     s.screen = .Tokens
     s.hear(.Changed)
     assert s.asks.any({ a => a is .Usage { .. } })
+}
+
+test "a window is worth drawing while someone can see it" {
+    let s = State { at: 1_000, shown: true }
+    assert s.is_seen()
+    // macOS takes a moment to say that a window that has just opened shows.
+    s.covered_at = .Some(1_000)
+    assert s.is_seen()
+    s.at = 1_002
+    assert !s.is_seen()
+    s.covered_at = .None
+    assert s.is_seen()
+    s.shown = false
+    assert !s.is_seen()
+}
+
+test "the figures wait to arrive until someone can see the window" {
+    let s = State { at: 1_000, shown: true, page_waits: true, covered_at: .Some(900), now: .Some(headroom.Now { at: 1_000 }) }
+    assert !s.follow_page() && s.page_waits
+    s.covered_at = .None
+    assert s.follow_page() && s.page_waits
+    assert s.follow_page() && !s.page_waits
 }

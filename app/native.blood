@@ -2,8 +2,6 @@
 namespace headroom.app
 
 priv extern service Mac {
-    fn pipe() -> i32 = "headroom_pipe"
-    fn drain() = "headroom_drain"
     fn rest(ms: u32) = "headroom_rest"
     fn item(json: [u8]) -> i32 = "headroom_item"
     fn events(mut x: f32, mut y: f32) -> u32 = "headroom_events"
@@ -44,3 +42,4 @@ priv const SOLID: u32 = 4
 priv const STILL: u32 = 8
 priv const ACTIVE: u32 = 16
 priv const KEYS: u32 = 32
+priv const COVERED: u32 = 64

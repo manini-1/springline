@@ -1,34 +1,24 @@
-// The menu bar item, what the system tells the app (a click, a wish to quit), and the pipe that wakes
-// Blood's loop for it.
+// The menu bar item, what the system tells the app (a click, a wish to quit), and what wakes Blood's loop
+// for it.
 #import "shared.h"
-#include <fcntl.h>
 #include <stdatomic.h>
-#include <unistd.h>
 
-static int g_pipe[2] = {-1, -1};
+static _Atomic bool g_wakes;
 static _Atomic uint32_t g_events;
 static NSStatusItem *g_item;
 static NSDictionary<NSString *, id> *g_shown; // what the item was last told to show
 static BOOL g_away;                           // its icon is in the panel
 
-int32_t headroom_pipe(void) {
-    if (g_pipe[0] >= 0) return g_pipe[0];
-    if (pipe(g_pipe) != 0) return -1;
-    for (int i = 0; i < 2; i++) {
-        fcntl(g_pipe[i], F_SETFD, FD_CLOEXEC);
-        fcntl(g_pipe[i], F_SETFL, O_NONBLOCK);
-    }
-    return g_pipe[0];
-}
-
-// A full pipe already means a wake is on its way, so a failed write needs nothing more.
+// Many wakes at once need only one event. It has to be made on the main thread.
 void headroom_wake(void) {
-    if (g_pipe[1] >= 0) (void)write(g_pipe[1], "!", 1);
-}
-
-void headroom_drain(void) {
-    char buf[64];
-    while (g_pipe[0] >= 0 && read(g_pipe[0], buf, sizeof buf) > 0) {}
+    if (atomic_exchange(&g_wakes, true)) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        atomic_store(&g_wakes, false);
+        NSEvent *nothing = [NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint
+                                         modifierFlags:0 timestamp:0 windowNumber:0 context:nil subtype:0
+                                                 data1:0 data2:0];
+        if (nothing) [NSApp postEvent:nothing atStart:NO];
+    });
 }
 
 void headroom_rest(uint32_t ms) {

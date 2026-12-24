@@ -19,12 +19,12 @@ class Changes:
     """Counts the changes, so that every open stream can wait for the next one."""
 
     def __init__(self):
-        self.count = 0
+        self.count, self.alert = 0, None
         self.news = threading.Condition()
 
-    def tell(self):
+    def tell(self, alert=None):
         with self.news:
-            self.count += 1
+            self.count, self.alert = self.count + 1, alert
             self.news.notify_all()
 
     def wait_after(self, seen):
@@ -86,6 +86,14 @@ class Answers(http.server.BaseHTTPRequestHandler):
         elif what == "connect":
             text = '{\n  "statusLine": "headroom statusline"\n}\n'
             self.send({"id": id, "file": "~/.agent/settings.json", "text": text})
+        elif what == "news":
+            # Only for tests: Codex has used this much by now, or there is an alert to show.
+            news = json.loads(body)
+            if "used" in news:
+                codex = next(plan for plan in DAY["now"]["plans"] if plan["id"] == "codex")
+                codex["limits"][0]["used"] = news["used"]
+            CHANGES.tell(news.get("alert"))
+            self.send(None, 204)
         elif what == "refresh":
             refresh()
             self.send(None, 204)
@@ -117,7 +125,8 @@ class Answers(http.server.BaseHTTPRequestHandler):
             self.wfile.write(b": hello\n\n")
             while True:
                 seen = CHANGES.wait_after(seen)
-                self.wfile.write(b"event: changed\ndata: {}\n\n")
+                kind, data = ("alert", CHANGES.alert) if CHANGES.alert else ("changed", {})
+                self.wfile.write(f"event: {kind}\ndata: {json.dumps(data)}\n\n".encode())
         except OSError:
             pass  # The app has gone.
 

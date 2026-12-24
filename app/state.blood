@@ -77,6 +77,10 @@ pub struct State {
     pub copied: Option<headroom.Agent> = .None
 
     pub shown: bool = true
+    /// Since when macOS says that nobody can see the open window: it is covered, in the Dock or on another Space.
+    pub covered_at: Option<i64> = .None
+    /// The window shows again after that, so what is new is there at once instead of moving into place.
+    pub catches_up: bool = false
     /// The menu bar item's panel should be open, and where.
     pub panel_open: bool = false
     pub panel_at: ui.app.Point = ui.app.Point { x: 0.0, y: 0.0 }
@@ -137,6 +141,13 @@ pub fn State.awaits_rest(s: State) -> bool { !s.resting.is_none() && !s.rested }
 /// Another group is picked out, so this one steps back.
 pub fn State.is_faint(s: State, group: str) -> bool {
     match s.picked { .Some(key) => key != group, .None => false }
+}
+
+/// Someone can see the window, so it is worth drawing. A window that has just opened isn't counted as covered
+/// straight away: macOS takes a moment to say that it shows.
+pub fn State.is_seen(s: State) -> bool {
+    if !s.shown { return false }
+    match s.covered_at { .Some(at) => s.at - at < 2, .None => true }
 }
 
 /// The limit the menu bar shows.

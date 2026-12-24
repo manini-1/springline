@@ -4,9 +4,9 @@
 // Reads one command a line from the file HEADROOM_DRIVE (a FIFO) and answers in HEADROOM_DRIVE.out:
 //   windows | item-menu (its right button's) | click X Y | down X Y | drag X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
 //   real-click [MS [eager]] (on the item, as macOS 27 tells of it) | control-press (on it)
-//   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | watch FOLDER MS (the window) | icon (where the item's is) | frames | size W H | tree | press LABEL | close [settings] | front | quit [MS] |
+//   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | watch FOLDER MS (the window) | icon (where the item's is) | frames | alerts | size W H | tree | press LABEL | close [settings] | front | quit [MS] |
 //   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | notes |
-//   other-space | other-app | back [[white|black] pop|settings] | cover [off] | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still|
+//   other-space | other-app | back [[white|black] pop|settings] | cover [off] | minimise | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still|
 //   no-apps [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
@@ -24,6 +24,9 @@ static BOOL g_quiet, g_active;
 static NSMutableDictionary<NSString *, NSNumber *> *g_wish;
 // How many pictures Blood has drawn so far, of either window.
 static _Atomic int g_frames;
+// `cover` or `minimise` was asked for. Otherwise the test's window counts as seen: it is behind others, and the
+// app draws nothing that nobody can see.
+static BOOL g_covered;
 
 static void swap(Class c, NSString *name, id block) {
     Method m = class_getInstanceMethod(c, NSSelectorFromString(name));
@@ -55,6 +58,11 @@ static void quiet(void) {
     swap(NSApplication.class, @"activateIgnoringOtherApps:", ^(NSApplication *a, BOOL yes){});
     swap(NSApplication.class, @"activate", ^(NSApplication *a){});
     swap(NSApplication.class, @"isActive", ^BOOL(NSApplication *a) { return g_active; });
+    SEL seen = @selector(occlusionState);
+    NSWindowOcclusionState (*state)(id, SEL) = (void *)class_getMethodImplementation(NSWindow.class, seen);
+    swap(NSWindow.class, @"occlusionState", ^NSWindowOcclusionState(NSWindow *w) {
+        return state(w, seen) | (g_covered || !w.visible ? 0 : NSWindowOcclusionStateVisible);
+    });
     BOOL (^looks)(NSWindow *) = ^BOOL(NSWindow *w) { return g_active && ![w.title isEqual:@"Backdrop"]; };
     for (NSString *n in @[
              @"isKeyWindow", @"isMainWindow", @"hasKeyAppearance", @"hasMainAppearance",
@@ -80,9 +88,11 @@ static void wishes(void) {
 }
 
 // A test asks nobody whether it may show alerts, and shows none.
+static _Atomic int g_alerts; // how many the app wanted to show
 static void no_alerts(void) {
     swap(UNUserNotificationCenter.class, @"requestAuthorizationWithOptions:completionHandler:",
          ^(UNUserNotificationCenter *center, UNAuthorizationOptions options, void (^done)(BOOL, NSError *)) {
+             atomic_fetch_add(&g_alerts, 1);
              done(NO, nil);
          });
 }
@@ -474,8 +484,18 @@ static void act(NSArray<NSString *> *a) {
         [g_back makeMainWindow];
     }
     if ([c isEqual:@"cover"]) {
-        [g_back orderWindow:a.count > 1 ? NSWindowBelow : NSWindowAbove relativeTo:w.windowNumber];
+        g_covered = a.count == 1;
+        [g_back orderWindow:g_covered ? NSWindowAbove : NSWindowBelow relativeTo:w.windowNumber];
     }
+    if ([c isEqual:@"minimise"]) {
+        g_covered = YES;
+        [w miniaturize:nil];
+    }
+    if ([c isEqual:@"cover"] || [c isEqual:@"minimise"])
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+            [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidChangeOcclusionStateNotification
+                                                              object:w];
+        });
     if ([c isEqual:@"key-window"] && g_quiet) {
         g_active = YES;
         [w becomeKeyWindow];
@@ -559,6 +579,7 @@ static void act(NSArray<NSString *> *a) {
     if ([c isEqual:@"watch"]) watch(a[1], a[2].intValue);
     if ([c isEqual:@"icon"]) fprintf(g_out, "%s\n", item().image.template ? "panel" : "menu bar");
     if ([c isEqual:@"frames"]) fprintf(g_out, "%d\n", atomic_load(&g_frames));
+    if ([c isEqual:@"alerts"]) fprintf(g_out, "%d\n", atomic_load(&g_alerts));
     if ([c isEqual:@"item"]) {
             NSStatusBarButton *button = item();
             fprintf(g_out, "%.1f wide, tooltip \"%s\", read out as \"%s\"\n", NSWidth(button.bounds),

@@ -7,11 +7,12 @@ The app runs on a made-up day from sample-server.py, behind other windows and wi
 keyboard. A second menu bar item shows for the few seconds that it takes. The app in build/ and its
 server stay as they are.
 """
-import os, pathlib, platform, re, socket, subprocess, sys, tempfile, time
+import json, os, pathlib, platform, re, socket, subprocess, sys, tempfile, time, urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 APP = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "build/next/Headroom.app").resolve()
 failures = 0
+port = 0  # where the made-up server listens
 
 
 def check(name, ok, seen=""):
@@ -281,6 +282,44 @@ def steady(look):
         check("a window that opens again doesn't show its old picture first", first < 0.6 * last, (first, last))
 
 
+def news(**what):
+    body = json.dumps(what).encode()
+    urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/v1/news", body), timeout=5).close()
+
+
+def unseen(look):
+    """A window that nobody can see isn't drawn, whatever the server says. It has the newest figure when it is back."""
+    frames = lambda: int(drive("frames"))
+    item = lambda left: until(lambda: drive("title").startswith(f"+{left}%"))
+    page = lambda left: until(lambda: re.search(rf"Codex, 5-hour: ({left}% left|{100 - left}% used)", drive("tree")))
+    for hides, returns, left in (("close", "menu Limits", 21), ("cover", "cover off", 25)):
+        # A moving figure has to come to rest first, and macOS takes a moment to say that a window is covered.
+        drive(hides, "wait 3.5")
+        before, told = frames(), []
+        for step in range(3):
+            news(used=100 - left + step - 2)
+            told.append(item(left - step + 2))
+        drawn = frames() - before
+        gone = "closed" if hides == "close" else "covered"
+        check(f"{look} draws nothing while its window is {gone}", drawn == 0, drawn)
+        check("and the menu bar still has each new figure", all(told), (told, drive("title")))
+        before = frames()
+        drive(returns, "wait 0.6")
+        check("the window has the newest one when it is back", page(left), drive("tree"))
+        if hides == "cover":
+            check("and nothing moves there first", frames() - before < 4, frames() - before)
+    news(used=82)
+
+
+def alerts_while_closed():
+    before = int(drive("alerts"))
+    drive("close", "wait 1")
+    news(alert={"title": "Codex runs out soon", "body": "Made up for a test"})
+    came = until(lambda: int(drive("alerts")) > before)
+    check("an alert comes while the window is closed", came, drive("alerts"))
+    drive("menu Limits", "wait 1")
+
+
 def screens_are_full():
     """No screen is empty for a moment, not even the first time."""
     for screen in ("Tokens", "Sources", "Limits"):
@@ -370,6 +409,8 @@ def looks(log):
     for look in ("Air", "Instrument", "Companion", "Classic"):
         drive(f"use {look}", "wait 1.5")
         steady(look)
+        unseen(look)
+    alerts_while_closed()
 
 
 def quits_while_starting(env):
@@ -402,6 +443,7 @@ def listens(port):
 
 
 def main():
+    global port
     port = free_port()
     with tempfile.TemporaryDirectory(prefix="headroom-window-") as d:
         log = pathlib.Path(d) / "asked.log"

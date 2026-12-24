@@ -199,9 +199,7 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         .PasteKey => s.errands.push(.PasteKey)
         .DropKey => s.asks.push(.Key { key: "" })
-        .Woke => {}
         .Tick => {}
-        .Poll => if s.is_up() { s.asks.push(.Now) }
         .PanelClosed => s.panel_open = false
         .AllowAlerts => s.errands.push(.OpenAlertSettings)
         .Settings => { s.panel_open = false; s.errands.push(.OpenSettings) }

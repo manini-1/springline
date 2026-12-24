@@ -62,6 +62,7 @@ static void watch_all(NSWindow *w) {
     watch(center, NSSplitViewDidResizeSubviewsNotification, g_split.splitView);
     watch(center, NSWindowDidBecomeKeyNotification, w);
     watch(center, NSWindowDidResignKeyNotification, w);
+    watch(center, NSWindowDidChangeOcclusionStateNotification, w);
     watch(center, NSWindowDidEnterFullScreenNotification, w);
     watch(center, NSWindowDidExitFullScreenNotification, w);
     watch(center, NSSystemColorsDidChangeNotification, nil);
@@ -196,6 +197,7 @@ uint32_t headroom_wishes(float *side, uint32_t *accent) {
         if (g_window.isKeyWindow || g_window.isMainWindow) w |= HEADROOM_ACTIVE;
         notice_keys();
         if (g_keys) w |= HEADROOM_KEYS;
+        if (g_window && !(g_window.occlusionState & NSWindowOcclusionStateVisible)) w |= HEADROOM_COVERED;
         *side = side_width();
         *accent = accent_in(now);
         return w;

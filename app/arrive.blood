@@ -69,7 +69,7 @@ pub fn State.follow_page(mut s: State) -> bool {
         s.page_drawn = false
         return false
     }
-    if !s.page_waits || s.now.is_none() { return false }
+    if !s.page_waits || s.now.is_none() || !s.is_seen() { return false }
     if s.page_drawn { s.page_waits = false } else { s.page_drawn = true }
     true
 }

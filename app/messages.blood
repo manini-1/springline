@@ -96,11 +96,9 @@ pub enum Msg {
     /// Saves the OpenCode Go key from the clipboard, so that it never shows on screen.
     PasteKey
     DropKey
-    Woke
     /// The pointer has rested on a row for as long as a tooltip waits.
     Rested
     Tick
-    Poll
     PanelClosed
     AllowAlerts
     /// Opens the settings window, which is the system's own.

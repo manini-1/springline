@@ -12,15 +12,17 @@ fn fonts() -> ui.app.FontSet {
 /// How long the pointer rests on a row before its tooltip shows, about as with the system's own.
 priv const TOOLTIP_AFTER: std.time.Duration = std.time.millis(600)
 
-/// The app's windows and the clocks that wake it, for what the state is now.
-priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>, bell: i32) {
+/// The app's windows, for what the state is now. What else wakes the app is in `run`: a message that comes this
+/// way makes Blood draw every window again, also the ones that nobody can see.
+priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>) {
     let theme: ui.tokens.Theme = if s.system.dark { .Dark } else { .Light }
     let kind: ui.app.WindowKind = .Standard {
         initial_size: ui.app.Size { w: 1_060.0, h: 740.0 }, min: .Some(ui.app.Size { w: 800.0, h: 560.0 })
         toolbar: .Unified { sidebar_w: 200.0 }, visible: s.shown
     }
-    let spec = ui.app.WindowSpec { kind, theme, motion: if s.system.still { .Reduced } else { .Full } }
-    sh.window_with(.Main, "Headroom", spec)
+    // What changed while nobody could see it doesn't move into place. It is just there.
+    let motion: ui.MotionPref = if s.catches_up { .Instant } else if s.system.still { .Reduced } else { .Full }
+    sh.window_with(.Main, "Headroom", ui.app.WindowSpec { kind, theme, motion })
     sh.on_close(.Hide)
     // Only while it is open: a second window, even a hidden one, costs time on every turn.
     if !(s.panel is .Closed) {
@@ -31,10 +33,6 @@ priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>, bell: i32) {
         })
         sh.on_close(.PanelClosed)
     }
-    sh.fd(bell, .Woke)
-    sh.every("tick", std.time.seconds(10), .Tick)
-    if s.toast.is_some() { sh.every("toast", std.time.seconds(1), .Tick) }
-    sh.every("poll", std.time.seconds(60), .Poll)
     // A new name for each row, so that each one's wait starts from nothing.
     if s.awaits_rest() { sh.every("rest-${s.rests}", TOOLTIP_AFTER, .Rested) }
 }
@@ -42,7 +40,6 @@ priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>, bell: i32) {
 /// Runs until the app quits.
 fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.Channel<News>)
     needs { ui.WindowHost, Mac, std.sys.Clock } {
-    let bell = Mac.pipe()
     let runner = ui.app.Runner.open<Win, Msg>()
     defer runner.close()
     runner.set_quit_policy(.Explicit)
@@ -57,23 +54,26 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         "${site.dir}/headroom.db"
     }
     s.apps = find_apps()
-    let _ = obey(mut s)
+    let _ = obey(mut s, false)
     // What the Mac was last told, because telling it again would redraw its views each time.
     let told_item: Option<MenuBarItem> = .None
     let told_chrome = ""
     let told_shown = true
     let is_veiled = false
     let told_apps: Map<headroom.Agent, str> = Map.new()
-    let zone_read_at = start
+    let (zone_read_at, asked_at) = (start, start)
+    // The window's picture is older than what is known, because nobody could see it.
+    let is_old = false
     let panel_closed_at: Option<u64> = .None
     while runner.next(
         mut s
-        { s, mut sh => declare(s, mut sh, bell) }
+        { s, mut sh => declare(s, mut sh) }
         { id, s, mut v => if id == Win.Main { draw_window(mut v, s) } else { draw_panel(mut v, s) } }
         { mut s, move msg, mut cmds => State.on(mut s, move msg, mut cmds) }
     ) {
-        Mac.drain()
         Mac.dress()
+        s.catches_up = false
+        let (was_old, had_panel) = (is_old, !(s.panel is .Closed))
         let changed = take_in(mut s, news)
         let (x, y): (f32, f32) = (0.0, 0.0)
         let events = Mac.events(mut x, mut y)
@@ -90,13 +90,18 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
             zone_read_at = at
         }
         s.move_to(at, zone)
+        // The server speaks up when something is new. This is for what only time changes, such as a reset.
+        if at - asked_at >= 60 || at < asked_at {
+            asked_at = at
+            if s.is_up() { s.asks.push(.Now) }
+        }
         if s.end_toast() { changed = true }
         s.follow_pointer()
         if tick || s.errands.contains(.OpenSettings) {
             let muted = Mac.muted() == 1
             if muted != s.muted { s.muted = muted; changed = true }
         }
-        if obey(mut s) { changed = true }
+        if obey(mut s, is_veiled) { changed = true }
 
         let chrome = std.json.encode(s.chrome())
         if chrome != told_chrome { Mac.show(chrome); told_chrome = chrome }
@@ -108,7 +113,8 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         if follow_panel(mut s, mut runner) { changed = true }
         if s.follow_page() { changed = true }
         for ask in std.mem.replace(mut s.asks, []) { let _ = asks.send(ask.clone()) }
-        if s.shown != told_shown {
+        let turns_up_or_goes = s.shown != told_shown
+        if turns_up_or_goes {
             told_shown = s.shown
             if told_shown { Mac.veil(1); is_veiled = true }
             Mac.dock(if told_shown { 1 } else { 0 })
@@ -117,8 +123,15 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
             is_veiled = false
         }
         show_item(s, mut told_item)
-        if changed {
-            runner.invalidate_all()
+        if changed { is_old = true; runner.invalidate(.Panel) }
+        let draws = is_old && s.is_seen()
+        if draws {
+            is_old = false
+            s.catches_up = was_old && !s.page_waits
+            runner.invalidate(.Main)
+        }
+        runner.set_idle_wait_ms(if s.toast.is_some() { 1_000 } else { (10 - at % 10).to_u64() * 1_000 })
+        if draws || turns_up_or_goes || (changed && (had_panel || !(s.panel is .Closed))) {
             runner.wake_now()
         } else if s.panel is .Shown {
             // With a second window Blood goes round 60 times a second, even when nothing moves.

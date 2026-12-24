@@ -1,6 +1,6 @@
 // What Blood calls: the parts of macOS that its window kit doesn't cover. That is the menu bar item,
 // the toolbar, the sidebar's material, the menus, the settings window, the system's colours and
-// wishes, notifications, and a pipe that lets a background thread wake the window.
+// wishes, notifications, and a way for a background thread to wake the app.
 //
 // All of it belongs to the main thread, except headroom_wake. Each function keeps its own
 // @autoreleasepool, because Blood's loop has none.
@@ -9,12 +9,9 @@
 
 #pragma clang assume_nonnull begin
 
-// The end of the pipe to wait on, or -1.
-int32_t headroom_pipe(void);
+// Ends the app's wait for something to do, from any thread. It puts an event of no meaning into the queue.
 void headroom_wake(void);
-void headroom_drain(void);
-// Waits until there is something to do, for `ms` at most. Whatever wakes the app also puts an event into its
-// queue, and that is left there.
+// Waits for the next event, for `ms` at most, and leaves it in the queue.
 void headroom_rest(uint32_t ms);
 
 // The bits and values below are written again in app/native.blood. scripts/check-bridge.py compares them.
@@ -38,6 +35,7 @@ enum {
     HEADROOM_STILL = 8,
     HEADROOM_ACTIVE = 16, // the main window is in front
     HEADROOM_KEYS = 32,   // the last press was on the keyboard, not with the pointer
+    HEADROOM_COVERED = 64, // no part of the main window can be seen: covered, in the Dock, on another Space
 };
 // What the system wants. `side` is how much of the sidebar shows, `accent` the accent colour as 0xRRGGBB.
 uint32_t headroom_wishes(float *side, uint32_t *accent);

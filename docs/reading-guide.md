@@ -219,7 +219,7 @@ the other, and `app/arrive_tests.blood` measures the bars in every picture until
 
 ```blood
 priv extern service Mac {
-    fn pipe() -> i32 = "headroom_pipe"
+    fn rest(ms: u32) = "headroom_rest"
 ```
 
 Blood draws the page. The toolbar, sidebar, menus, settings window and menu bar item are Apple's own,

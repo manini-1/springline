@@ -3,10 +3,16 @@
 namespace headroom.app
 
 /// Takes over what the system wants: its appearance, accent colour, accessibility settings, and how
-/// far the sidebar has slid. Says whether anything changed.
-priv fn obey(mut s: State) -> bool needs { Mac } {
+/// far the sidebar has slid. Says whether anything changed. Under its veil a window can't be seen either, and
+/// has to be drawn all the same.
+priv fn obey(mut s: State, is_veiled: bool) -> bool needs { Mac } {
     let system = System {}
     let w = Mac.wishes(mut system.side, mut system.accent)
+    if w & COVERED == 0 || !s.shown || is_veiled {
+        s.covered_at = .None
+    } else if s.covered_at.is_none() {
+        s.covered_at = .Some(s.at)
+    }
     system.dark = match s.settings.appearance { .Light => false, .Dark => true, .Auto => w & DARK != 0 }
     system.contrast = w & CONTRAST != 0
     system.solid = w & SOLID != 0
