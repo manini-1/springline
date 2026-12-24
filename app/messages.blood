@@ -1,0 +1,85 @@
+/// Everything that can happen to the window, and everything it can ask for.
+namespace headroom.app
+
+@derive(Copy, Eq) pub enum Screen { Limits, Tokens, Sources }
+
+@derive(Eq) pub enum Server { Starting, Up, Down { since: i64, text: str } }
+
+/// Something for the server, or for the thread that talks to it.
+pub enum Ask {
+    Now
+    Usage { days: i64, by: headroom.GroupBy }
+    Sources
+    Settings
+    Save { settings: headroom.Settings }
+    Switch { id: headroom.Agent, on: bool }
+    Key { key: str }
+    Start
+    Restart
+    Refresh
+    Connect { id: headroom.Agent }
+}
+
+/// What came back.
+pub enum News {
+    Up
+    Down { text: str }
+    Changed
+    Now { now: headroom.Now }
+    Usage { days: i64, by: headroom.GroupBy, usage: headroom.UsageReply }
+    Sources { sources: Vec<headroom.SourceInfo> }
+    /// The settings as the server has them, after a question or a change.
+    Settings { settings: headroom.Settings }
+    Alert { alert: headroom.Alert }
+    Said { text: str }
+    Lines { lines: headroom.Lines }
+    /// This wasn't done, and why.
+    Refused { ask: Ask, why: str }
+    /// This app started the server, so it also ends it.
+    Mine
+}
+
+pub enum Msg {
+    Go { screen: Screen }
+    Mode { last: bool }
+    Open { id: str }
+    Days { days: i64 }
+    By { by: headroom.GroupBy }
+    Cache
+    Table
+    Refresh
+    Only { key: str }
+    Hover { bar: i64 }
+    Step { by: i64 }
+    Expand { id: headroom.Agent }
+    /// A row has finished opening or closing.
+    Slid
+    Switch { id: headroom.Agent, on: bool }
+    Pick { i: u64 }
+    Begin
+    Copy { id: headroom.Agent }
+    AlertDry
+    AlertNear
+    AlertBack
+    Level { level: i64 }
+    Tray { tray: headroom.TrayChoice }
+    Appearance { to: headroom.Appearance }
+    Start
+    Restart
+    Hide
+    Show
+    /// The window, with this limit opened.
+    ShowLimit { id: str }
+    /// Saves the OpenCode Go key from the clipboard, so that it never shows on screen.
+    PasteKey
+    DropKey
+    Woke
+    Tick
+    Poll
+    PopLeft
+    AllowAlerts
+    /// Opens the settings window, which is the system's own.
+    Settings
+    /// Puts what is on screen on the clipboard, as text.
+    CopyAll
+}

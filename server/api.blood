@@ -75,7 +75,7 @@ pub layer Api(tokens: view AccessTokens, places: view Places, wanted: view std.s
 
 priv fn answer(route: u32, req: http.Request, tokens: AccessTokens, places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> http.Response
     needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Fs, std.sys.Process } fails { sql.Error, Refused } {
-    let now = now_s()
+    let now = headroom.client.seconds_now()
     match route {
         R_NOW => {
             let n = Store.now(now)?
@@ -85,7 +85,7 @@ priv fn answer(route: u32, req: http.Request, tokens: AccessTokens, places: Plac
         R_USAGE => {
             let from = query_number(req, "from", now - 7 * 86_400)?
             let to = std.num.min(query_number(req, "to", now + 1)?, now + 86_400)
-            let z = local_zone(now)
+            let z = headroom.client.local_zone(now)
             // From 0 means everything there is.
             if from <= 0 { from = z.day_start(z.day(std.num.min(Store.first_reply()? ?? to - 1, to - 1))) }
             if from >= to { fail Refused { why: "from must be before to" } }

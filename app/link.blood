@@ -100,8 +100,8 @@ priv fn Ask.answered(a: Ask, body: str) -> Option<News> fails { std.json.Bad } {
 
 priv fn carry_out(s: headroom.client.Site, news: std.sync.Channel<News>, gate: std.sync.Mutex<bool>, a: Ask)
     needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } fails { headroom.client.Failed, std.json.Bad } {
-    let now = seconds_now()
-    let zone = if a is .Usage { .. } { local_zone(now) } else { headroom.Zone.fixed(0) }
+    let now = headroom.client.seconds_now()
+    let zone = if a is .Usage { .. } { headroom.client.local_zone(now) } else { headroom.Zone.fixed(0) }
     let q = a.question(now, zone) ?? {
         let why = std.sync.Mutex.with<bool, str>(gate, { (mut _busy: bool) -> str => { if a is .Restart { stop_server(s) }; ensure_server(s, news) } })
         let done: News = .Said { text: if a is .Restart { "Server restarted" } else { "Server started" } }

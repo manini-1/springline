@@ -1,0 +1,116 @@
+/// The columns of the token chart, and what the pointer or the arrow keys pick out in it.
+namespace headroom.app
+
+priv const CHART_H: f32 = 230.0
+priv const CHART_LEFT: f32 = 46.0
+priv const CHART_TOP: f32 = 12.0
+priv const CHART_LOW: f32 = 204.0
+
+priv fn bucket_total(u: headroom.UsageReply, b: u64, cache: bool) -> i64 {
+    let n: i64 = 0
+    for row in u.cells { n += row[b].total(cache) }
+    n
+}
+
+/// The top of the scale: the next round figure.
+priv fn scale_top(most: i64) -> i64 {
+    let mag: i64 = 1
+    while mag * 10 <= most { mag *= 10 }
+    for q in [10i64, 15, 20, 30, 40, 50, 60, 80, 100] { if q * mag / 10 >= most { return std.num.max(q * mag / 10, 1) } }
+    mag * 10
+}
+
+priv fn chart_y(t: i64, top: i64) -> f32 { CHART_LOW - (t.to_f64() / top.to_f64()).to_f32() * (CHART_LOW - CHART_TOP) }
+
+priv fn token_chart(mut v: ui.View<Msg>, s: State, l: Look, u: headroom.UsageReply, w: f32) {
+    let n = u.buckets.len()
+    if n == 0 { return }
+    let most: i64 = 1
+    for b in 0..n { most = std.num.max(most, bucket_total(u, b, s.cache)) }
+    let top = scale_top(most)
+    let far = w - 4.0
+    let step = (far - CHART_LEFT) / n.to_f32()
+    let wide = std.num.clamp(step * 0.66, 3.0, 24.0)
+    v.stack("bars", ui.Box { w: .Fixed(w), h: .Fixed(CHART_H) }) { mut v =>
+        let small = ui.Font.aligned(11.0, SANS, .Right)
+        for t in [0i64, top / 2, top] {
+            let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(CHART_LEFT, chart_y(t, top) - 0.5, far - CHART_LEFT, 1.0), fill: l.line })
+            let _ = v.paint_text(headroom.num_text(t), ui.PaintText { at: ui.Rect.new(0.0, chart_y(t, top) - 9.0, CHART_LEFT - 8.0, 18.0), color: l.mute, font: small })
+        }
+        let every = std.num.max((n.to_f32() / (w / 64.0)).to_u64() + (if n.to_f32() > w / 64.0 { 1 } else { 0 }), 1)
+        for b in 0..n {
+            let mid = CHART_LEFT + step * (b.to_f32() + 0.5)
+            let x = mid - wide / 2.0
+            let sum: i64 = 0
+            let last: Option<u64> = .None
+            for g in 0..u.groups.len() { if u.cells[g][b].total(s.cache) > 0 { last = .Some(g) } }
+            let first = true
+            for g in 0..u.groups.len() {
+                let q = u.cells[g][b].total(s.cache)
+                if q <= 0 { continue }
+                let lower = chart_y(sum, top)
+                sum += q
+                let upper = chart_y(sum, top)
+                let h = std.num.max(lower - upper - (if first { 0.0 } else { 2.0 }), 1.0)
+                first = false
+                let faint = (s.only != "" && s.only != u.groups[g].key) || (s.hover >= 0 && s.hover != b.to_i64())
+                let ink = ui.Color.mix_srgb(s.tint(l, u.groups[g].key), l.card, if faint { if s.only != "" && s.only != u.groups[g].key { 0.78 } else { 0.45 } } else { 0.0 })
+                let round = if last == .Some(g) { std.num.min(4.0, std.num.min(h, wide) / 2.0) } else { 0.0 }
+                let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x, upper, wide, h), fill: ink, radius: round })
+                if round > 0.0 && h > round { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x, upper + round, wide, h - round), fill: ink }) }
+            }
+            if (n - 1 - b) % every == 0 {
+                let _ = v.paint_text(headroom.column_text(s.zone, u.buckets[b], u.bucket, n), ui.PaintText { at: ui.Rect.new(mid - 40.0, 211.0, 80.0, 18.0), color: l.mute, font: ui.Font.aligned(11.0, SANS, .Center) })
+            }
+        }
+        if s.hover >= 0 && s.hover < n.to_i64() { column_tip(mut v, s, l, u, s.hover.to_u64(), CHART_LEFT + step * (s.hover.to_f32() + 0.5), w) }
+    }
+    // The arrow keys move through the columns, and VoiceOver reads the one they are on.
+    v.describe(0, if s.hover >= 0 && s.hover < n.to_i64() { column_in_words(s, u, s.hover.to_u64()) } else { "Tokens over time. Use the left and right arrow keys to read each column." })
+    v.on_input { move e =>
+        match e.kind {
+            .Move => {
+                let k = if e.x < CHART_LEFT || e.x > far { -1 } else { std.num.min(((e.x - CHART_LEFT) / step).to_i64(), n.to_i64() - 1) }
+                if k == s.hover { .Pass } else { .Send(.Hover { bar: k }) }
+            }
+            .Leave | .Blur => if s.hover < 0 { .Pass } else { .Send(.Hover { bar: -1 }) }
+            .Down { .. } => .Take
+            .Key { key, .. } => if key == ui.KeyIn.Left { .Send(.Step { by: -1 }) } else if key == ui.KeyIn.Right { .Send(.Step { by: 1 }) } else { .Pass }
+            _ => .Pass
+        }
+    }
+}
+
+/// One column of the chart in words.
+pub fn column_in_words(s: State, u: headroom.UsageReply, b: u64) -> str {
+    let parts: Vec<str> = []
+    for g in 0..u.groups.len() {
+        let q = u.cells[g][b].total(s.cache)
+        if q > 0 { parts.push("${group_name(s.by, u.groups[g].key)} ${headroom.num_text(q)}") }
+    }
+    "${headroom.span_text(s.zone, u.buckets[b], u.bucket, 7)}: ${headroom.num_text(bucket_total(u, b, s.cache))} tokens. ${std.text.join(parts, ", ")}"
+}
+
+priv fn column_tip(mut v: ui.View<Msg>, s: State, l: Look, u: headroom.UsageReply, b: u64, mid: f32, w: f32) {
+    let wide: f32 = if u.bucket == .Week { 224.0 } else { 196.0 }
+    let x = if mid + 30.0 + wide > w { mid - wide - 14.0 } else { mid + 18.0 }
+    v.row("tip", ui.Box { pad: ui.Insets { left: std.num.max(x, 0.0), top: 22.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        let st = v.style(l.shadow(ui.Style { bg: .Some(l.raise), radius: 10.0, squircle: true, border_w: 0.5, border: .Some(l.line) }, 8.0, 30.0, 0.16, 0.6))
+        v.col("box", ui.Box { style: st, w: .Fixed(wide), pad: ui.Insets.xy(12.0, 10.0), gap: 4.0 }) { mut v =>
+            v.row("sum", ui.Box { gap: 6.0 }) { mut v =>
+                label(mut v, "n", headroom.num_text(bucket_total(u, b, s.cache)), SMALL, SEMIBOLD, l.ink)
+                label(mut v, "d", headroom.span_text(s.zone, u.buckets[b], u.bucket, 7), SMALL, SANS, l.mute)
+            }
+            for g in 0..u.groups.len() {
+                let q = u.cells[g][b].total(s.cache)
+                if q <= 0 { continue }
+                v.row_ix(g, ui.Box { gap: 7.0, align: .Center }) { mut v =>
+                    colour_dot(mut v, s.tint(l, u.groups[g].key))
+                    paragraph(mut v, "n", group_name(s.by, u.groups[g].key), SMALL, SANS, l.ink)
+                    label(mut v, "q", headroom.num_text(q), SMALL, SEMIBOLD, l.ink)
+                }
+            }
+        }
+        v.decorative()
+    }
+}

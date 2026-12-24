@@ -1,0 +1,167 @@
+/// How what happens changes what the window knows. What it wants from the server goes into `asks`,
+/// and `main` sends that on.
+namespace headroom.app
+
+/// Shows a message at the bottom for a few seconds.
+pub fn State.say(mut s: State, text: str) { s.toast = text.clone(); s.toast_until = s.at + 3 }
+
+priv fn State.slide(mut s: State, mut cmds: ui.Cmds<Msg>) { s.moving += 1; cmds.after(std.time.millis(600), .Slid) }
+
+priv fn State.want_usage(mut s: State) {
+    s.hover = -1
+    s.asks.push(.Usage { days: s.days, by: s.by })
+}
+
+/// Asks for everything on screen again.
+pub fn State.fetch(mut s: State) {
+    s.asks.push(.Settings)
+    s.asks.push(.Now)
+    s.asks.push(.Sources)
+    if s.screen is .Tokens { s.asks.push(.Usage { days: s.days, by: s.by }) }
+}
+
+priv fn State.save(mut s: State) { s.asks.push(.Save { settings: s.settings.clone() }) }
+
+/// Gives each group a colour, keeping the ones that groups already have.
+priv fn State.paint(mut s: State, u: headroom.UsageReply) {
+    let next: Vec<str> = ["", "", "", "", ""]
+    for g in u.groups { for i in 0..5u64 { if i < s.tints.len() && s.tints[i] == g.key { next[i] = g.key.clone() } } }
+    for g in u.groups {
+        if g.key == "Other" || next.contains(g.key) { continue }
+        for i in 0..5u64 { if next[i] == "" { next[i] = g.key.clone(); break } }
+    }
+    s.tints = move next
+}
+
+pub fn State.hear(mut s: State, move n: News) {
+    match move n {
+        .Up => {
+            s.server = .Up
+            s.fetch()
+        }
+        .Down { text } => {
+            // While it starts there is no connection yet, which is only news with a reason beside it.
+            if s.server is .Starting && text == "" { return }
+            if s.up() { s.server = .Down { since: s.at, text } }
+        }
+        .Changed => s.fetch()
+        .Now { now } => { s.now = .Some(move now) }
+        .Usage { days, by, usage } => {
+            if days != s.days || by != s.by { return }
+            let top = (move usage).top(5, s.cache)
+            s.paint(top)
+            s.usage = .Some(move top)
+            s.usage_days = days
+        }
+        .Sources { sources } => {
+            if s.first() { for i in 0..4u64 { for x in sources { if x.id == headroom.AGENTS[i] && !x.found { s.picks[i] = false } } } }
+            s.sources = move sources
+        }
+        .Settings { settings } => {
+            // While a change is on its way this answer is older than what is on screen.
+            if s.settings == s.kept { s.settings = settings.clone() }
+            s.kept = move settings
+        }
+        .Refused { ask, why } => s.undo(ask, why)
+        .Alert { alert } => s.alerts.push(move alert)
+        .Said { text } => s.say(text)
+        .Mine => s.mine = true
+        .Lines { lines } => {
+            for i in 0..s.lines.len() { if s.lines[i].id == lines.id { s.lines[i] = lines.clone(); return } }
+            s.lines.push(move lines)
+        }
+    }
+}
+
+/// Puts back what was shown as done before the server refused it, and says why.
+priv fn State.undo(mut s: State, ask: Ask, why: str) {
+    match ask {
+        .Save { .. } => { s.settings = s.kept.clone(); s.say("That setting wasn't saved: $why") }
+        .Switch { id, on } => {
+            for i in 0..s.sources.len() { if s.sources[i].id == id { s.sources[i].enabled = !on } }
+            s.say("That source is still ${if on { "off" } else { "on" }}: $why")
+        }
+        .Key { .. } => s.say("The key wasn't changed: $why")
+        .Refresh => {
+            if s.now is .Some(n) { s.now = .Some(headroom.Now { asking: false, ..n.clone() }) }
+            s.say("That didn't work: $why")
+        }
+        _ => s.say("That didn't work: $why")
+    }
+}
+
+pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .Go { screen } => {
+            s.screen = screen
+            s.shown = true
+            if screen is .Tokens { s.want_usage() }
+        }
+        .Mode { last } => s.last = last
+        .Open { id } => { s.open = if s.opened() == id { "" } else { move id }; s.slide(mut cmds) }
+        .Slid => if s.moving > 0 { s.moving -= 1 }
+        .Days { days } => { s.days = days; s.want_usage() }
+        .By { by } => { s.by = by; s.only = ""; s.want_usage() }
+        .Cache => { s.cache = !s.cache; s.want_usage() }
+        .Table => s.table = !s.table
+        .Refresh => {
+            // Shown at once. The server's next answer says how it really is.
+            let n = match s.now { .Some(n) => n.clone(), .None => return }
+            if n.asking { return }
+            n.asking = true
+            s.now = .Some(move n)
+            s.asks.push(.Refresh)
+        }
+        .Only { key } => { s.only = if s.only == key { "" } else { move key } }
+        .Hover { bar } => s.hover = bar
+        .Step { by } => {
+            let n = match s.usage { .Some(u) => u.buckets.len().to_i64(), .None => 0 }
+            if n > 0 { s.hover = if s.hover < 0 { n - 1 } else { std.num.clamp(s.hover + by, 0, n - 1) } }
+        }
+        .Expand { id } => {
+            s.copied = .None
+            s.expand = if s.expand == .Some(id) { .None } else { .Some(id) }
+            s.slide(mut cmds)
+            if s.expand is .Some(open) { if headroom.settings_file(open).is_some() { s.asks.push(.Connect { id: open }) } }
+        }
+        .Switch { id, on } => {
+            for i in 0..s.sources.len() { if s.sources[i].id == id { s.sources[i].enabled = on } }
+            s.asks.push(.Switch { id, on })
+        }
+        .Pick { i } => s.picks[i] = !s.picks[i]
+        .Begin => {
+            for i in 0..4u64 { s.asks.push(.Switch { id: headroom.AGENTS[i], on: s.picks[i] }) }
+            s.settings.setup = true
+            s.save()
+            s.screen = .Limits
+            s.say("Reading your agents")
+        }
+        .Copy { id } => {
+            for x in s.lines { if x.id == id { s.clip = x.text.clone() } }
+            s.copied = .Some(id)
+        }
+        .AlertDry => { s.settings.alert_dry = !s.settings.alert_dry; s.save() }
+        .AlertNear => { s.settings.alert_near = !s.settings.alert_near; s.save() }
+        .AlertBack => { s.settings.alert_back = !s.settings.alert_back; s.save() }
+        .Level { level } => {
+            let to = std.num.clamp(level, 50, 95)
+            if to != s.settings.level { s.settings.level = to; s.save() }
+        }
+        .Tray { tray } => { s.settings.tray = tray; s.save() }
+        .Appearance { to } => { s.settings.appearance = to; s.save() }
+        .Start => { s.server = .Starting; s.asks.push(.Start) }
+        .Restart => { s.server = .Starting; s.asks.push(.Restart) }
+        .Hide => s.shown = false
+        .Show => { s.shown = true; s.pop = false; if !s.first() { s.screen = .Limits } }
+        .ShowLimit { id } => { s.shown = true; s.pop = false; s.screen = .Limits; s.open = move id }
+        .PasteKey => s.paste_key = true
+        .DropKey => s.asks.push(.Key { key: "" })
+        .Woke => {}
+        .Tick => {}
+        .Poll => if s.up() { s.asks.push(.Now) }
+        .PopLeft => s.pop = false
+        .AllowAlerts => s.allow = true
+        .Settings => s.open_settings = true
+        .CopyAll => { s.clip = State.as_text(s); if s.clip != "" { s.say("Copied") } }
+    }
+}

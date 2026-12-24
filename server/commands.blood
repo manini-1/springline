@@ -24,7 +24,7 @@ fn show_now(s: headroom.client.Site, json: bool) -> str needs { http.Client, std
     let text = ask(s, tokens(s)?.client, .Get, "/v1/now", .None, 3_000)?
     if json { return "$text\n" }
     let n = std.json.decode<headroom.Now>(text) catch { _ => fail Stop { text: "the server's answer wasn't understood" } }
-    let z = local_zone(n.at)
+    let z = headroom.client.local_zone(n.at)
     let (a, b) = n.say(z)
     let out = "$a\n$b\n"
     for p in n.plans {
@@ -44,7 +44,7 @@ fn show_now(s: headroom.client.Site, json: bool) -> str needs { http.Client, std
 
 fn show_usage(s: headroom.client.Site, days: i64, by: str) -> str needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Clock } fails { Stop } {
     let now = std.time.wall_ns() / 1_000_000_000
-    let z = local_zone(now)
+    let z = headroom.client.local_zone(now)
     let from = if days == 0 { 0 } else { z.day_start(z.day(now) - days + 1) }
     let text = ask(s, tokens(s)?.client, .Get, "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=auto", .None, 10_000)?
     let u = std.json.decode<headroom.UsageReply>(text) catch { _ => fail Stop { text: "the server's answer wasn't understood" } }

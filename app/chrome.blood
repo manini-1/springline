@@ -1,4 +1,4 @@
-/// What the app says outside its own drawing: the window's title, and text for the clipboard.
+/// What the app tells the parts of the window that are the system's own, and what they answer.
 namespace headroom.app
 
 /// What the toolbar, the menus and the settings window need to know.
@@ -69,4 +69,32 @@ pub fn State.as_text(s: State) -> str {
         for g in u.groups { out.push("${group_name(s.by, g.key)}\t${g.sum.fresh}\t${g.sum.cache_write}\t${g.sum.output}\t${g.sum.cache_read}") }
     }
     std.text.join(out, "\n")
+}
+
+/// What someone did in the toolbar, the menus or the settings window, which are the system's own.
+/// These say where a thing should go, not that it should flip, so a late one does no harm.
+pub fn State.read(s: State, line: str) -> Option<Msg> {
+    let p = std.text.split_once(line, " ") ?? std.text.Pair { before: line.clone(), after: "" }
+    let (verb, rest) = (p.before.clone(), p.after.clone())
+    let on = rest == "1"
+    match verb {
+        "go" => .Some(.Go { screen: match rest { "tokens" => .Tokens, "sources" => .Sources, _ => .Limits } })
+        "mode" => .Some(.Mode { last: rest == "last" })
+        "days" => { let days = std.num.parse_i64(rest) catch { _ => return .None }; .Some(.Days { days }) }
+        "by" => .Some(.By { by: headroom.GroupBy.from_id(rest) ?? return .None })
+        "view" => if (rest == "table") == s.table { .None } else { .Some(.Table) }
+        "cache" => .Some(.Cache)
+        "refresh" => .Some(.Refresh)
+        "settings" => .Some(.Settings)
+        "copy" => .Some(.CopyAll)
+        "dry" => if on == s.settings.alert_dry { .None } else { .Some(.AlertDry) }
+        "near" => if on == s.settings.alert_near { .None } else { .Some(.AlertNear) }
+        "back" => if on == s.settings.alert_back { .None } else { .Some(.AlertBack) }
+        "level" => { let level = std.num.parse_i64(rest) catch { _ => return .None }; .Some(.Level { level }) }
+        "tray" => .Some(.Tray { tray: std.json.decode<headroom.TrayChoice>("\"$rest\"") catch { _ => return .None } })
+        "appearance" => .Some(.Appearance { to: std.json.decode<headroom.Appearance>("\"$rest\"") catch { _ => return .None } })
+        "restart" => .Some(if s.up() { .Restart } else { .Start })
+        "notes" => .Some(.AllowAlerts)
+        _ => .None
+    }
 }

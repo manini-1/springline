@@ -49,7 +49,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
     defer r.close()
     r.set_quit_policy(.Explicit)
     r.set_fonts(fonts())
-    let s = State { at: seconds_now(), zone: local_zone(seconds_now()), address: "127.0.0.1:${site.port}" }
+    let s = State { at: headroom.client.seconds_now(), zone: headroom.client.local_zone(headroom.client.seconds_now()), address: "127.0.0.1:${site.port}" }
     s.data_file = if site.dir == "${site.home}/.headroom" { "~/.headroom/headroom.db" } else { "${site.dir}/headroom.db" }
     let _ = obey(mut s)
     let tray = ""
@@ -105,12 +105,12 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         // The popover makes the app active too, which is no reason to bring up the window.
         if events & OPENED != 0 && !s.shown && !s.pop { s.shown = true; s.pop = false; heard = true }
 
-        let at = seconds_now()
+        let at = headroom.client.seconds_now()
         let tick = at / 10 != s.at / 10
         if tick { heard = true }
         s.at = at
         if s.toast != "" && at > s.toast_until { s.toast = ""; heard = true }
-        if at - zoned > 3_600 { s.zone = local_zone(at); zoned = at }
+        if at - zoned > 3_600 { s.zone = headroom.client.local_zone(at); zoned = at }
         if tick || s.open_settings {
             let muted = Mac.notes() == 2
             if muted != s.muted { s.muted = muted; heard = true }

@@ -34,7 +34,7 @@ fn alert_now() needs { sql.Db, http.SseHub, std.sys.Clock } fails { sql.Error } 
     if http.SseHub.subscriber_count("live") == 0 { return }
     let now = std.time.wall_ns() / 1_000_000_000
     let n = Store.now(now)?
-    for a in due_alerts(n, Store.settings()?, local_zone(now))? {
+    for a in due_alerts(n, Store.settings()?, headroom.client.local_zone(now))? {
         let _ = http.SseHub.publish("live", http.SseFrame { event: "alert", data: std.json.encode(a) })
     }
 }

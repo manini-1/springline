@@ -50,7 +50,7 @@ pub fn watch_limits(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, 
         if pressed || !w.claude { claude_at = 0; claude_wait = CLAUDE_EVERY }
         if !w.codex { codex_at = 0 }
         if !w.go || w.go_key == "" { go_at = 0 }
-        let now = now_s()
+        let now = headroom.client.seconds_now()
         if w.codex && now - codex_at >= CODEX_EVERY {
             codex_at = now
             try {
@@ -106,8 +106,8 @@ pub fn watch_files(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, k
         let w = current_wishes(wanted)
         // Switching a source counts as a refresh too, and clears what was told about it.
         if w.refreshes != refreshes { at = 0; refreshes = w.refreshes; told = Told.nothing() }
-        if now_s() - at >= FILES_EVERY {
-            at = now_s()
+        if headroom.client.seconds_now() - at >= FILES_EVERY {
+            at = headroom.client.seconds_now()
             let more = false
             if w.go {
                 let left = read_new_opencode(p, mut cursors, mut told, out)
