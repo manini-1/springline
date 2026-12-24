@@ -1,6 +1,6 @@
 namespace headroom.server
 
-const HELP: str = """
+priv const HELP: str = """
     headroom now [--json]             what's left on every plan
     headroom usage [DAYS|all] [BY]    tokens by agent, model or project
     headroom sources [ID on|off]      what is being read
@@ -11,7 +11,7 @@ const HELP: str = """
                                       for an agent's status line setting
     """
 
-struct Stop { text: str }
+priv struct Stop { text: str }
 
 fn run(s: headroom.client.Site, args: Vec<str>) -> str
     needs { std.sys.Host, http.Client, std.tasks.Tasks } fails { Stop } {

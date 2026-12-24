@@ -17,6 +17,9 @@ test "a slow pace lasts" {
 test "nothing is predicted in the first tenth" {
     let f = forecast(30.0, .Some(NOON + 18_000), .Some(300), NOON + 1_700)
     assert f.state == .Fine && f.dry_at == .None && f.at_reset == .None
+    // Right after it, the same use means that it won't last.
+    let g = forecast(30.0, .Some(NOON + 18_000), .Some(300), NOON + 1_801)
+    assert g.state == .Low && g.dry_at.is_some()
 }
 
 test "a used-up limit is out, and a passed reset is unknown rather than zero" {

@@ -14,7 +14,7 @@ priv fn read_token(s: headroom.client.Site) -> str needs { std.sys.Fs } {
 }
 
 /// The folder a file lies in.
-pub fn folder_of(path: str) -> str {
+priv fn folder_of(path: str) -> str {
     let end: u64 = 0
     for i in 0..path.len() { if path[i..i + 1] == "/" { end = i } }
     path[0..end].clone()
@@ -40,7 +40,7 @@ priv fn server_answers(s: headroom.client.Site) -> bool needs { http.Client, std
     try { let _ = headroom.client.call(s, t, .Get, "/v1/settings", .None, 1_000)?; true } catch { _ => false }
 }
 
-pub fn stop_server(s: headroom.client.Site) needs { http.Client, std.sys.Fs, std.sys.Clock } {
+priv fn stop_server(s: headroom.client.Site) needs { http.Client, std.sys.Fs, std.sys.Clock } {
     let _ = try headroom.client.call(s, read_token(s), .Post, "/v1/stop", .None, 1_000)
     for _ in 0..30u64 { if !server_answers(s) { return }; std.sys.Clock.sleep(std.time.millis(100)) }
 }
@@ -63,7 +63,7 @@ priv fn ensure_server(s: headroom.client.Site, news: std.sync.Channel<News>) -> 
 }
 
 /// A question to the server, as it goes over the wire.
-pub struct Question {
+priv struct Question {
     pub method: http.Method = .Get, pub path: str, pub body: Option<str> = .None, pub ms: u64 = 5_000
 }
 
@@ -146,7 +146,7 @@ pub fn covers(b: Ask, a: Ask) -> bool {
 }
 
 /// Answers the window's questions in turn, until the window closes the channel.
-pub fn answer_asks(
+priv fn answer_asks(
     s: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.Channel<News>,
     gate: std.sync.Mutex<bool>
 ) needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } {
@@ -178,7 +178,7 @@ pub fn answer_asks(
 }
 
 /// Follows the server's stream. Starts the server when nothing answers, once now and then.
-pub fn follow_server(s: headroom.client.Site, news: std.sync.Channel<News>, gate: std.sync.Mutex<bool>)
+priv fn follow_server(s: headroom.client.Site, news: std.sync.Channel<News>, gate: std.sync.Mutex<bool>)
     needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } {
     let tried: u64 = 0
     let fresh = true
@@ -230,7 +230,7 @@ priv fn read_stream(s: headroom.client.Site, news: std.sync.Channel<News>) -> bo
 }
 
 /// What one event of the stream says. An unknown kind, or an alert that can't be read, says nothing.
-pub fn news_in(event: str) -> Option<News> {
+priv fn news_in(event: str) -> Option<News> {
     let kind = ""
     let data = ""
     for l in event.split("\n") {

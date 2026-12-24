@@ -10,8 +10,8 @@ pub fn settings_file(source: Agent) -> Option<str> {
     }
 }
 
-@derive(std.Json) struct StatusLine { command: str = "" }
-@derive(std.Json) struct AgentSettings { statusLine: Option<StatusLine> = .None }
+@derive(std.Json) priv struct StatusLine { command: str = "" }
+@derive(std.Json) priv struct AgentSettings { statusLine: Option<StatusLine> = .None }
 
 /// The status line command that an agent's settings hold now. Empty when there is none.
 pub fn own_status_line(settings: str) -> str {

@@ -5,7 +5,7 @@ priv fn opencode_db(p: Places) -> str { "${p.home}/.local/share/opencode/opencod
 
 /// The one call that leaves this Mac with a key. macOS's own curl makes it, because Blood's TLS is
 /// unaudited, and the key goes in through standard input so that it never shows in `ps`.
-pub fn ask_go(key: str, now: i64) -> headroom.Status needs { std.sys.Process } fails { Silent } {
+priv fn ask_go(key: str, now: i64) -> headroom.Status needs { std.sys.Process } fails { Silent } {
     if !headroom.can_be_go_key(key) { fail Silent { text: "That doesn't look like an OpenCode Go key" } }
     let cmd = std.sys.command("/usr/bin/curl")
     cmd.args = [
@@ -54,7 +54,7 @@ priv const HAS_TOKENS: str = """
 
 /// Reads finished replies through macOS's own sqlite3 in read-only mode. OpenCode may be writing
 /// to the file, and only the real SQLite is trusted beside it.
-pub fn read_opencode(p: Places, after: i64) -> Result<Vec<headroom.OpenCodeRow>, str>
+priv fn read_opencode(p: Places, after: i64) -> Result<Vec<headroom.OpenCodeRow>, str>
     needs { std.sys.Process } {
     ask_opencode(p, """
         SELECT m.id AS id, m.session_id AS session, m.time_created / 1000 AS at,

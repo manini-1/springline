@@ -3,7 +3,7 @@ namespace headroom.server
 
 /// Runs Antigravity's own command for its limits, as a person would in a terminal. Only a press of
 /// the Refresh button leads here.
-pub fn ask_agy(p: Places, now: i64) -> headroom.Status
+priv fn ask_agy(p: Places, now: i64) -> headroom.Status
     needs { std.sys.Fs, std.sys.Process } fails { Silent } {
     let program = find_program(p, "agy") ?? fail Silent {
         text: "Antigravity's limits come from its command line tool, agy, which isn't on this Mac"
@@ -67,7 +67,7 @@ priv fn agy_rows(path: str, waiting: bool) -> AgyRows needs { std.sys.Process } 
 }
 
 /// What is remembered about Antigravity's files between looks.
-struct AgyNotes {
+priv struct AgyNotes {
     /// Files that can't be read, with the mark they had.
     strange: Map<str, str>
     /// How many files have the older form, which is encrypted.

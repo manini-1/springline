@@ -1,7 +1,7 @@
 /// The Mac app: a window, a menu bar item and its popover, on top of the server.
 namespace headroom.app
 
-@derive(Copy, Eq) enum Win { Main, Pop }
+@derive(Copy, Eq) priv enum Win { Main, Pop }
 
 fn fonts() -> ui.app.FontSet {
     let set = ui.app.FontSet.new()
@@ -11,7 +11,7 @@ fn fonts() -> ui.app.FontSet {
 
 /// Takes over what the system wants: its appearance, accent colour, accessibility settings, and how
 /// far the sidebar has slid. Says whether anything changed.
-fn obey(mut s: State) -> bool needs { Mac } {
+priv fn obey(mut s: State) -> bool needs { Mac } {
     let system = System {}
     let w = Mac.wishes(mut system.side, mut system.accent)
     system.dark = match s.settings.appearance { .Light => false, .Dark => true, .Auto => w & DARK != 0 }
@@ -25,7 +25,7 @@ fn obey(mut s: State) -> bool needs { Mac } {
 }
 
 /// The menu bar item: a gauge, and what is left of one limit.
-fn show_tray(s: State, mut last: str) needs { Mac } {
+priv fn show_tray(s: State, mut last: str) needs { Mac } {
     let (title, level, used) = match (s.now, s.tray_spot()) {
         (.Some(n), .Some(t)) => {
             let l = n.at_spot(t)
@@ -43,7 +43,7 @@ fn show_tray(s: State, mut last: str) needs { Mac } {
 }
 
 /// The app's windows and the clocks that wake it, for what the state is now.
-fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>, bell: i32) {
+priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>, bell: i32) {
     let theme: ui.tokens.Theme = if s.system.dark { .Dark } else { .Light }
     let kind: ui.app.WindowKind = .Standard {
         initial_size: ui.app.Size { w: 1_060.0, h: 740.0 }, min: .Some(ui.app.Size { w: 800.0, h: 560.0 })
@@ -68,7 +68,7 @@ fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>, bell: i32) {
 
 /// Takes in what someone did in the toolbar, the menus and the settings window, and what the server
 /// said. Says whether there was anything.
-fn take_in(mut s: State, news: std.sync.Channel<News>) -> bool needs { Mac } {
+priv fn take_in(mut s: State, news: std.sync.Channel<News>) -> bool needs { Mac } {
     let heard = false
     loop {
         let line: [u8; 128] = [0; 128]
@@ -86,7 +86,7 @@ fn take_in(mut s: State, news: std.sync.Channel<News>) -> bool needs { Mac } {
 
 /// Opens and closes the panel and the window, after clicks that Blood doesn't see. `left` is when
 /// the panel last closed. Says whether anything changed.
-fn take_clicks(mut s: State, mut left: u64, events: u32, x: f32, y: f32) -> bool needs { std.sys.Clock } {
+priv fn take_clicks(mut s: State, mut left: u64, events: u32, x: f32, y: f32) -> bool needs { std.sys.Clock } {
     let changed = false
     if events & CLICKED != 0 {
         // A click on the item can first count as one outside the panel, which has then just closed.
@@ -104,7 +104,7 @@ fn take_clicks(mut s: State, mut left: u64, events: u32, x: f32, y: f32) -> bool
 }
 
 /// The clipboard's text, if it can be a Go key.
-fn key_from_clipboard(mut r: ui.app.Runner<Win, Msg>) -> Option<str> needs { ui.WindowHost } {
+priv fn key_from_clipboard(mut r: ui.app.Runner<Win, Msg>) -> Option<str> needs { ui.WindowHost } {
     let text: Option<str> = .None
     let _ = r.with_window(.Main, { mut w => text = w.clipboard_read() })
     let key = (text ?? "").trim()
@@ -112,7 +112,7 @@ fn key_from_clipboard(mut r: ui.app.Runner<Win, Msg>) -> Option<str> needs { ui.
 }
 
 /// Carries out what only the Mac can do. Says whether that changed what is on screen.
-fn run_errands(mut s: State, mut r: ui.app.Runner<Win, Msg>) -> bool needs { ui.WindowHost, Mac } {
+priv fn run_errands(mut s: State, mut r: ui.app.Runner<Win, Msg>) -> bool needs { ui.WindowHost, Mac } {
     let changed = false
     for e in std.mem.replace(mut s.errands, []) {
         match e {
@@ -134,7 +134,7 @@ fn run_errands(mut s: State, mut r: ui.app.Runner<Win, Msg>) -> bool needs { ui.
 
 /// Runs until the app quits. Says whether the server is this app's to end.
 fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.Channel<News>) -> bool
-    needs { ui.WindowHost, Mac, std.sys.Clock, std.sys.Env, std.sys.Process } {
+    needs { ui.WindowHost, Mac, std.sys.Clock } {
     let bell = Mac.pipe()
     let r = ui.app.Runner.open<Win, Msg>()
     defer r.close()

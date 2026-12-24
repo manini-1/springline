@@ -3,7 +3,7 @@
 namespace headroom.server
 
 /// The data file. Everything it can do hangs on this name, and `sql.Db` is the open file itself.
-pub struct Store {}
+priv struct Store {}
 
 pub fn Store.migrations() -> Vec<sql.Migration> {
     [sql.Migration { version: 1, name: "first", up: """

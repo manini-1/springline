@@ -32,7 +32,7 @@ pub fn Store.put_session(session: str, project: str) needs { sql.Db } fails { sq
 }
 
 @derive(sql.Row)
-pub struct CursorRow { pub path: str, pub offset: i64 = 0, pub note: str = "", pub strange: i64 = 0 }
+priv struct CursorRow { pub path: str, pub offset: i64 = 0, pub note: str = "", pub strange: i64 = 0 }
 
 pub fn Store.cursors() -> Vec<CursorRow> needs { sql.Db } fails { sql.Error } {
     sql"SELECT path, offset, note, strange FROM file_cursor".query_as<CursorRow>()?

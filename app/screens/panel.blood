@@ -1,10 +1,10 @@
 /// What the menu bar item opens: the headline and each plan's most pressing limit.
 namespace headroom.app
 
-pub const PANEL_W: f32 = 320.0
+priv const PANEL_W: f32 = 320.0
 priv const PANEL_ROW: f32 = 50.0
 
-pub fn panel_height(s: State) -> f32 {
+priv fn panel_height(s: State) -> f32 {
     let rows: f32 = 0.0
     if s.now is .Some(now) {
         for p in now.plans {

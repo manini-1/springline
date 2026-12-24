@@ -5,8 +5,8 @@ namespace headroom.server
 /// costs nothing, and Claude Code uses its own login. The flags keep it from loading settings,
 /// hooks and MCP servers and from saving a session. It tidies its folder of plugins on each start,
 /// so it gets an empty one: with the real one it would mark versions that are in use as unused.
-pub fn ask_claude(p: Places, now: i64) -> headroom.Status
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { Silent } {
+priv fn ask_claude(p: Places, now: i64) -> headroom.Status
+    needs { std.sys.Fs, std.sys.Process } fails { Silent } {
     let program = find_program(p, "claude") ?? fail Silent {
         text: "Claude Code's command, claude, isn't on this Mac"
     }

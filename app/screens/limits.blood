@@ -103,7 +103,7 @@ priv fn meter_legend(mut v: ui.View<Msg>, l: Look, last: bool) {
     }
 }
 
-pub fn server_banner(mut v: ui.View<Msg>, s: State, l: Look) {
+priv fn server_banner(mut v: ui.View<Msg>, s: State, l: Look) {
     let .Down { text, .. } = s.server else { return }
     let g = card(mut v, l, "banner", ui.Insets.xy(12.0, 10.0))
     v.row("r", ui.Box { gap: 12.0, align: .Center }) { mut v =>
@@ -129,7 +129,7 @@ pub fn server_banner(mut v: ui.View<Msg>, s: State, l: Look) {
     v.spacer("bs", .Fill, .Fixed(16.0))
 }
 
-pub fn draw_limits(mut v: ui.View<Msg>, s: State, l: Look, r: Room) {
+priv fn draw_limits(mut v: ui.View<Msg>, s: State, l: Look, r: Room) {
     server_banner(mut v, s, l)
     if s.now is .Some(n) { if n.notice != "" {
         let g = card(mut v, l, "notice", ui.Insets.xy(12.0, 10.0))

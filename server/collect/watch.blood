@@ -11,7 +11,7 @@ priv const AGY_REST: i64 = 60
 priv const FILES_EVERY: i64 = 10
 
 /// What was last passed on about each source, so that only a change is.
-struct Told {
+priv struct Told {
     /// How many files are left to read, and how many are encrypted.
     past: Map<headroom.Agent, (i64, i64)>
     gaps: Map<headroom.Agent, str>
@@ -36,7 +36,7 @@ priv fn tell_gap(mut told: Told, source: headroom.Agent, text: str, out: std.syn
 }
 
 /// Asks each provider for its limits, until the server stops.
-pub fn watch_limits(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, out: std.sync.Channel<Found>)
+priv fn watch_limits(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, out: std.sync.Channel<Found>)
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
     let codex_at: i64 = 0
     let go_at: i64 = 0
@@ -94,7 +94,7 @@ pub fn watch_limits(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, 
 
 /// Reads replies from the agents' own files, until the server stops. Each source gets a short turn,
 /// so that one with gigabytes of history never keeps the others waiting.
-pub fn watch_files(
+priv fn watch_files(
     p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, known: Vec<CursorRow>,
     out: std.sync.Channel<Found>
 ) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {

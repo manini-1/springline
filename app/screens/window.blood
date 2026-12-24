@@ -3,10 +3,10 @@
 namespace headroom.app
 
 /// The toolbar's height. The page scrolls away under it.
-pub const TOP_BAR: f32 = 52.0
+priv const TOP_BAR: f32 = 52.0
 
 /// The room a screen has, worked out once from the window's width.
-@derive(Copy) pub struct Room { pub pad: f32, pub w: f32, pub h: f32 }
+@derive(Copy) priv struct Room { pub pad: f32, pub w: f32, pub h: f32 }
 
 pub fn Room.of(w: f32, h: f32, side: f32) -> Room {
     let inner = std.num.max(w - side, 340.0)

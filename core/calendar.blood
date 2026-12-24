@@ -5,7 +5,7 @@ namespace headroom
 pub struct Zone { priv spans: Vec<Span> = [] }
 
 @derive(Copy, Eq, Show)
-pub struct Span { pub from: i64, pub offset: i64 }
+priv struct Span { pub from: i64, pub offset: i64 }
 
 pub fn Zone.fixed(offset: i64) -> Zone { Zone { spans: [Span { from: std.i64.MIN, offset }] } }
 

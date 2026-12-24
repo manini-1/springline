@@ -6,7 +6,7 @@ namespace headroom
 pub enum State { Fine, Low, Out, Unknown }
 
 @derive(Copy, Eq, Show)
-pub struct Forecast {
+priv struct Forecast {
     pub state: State
     /// How much of the window has passed, from 0 to 1.
     pub elapsed: Option<f64> = .None

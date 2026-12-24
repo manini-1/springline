@@ -10,7 +10,7 @@ priv fn welcome_text(a: headroom.Agent) -> str {
     }
 }
 
-pub fn draw_welcome(mut v: ui.View<Msg>, s: State, l: Look, r: Room) {
+priv fn draw_welcome(mut v: ui.View<Msg>, s: State, l: Look, r: Room) {
     let found: u64 = 0
     for x in s.sources { if x.found { found += 1 } }
     let words: [str; 5] = [

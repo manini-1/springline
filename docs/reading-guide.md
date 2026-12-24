@@ -111,7 +111,7 @@ random inputs.
 ### 5. `server/collect/log_files.blood`: what a function needs, and who owns what
 
 ```blood
-pub fn read_log(
+priv fn read_log(
     source: headroom.Agent, log: Log, from: CursorRow, until: u64, out: std.sync.Channel<Found>
 ) -> CursorRow needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
 ```
@@ -137,7 +137,7 @@ whole lines.
 ### 6. `server/collect/watch.blood` and `found.blood`: threads that don't share data
 
 ```blood
-pub enum Found {
+priv enum Found {
     Limits { source: headroom.Agent, told: headroom.Status }
     /// Replies read from an agent's own files, with how far the reading got.
     Replies { source: headroom.Agent, usages: Vec<headroom.Usage>, cursor: CursorRow }
@@ -211,9 +211,14 @@ Blood's private classes. If a new Blood changes them, the log says so and that f
 The two sides exchange text: the app sends its state as JSON, and a click comes back as a line such as
 `days 7`, which `State.read` in `app/chrome.blood` turns into a `Msg`.
 
+## Who may use what
+
+`pub` is for other packages. `priv` on a function or a type keeps it inside its package. A method, whose name
+has a dot, would then be hidden from the other files of its own package too, so those are `pub`.
+
 ## Trying things
 
-- `blood test -k forecast` runs the tests with that word in their name.
+- `blood test -k limit` runs the tests with that word in their name.
 - `blood show headroom.forecast` prints a function, and `--callers` who uses it.
 - `blood guide language`, `effects` and `ownership` explain the language in more depth.
 - Break something on purpose, such as `elapsed < 0.1` in `core/forecast.blood`, and see which test notices.

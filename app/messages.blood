@@ -1,7 +1,7 @@
 /// Everything that can happen to the window, and everything it can ask for.
 namespace headroom.app
 
-@derive(Copy, Eq) pub enum Screen { Limits, Tokens, Sources }
+@derive(Copy, Eq) priv enum Screen { Limits, Tokens, Sources }
 
 /// How far back the Tokens screen looks.
 @derive(Copy, Eq) pub enum Range { Today, Last7, Last30, All }
@@ -12,10 +12,10 @@ pub fn Range.days(r: Range) -> Option<i64> {
 }
 
 /// The opened limit. The tightest opens by itself until a person picks one or closes it.
-@derive(Eq) pub enum Opened { Tightest, Nothing, Limit { id: str } }
+@derive(Eq) priv enum Opened { Tightest, Nothing, Limit { id: str } }
 
 /// Something that only the Mac itself can do. `main` carries it out.
-@derive(Eq) pub enum Errand {
+@derive(Eq) priv enum Errand {
     OpenSettings
     /// The page of System Settings where macOS keeps alerts back or lets them through.
     OpenAlertSettings
@@ -25,7 +25,7 @@ pub fn Range.days(r: Range) -> Option<i64> {
     Notify { alert: headroom.Alert }
 }
 
-@derive(Eq) pub enum Server { Starting, Up, Down { since: i64, text: str } }
+@derive(Eq) priv enum Server { Starting, Up, Down { since: i64, text: str } }
 
 /// Something for the server, or for the thread that talks to it.
 pub enum Ask {
@@ -43,7 +43,7 @@ pub enum Ask {
 }
 
 /// What came back.
-pub enum News {
+priv enum News {
     Up
     Down { text: str }
     Changed

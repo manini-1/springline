@@ -1,7 +1,7 @@
 /// Finding the agents' programs on this Mac, and starting them.
 namespace headroom.server
 
-pub struct Places { pub home: str, pub path: str, pub dir: str = "", pub user: str = "", pub temp: str = "" }
+priv struct Places { pub home: str, pub path: str, pub dir: str = "", pub user: str = "", pub temp: str = "" }
 
 priv const SECOND: u64 = 1_000_000_000
 
@@ -16,7 +16,7 @@ priv fn search_path(p: Places) -> Vec<str> {
     dirs
 }
 
-pub fn find_program(p: Places, name: str) -> Option<str> needs { std.sys.Fs } {
+priv fn find_program(p: Places, name: str) -> Option<str> needs { std.sys.Fs } {
     for d in search_path(p) {
         if d == "" { continue }
         let full = "$d/$name"
@@ -26,7 +26,7 @@ pub fn find_program(p: Places, name: str) -> Option<str> needs { std.sys.Fs } {
 }
 
 /// Whether an agent is on this Mac at all.
-pub fn is_installed(p: Places, source: headroom.Agent) -> bool needs { std.sys.Fs } {
+priv fn is_installed(p: Places, source: headroom.Agent) -> bool needs { std.sys.Fs } {
     match source {
         .Claude => (std.sys.Fs.exists("${p.home}/.claude") ?? false)
         .Codex => find_program(p, "codex").is_some()
@@ -43,7 +43,7 @@ priv struct Printed { bytes: std.bytes.Bytes, next: u64 = 0 }
 
 /// Starts a program that answers questions, and asks them. `name` is for the reason when it fails.
 priv fn start_and_ask(cmd: std.sys.Command, questions: str, name: str) -> std.sys.IoChild
-    needs { std.sys.Process, std.sys.Clock } fails { Silent } {
+    needs { std.sys.Process } fails { Silent } {
     let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch {
         _ => fail Silent { text: "$name didn't start" }
     }

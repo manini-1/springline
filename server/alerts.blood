@@ -2,7 +2,7 @@
 namespace headroom.server
 
 /// Alerts that are due now, each recorded so that it comes once per window.
-pub fn due_alerts(n: headroom.Now, s: headroom.Settings, z: headroom.Zone) -> Vec<headroom.Alert>
+priv fn due_alerts(n: headroom.Now, s: headroom.Settings, z: headroom.Zone) -> Vec<headroom.Alert>
     needs { sql.Db } fails { sql.Error } {
     let out: Vec<headroom.Alert> = []
     for p in 0..n.plans.len() {

@@ -3,18 +3,18 @@
 namespace headroom.app
 
 // Blood's faces 0 to 6 are the system font in its weights.
-pub const SANS: u8 = 0
-pub const MEDIUM: u8 = 1
-pub const SEMIBOLD: u8 = 2
-pub const MONO: u8 = 4
+priv const SANS: u8 = 0
+priv const MEDIUM: u8 = 1
+priv const SEMIBOLD: u8 = 2
+priv const MONO: u8 = 4
 /// Figures of one width, so that columns of numbers line up.
-pub const FIGURES: u8 = 6
+priv const FIGURES: u8 = 6
 /// New York, Apple's serif, for the one sentence at the top of Limits.
-pub const SERIF: u8 = 16
+priv const SERIF: u8 = 16
 
 /// macOS's text sizes.
-pub const BODY: f32 = 13.0
-pub const SMALL: f32 = 11.0
+priv const BODY: f32 = 13.0
+priv const SMALL: f32 = 11.0
 
 pub const FONT_FILES: [(u8, str); 1] = [(16, ".AppleSystemUIFontSerif")]
 

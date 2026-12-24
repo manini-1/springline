@@ -162,7 +162,7 @@ priv fn log_answer(req: http.Request) -> http.Response needs { sql.Db, http.SseH
 
 /// What an agent hands to its status line.
 priv fn status_answer(req: http.Request, now: i64) -> http.Response
-    needs { sql.Db, http.SseHub } fails { sql.Error, Refused } {
+    needs { sql.Db, http.SseHub } fails { sql.Error } {
     let source: headroom.Agent = if query_text(req, "from") == .Some("antigravity") {
         .Antigravity
     } else {
@@ -181,7 +181,7 @@ priv fn status_answer(req: http.Request, now: i64) -> http.Response
 }
 
 /// The lines an agent needs, with a status line of the user's own kept working inside.
-pub fn connect_lines(id: headroom.Agent, places: Places, t: AccessTokens) -> Option<headroom.Lines>
+priv fn connect_lines(id: headroom.Agent, places: Places, t: AccessTokens) -> Option<headroom.Lines>
     needs { std.sys.Fs, std.sys.Process } {
     let file = headroom.settings_file(id) ?? return .None
     let own = headroom.own_status_line(std.sys.Fs.read_text("${places.home}${file[1..]}") ?? "")
@@ -214,7 +214,7 @@ priv fn odd_replies(n: i64) -> str {
 }
 
 /// Tells every open window that something is new. They ask for what they show.
-pub fn tell_windows() needs { http.SseHub } {
+priv fn tell_windows() needs { http.SseHub } {
     let _ = http.SseHub.publish("live", http.SseFrame { event: "changed", data: "{}" })
 }
 
@@ -240,7 +240,7 @@ priv fn patch_source(
 }
 
 /// Copies the switches to the collector's side and asks it to look again.
-pub fn read_switches(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) needs { sql.Db } fails { sql.Error } {
+priv fn read_switches(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) needs { sql.Db } fails { sql.Error } {
     let claude = Store.enabled(.Claude)?
     let codex = Store.enabled(.Codex)?
     let go = Store.enabled(.OpenCode)?
@@ -256,8 +256,8 @@ pub fn read_switches(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) needs { sq
 
 priv const UNSAVED: str = "What was read can't be saved right now, and waits. Is the disk full?"
 
-pub fn source_infos(places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> Vec<headroom.SourceInfo>
-    needs { sql.Db, std.sys.Fs, std.sys.Process } fails { sql.Error } {
+priv fn source_infos(places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> Vec<headroom.SourceInfo>
+    needs { sql.Db, std.sys.Fs } fails { sql.Error } {
     let out: Vec<headroom.SourceInfo> = []
     let (unsaved, has_key) = std.sync.Shared.with_mutex(wanted, { mut w => (w.unsaved, w.go_key != "") })
     for s in Store.sources()? {

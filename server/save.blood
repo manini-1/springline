@@ -12,7 +12,7 @@ priv fn take_limits(source: headroom.Agent, s: headroom.Status) -> bool needs { 
 }
 
 /// Saves all of a telemetry request or nothing of it, because the sender repeats a whole request.
-pub fn take_logs(logs: headroom.Logs) needs { sql.Db } fails { sql.Error } {
+priv fn take_logs(logs: headroom.Logs) needs { sql.Db } fails { sql.Error } {
     sql.tx_write({ mut tx: sql.Tx =>
         provide { sql.InTx(tx.id()) } {
             for u in logs.usages {
@@ -37,7 +37,7 @@ priv const AGAIN: u64 = 2_000_000_000
 /// Saves what the collector found, in the order it was found, until `until` on the steady clock.
 /// What can't be saved is held and tried again before anything newer. The newer batch of a file
 /// carries a later reading position, and saving that first would lose the replies in between.
-pub fn save_found(
+priv fn save_found(
     found: std.sync.Channel<Found>, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, mut held: Waiting,
     until: u64
 ) -> bool needs { sql.Db, std.sys.Clock, std.sys.Stdio } {

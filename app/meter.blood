@@ -20,7 +20,7 @@ priv fn meter_bar(x: f32, wide: f32) -> ui.Rect { ui.Rect.new(x, 6.0, wide, 8.0)
 
 /// A tooltip under a row whose meter starts at `from` and is `w` wide. It is drawn, since Blood has
 /// none of its own, and takes no room: an overlay floats, but still counts in the group around it.
-pub fn meter_tip(mut v: ui.View<Msg>, l: Look, n: headroom.NowLimit, text: str, from: f32, w: f32) {
+priv fn meter_tip(mut v: ui.View<Msg>, l: Look, n: headroom.NowLimit, text: str, from: f32, w: f32) {
     if text == "" { return }
     let mid = from + w * (std.num.clamp(n.elapsed ?? 0.0, 0.0, 1.0)).to_f32()
     let wide = v.measure_text(text, ui.Font.sized(SMALL, SANS)) + 17.0
@@ -105,7 +105,7 @@ pub fn meter(mut v: ui.View<Msg>, l: Look, n: headroom.NowLimit, last: bool, w: 
 }
 
 /// The striped sample beside "nothing left".
-pub fn swatch(mut v: ui.View<Msg>, l: Look, key: str) {
+priv fn swatch(mut v: ui.View<Msg>, l: Look, key: str) {
     let st = v.style(ui.Style { bg: .Some(l.badbg), radius: 4.0, clip_children: true })
     v.stack(key, ui.Box { style: st, w: .Fixed(22.0), h: .Fixed(8.0) }) { mut v =>
         v.canvas_static("s", ui.Size { w: 22.0, h: 8.0 }) { mut c =>

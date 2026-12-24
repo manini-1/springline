@@ -124,7 +124,7 @@ priv fn token_chart(mut v: ui.View<Msg>, s: State, l: Look, u: headroom.UsageRep
 }
 
 /// One column of the chart in words.
-pub fn column_in_words(s: State, u: headroom.UsageReply, b: u64) -> str {
+priv fn column_in_words(s: State, u: headroom.UsageReply, b: u64) -> str {
     let parts: Vec<str> = []
     for g in 0..u.groups.len() {
         let q = u.cells[g][b].total(s.cache)

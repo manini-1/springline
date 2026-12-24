@@ -6,10 +6,10 @@ priv const PART: u64 = 400
 /// The longest one source reads files before the next one gets its turn.
 priv const TURN: u64 = 2 * SECOND
 
-@derive(Eq) pub struct Log { pub path: str, pub len: i64, pub modified: i64 }
+@derive(Eq) priv struct Log { pub path: str, pub len: i64, pub modified: i64 }
 
 /// What of one agent's files can't be read. Sources tells how much it is.
-struct Gaps {
+priv struct Gaps {
     /// Damaged packed files with their length. One is tried again when that changes.
     damaged: Map<str, i64>
     /// Files and folders that couldn't be opened. They are tried again at every look.
@@ -83,7 +83,7 @@ priv fn take_lines(
 
 /// Reads the new whole lines of one file and hands over the replies in it. It stops at `until`, on
 /// the steady clock, once it has got somewhere.
-pub fn read_log(
+priv fn read_log(
     source: headroom.Agent, log: Log, from: CursorRow, until: u64, out: std.sync.Channel<Found>
 ) -> CursorRow needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
     let cur = CursorRow {
@@ -150,7 +150,7 @@ priv fn has(line: [u8], word: [u8]) -> bool { std.bytes.find(line, 0, line.len()
 
 /// What a line of a session file is. Most hold no reply, which is normal. `Strange` is one that
 /// should hold a reply and can't be read.
-enum Line { Reply { usage: headroom.Usage }, Other, Strange }
+priv enum Line { Reply { usage: headroom.Usage }, Other, Strange }
 
 /// Reads what is new in some folders, newest first, and says how many files its turn left over.
 priv fn read_new(

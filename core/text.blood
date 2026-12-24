@@ -13,12 +13,12 @@ pub fn time_text(z: Zone, at: i64) -> str {
     "$h12:$mm ${if h < 12 { "AM" } else { "PM" }}"
 }
 
-pub fn date_text(z: Zone, at: i64) -> str {
+priv fn date_text(z: Zone, at: i64) -> str {
     let d = z.local(at).date
     "${std.time.month_short(d.month)} ${d.day.to_i64()}"
 }
 
-pub fn weekday_text(z: Zone, at: i64) -> str { std.time.weekday_short(std.time.weekday(z.local(at).date)) }
+priv fn weekday_text(z: Zone, at: i64) -> str { std.time.weekday_short(std.time.weekday(z.local(at).date)) }
 
 /// `5:00 PM`, `tomorrow 9:00 AM`, `Sat 2:00 AM` or `Jan 6`, depending on how far away it is.
 pub fn when_text(z: Zone, at: i64, now: i64) -> str {

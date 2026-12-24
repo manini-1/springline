@@ -7,7 +7,7 @@ pub fn label(mut v: ui.View<Msg>, key: str, s: str, size: f32, face: u8, color: 
 }
 
 /// Words for VoiceOver only, behind the ones that show. A group's name is made of the texts in it.
-pub fn spoken(mut v: ui.View<Msg>, s: str, w: f32, h: f32) {
+priv fn spoken(mut v: ui.View<Msg>, s: str, w: f32, h: f32) {
     let st = v.style(ui.Style {
         font: ui.Font.sized(4.0, SANS), color: .Some(ui.Color.clear()), clip_children: true
     })
@@ -15,18 +15,18 @@ pub fn spoken(mut v: ui.View<Msg>, s: str, w: f32, h: f32) {
 }
 
 /// Text that fills its line and breaks where it must.
-pub fn paragraph(mut v: ui.View<Msg>, key: str, s: str, size: f32, face: u8, color: ui.Color) {
+priv fn paragraph(mut v: ui.View<Msg>, key: str, s: str, size: f32, face: u8, color: ui.Color) {
     let st = v.style(font(size, face, color))
     v.text_box(key, s, .Fill, .Hug, st)
 }
 
-pub fn right_label(mut v: ui.View<Msg>, key: str, s: str, w: f32, size: f32, face: u8, color: ui.Color) {
+priv fn right_label(mut v: ui.View<Msg>, key: str, s: str, w: f32, size: f32, face: u8, color: ui.Color) {
     let st = v.style(ui.Style { font: ui.Font.aligned(size, face, .Right), color: .Some(color) })
     v.text_box(key, s, .Fixed(w), .Hug, st)
 }
 
 /// One of the system's symbols. The words beside it say the same, so it isn't read out.
-pub fn symbol(
+priv fn symbol(
     mut v: ui.View<Msg>, key: str, name: str, pt: f32, w: f32, h: f32, ink: ui.Color, weight: u8 = 0
 ) {
     let st = v.style(ui.Style { color: .Some(ink) })
@@ -35,20 +35,20 @@ pub fn symbol(
 }
 
 /// Opens a group, the flat box that System Settings puts its rows in. Close it with `v.end`.
-pub fn card(mut v: ui.View<Msg>, l: Look, key: str, pad: ui.Insets, gap: f32 = 0.0) -> ui.Group {
+priv fn card(mut v: ui.View<Msg>, l: Look, key: str, pad: ui.Insets, gap: f32 = 0.0) -> ui.Group {
     let st = v.style(ui.Style {
         bg: .Some(l.card), radius: 12.0, squircle: true, animate: l.glide, clip_children: l.glide
     })
     v.open_col(key, ui.Box { style: st, pad, gap })
 }
 
-pub fn divider(mut v: ui.View<Msg>, l: Look, key: str) {
+priv fn divider(mut v: ui.View<Msg>, l: Look, key: str) {
     let st = v.style(ui.Style { bg: .Some(l.line) })
     v.rect(key, ui.Box { style: st, h: .Fixed(1.0) })
 }
 
 /// Words on a coloured patch.
-pub fn badge(
+priv fn badge(
     mut v: ui.View<Msg>, key: str, s: str, size: f32, face: u8, ink: ui.Color, bg: ui.Color, pad: ui.Insets
 ) {
     let st = v.style(ui.Style { bg: .Some(bg), radius: 4.0 })
@@ -81,7 +81,7 @@ pub fn button(
 }
 
 /// A button that is only a symbol, for the menu bar item's panel.
-pub fn tool_button(mut v: ui.View<Msg>, l: Look, key: str, name: str, words: str, move msg: Msg) {
+priv fn tool_button(mut v: ui.View<Msg>, l: Look, key: str, name: str, words: str, move msg: Msg) {
     let st = v.style(ui.Style {
         bg: .Some(ui.Color.clear()), hover_bg: .Some(l.glass), pressed_bg: .Some(l.glass), radius: 6.0
         color: .Some(ui.Color.clear()), hover_color: .Some(ui.Color.clear())
@@ -97,7 +97,7 @@ pub fn tool_button(mut v: ui.View<Msg>, l: Look, key: str, name: str, words: str
 }
 
 /// The small switch that System Settings uses in its rows.
-pub fn toggle(mut v: ui.View<Msg>, l: Look, key: str, words: str, on: bool, move msg: Msg) {
+priv fn toggle(mut v: ui.View<Msg>, l: Look, key: str, words: str, on: bool, move msg: Msg) {
     let fill = if on { l.accent } else { l.off }
     let st = v.style(ui.Style {
         bg: .Some(fill), hover_bg: .Some(fill)
@@ -119,7 +119,7 @@ pub fn toggle(mut v: ui.View<Msg>, l: Look, key: str, words: str, on: bool, move
 }
 
 /// The end of `s` gives way to dots where it doesn't fit.
-pub fn fit_text(mut v: ui.View<Msg>, s: str, size: f32, face: u8, w: f32) -> str {
+priv fn fit_text(mut v: ui.View<Msg>, s: str, size: f32, face: u8, w: f32) -> str {
     let font = ui.Font.sized(size, face)
     if v.measure_text(s, font) <= w { return s.clone() }
     let kept = ""
@@ -138,7 +138,7 @@ priv const LINGER: ui.motion.Token = ui.motion.Token {
 }
 
 /// Whether the pointer has rested on the group this is called in for long enough to show a tooltip.
-pub fn is_rested(mut v: ui.View<Msg>) -> bool {
+priv fn is_rested(mut v: ui.View<Msg>) -> bool {
     let me = v.scope_id()
     let over = v.hover_within(me)
     v.spring("rest", if over { 1.0 } else { 0.0 }, LINGER) > 0.9 && over

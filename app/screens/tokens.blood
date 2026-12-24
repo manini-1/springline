@@ -1,6 +1,6 @@
 namespace headroom.app
 
-pub fn group_name(by: headroom.GroupBy, key: str) -> str {
+priv fn group_name(by: headroom.GroupBy, key: str) -> str {
     if by == .Agent {
         return match headroom.Agent.from_id(key) { .Some(a) => a.name(), .None => key.clone() }
     }
@@ -160,7 +160,7 @@ priv fn history_note(s: State, u: headroom.UsageReply) -> str {
     std.text.join(out, " ")
 }
 
-pub fn draw_tokens(mut v: ui.View<Msg>, s: State, l: Look, r: Room) {
+priv fn draw_tokens(mut v: ui.View<Msg>, s: State, l: Look, r: Room) {
     server_banner(mut v, s, l)
     let .Some(u) = s.usage else { paragraph(mut v, "wait", "Counting…", BODY, SANS, l.mute); return }
     let ix = largest_first(u, s.cache)

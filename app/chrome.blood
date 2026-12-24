@@ -3,7 +3,7 @@ namespace headroom.app
 
 /// What the toolbar, the menus and the settings window need to know.
 @derive(std.Json)
-pub struct Chrome {
+priv struct Chrome {
     pub title: str, pub subtitle: str, pub screen: str
     pub first: bool, pub up: bool, pub asking: bool, pub muted: bool
     pub mode: str, pub days: str, pub by: str, pub view: str, pub cache: str
@@ -12,7 +12,7 @@ pub struct Chrome {
     pub trays: Vec<Vec<str>>
 }
 
-pub const TRAY_CHOICES: [(str, str); 5] = [
+priv const TRAY_CHOICES: [(str, str); 5] = [
     ("tight", "The tightest limit"), ("claude", "Claude, 5-hour"), ("codex", "Codex, first limit")
     ("go", "OpenCode Go, 5-hour"), ("agy", "Antigravity, Gemini 5-hour")
 ]

@@ -3,8 +3,8 @@ namespace headroom.server
 
 /// Starts Codex's own server, asks for the limits and stops it. Codex uses its own login, so no
 /// token passes through here.
-pub fn ask_codex(p: Places, now: i64) -> headroom.Status
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { Silent } {
+priv fn ask_codex(p: Places, now: i64) -> headroom.Status
+    needs { std.sys.Fs, std.sys.Process } fails { Silent } {
     let program = find_program(p, "codex") ?? fail Silent { text: "Codex isn't installed" }
     let cmd = std.sys.command("/usr/bin/env")
     cmd.args = ["PATH=${std.text.join(search_path(p), ":")}", program, "app-server"]

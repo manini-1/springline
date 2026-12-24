@@ -115,7 +115,7 @@ priv fn source_details(mut v: ui.View<Msg>, s: State, l: Look, x: headroom.Sourc
     }
 }
 
-pub fn draw_sources(mut v: ui.View<Msg>, s: State, l: Look, r: Room) {
+priv fn draw_sources(mut v: ui.View<Msg>, s: State, l: Look, r: Room) {
     server_banner(mut v, s, l)
     let g = card(mut v, l, "list", ui.Insets.xy(0.0, 0.0))
     for i in 0..s.sources.len() {

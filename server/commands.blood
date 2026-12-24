@@ -23,7 +23,7 @@ fn pad(s: str, n: u64) -> str {
     out
 }
 
-fn show_now(s: headroom.client.Site, json: bool) -> str
+priv fn show_now(s: headroom.client.Site, json: bool) -> str
     needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Clock } fails { Stop } {
     let text = ask(s, tokens(s)?.client, .Get, "/v1/now", .None, 3_000)?
     if json { return "$text\n" }
@@ -58,7 +58,7 @@ fn show_now(s: headroom.client.Site, json: bool) -> str
     out
 }
 
-fn show_usage(s: headroom.client.Site, days: i64, by: str) -> str
+priv fn show_usage(s: headroom.client.Site, days: i64, by: str) -> str
     needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Clock } fails { Stop } {
     let now = std.time.wall_ns() / 1_000_000_000
     let z = headroom.client.local_zone(now)
@@ -82,7 +82,7 @@ fn show_usage(s: headroom.client.Site, days: i64, by: str) -> str
     out
 }
 
-fn show_sources(s: headroom.client.Site) -> str
+priv fn show_sources(s: headroom.client.Site) -> str
     needs { http.Client, std.sys.Fs, std.sys.Random } fails { Stop } {
     let list = std.json.decode<Vec<headroom.SourceInfo>>(
         ask(s, tokens(s)?.client, .Get, "/v1/sources", .None, 3_000)?
@@ -100,7 +100,7 @@ fn show_sources(s: headroom.client.Site) -> str
 /// The status line command: hands the agent's numbers over, then prints what your own status line
 /// would have printed. It must never slow the agent down or show an error in it.
 fn statusline(s: headroom.client.Site, args: Vec<str>)
-    needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Stdio } fails { Stop } {
+    needs { http.Client, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stop } {
     let agy = false
     let own: Vec<str> = []
     let rest = false

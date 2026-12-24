@@ -20,7 +20,7 @@ pub const LONGEST_WINDOW: i64 = 527_040
 pub fn is_moment(at: i64) -> bool { at >= EARLIEST && at <= LATEST }
 
 /// Seconds since 1970 for an RFC 3339 time, or `None`.
-pub fn parse_time(s: str) -> Option<i64> {
+priv fn parse_time(s: str) -> Option<i64> {
     try { Option<i64>.Some(std.time.parse_rfc3339(s)?.ns / 1_000_000_000) } catch {
         std.Malformed { .. } => .None
     }
@@ -32,7 +32,7 @@ pub fn moment(at: i64) -> i64 fails { Strange } { if is_moment(at) { at } else {
 pub fn count(n: i64) -> i64 fails { Strange } { if n >= 0 && n <= MOST_TOKENS { n } else { fail Strange {} } }
 
 /// Percent used. Providers go a little past 0 and 100, which is rounding or a last long reply.
-pub fn percent(p: f64) -> f64 fails { Strange } {
+priv fn percent(p: f64) -> f64 fails { Strange } {
     // Written so that a value that isn't a number fails too.
     if !(p >= -1.0 && p <= 1_000.0) { fail Strange {} }
     std.num.clamp(p, 0.0, 100.0)

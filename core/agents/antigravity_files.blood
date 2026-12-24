@@ -4,7 +4,7 @@
 namespace headroom
 
 /// One field's value: a number, or where its bytes lie.
-@derive(Copy) enum Wire { Num { n: u64 }, Part { from: u64, to: u64 }, Other }
+@derive(Copy) priv enum Wire { Num { n: u64 }, Part { from: u64, to: u64 }, Other }
 
 priv fn varint(b: [u8], mut at: u64) -> u64 fails { Strange } {
     let out: u64 = 0
@@ -68,7 +68,7 @@ priv fn word_at(b: [u8], want: u64) -> str fails { Strange } {
 
 /// A call as a file tells it. Input leaves cache reads out: in nearly every call there are more
 /// cache reads than input. Output holds the thinking already.
-struct AgyCall { id: str, model: i64, fresh: i64, write: i64, output: i64, read: i64, reasoning: i64 }
+priv struct AgyCall { id: str, model: i64, fresh: i64, write: i64, output: i64, read: i64, reasoning: i64 }
 
 priv fn agy_call(u: [u8]) -> AgyCall fails { Strange } {
     AgyCall {
@@ -91,14 +91,14 @@ priv fn agy_calls(b: [u8], own: u64, tries: u64) -> Vec<AgyCall> fails { Strange
     out
 }
 
-pub struct AgyFile {
+priv struct AgyFile {
     pub usages: Vec<Usage> = []
     /// Rows that couldn't be read, or that hold nothing known where there should be a call.
     pub strange: u64 = 0
 }
 
 /// A call from a `g` row, with what the row knows about it.
-struct AgyMade { call: AgyCall, name: str, at: i64 }
+priv struct AgyMade { call: AgyCall, name: str, at: i64 }
 
 /// The time under a field, or 0 when there is none.
 priv fn agy_stamp(b: [u8], want: u64) -> i64 fails { Strange } {
