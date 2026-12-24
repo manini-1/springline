@@ -96,6 +96,12 @@ pub fn Look.tint(look: Look, i: u64) -> ui.Color {
     match i { 0 => look.a1, 1 => look.a2, 2 => look.a4, 3 => look.a3, 4 => look.a5, _ => look.gone }
 }
 
+/// The colour that stands for an agent, also in the chart.
+pub fn Look.agent_tint(look: Look, agent: headroom.Agent) -> ui.Color {
+    for i in 0..headroom.AGENTS.len() { if headroom.AGENTS[i] == agent { return look.tint(i) } }
+    look.gone
+}
+
 priv fn font(size: f32, face: u8, color: ui.Color) -> ui.Style {
     ui.Style { font: ui.Font.sized(size, face), color: .Some(color) }
 }

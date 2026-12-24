@@ -1,0 +1,28 @@
+namespace headroom.app
+
+test "each agent has an app of its own to take the icon from" {
+    let ids: Set<str> = Set.new()
+    for agent in headroom.AGENTS { ids.insert(app_id(agent)) }
+    assert ids.len() == headroom.AGENTS.len()
+}
+
+test "an agent without its app gets its first letter" {
+    for agent in headroom.AGENTS { assert agent.name().starts_with(initial(agent)) }
+}
+
+test "the letter lies on the colour that the agent has in the chart" {
+    let s = State { range: .Last7, by: .Agent }
+    let usage = headroom.UsageReply {
+        from: 0, to: 0, by: .Agent, bucket: .Day, buckets: [], groups: [], cells: []
+    }
+    s.hear(.Usage { range: .Last7, by: .Agent, usage })
+    let look = s.look()
+    for agent in headroom.AGENTS { assert look.agent_tint(agent) == s.tint(look, agent.id()) }
+}
+
+test "only agents have icons, not a model or a project of the same name" {
+    assert State { by: .Agent }.icon_agent("codex") == .Some(.Codex)
+    assert State { by: .Agent }.icon_agent("Other") == .None
+    assert State { by: .Project }.icon_agent("codex") == .None
+    assert State { by: .Model }.icon_agent("codex") == .None
+}

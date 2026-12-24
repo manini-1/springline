@@ -58,6 +58,8 @@ pub struct State {
     pub moving: u64 = 0
     /// The agents without a tick on the first start's page.
     pub unticked: Set<headroom.Agent> = Set.new()
+    /// Where each agent's app is on this Mac, for its icon. Not everyone has the app.
+    pub apps: Map<headroom.Agent, str> = Map.new()
     /// macOS holds the alerts back.
     pub muted: bool = false
     pub toast: Option<Toast> = .None

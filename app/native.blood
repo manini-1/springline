@@ -16,6 +16,7 @@ priv extern service Mac {
     fn notify(title: [u8], body: [u8]) -> i32 = "headroom_notify"
     fn muted() -> u32 = "headroom_muted"
     fn open_notes() = "headroom_open_notes"
+    fn app(id: [u8], mut out: [u8]) -> u64 = "headroom_app"
 }
 
 /// The one call that any thread may make.

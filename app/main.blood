@@ -48,6 +48,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
     } else {
         "${site.dir}/headroom.db"
     }
+    s.apps = find_apps()
     let _ = obey(mut s)
     // What the Mac was last told, because telling it again would redraw its views each time.
     let told_tray = ""

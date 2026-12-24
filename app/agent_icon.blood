@@ -1,0 +1,49 @@
+/// The picture beside an agent's name: the icon of its own app, as macOS gives it.
+namespace headroom.app
+
+/// The bundle id of the app that an agent comes in. Codex is part of ChatGPT's app.
+priv fn app_id(agent: headroom.Agent) -> str {
+    match agent {
+        .Claude => "com.anthropic.claudefordesktop"
+        .Codex => "com.openai.codex"
+        .OpenCode => "ai.opencode.desktop"
+        .Antigravity => "com.google.antigravity"
+    }
+}
+
+/// The letter that stands for an agent whose app isn't on this Mac.
+priv fn initial(agent: headroom.Agent) -> str {
+    match agent { .Claude | .Codex => "C", .OpenCode => "O", .Antigravity => "A" }
+}
+
+/// The agent whose icon stands for a group in Tokens. Models and projects have none.
+pub fn State.icon_agent(s: State, key: str) -> Option<headroom.Agent> {
+    if s.by == .Agent { headroom.Agent.from_id(key) } else { .None }
+}
+
+/// How much of its picture an app's icon fills on a Mac. The rest is air and a soft shadow.
+priv const FILLED: f32 = 0.805
+
+/// An agent's icon, as large as `size` to the eye: the air around it reaches over the edges, so that
+/// it lines up with text. The name beside it says who it is, so it isn't read out.
+priv fn agent_icon(mut v: ui.View<Msg>, s: State, look: Look, agent: headroom.Agent, size: f32) {
+    v.row("icon", ui.Box { w: .Fixed(size), h: .Fixed(size), align: .Center, justify: .Center }) { mut v =>
+        if s.apps.lookup(agent) is .Some(app) {
+            let whole = size / FILLED
+            v.icon("app", app, ui.Size { w: whole, h: whole }, ui.IconSpec { kind: .File, tint: .Native })
+        } else {
+            letter_tile(mut v, look, agent, size)
+        }
+        v.decorative()
+    }
+}
+
+/// Headroom's own stand-in: a letter on the agent's colour.
+priv fn letter_tile(mut v: ui.View<Msg>, look: Look, agent: headroom.Agent, size: f32) {
+    let st = v.style(ui.Style { bg: .Some(look.agent_tint(agent)), radius: size * 0.25, squircle: true })
+    v.row("tile", ui.Box {
+        style: st, w: .Fixed(size), h: .Fixed(size), align: .Center, justify: .Center
+    }) { mut v =>
+        label(mut v, "t", initial(agent), size * 0.62, SEMIBOLD, ui.Color.from_rgb(0xffffff, 1.0))
+    }
+}

@@ -56,4 +56,8 @@ int32_t headroom_notify(const uint8_t *title, uint64_t title_len, const uint8_t 
 uint32_t headroom_muted(void);
 void headroom_open_notes(void);
 
+// Where the app with this bundle id is, such as /Applications/Claude.app. Returns the length of the
+// path, or 0 when this Mac has no such app.
+uint64_t headroom_app(const uint8_t *id, uint64_t len, uint8_t *out, uint64_t cap);
+
 #pragma clang assume_nonnull end

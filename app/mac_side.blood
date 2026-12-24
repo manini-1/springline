@@ -13,8 +13,21 @@ priv fn obey(mut s: State) -> bool needs { Mac } {
     system.still = w & STILL != 0
     system.active = w & ACTIVE != 0
     if system == s.system { return false }
+    // An app may have been installed or thrown away meanwhile.
+    if system.active && !s.system.active { s.apps = find_apps() }
     s.system = system
     true
+}
+
+/// Where each agent's app is, for those that are on this Mac.
+priv fn find_apps() -> Map<headroom.Agent, str> needs { Mac } {
+    let apps: Map<headroom.Agent, str> = Map.new()
+    for agent in headroom.AGENTS {
+        let path: [u8; 1024] = [0; 1024]
+        let length = Mac.app(app_id(agent), mut path)
+        if length > 0 { apps.insert(agent, std.text.from_utf8_lossy(path[0..length])) }
+    }
+    apps
 }
 
 /// The menu bar item: a gauge, and what is left of one limit.
