@@ -35,4 +35,10 @@ priv const SOLID: u32 = 4
 priv const STILL: u32 = 8
 priv const ACTIVE: u32 = 16
 
+/// How the gauge in the menu bar looks.
+priv const FINE: u32 = 0
+priv const LOW: u32 = 1
+priv const OUT: u32 = 2
+priv const UNKNOWN: u32 = 3
+
 priv const ALERTS_DENIED: u32 = 2
