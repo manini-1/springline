@@ -161,7 +161,7 @@ priv fn column_in_words(s: State, usage: headroom.UsageReply, column: u64) -> st
             parts.push("${group_name(s.by, usage.groups[group].key)} ${headroom.num_text(tokens)}")
         }
     }
-    let when = headroom.span_text(s.zone, usage.buckets[column], usage.bucket, 7)
+    let when = headroom.span_text(s.zone, usage.buckets[column], usage.bucket)
     let total = headroom.num_text(bucket_total(usage, column, s.cache))
     "$when: $total tokens. ${std.text.join(parts, ", ")}"
 }
@@ -189,7 +189,7 @@ priv fn column_tip(
                     look.ink
                 )
                 label(
-                    mut v, "d", headroom.span_text(s.zone, usage.buckets[column], usage.bucket, 7), SMALL,
+                    mut v, "d", headroom.span_text(s.zone, usage.buckets[column], usage.bucket), SMALL,
                     SANS, look.mute
                 )
             }

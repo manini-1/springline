@@ -71,12 +71,13 @@ pub fn ago_text(seconds: i64) -> str {
 /// `Dec 17, 2026`, for days that can be long ago.
 pub fn full_date_text(z: Zone, at: i64) -> str { "${date_text(z, at)}, ${z.local(at).date.year.to_i64()}" }
 
-/// A column's name where it stands alone: `5 PM`, `Dec 17`, `Week of Dec 14, 2026` or `Dec 2026`.
-pub fn span_text(zone: Zone, at: i64, period: Period, columns: u64) -> str {
+/// A column's name where it stands alone: `5 PM`, `Thu, Dec 17`, `Week of Dec 14, 2026` or `Dec 2026`.
+pub fn span_text(zone: Zone, at: i64, period: Period) -> str {
     match period {
         .Week => "Week of ${full_date_text(zone, at)}"
         .Month => "${std.time.month_short(zone.local(at).date.month)} ${zone.local(at).date.year.to_i64()}"
-        .Hour | .Day => column_text(zone, at, period, columns)
+        .Day => "${weekday_text(zone, at)}, ${date_text(zone, at)}"
+        .Hour => column_text(zone, at, period, 0)
     }
 }
 

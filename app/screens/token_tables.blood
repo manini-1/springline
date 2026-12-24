@@ -56,7 +56,7 @@ priv fn token_table(
                     let words = if usage.bucket == .Week {
                         headroom.full_date_text(s.zone, from)
                     } else {
-                        headroom.span_text(s.zone, from, usage.bucket, usage.buckets.len())
+                        headroom.span_text(s.zone, from, usage.bucket)
                     }
                     label(mut v, "t", words, BODY, SANS, look.ink)
                 }
