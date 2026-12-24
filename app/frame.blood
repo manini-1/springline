@@ -1,0 +1,95 @@
+/// The window's frame: the sidebar, and the screen beside it.
+namespace frame
+
+pub const SIDE: f32 = 196.0
+
+/// The room a screen has, worked out once from the window's width.
+@derive(Copy) pub struct Room { pub pad: f32, pub w: f32, pub h: f32, pub title: f32 }
+
+pub fn room(w: f32, h: f32) -> Room {
+    let pad = std.num.clamp(w * 0.026, 16.0, 30.0)
+    Room { pad, w: std.num.max(w - SIDE - 2.0 * pad, 300.0), h, title: std.num.clamp(w * 0.027, 24.0, 30.0) }
+}
+
+priv fn nav(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, screen: state.Screen, label: str) {
+    let on = s.screen == screen && !s.first()
+    let base = ui.Style { radius: 11.0, pad: ui.Insets.xy(11.0, 0.0) }
+    let st = v.style(if on { l.lift(base, l.side) } else { l.flat(base, l.soft) })
+    v.row(label, ui.Box { style: st, h: .Fixed(42.0), gap: 10.0, align: .Center }) { mut v =>
+        if !s.first() { v.on_click(.Go { screen }) }
+        v.describe(if on { ui.SELECTED } else { 0 }, "")
+        parts.icon(mut v, "i", screen, if on { l.brand } else { l.mute })
+        parts.text(mut v, "t", label, 14.0, look.MEDIUM, l.ink)
+    }
+}
+
+priv fn side(mut v: ui.View<state.Msg>, s: state.State, l: look.Look) {
+    let st = v.style(ui.Style { bg: .Some(l.side), pad: ui.Insets { left: 9.0, top: 45.0, right: 9.0, bottom: 12.0 } })
+    v.col("side", ui.Box { style: st, w: .Fixed(SIDE), h: .Fill, gap: 1.0 }) { mut v =>
+        frame.nav(mut v, s, l, .Limits, "Limits")
+        frame.nav(mut v, s, l, .Tokens, "Tokens")
+        frame.nav(mut v, s, l, .Sources, "Sources")
+        frame.nav(mut v, s, l, .Settings, "Settings")
+        v.space()
+        let (dot, head, under) = match s.server {
+            .Up => (l.a4, "Server running", if s.first() { "Waiting for a source" } else { let n = s.count_on(); if n == 1 { "1 source on" } else { "$n sources on" } })
+            .Starting => (l.a3, "Server starting", "One moment")
+            .Down { since, .. } => (l.bad, "Server stopped", if since > 0 { "Since ${hr.time_text(s.zone, since)}" } else { "" })
+        }
+        let row = v.style(ui.Style { radius: 10.0, hover_bg: .Some(l.soft), pressed_bg: .Some(l.soft), pad: ui.Insets { left: 11.0, top: 5.0, right: 11.0, bottom: 7.0 } })
+        v.col("server", ui.Box { style: row }) { mut v =>
+            if !s.first() { v.on_click(.Go { screen: .Settings }) }
+            v.row("a", ui.Box { h: .Fixed(18.5), gap: 7.0, align: .Center }) { mut v =>
+                let d = v.style(ui.Style { bg: .Some(dot), corners: .Circle })
+                v.rect("dot", ui.Box { style: d, w: .Fixed(8.0), h: .Fixed(8.0) })
+                parts.text(mut v, "t", head, 13.0, look.MEDIUM, l.ink)
+            }
+            parts.text(mut v, "b", under, 13.0, look.SANS, l.mute)
+        }
+    }
+}
+
+/// The big line at the top of a screen and the quiet one under it.
+pub fn title(mut v: ui.View<state.Msg>, l: look.Look, r: Room, a: str, b: str) {
+    parts.para(mut v, "title", a, r.title, look.SERIF, l.ink)
+    if b != "" {
+        v.spacer("t1", .Fill, .Fixed(6.0))
+        parts.para(mut v, "sub", b, 14.0, look.SANS, l.mute)
+    }
+    v.spacer("t2", .Fill, .Fixed(16.0))
+}
+
+pub fn draw(mut v: ui.View<state.Msg>, s: state.State) {
+    let l = s.look()
+    let r = frame.room(v.width(), v.height())
+    let root = v.style(ui.Style { bg: .Some(l.paper) })
+    v.stack("root", ui.Box { style: root, w: .Fill, h: .Fill }) { mut v =>
+        v.row("win", ui.Box.fill()) { mut v =>
+            frame.side(mut v, s, l)
+            v.scroll(if s.first() { "first" } else { match s.screen { .Limits => "limits", .Tokens => "tokens", .Sources => "sources", .Settings => "settings" } }, ui.Box.fill()) { mut v =>
+                let pad = ui.Insets { left: r.pad, top: 26.0, right: r.pad, bottom: 30.0 }
+                v.col("view", ui.Box { pad }) { mut v =>
+                    if s.first() { first.draw(mut v, s, l, r) } else {
+                        match s.screen {
+                            .Limits => limits.draw(mut v, s, l, r)
+                            .Tokens => tokens.draw(mut v, s, l, r)
+                            .Sources => sources.draw(mut v, s, l, r)
+                            .Settings => settings.draw(mut v, s, l, r)
+                        }
+                    }
+                }
+            }
+        }
+        if s.toast != "" {
+            let over = v.style(ui.Style { overlay: true, blocks_input: false, fade_enter: true, fade_exit: true })
+            v.col("toast", ui.Box { style: over, w: .Fill, h: .Fill, align: .Center, justify: .End, pad: ui.Insets { left: SIDE, top: 0.0, right: 0.0, bottom: 18.0 } }) { mut v =>
+                let st = v.style(ui.Style { bg: .Some(l.ink), corners: .Capsule })
+                v.row("b", ui.Box { style: st, w: .Hug, pad: ui.Insets.xy(18.0, 9.0) }) { mut v => parts.text(mut v, "t", s.toast, 14.0, look.SANS, l.paper) }
+            }
+        }
+    }
+    v.key(ui.KeyIn.Char { ch: '1' }, ui.Mods { cmd: true }, .Go { screen: .Limits })
+    v.key(ui.KeyIn.Char { ch: '2' }, ui.Mods { cmd: true }, .Go { screen: .Tokens })
+    v.key(ui.KeyIn.Char { ch: '3' }, ui.Mods { cmd: true }, .Go { screen: .Sources })
+    v.key(ui.KeyIn.Char { ch: ',' }, ui.Mods { cmd: true }, .Go { screen: .Settings })
+}

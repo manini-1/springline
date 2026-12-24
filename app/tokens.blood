@@ -1,0 +1,248 @@
+namespace tokens
+
+priv const H: f32 = 230.0
+priv const LEFT: f32 = 46.0
+priv const TOP: f32 = 12.0
+priv const LOW: f32 = 204.0
+
+pub fn name(by: str, key: str) -> str {
+    if by == "agent" {
+        return match key { "claude" => "Claude Code", "codex" => "Codex", "go" => "OpenCode", "agy" => "Antigravity", _ => key.clone() }
+    }
+    if key == "" { return if by == "project" { "No folder given" } else { "No model given" } }
+    key.clone()
+}
+
+/// Groups that have anything to show, largest first.
+priv fn order(u: hr.UsageReply, cache: bool) -> Vec<u64> {
+    let ix: Vec<u64> = [i for i in 0..u.groups.len() if u.groups[i].sum.total(cache) > 0]
+    ix.sort_by { a, b => u.groups[b].sum.total(cache).cmp(u.groups[a].sum.total(cache)) }
+    ix
+}
+
+priv fn bucket_total(u: hr.UsageReply, b: u64, cache: bool) -> i64 {
+    let n: i64 = 0
+    for row in u.cells { n += row[b].total(cache) }
+    n
+}
+
+/// The top of the scale: the next round figure.
+priv fn ceiling(most: i64) -> i64 {
+    let mag: i64 = 1
+    while mag * 10 <= most { mag *= 10 }
+    for q in [10i64, 15, 20, 30, 40, 50, 60, 80, 100] { if q * mag / 10 >= most { return std.num.max(q * mag / 10, 1) } }
+    mag * 10
+}
+
+priv fn level(t: i64, top: i64) -> f32 { LOW - (t.to_f64() / top.to_f64()).to_f32() * (LOW - TOP) }
+
+priv fn bars(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.UsageReply, w: f32) {
+    let n = u.buckets.len()
+    if n == 0 { return }
+    let most: i64 = 1
+    for b in 0..n { most = std.num.max(most, bucket_total(u, b, s.cache)) }
+    let top = ceiling(most)
+    let far = w - 4.0
+    let step = (far - LEFT) / n.to_f32()
+    let wide = std.num.clamp(step * 0.66, 3.0, 24.0)
+    v.stack("bars", ui.Box { w: .Fixed(w), h: .Fixed(H) }) { mut v =>
+        let small = ui.Font.aligned(12.0, look.SANS, .Right)
+        for t in [0i64, top / 2, top] {
+            let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(LEFT, level(t, top) - 0.5, far - LEFT, 1.0), fill: l.line })
+            let _ = v.paint_text(hr.num_text(t), ui.PaintText { at: ui.Rect.new(0.0, level(t, top) - 9.0, LEFT - 8.0, 18.0), color: l.mute, font: small })
+        }
+        let every = std.num.max((n.to_f32() / (w / 64.0)).to_u64() + (if n.to_f32() > w / 64.0 { 1 } else { 0 }), 1)
+        for b in 0..n {
+            let mid = LEFT + step * (b.to_f32() + 0.5)
+            let x = mid - wide / 2.0
+            let sum: i64 = 0
+            let last: Option<u64> = .None
+            for g in 0..u.groups.len() { if u.cells[g][b].total(s.cache) > 0 { last = .Some(g) } }
+            let first = true
+            for g in 0..u.groups.len() {
+                let q = u.cells[g][b].total(s.cache)
+                if q <= 0 { continue }
+                let lower = level(sum, top)
+                sum += q
+                let upper = level(sum, top)
+                let h = std.num.max(lower - upper - (if first { 0.0 } else { 2.0 }), 1.0)
+                first = false
+                let faint = (s.only != "" && s.only != u.groups[g].key) || (s.hover >= 0 && s.hover != b.to_i64())
+                let ink = ui.Color.mix_srgb(s.tint(l, u.groups[g].key), l.card, if faint { if s.only != "" && s.only != u.groups[g].key { 0.78 } else { 0.45 } } else { 0.0 })
+                let round = if last == .Some(g) { std.num.min(4.0, std.num.min(h, wide) / 2.0) } else { 0.0 }
+                let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x, upper, wide, h), fill: ink, radius: round })
+                if round > 0.0 && h > round { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x, upper + round, wide, h - round), fill: ink }) }
+            }
+            if (n - 1 - b) % every == 0 {
+                let _ = v.paint_text(hr.bucket_text(s.zone, u.buckets[b], u.bucket, n), ui.PaintText { at: ui.Rect.new(mid - 40.0, 211.0, 80.0, 18.0), color: l.mute, font: ui.Font.aligned(12.0, look.SANS, .Center) })
+            }
+        }
+        if s.hover >= 0 && s.hover < n.to_i64() { tip(mut v, s, l, u, s.hover.to_u64(), LEFT + step * (s.hover.to_f32() + 0.5), w) }
+    }
+    v.describe(0, "Tokens over time. Use the left and right arrow keys to read each column.")
+    v.on_input { move e =>
+        match e.kind {
+            .Move => {
+                let k = if e.x < LEFT || e.x > far { -1 } else { std.num.min(((e.x - LEFT) / step).to_i64(), n.to_i64() - 1) }
+                if k == s.hover { .Pass } else { .Send(.Hover { bar: k }) }
+            }
+            .Leave | .Blur => if s.hover < 0 { .Pass } else { .Send(.Hover { bar: -1 }) }
+            .Down { .. } => .Take
+            .Key { key, .. } => if key == ui.KeyIn.Left { .Send(.Step { by: -1 }) } else if key == ui.KeyIn.Right { .Send(.Step { by: 1 }) } else { .Pass }
+            _ => .Pass
+        }
+    }
+}
+
+priv fn tip(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.UsageReply, b: u64, mid: f32, w: f32) {
+    let wide: f32 = 196.0
+    let x = if mid + 30.0 + wide > w { mid - wide - 14.0 } else { mid + 18.0 }
+    v.row("tip", ui.Box { pad: ui.Insets { left: std.num.max(x, 0.0), top: 22.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        let st = v.style(l.shadow(ui.Style { bg: .Some(l.raise), radius: 10.0, border_w: 1.0, border: .Some(l.line) }, 8.0, 30.0, 0.16, 0.6))
+        v.col("box", ui.Box { style: st, w: .Fixed(wide), pad: ui.Insets.xy(12.0, 9.0) }) { mut v =>
+            v.row("sum", ui.Box { gap: 6.0 }) { mut v =>
+                parts.text(mut v, "n", hr.num_text(bucket_total(u, b, s.cache)), 13.0, look.SEMIBOLD, l.ink)
+                parts.text(mut v, "d", hr.bucket_text(s.zone, u.buckets[b], u.bucket, 7), 13.0, look.SANS, l.mute)
+            }
+            for g in 0..u.groups.len() {
+                let q = u.cells[g][b].total(s.cache)
+                if q <= 0 { continue }
+                v.row_ix(g, ui.Box { gap: 7.0, align: .Center }) { mut v =>
+                    dot(mut v, s.tint(l, u.groups[g].key))
+                    parts.para(mut v, "n", tokens.name(s.by, u.groups[g].key), 13.0, look.SANS, l.ink)
+                    parts.text(mut v, "q", hr.num_text(q), 13.0, look.TAB_SEMIBOLD, l.ink)
+                }
+            }
+        }
+        v.decorative()
+    }
+}
+
+priv fn dot(mut v: ui.View<state.Msg>, ink: ui.Color) {
+    let st = v.style(ui.Style { bg: .Some(ink), radius: 3.0 })
+    v.rect("dot", ui.Box { style: st, w: .Fixed(10.0), h: .Fixed(10.0) })
+}
+
+priv fn figure(mut v: ui.View<state.Msg>, l: look.Look, key: str, big: bool, n: str, under: str) {
+    v.col(key, ui.Box { w: .Hug }) { mut v =>
+        v.row("r", ui.Box { w: .Hug, h: .Fixed(if big { 54.0 } else { 24.75 }), align: .Center }) { mut v => parts.text(mut v, "n", n, if big { 50.0 } else { 22.0 }, look.FIGURE, l.ink) }
+        if !big { v.spacer("s", .Fill, .Fixed(2.0)) }
+        parts.text(mut v, "u", under, 13.0, look.SANS, l.mute)
+    }
+}
+
+priv fn as_table(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.UsageReply, ix: Vec<u64>, w: f32) {
+    let col = std.num.min((w - 110.0) / (ix.len() + 1).to_f32(), 130.0)
+    let head = w - col * (ix.len() + 1).to_f32()
+    v.row("h", ui.Box { h: .Fixed(38.0), align: .Center }) { mut v =>
+        v.row("k", ui.Box { w: .Fixed(head), pad: ui.Insets.xy(10.0, 0.0) }) { mut v => parts.text(mut v, "t", if u.bucket == "hour" { "Hour" } else { "Day" }, 13.0, look.MEDIUM, l.mute) }
+        for g in ix { v.row_ix(g, ui.Box { w: .Fixed(col) }) { mut v => parts.right(mut v, "t", tokens.name(s.by, u.groups[g].key), col - 10.0, 13.0, look.MEDIUM, l.mute) } }
+        parts.right(mut v, "sum", "Total", col - 10.0, 13.0, look.MEDIUM, l.mute)
+    }
+    for b in 0..u.buckets.len() {
+        v.col_at("b", b, ui.Box {}) { mut v =>
+            parts.rule(mut v, l, "l")
+            v.row("r", ui.Box { h: .Fixed(39.0), align: .Center }) { mut v =>
+                v.row("k", ui.Box { w: .Fixed(head), pad: ui.Insets.xy(10.0, 0.0) }) { mut v => parts.text(mut v, "t", hr.bucket_text(s.zone, u.buckets[b], u.bucket, u.buckets.len()), 14.0, look.MEDIUM, l.ink) }
+                for g in ix { v.row_ix(g, ui.Box { w: .Fixed(col) }) { mut v => parts.right(mut v, "t", hr.num_text(u.cells[g][b].total(s.cache)), col - 10.0, 14.0, look.TAB, l.ink) } }
+                parts.right(mut v, "sum", hr.num_text(bucket_total(u, b, s.cache)), col - 10.0, 14.0, look.TAB, l.ink)
+            }
+        }
+    }
+}
+
+priv const COLS: [f32; 6] = [0.262, 0.14, 0.19, 0.1175, 0.1845, 0.106]
+/// What each number column needs for its heading to stay on one line.
+priv const LEAST: [f32; 6] = [0.0, 94.0, 100.0, 66.0, 100.0, 56.0]
+
+/// A column's share of the table. In a narrow window the names give way first.
+priv fn width(c: u64, w: f32) -> f32 {
+    if c > 0 { return std.num.max(w * COLS[c], LEAST[c]) }
+    let rest = w
+    for n in 1..6u64 { rest -= width(n, w) }
+    rest
+}
+
+priv fn totals(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.UsageReply, ix: Vec<u64>, all: i64, w: f32) {
+    let g = parts.card(mut v, l, "totals", ui.Insets.zero())
+    let heads: [str; 6] = [match s.by { "model" => "Model", "project" => "Project", _ => "Agent" }, "Fresh input", "Cache writes", "Output", "Cache reads", "Share"]
+    v.row("h", ui.Box { h: .Fixed(37.5), align: .Center }) { mut v =>
+        v.row("k", ui.Box { w: .Fixed(width(0, w)), pad: ui.Insets.xy(10.0, 0.0) }) { mut v => parts.text(mut v, "t", heads[0], 13.0, look.MEDIUM, l.mute) }
+        for c in 1..6u64 { v.row_ix(c, ui.Box { w: .Fixed(width(c, w)) }) { mut v => parts.right(mut v, "t", heads[c], width(c, w) - 10.0, 13.0, look.MEDIUM, l.mute) } }
+    }
+    for i in ix {
+        let r = u.groups[i]
+        let t = r.sum
+        let share = if all > 0 { (t.total(s.cache) * 100 + all / 2) / all } else { 0 }
+        let cells: [str; 6] = ["", hr.num_text(t.fresh), hr.num_text(t.cache_write), hr.num_text(t.output), hr.num_text(t.cache_read), if share == 0 { "<1%" } else { "$share%" }]
+        let dim = v.style(ui.Style { opacity: if s.only != "" && s.only != r.key { 0.45 } else { 1.0 } })
+        v.col_at("r", i, ui.Box { style: dim }) { mut v =>
+            parts.rule(mut v, l, "l")
+            v.row("r", ui.Box { h: .Fixed(50.0), align: .Center }) { mut v =>
+                let st = v.style(ui.Style { pad: ui.Insets.xy(10.0, 0.0), radius: 8.0, hover_bg: .Some(l.soft), pressed_bg: .Some(l.soft) })
+                v.row("k", ui.Box { style: st, w: .Fixed(width(0, w)), h: .Fixed(34.0), gap: 8.0, align: .Center }) { mut v =>
+                    v.on_click(.Only { key: r.key.clone() })
+                    v.describe(if s.only == r.key { ui.SELECTED } else { 0 }, "")
+                    dot(mut v, s.tint(l, r.key))
+                    parts.para(mut v, "n", tokens.name(s.by, r.key), 14.0, look.MEDIUM, l.ink)
+                }
+                for c in 1..6u64 { v.row_ix(c, ui.Box { w: .Fixed(width(c, w)) }) { mut v => parts.right(mut v, "t", cells[c], width(c, w) - 10.0, 14.0, look.TAB, l.ink) } }
+            }
+        }
+    }
+    parts.card_end(mut v, move g)
+}
+
+pub fn draw(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, r: frame.Room) {
+    limits.banner(mut v, s, l)
+    v.row("head", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+        parts.text(mut v, "title", "Tokens", r.title, look.SERIF, l.ink)
+        v.space()
+        parts.segments(mut v, l, "days", [
+            parts.Seg { label: "Today", on: s.days == 1, msg: .Days { days: 1 } }
+            parts.Seg { label: "7 days", on: s.days == 7, msg: .Days { days: 7 } }
+            parts.Seg { label: "30 days", on: s.days == 30, msg: .Days { days: 30 } }
+        ])
+        parts.segments(mut v, l, "by", [
+            parts.Seg { label: "Agent", on: s.by == "agent", msg: .By { by: "agent" } }
+            parts.Seg { label: "Model", on: s.by == "model", msg: .By { by: "model" } }
+            parts.Seg { label: "Project", on: s.by == "project", msg: .By { by: "project" } }
+        ])
+    }
+    v.spacer("s1", .Fill, .Fixed(16.0))
+    let .Some(u) = s.usage else { parts.para(mut v, "wait", "Counting.", 14.0, look.SANS, l.mute); return }
+    let ix = order(u, s.cache)
+    let sum = hr.Tokens {}
+    for g in u.groups { sum.add(g.sum) }
+    let all = sum.total(s.cache)
+    if ix.is_empty() {
+        parts.para(mut v, "none", if s.count_on() == 0 { "No sources are on. Turn one on in Sources to count its tokens." } else { "No tokens in this period." }, 14.0, look.SANS, l.mute)
+        return
+    }
+    let input = sum.fresh + sum.cache_write + sum.cache_read
+    v.row("fig", ui.Box { gap: 34.0 }) { mut v =>
+        figure(mut v, l, "a", true, hr.num_text(all), if s.cache { "tokens, cache reads included" } else { "new tokens" })
+        figure(mut v, l, "b", false, hr.num_text(sum.output), "written by models")
+        figure(mut v, l, "c", false, "${if input > 0 { (sum.cache_read * 100 + input / 2) / input } else { 0 }}%", "of input read from cache")
+    }
+    v.spacer("s2", .Fill, .Fixed(16.0))
+    let g = parts.card(mut v, l, "chart", ui.Insets { left: 16.0, top: 16.0, right: 16.0, bottom: 12.0 })
+    v.row("legend", ui.Box { gap: 16.0, align: .Center }) { mut v =>
+        for i in ix {
+            v.row_ix(i, ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                dot(mut v, s.tint(l, u.groups[i].key))
+                parts.text(mut v, "n", tokens.name(s.by, u.groups[i].key), 13.0, look.SANS, l.ink)
+            }
+        }
+        v.space()
+        parts.switch_row(mut v, l, "table", "As a table", s.table, .Table)
+    }
+    v.spacer("s3", .Fill, .Fixed(8.0))
+    if s.table { as_table(mut v, s, l, u, ix, r.w - 32.0) } else { bars(mut v, s, l, u, r.w - 32.0) }
+    parts.card_end(mut v, move g)
+    v.spacer("s4", .Fill, .Fixed(12.0))
+    parts.switch_row(mut v, l, "cache", "Count cache reads", s.cache, .Cache)
+    totals(mut v, s, l, u, ix, all, r.w)
+    v.spacer("s5", .Fill, .Fixed(10.0))
+    parts.para(mut v, "foot", "Click a name to pick it out in the chart. Antigravity's count is a minimum, because it reports only its latest call.", 14.0, look.SANS, l.mute)
+}

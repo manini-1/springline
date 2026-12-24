@@ -1,0 +1,65 @@
+/// What the menu bar item opens: the headline and each plan's most pressing limit.
+namespace popover
+
+pub const W: f32 = 340.0
+
+priv fn rank(n: hr.NowLimit) -> f64 {
+    let ahead = n.used / std.num.max(n.elapsed ?? 1.0, 0.02)
+    match n.state { .Out => 1.0e9, .Low => 1.0e6 + ahead, .Fine => ahead, .Unknown => -1.0 }
+}
+
+/// Each plan's limit to worry about first: used up, then running out, then furthest ahead of pace.
+pub fn worst(p: hr.NowPlan) -> Option<u64> {
+    let best: Option<u64> = .None
+    for i in 0..p.limits.len() {
+        let more = match best { .None => true, .Some(b) => rank(p.limits[i]) > rank(p.limits[b]) }
+        if more { best = .Some(i) }
+    }
+    best
+}
+
+pub fn height(s: state.State) -> f32 {
+    let rows: f32 = 0.0
+    if s.now is .Some(now) {
+        for p in now.plans {
+            if popover.worst(p) is .Some(i) { rows += if p.limits[i].pool == "" { 54.0 } else { 73.5 } }
+        }
+    }
+    32.0 + 57.5 + rows + 52.0
+}
+
+pub fn draw(mut v: ui.View<state.Msg>, s: state.State) {
+    let l = s.look()
+    let st = v.style(ui.Style { bg: .Some(l.paper), radius: 16.0, border_w: 1.0, border: .Some(l.line) })
+    v.col("pop", ui.Box { style: st, w: .Fill, h: .Fill, pad: ui.Insets.all(16.0) }) { mut v =>
+        let now = match s.now { .Some(n) => n.clone(), .None => hr.Now { at: s.at } }
+        let (head, _) = now.say(s.zone)
+        parts.para(mut v, "h", if s.first() { "Nothing is being read yet." } else { head }, 19.0, look.SERIF_SMALL, l.ink)
+        v.spacer("s", .Fill, .Fixed(10.0))
+        for p in now.plans {
+            let i = popover.worst(p) ?? continue
+            let n = p.limits[i]
+            v.col(p.id, ui.Box {}) { mut v =>
+                parts.rule(mut v, l, "l")
+                v.spacer("a", .Fill, .Fixed(7.0))
+                let pool = hr.pool_text(n.pool)
+                let kind = hr.kind_text(n.kind).lower()
+                let ink = match n.state { .Out => l.bad, .Low => l.warn, _ => l.mute }
+                v.row("t", ui.Box { gap: 4.0, align: .Baseline }) { mut v =>
+                    parts.text(mut v, "n", p.name, 14.0, look.SEMIBOLD, l.ink)
+                    parts.text(mut v, "k", if pool == "" { kind } else { "$pool $kind" }, 13.0, look.SANS, l.mute)
+                    v.space()
+                    if pool == "" { parts.text(mut v, "w", n.when(s.zone, s.at), 13.0, look.SANS, ink) }
+                }
+                // Two names and a time don't fit on one line.
+                if pool != "" { parts.text(mut v, "w", n.when(s.zone, s.at), 13.0, look.SANS, ink) }
+                v.spacer("b", .Fill, .Fixed(2.0))
+                parts.meter(mut v, l, n, false, W - 32.0, l.paper)
+                v.spacer("c", .Fill, .Fixed(3.0))
+            }
+        }
+        v.space()
+        parts.button(mut v, l, "open", "Open Headroom", true, .Show, l.paper, .Fill)
+    }
+    v.key(ui.KeyIn.Escape, ui.Mods {}, .PopLeft)
+}

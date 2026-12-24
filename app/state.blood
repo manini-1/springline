@@ -1,0 +1,296 @@
+/// What the window knows and what can happen to it. Nothing here draws or talks to the server:
+/// what it wants from the server goes into `asks`, and `main` sends that on.
+namespace state
+
+@derive(Copy, Eq) pub enum Screen { Limits, Tokens, Sources, Settings }
+
+@derive(Eq) pub enum Server { Starting, Up, Down { since: i64, text: str } }
+
+/// Something for the server, or for the thread that talks to it.
+pub enum Ask {
+    Now
+    Usage { days: i64, by: str }
+    Sources
+    Settings
+    Save { settings: hr.Settings }
+    Switch { id: str, on: bool }
+    Key { key: str }
+    Start
+    Restart
+    Refresh
+    Connect { id: str }
+}
+
+/// What came back.
+pub enum News {
+    Up
+    Down { text: str }
+    Changed
+    Now { now: hr.Now }
+    Usage { days: i64, by: str, usage: hr.UsageReply }
+    Sources { sources: Vec<hr.SourceInfo> }
+    Settings { settings: hr.Settings }
+    Alert { alert: hr.Alert }
+    Said { text: str }
+    Lines { lines: hr.Lines }
+    /// This app started the server, so it also ends it.
+    Mine
+}
+
+pub enum Msg {
+    Go { screen: Screen }
+    Mode { last: bool }
+    Open { id: str }
+    Days { days: i64 }
+    By { by: str }
+    Cache
+    Table
+    Only { key: str }
+    Hover { bar: i64 }
+    Step { by: i64 }
+    Expand { id: str }
+    Switch { id: str, on: bool }
+    Pick { i: u64 }
+    Begin
+    Copy { id: str }
+    AlertDry
+    AlertNear
+    AlertBack
+    Level { level: i64 }
+    TrayMenu
+    Tray { tray: str }
+    Appearance { to: str }
+    Start
+    Restart
+    Hide
+    Show
+    /// Saves the OpenCode Go key from the clipboard, so that it never shows on screen.
+    PasteKey
+    DropKey
+    Woke
+    Tick
+    Poll
+    PopLeft
+}
+
+pub struct State {
+    pub at: i64 = 0
+    pub zone: hr.Zone = hr.Zone.fixed(0)
+    pub dark: bool = false
+    pub server: Server = .Starting
+    pub screen: Screen = .Limits
+    pub now: Option<hr.Now> = .None
+    pub sources: Vec<hr.SourceInfo> = []
+    pub settings: hr.Settings = hr.Settings { setup: true }
+    /// The setup lines of the agents opened so far.
+    pub lines: Vec<hr.Lines> = []
+    pub address: str = "127.0.0.1:4777"
+    pub data_file: str = "~/.headroom/headroom.db"
+
+    pub last: bool = false
+    /// The opened limit. `auto` until a person picks one, so that the tightest opens by itself.
+    pub open: str = "auto"
+
+    pub days: i64 = 7
+    pub by: str = "agent"
+    pub cache: bool = false
+    pub table: bool = false
+    pub only: str = ""
+    pub hover: i64 = -1
+    pub usage: Option<hr.UsageReply> = .None
+    pub usage_days: i64 = 0
+    /// Which chart colour each group has. A group keeps its colour while it is on screen.
+    pub tints: Vec<str> = []
+
+    pub expand: str = ""
+    pub picks: Vec<bool> = [true, true, true, true]
+    pub tray_menu: bool = false
+    /// Set for `main`, which can read the clipboard.
+    pub paste_key: bool = false
+    pub toast: str = ""
+    /// When the message at the bottom goes away.
+    pub toast_until: i64 = 0
+    pub copied: str = ""
+
+    pub shown: bool = true
+    pub pop: bool = false
+    pub pop_at: ui.app.Point = ui.app.Point { x: 0.0, y: 0.0 }
+    pub mine: bool = false
+    pub asks: Vec<Ask> = []
+    /// Text for the clipboard, picked up by `main`.
+    pub clip: str = ""
+    pub alerts: Vec<hr.Alert> = []
+}
+
+/// Shows a message at the bottom for a few seconds.
+pub fn State.say(mut s: State, text: str) { s.toast = text.clone(); s.toast_until = s.at + 3 }
+
+pub const ORDER: [str; 4] = ["claude", "codex", "go", "agy"]
+
+pub fn State.first(s: State) -> bool { !s.settings.setup }
+pub fn State.up(s: State) -> bool { !(s.server is .Down { .. }) }
+pub fn State.look(s: State) -> look.Look { if s.dark { look.dark() } else { look.light() } }
+
+pub fn State.source(s: State, id: str) -> Option<hr.SourceInfo> {
+    for x in s.sources { if x.id == id { return .Some(x.clone()) } }
+    .None
+}
+
+pub fn State.count_on(s: State) -> u64 {
+    let n: u64 = 0
+    for x in s.sources { if x.enabled { n += 1 } }
+    n
+}
+
+/// The opened limit's id, which is the tightest one until a person chooses.
+pub fn State.opened(s: State) -> str {
+    if s.open != "auto" { return s.open.clone() }
+    let n = s.now ?? return ""
+    match n.tightest() { .Some(t) => n.at_spot(t).id.clone(), .None => "" }
+}
+
+/// The limit the menu bar shows.
+pub fn State.tray_spot(s: State) -> Option<hr.Spot> {
+    let n = s.now ?? return .None
+    if s.settings.tray != "tight" {
+        for p in 0..n.plans.len() {
+            if n.plans[p].id != s.settings.tray { continue }
+            for i in 0..n.plans[p].limits.len() {
+                let l = n.plans[p].limits[i]
+                if l.kind == "five_hour" && (l.pool == "" || l.pool == "gemini") { return .Some(hr.Spot { plan: p, limit: i }) }
+            }
+            if !n.plans[p].limits.is_empty() { return .Some(hr.Spot { plan: p, limit: 0 }) }
+        }
+    }
+    n.tightest()
+}
+
+priv fn State.want_usage(mut s: State) {
+    s.hover = -1
+    s.asks.push(.Usage { days: s.days, by: s.by.clone() })
+}
+
+/// Asks for everything on screen again.
+pub fn State.fetch(mut s: State) {
+    s.asks.push(.Now)
+    s.asks.push(.Sources)
+    if s.screen is .Tokens { s.asks.push(.Usage { days: s.days, by: s.by.clone() }) }
+}
+
+priv fn State.save(mut s: State) { s.asks.push(.Save { settings: s.settings.clone() }) }
+
+/// Gives each group a colour, keeping the ones that groups already have.
+priv fn State.paint(mut s: State, u: hr.UsageReply) {
+    let next: Vec<str> = ["", "", "", "", ""]
+    for g in u.groups { for i in 0..5u64 { if i < s.tints.len() && s.tints[i] == g.key { next[i] = g.key.clone() } } }
+    for g in u.groups {
+        if g.key == "Other" || next.contains(g.key) { continue }
+        for i in 0..5u64 { if next[i] == "" { next[i] = g.key.clone(); break } }
+    }
+    s.tints = move next
+}
+
+pub fn State.tint(s: State, l: look.Look, key: str) -> ui.Color {
+    if s.by == "agent" { for i in 0..4u64 { if ORDER[i] == key { return l.tint(i) } } }
+    for i in 0..s.tints.len() { if s.tints[i] == key { return l.tint(i) } }
+    l.tint(9)
+}
+
+pub fn State.hear(mut s: State, move n: News) {
+    match move n {
+        .Up => {
+            s.server = .Up
+            s.asks.push(.Settings)
+            s.fetch()
+        }
+        .Down { text } => {
+            // While it starts there is no connection yet, which is only news with a reason beside it.
+            if s.server is .Starting && text == "" { return }
+            if s.up() { s.server = .Down { since: s.at, text } }
+        }
+        .Changed => s.fetch()
+        .Now { now } => { s.now = .Some(move now) }
+        .Usage { days, by, usage } => {
+            if days != s.days || by != s.by { return }
+            let top = (move usage).top(5, s.cache)
+            s.paint(top)
+            s.usage = .Some(move top)
+            s.usage_days = days
+        }
+        .Sources { sources } => {
+            if s.first() { for i in 0..4u64 { for x in sources { if x.id == ORDER[i] && !x.found { s.picks[i] = false } } } }
+            s.sources = move sources
+        }
+        .Settings { settings } => { s.settings = move settings }
+        .Alert { alert } => s.alerts.push(move alert)
+        .Said { text } => s.say(text)
+        .Mine => s.mine = true
+        .Lines { lines } => {
+            for i in 0..s.lines.len() { if s.lines[i].id == lines.id { s.lines[i] = lines.clone(); return } }
+            s.lines.push(move lines)
+        }
+    }
+}
+
+pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .Go { screen } => {
+            s.screen = screen
+            s.tray_menu = false
+            if screen is .Tokens { s.want_usage() }
+        }
+        .Mode { last } => s.last = last
+        .Open { id } => { s.open = if s.opened() == id { "" } else { move id } }
+        .Days { days } => { s.days = days; s.want_usage() }
+        .By { by } => { s.by = move by; s.only = ""; s.want_usage() }
+        .Cache => { s.cache = !s.cache; s.want_usage() }
+        .Table => s.table = !s.table
+        .Only { key } => { s.only = if s.only == key { "" } else { move key } }
+        .Hover { bar } => s.hover = bar
+        .Step { by } => {
+            let n = match s.usage { .Some(u) => u.buckets.len().to_i64(), .None => 0 }
+            if n > 0 { s.hover = if s.hover < 0 { n - 1 } else { std.num.clamp(s.hover + by, 0, n - 1) } }
+        }
+        .Expand { id } => {
+            s.copied = ""
+            s.expand = if s.expand == id { "" } else { move id }
+            if s.expand != "" && s.expand != "go" { s.asks.push(.Connect { id: s.expand.clone() }) }
+        }
+        .Switch { id, on } => {
+            for i in 0..s.sources.len() { if s.sources[i].id == id { s.sources[i].enabled = on } }
+            s.asks.push(.Switch { id: move id, on })
+        }
+        .Pick { i } => s.picks[i] = !s.picks[i]
+        .Begin => {
+            for i in 0..4u64 { s.asks.push(.Switch { id: ORDER[i].clone(), on: s.picks[i] }) }
+            s.settings.setup = true
+            s.save()
+            s.screen = .Limits
+            s.say("Reading your agents")
+        }
+        .Copy { id } => {
+            for x in s.lines { if x.id == id { s.clip = x.text.clone() } }
+            s.copied = move id
+        }
+        .AlertDry => { s.settings.alert_dry = !s.settings.alert_dry; s.save() }
+        .AlertNear => { s.settings.alert_near = !s.settings.alert_near; s.save() }
+        .AlertBack => { s.settings.alert_back = !s.settings.alert_back; s.save() }
+        .Level { level } => {
+            let to = std.num.clamp(level, 50, 95)
+            if to != s.settings.level { s.settings.level = to; s.save() }
+        }
+        .TrayMenu => s.tray_menu = !s.tray_menu
+        .Tray { tray } => { s.settings.tray = move tray; s.tray_menu = false; s.save() }
+        .Appearance { to } => { s.settings.appearance = move to; s.save() }
+        .Start => { s.server = .Starting; s.asks.push(.Start) }
+        .Restart => { s.server = .Starting; s.asks.push(.Restart) }
+        .Hide => s.shown = false
+        .Show => { s.shown = true; s.pop = false; if !s.first() { s.screen = .Limits } }
+        .PasteKey => s.paste_key = true
+        .DropKey => s.asks.push(.Key { key: "" })
+        .Woke => {}
+        .Tick => {}
+        .Poll => if s.up() { s.asks.push(.Now) }
+        .PopLeft => s.pop = false
+    }
+}

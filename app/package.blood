@@ -1,0 +1,23 @@
+/// The Mac window and the menu bar item. It only asks the server questions: no agent's file is
+/// ever opened here.
+Package {
+    name: "headroom.app"
+    entry: "headroom.app.main"
+    deps: [
+        Dep { name: "headroom.core" }
+        Dep { name: "headroom.client", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood }
+    ]
+    ffi: Ffi {
+        symbols: ["headroom_*"]
+        common: Link { include_dirs: ["mac"] }
+        macos: Link {
+            c_sources: ["mac/headroom_mac.m"]
+            c_flags: ["-std=c23", "-fobjc-arc", "-Wall", "-Wextra", "-Wno-unused-parameter"]
+            frameworks: ["AppKit", "Foundation", "UserNotifications"]
+        }
+    }
+}

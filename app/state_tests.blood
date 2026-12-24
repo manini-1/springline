@@ -1,0 +1,84 @@
+namespace state
+
+priv fn told(mut s: State, move msg: Msg) {
+    let cmds = ui.Cmds.new<Msg>()
+    on(mut s, move msg, mut cmds)
+}
+
+test "the server coming up asks for everything" {
+    let s = State { screen: .Tokens }
+    s.hear(.Up)
+    assert s.server is .Up
+    assert s.asks.len() == 4
+    assert s.asks[0] is .Settings && s.asks[1] is .Now && s.asks[2] is .Sources && s.asks[3] is .Usage { .. }
+}
+
+test "a restart isn't shown as a stop, but a failed start is" {
+    let s = State { at: 100 }
+    told(mut s, .Restart)
+    s.hear(.Down { text: "" })
+    assert s.server is .Starting
+    s.hear(.Down { text: "It didn't start." })
+    assert s.server == .Down { since: 100, text: "It didn't start." }
+}
+
+test "a stop keeps the time it was first noticed" {
+    let s = State { at: 100, server: .Up }
+    s.hear(.Down { text: "" })
+    s.at = 200
+    s.hear(.Down { text: "" })
+    assert s.server == .Down { since: 100, text: "" }
+}
+
+test "an answer to an older question is dropped" {
+    let s = State { screen: .Tokens }
+    told(mut s, .Days { days: 30 })
+    s.hear(.Usage { days: 7, by: "agent", usage: hr.UsageReply { from: 0, to: 1, by: "agent", bucket: "day", buckets: [], groups: [], cells: [] } })
+    assert s.usage is .None
+}
+
+test "the first run turns on only what was picked" {
+    let s = State {}
+    told(mut s, .Pick { i: 1 })
+    told(mut s, .Begin)
+    let on = ""
+    for a in s.asks { if a is .Switch { id, on: true } { on = "$on $id" } }
+    assert on == " claude go agy"
+    assert s.settings.setup
+    assert s.asks[4] is .Save { .. }
+}
+
+test "an agent that isn't on this Mac isn't picked" {
+    // Until the settings arrive the window takes setup for done, so that its page never flashes by.
+    let s = State {}
+    s.hear(.Settings { settings: hr.Settings {} })
+    s.hear(.Sources { sources: [hr.SourceInfo { id: "agy", name: "Antigravity", enabled: false, found: false, limits: "official", tokens: "partial" }] })
+    let picked = ""
+    for p in s.picks { picked = "$picked$p " }
+    assert picked == "true true true false "
+}
+
+test "opening an agent asks for its lines, except OpenCode, which has none" {
+    let s = State {}
+    told(mut s, .Expand { id: "claude" })
+    assert s.asks.len() == 1 && s.asks[0] is .Connect { id: "claude" }
+    s.asks.clear()
+    told(mut s, .Expand { id: "claude" })
+    assert s.expand == ""
+    told(mut s, .Expand { id: "go" })
+    assert s.asks.is_empty()
+}
+
+test "the alert level stays between 50 and 95" {
+    let s = State {}
+    told(mut s, .Level { level: 120 })
+    assert s.settings.level == 95
+    told(mut s, .Level { level: 10 })
+    assert s.settings.level == 50
+}
+
+test "a message goes away after a few seconds" {
+    let s = State { at: 10 }
+    s.hear(.Said { text: "Key saved in Keychain" })
+    assert s.toast == "Key saved in Keychain" && s.toast_until == 13
+}

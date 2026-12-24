@@ -1,0 +1,88 @@
+namespace sources
+
+priv fn title(id: str) -> str { match id { "claude" => "Claude Code", "codex" => "Codex", "go" => "OpenCode and Go", _ => "Antigravity" } }
+
+priv fn about(id: str) -> str {
+    match id {
+        "claude" => "Claude Code hands its limits to a status line command and sends token counts after each reply. Prompts stay out of both. Older sessions are read from its own files on this Mac."
+        "codex" => "The server starts Codex's own local server and asks for the limits. Codex uses its own login, so no token passes through here. Token counts come from its session files, and sooner with the lines below."
+        "go" => "Limits come from OpenCode's usage address with your Go key, kept in Keychain. Tokens are read from OpenCode's database on this Mac, without changing it."
+        _ => "Antigravity's command line tool hands its limits and its latest model call to a status line command. Calls between two updates can be missed, so its token count is a minimum. The desktop app has no such route."
+    }
+}
+
+priv fn seen(s: state.State, x: hr.SourceInfo) -> str {
+    if !x.enabled { return if x.found { "Off" } else { "Not found on this Mac" } }
+    if !s.up() { return "Server stopped" }
+    if x.error != "" { return "Needs a look" }
+    let at = x.last_seen ?? return "Nothing yet"
+    let ago = hr.ago_text(std.num.max(s.at - at, 0))
+    match x.id { "claude" => "Last event $ago", "agy" => "Last update $ago", "go" => (if x.has_key { "Asked $ago" } else { "Last reply $ago" }), _ => "Asked $ago" }
+}
+
+priv fn tag(mut v: ui.View<state.Msg>, l: look.Look, key: str, head: str, kind: str) {
+    let (word, bg) = match kind { "official" => ("Official", l.mint), "local" => ("Local file", l.warnbg), "partial" => ("Partial", l.warnbg), _ => (kind.clone(), l.soft) }
+    v.col(key, ui.Box {}) { mut v =>
+        parts.text(mut v, "h", head, 13.0, look.SANS, l.mute)
+        parts.patch(mut v, "t", word, 13.0, look.MEDIUM, l.ink, bg, ui.Insets.xy(8.0, 2.0))
+    }
+}
+
+priv fn more(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, x: hr.SourceInfo) {
+    v.col("more", ui.Box { max_w: 680.0, pad: ui.Insets { left: 8.0, top: 2.0, right: 8.0, bottom: 16.0 }, gap: 10.0 }) { mut v =>
+        if x.error != "" { parts.para(mut v, "err", x.error, 14.0, look.MEDIUM, l.warn) }
+        parts.para(mut v, "about", about(x.id), 14.0, look.SANS, l.ink)
+        for t in s.lines {
+            if t.id != x.id { continue }
+            v.row("where", ui.Box { gap: 5.0, align: .Center }) { mut v =>
+                parts.text(mut v, "a", "Add this to", 14.0, look.SANS, l.mute)
+                parts.patch(mut v, "b", t.file, 14.0, look.MONO, l.mute, l.soft, ui.Insets.xy(5.0, 0.0))
+            }
+            let pre = v.style(ui.Style { bg: .Some(l.soft), radius: 10.0, pad: ui.Insets.xy(14.0, 12.0) })
+            v.col("pre", ui.Box { style: pre }) { mut v =>
+                let i: u64 = 0
+                for row in t.text.trim_end().split("\n") { v.col_ix(i, ui.Box {}) { mut v => parts.para(mut v, "t", if row == "" { " " } else { row.clone() }, 13.0, look.MONO, l.ink) }; i += 1 }
+            }
+            parts.button(mut v, l, "copy", if s.copied == x.id { "Copied" } else { "Copy" }, false, .Copy { id: x.id.clone() }, l.card)
+        }
+        if x.id == "go" {
+            v.row("key", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+                if x.has_key {
+                    parts.text(mut v, "t", "Your Go key is saved in Keychain.", 14.0, look.SANS, l.mute)
+                    parts.button(mut v, l, "b", "Remove key", false, .DropKey, l.card)
+                } else {
+                    parts.button(mut v, l, "b", "Save key from clipboard", false, .PasteKey, l.card)
+                    parts.para(mut v, "t", "Copy your Go key first. It goes to Keychain and never shows here.", 13.0, look.SANS, l.mute)
+                }
+            }
+        }
+    }
+}
+
+pub fn draw(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, r: frame.Room) {
+    limits.banner(mut v, s, l)
+    frame.title(mut v, l, r, "Sources", "Where each number comes from, and how far to trust it.")
+    let g = parts.card(mut v, l, "list", ui.Insets.xy(8.0, 6.0))
+    for i in 0..s.sources.len() {
+        let x = s.sources[i]
+        v.col(x.id, ui.Box {}) { mut v =>
+            if i > 0 { parts.rule(mut v, l, "l") }
+            v.row("row", ui.Box { gap: 10.0, align: .Center, pad: ui.Insets { left: 0.0, top: 4.0, right: 8.0, bottom: 4.0 } }) { mut v =>
+                let st = v.style(ui.Style { radius: 8.0, pad: ui.Insets.xy(8.0, 0.0), hover_bg: .Some(l.soft), pressed_bg: .Some(l.soft) })
+                v.row("b", ui.Box { style: st, h: .Fixed(59.5), gap: 14.0, align: .Center }) { mut v =>
+                    v.on_click(.Expand { id: x.id.clone() })
+                    v.describe(if s.expand == x.id { ui.EXPANDED } else { 0 }, "")
+                    v.col("n", ui.Box { min_w: (r.w - 110.0) * 0.355 }) { mut v =>
+                        parts.text(mut v, "a", sources.title(x.id), 14.0, look.SEMIBOLD, l.ink)
+                        parts.text(mut v, "b", seen(s, x), 13.0, look.SANS, if x.error != "" && x.enabled { l.warn } else { l.mute })
+                    }
+                    tag(mut v, l, "l", "Limits", x.limits)
+                    tag(mut v, l, "t", "Tokens", x.tokens)
+                }
+                parts.switch(mut v, l, "s", "${sources.title(x.id)} on", x.enabled, .Switch { id: x.id.clone(), on: !x.enabled })
+            }
+            if s.expand == x.id { more(mut v, s, l, x) }
+        }
+    }
+    parts.card_end(mut v, move g)
+}

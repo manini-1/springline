@@ -1,0 +1,149 @@
+/// The Mac app: a window, a menu bar item and its popover, on top of the server.
+namespace headroom.app
+
+@derive(Copy, Eq) enum Win { Main, Pop }
+
+priv const CLICKED: u32 = 1
+priv const OUTSIDE: u32 = 2
+priv const OPENED: u32 = 4
+priv const QUIT: u32 = 8
+
+/// The fonts lie in the app's Resources, or where `HEADROOM_FONTS` says while developing.
+fn fonts() -> ui.app.FontSet needs { std.sys.Env, std.sys.Process } {
+    let own = link.folder(std.sys.Process.self_path() ?? "")
+    let dir = std.sys.Env.var("HEADROOM_FONTS") ?? "$own/../Resources/fonts"
+    let set = ui.app.FontSet.new()
+    for f in look.FILES { set.add(f.0, "$dir/${f.1}") }
+    set
+}
+
+fn is_dark(s: state.State) -> bool needs { native.Mac } {
+    match s.settings.appearance { "light" => false, "dark" => true, _ => native.Mac.dark() == 1 }
+}
+
+/// The menu bar item: a gauge, and what is left of one limit.
+fn show_tray(s: state.State, mut last: str) needs { native.Mac } {
+    let (title, level, used) = match (s.now, s.tray_spot()) {
+        (.Some(n), .Some(t)) => {
+            let l = n.at_spot(t)
+            let level: u32 = match l.state { .Fine => 0, .Low => 1, .Out => 2, .Unknown => 3 }
+            ("${n.plans[t.plan].name} ${if l.state is .Unknown { "?" } else { hr.left_text(l.used) }} left", level, (l.used * 10.0).to_i64().to_u32())
+        }
+        _ => (if s.first() { "Set up" } else { "" }, 3u32, 0u32)
+    }
+    let now = "$title/$level/$used"
+    if now == last { return }
+    if native.Mac.tray(title, level, used) == 1 { last = now }
+}
+
+/// Runs until the app quits. Says whether the server is this app's to end.
+fn run(site: client.Site, asks: std.sync.Channel<state.Ask>, news: std.sync.Channel<state.News>) -> bool
+    needs { ui.WindowHost, native.Mac, std.sys.Clock, std.sys.Env, std.sys.Process } {
+    let bell = native.Mac.pipe()
+    let r = ui.app.Runner.open<Win, state.Msg>()
+    defer r.close()
+    r.set_quit_policy(.Explicit)
+    r.set_fonts(headroom.app.fonts())
+    let s = state.State { at: clock.now(), zone: clock.zone(clock.now()), address: "127.0.0.1:${site.port}" }
+    s.data_file = if site.dir == "${site.home}/.headroom" { "~/.headroom/headroom.db" } else { "${site.dir}/headroom.db" }
+    s.dark = is_dark(s)
+    let tray = ""
+    let shown = true
+    let zoned = s.at
+    let left: u64 = 0
+    while r.next(
+        mut s
+        { s, mut sh =>
+            let theme: ui.tokens.Theme = if s.dark { .Dark } else { .Light }
+            sh.window_with(.Main, "Headroom", ui.app.WindowSpec { kind: .Standard { initial_size: ui.app.Size { w: 1_060.0, h: 740.0 }, min: .Some(ui.app.Size { w: 800.0, h: 560.0 }), visible: s.shown }, theme })
+            sh.on_close(.Hide)
+            // Only while it is open: with a second window, even a hidden one, Blood wakes 60 times a second.
+            if s.pop {
+                sh.window_with(.Pop, "Headroom limits", ui.app.WindowSpec { kind: .FloatingPanel { size: ui.app.Size { w: popover.W, h: popover.height(s) }, origin: .Some(s.pop_at) }, theme })
+                sh.on_close(.PopLeft)
+            }
+            sh.fd(bell, .Woke)
+            sh.every("tick", std.time.seconds(10), .Tick)
+            if s.toast != "" { sh.every("toast", std.time.seconds(1), .Tick) }
+            sh.every("poll", std.time.seconds(60), .Poll)
+        }
+        { id, s, mut v => if id == Win.Main { frame.draw(mut v, s) } else { popover.draw(mut v, s) } }
+        { mut s, move msg, mut cmds => state.on(mut s, move msg, mut cmds) }
+    ) {
+        native.Mac.drain()
+        let heard = false
+        loop {
+            match news.try_recv() { .Ok(n) => { s.hear(move n); heard = true }, .Err(_) => break }
+        }
+        let (x, y): (f32, f32) = (0.0, 0.0)
+        let events = native.Mac.events(mut x, mut y)
+        if events & CLICKED != 0 {
+            // A click on the item can first count as one outside the popover, which has then just closed.
+            s.pop = !s.pop && std.sys.Clock.now() - left > 300_000_000
+            s.pop_at = ui.app.Point { x: x - popover.W / 2.0, y: y - 6.0 - popover.height(s) }
+            heard = true
+        } else if events & OUTSIDE != 0 && s.pop { s.pop = false; left = std.sys.Clock.now(); heard = true }
+        if events & QUIT != 0 { r.request_quit(); continue }
+        // The popover makes the app active too, which is no reason to bring up the window.
+        if events & OPENED != 0 && !s.shown && !s.pop { s.shown = true; s.pop = false; heard = true }
+
+        let at = clock.now()
+        if at / 10 != s.at / 10 { heard = true }
+        s.at = at
+        if s.toast != "" && at > s.toast_until { s.toast = ""; heard = true }
+        if at - zoned > 3_600 { s.zone = clock.zone(at); zoned = at }
+        let dark = is_dark(s)
+        if dark != s.dark { s.dark = dark; heard = true }
+
+        if s.clip != "" {
+            let text = s.clip.clone()
+            let _ = r.with_window(.Main, { mut w => let _ = w.clipboard_write(text) })
+            s.clip = ""
+        }
+        if s.paste_key {
+            s.paste_key = false
+            let text: Option<str> = .None
+            let _ = r.with_window(.Main, { mut w => text = w.clipboard_read() })
+            let key = (text ?? "").trim()
+            if key == "" || key.len() > 400 || key.contains(" ") || key.contains("\n") { s.say("Copy your Go key first") } else { s.asks.push(.Key { key }) }
+            heard = true
+        }
+        for a in s.alerts { let _ = native.Mac.notify(a.title, a.body) }
+        s.alerts.clear()
+        for a in s.asks { let _ = asks.send(a.clone()) }
+        s.asks.clear()
+        if s.shown != shown { shown = s.shown; native.Mac.dock(if shown { 1 } else { 0 }) }
+        show_tray(s, mut tray)
+        if heard { r.invalidate_all(); r.wake_now() }
+    }
+    s.mine
+}
+
+/// Starts the threads that talk to the server, then the window.
+fn start() needs { std.sys.Host, std.tasks.Tasks, http.Client, ui.WindowHost, native.Mac, native.Bell } {
+    let site = client.site()
+    let asks = std.sync.Channel.new<state.Ask>(256)
+    defer std.sync.Channel.release(move asks)
+    let news = std.sync.Channel.new<state.News>(256)
+    defer std.sync.Channel.release(move news)
+    let gate = std.sync.Mutex.new<bool>(false)
+    defer { let _ = std.sync.Mutex.into_inner<bool>(move gate) }
+    scope {
+        let answering = fork { link.answer(site, asks, news, gate) }
+        let listening = fork { link.listen(site, news, gate) }
+        defer {
+            asks.close()
+            std.tasks.Task.cancel(move answering)
+            std.tasks.Task.cancel(move listening)
+        }
+        let mine = headroom.app.run(site, asks, news)
+        // First, so that the listener doesn't take the server's end for a failure and start it again.
+        news.close()
+        if mine { link.stop(site) }
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    provide { std.tasks.PoolTasks, http.DnsLookup, http.Client.Reactor(http.ClientReactorConfig { allow_http: true, allow_private_ips: true }), ui.WindowHost, native.Mac, native.Bell } { headroom.app.start() }
+    0
+}

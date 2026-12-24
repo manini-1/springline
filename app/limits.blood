@@ -1,0 +1,200 @@
+namespace limits
+
+/// How a plan's figures arrived and how old they are.
+priv fn origin(s: state.State, p: hr.NowPlan) -> str {
+    let at = p.read_at ?? return ""
+    if !s.up() { return "Last known at ${hr.when_text(s.zone, at, s.at)}" }
+    let ago = hr.ago_text(std.num.max(s.at - at, 0))
+    if p.origin == "asked" { return "Asked $ago" }
+    if p.id == "claude" { "From your last Claude Code reply, $ago" } else { "From its status line, $ago" }
+}
+
+/// Old enough to say so: twice as long as the server waits, or an hour for figures agents push.
+priv fn stale(s: state.State, p: hr.NowPlan) -> bool {
+    let age = s.at - (p.read_at ?? s.at)
+    !s.up() || (p.origin == "asked" && age > 600) || age > 24 * 3_600
+}
+
+/// Where a moment and a percentage fall on the curve.
+@derive(Copy)
+priv struct Axes { a: i64, b: i64, left: f32, far: f32, top: f32, low: f32 }
+
+priv fn Axes.x(x: Axes, t: i64) -> f32 {
+    x.left + std.num.clamp(((t - x.a).to_f64() / (x.b - x.a).to_f64()).to_f32(), 0.0, 1.0) * (x.far - x.left)
+}
+priv fn Axes.y(x: Axes, used: f64) -> f32 { x.low - (std.num.clamp(used, 0.0, 100.0) / 100.0).to_f32() * (x.low - x.top) }
+priv fn Axes.pt(x: Axes, t: i64, used: f64) -> ui.canvas.Pt { ui.canvas.Pt.new(x.x(t), x.y(used)) }
+
+priv fn curve(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, n: hr.NowLimit, w: f32) {
+    let (a, b) = match (n.starts_at, n.resets_at) { (.Some(a), .Some(b)) => (a, b), _ => return }
+    if b <= a { return }
+    let left: f32 = 40.0
+    let far = w - 10.0
+    let top: f32 = 20.0
+    let low: f32 = 164.0
+    let ink = match n.state { .Out => l.red, .Low => l.a3, .Fine => l.a1, .Unknown => l.gone }
+    let ax = Axes { a, b, left, far, top, low }
+    let nowx = ax.x(std.num.min(s.at, b))
+    v.stack("curve", ui.Box { w: .Fixed(w), h: .Fixed(190.0) }) { mut v =>
+        let small = ui.Font.aligned(12.0, look.SANS, .Right)
+        let _ = v.paint_text("0%", ui.PaintText { at: ui.Rect.new(0.0, ax.y(0.0) - 9.0, 34.0, 18.0), color: l.mute, font: small })
+        let _ = v.paint_text("50%", ui.PaintText { at: ui.Rect.new(0.0, ax.y(50.0) - 9.0, 34.0, 18.0), color: l.mute, font: small })
+        let _ = v.paint_text("100%", ui.PaintText { at: ui.Rect.new(0.0, ax.y(100.0) - 9.0, 34.0, 18.0), color: l.mute, font: small })
+        let plain = ui.Font.sized(12.0, look.SANS)
+        let _ = v.paint_text("limit", ui.PaintText { at: ui.Rect.new(left + 4.0, 0.0, 80.0, 18.0), color: l.mute, font: plain })
+        let _ = v.paint_text(hr.when_text(s.zone, a, s.at), ui.PaintText { at: ui.Rect.new(left, 171.0, 160.0, 18.0), color: l.mute, font: plain })
+        let _ = v.paint_text("resets ${hr.when_text(s.zone, b, s.at)}", ui.PaintText { at: ui.Rect.new(far - 200.0, 171.0, 200.0, 18.0), color: l.mute, font: small })
+        if nowx - left > 110.0 && far - nowx > 110.0 {
+            let _ = v.paint_text("now", ui.PaintText { at: ui.Rect.new(nowx - 30.0, 171.0, 60.0, 18.0), color: l.mute, font: ui.Font.aligned(12.0, look.SANS, .Center) })
+        }
+        v.canvas_static("c", ui.Size { w, h: 190.0 }) { mut c =>
+            // The history holds one point per change, so a flat stretch needs its end drawn too.
+            let line: Vec<(i64, f64)> = [(a, 0.0)]
+            let skip = n.points.len() / 55 + 1
+            for i in 0..n.points.len() { if i % skip == 0 || i + 1 == n.points.len() { let p = n.points[i]; if p.at >= a { line.push((p.at, p.used)) } } }
+            line.push((std.num.min(s.at, b), n.used))
+            let wash = ui.Color.mix_srgb(l.card, ink, 0.12)
+            for i in 1..line.len() {
+                let (p, q) = (ax.pt(line[i - 1].0, line[i - 1].1), ax.pt(line[i].0, line[i].1))
+                if q.x - p.x < 0.01 { continue }
+                let (p0, q0) = (ui.canvas.Pt.new(p.x, low), ui.canvas.Pt.new(q.x, low))
+                c.tri_solid(p, q, q0, wash, 0)
+                c.tri_solid(p, q0, p0, wash, 0)
+            }
+            for u in [0.0f64, 50.0] { c.line(ui.canvas.Pt.new(left, ax.y(u)), ui.canvas.Pt.new(far, ax.y(u)), ui.canvas.StrokeStyle { width: 1.0, ink: l.line }) }
+            c.line(ui.canvas.Pt.new(left, top), ui.canvas.Pt.new(far, top), ui.canvas.StrokeStyle { width: 1.5, ink: l.mute, dash_period: 10.0, dash_duty: 0.6, caps: ui.CAP_DASH })
+            let st = ui.canvas.StrokeStyle { width: 2.0, ink, caps: ui.CAP_ROUND }
+            for i in 1..line.len() { c.line(ax.pt(line[i - 1].0, line[i - 1].1), ax.pt(line[i].0, line[i].1), st) }
+            if n.state is .Low | .Fine {
+                let end: Option<ui.canvas.Pt> = match (n.dry_at, n.at_reset) {
+                    (.Some(d), _) => .Some(ax.pt(d, 100.0))
+                    (.None, .Some(p)) => .Some(ax.pt(b, p))
+                    _ => .None
+                }
+                if end is .Some(e) { c.line(ax.pt(s.at, n.used), e, ui.canvas.StrokeStyle { width: 2.0, ink, dash_period: 7.0, dash_duty: 0.57, caps: ui.CAP_DASH | ui.CAP_ROUND }) }
+            }
+        }
+        v.stack("dot", ui.Box { w: .Fixed(w), h: .Fixed(190.0) }) { mut v =>
+            let at = ui.canvas.Pt.new(nowx, ax.y(n.used))
+            let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(at.x - 6.0, at.y - 6.0, 12.0, 12.0), fill: l.card, radius: 6.0 })
+            let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(at.x - 4.0, at.y - 4.0, 8.0, 8.0), fill: ink, radius: 4.0 })
+        }
+    }
+}
+
+priv fn row(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, n: hr.NowLimit, w: f32) {
+    let open = s.opened() == n.id
+    let name = hr.kind_text(n.kind)
+    let st = v.style(ui.Style { radius: 10.0, hover_bg: .Some(l.soft), pressed_bg: .Some(l.soft), pad: ui.Insets.xy(10.0, 6.0) })
+    v.row("row", ui.Box { style: st, h: .Fixed(44.0), gap: 14.0, align: .Center }) { mut v =>
+        v.on_click(.Open { id: n.id.clone() })
+        v.describe(if open { ui.EXPANDED } else { 0 }, "${hr.percent_text(n.used)} used. ${n.when(s.zone, s.at)}")
+        v.row("k", ui.Box { w: .Fixed(78.0) }) { mut v => parts.text(mut v, "t", name, 14.0, look.SANS, l.ink) }
+        parts.meter(mut v, l, n, s.last, w - 20.0 - 78.0 - 52.0 - 176.0 - 42.0, l.card)
+        parts.right(mut v, "p", if n.state is .Unknown { "?" } else { hr.percent_text(n.used) }, 52.0, 14.0, look.TAB_SEMIBOLD, l.ink)
+        let (face, ink) = match n.state { .Out => (look.MEDIUM, l.bad), .Low => (look.MEDIUM, l.warn), _ => (look.SANS, l.mute) }
+        v.row("w", ui.Box { w: .Fixed(176.0) }) { mut v => parts.para(mut v, "t", n.when(s.zone, s.at), 13.0, face, ink) }
+    }
+    if open {
+        v.col("open", ui.Box { pad: ui.Insets { left: 10.0, top: 4.0, right: 10.0, bottom: 12.0 }, gap: 6.0 }) { mut v =>
+            curve(mut v, s, l, n, w - 20.0)
+            parts.para(mut v, "say", n.explain(s.zone, s.at), 13.0, look.SANS, l.mute)
+        }
+    }
+}
+
+priv fn key(mut v: ui.View<state.Msg>, l: look.Look, last: bool) {
+    v.row("key", ui.Box { w: .Hug, gap: 18.0, align: .Center }) { mut v =>
+        v.row("a", ui.Box { w: .Hug, gap: 7.0, align: .Center }) { mut v =>
+            let t = v.style(ui.Style { bg: .Some(l.ink), radius: 1.0 })
+            v.rect("t", ui.Box { style: t, w: .Fixed(2.0), h: .Fixed(14.0) })
+            parts.text(mut v, "w", if last { "now" } else { "where an even pace would be" }, 13.0, look.SANS, l.mute)
+        }
+        if last {
+            v.row("b", ui.Box { w: .Hug, gap: 7.0, align: .Center }) { mut v =>
+                let t = v.style(ui.Style { bg: .Some(l.a1), radius: 5.0 })
+                v.rect("t", ui.Box { style: t, w: .Fixed(22.0), h: .Fixed(10.0) })
+                parts.text(mut v, "w", "covered", 13.0, look.SANS, l.mute)
+            }
+            v.row("c", ui.Box { w: .Hug, gap: 7.0, align: .Center }) { mut v =>
+                parts.swatch(mut v, l, "t")
+                parts.text(mut v, "w", "nothing left", 13.0, look.SANS, l.mute)
+            }
+        }
+    }
+}
+
+pub fn banner(mut v: ui.View<state.Msg>, s: state.State, l: look.Look) {
+    let .Down { text, .. } = s.server else { return }
+    let st = v.style(ui.Style { bg: .Some(l.badbg), radius: 16.0, pad: ui.Insets.xy(16.0, 12.0) })
+    v.row("banner", ui.Box { style: st, gap: 16.0, align: .Center }) { mut v =>
+        v.col("w", ui.Box {}) { mut v =>
+            parts.text(mut v, "a", "The server isn't running. These are the last numbers it saved.", 14.0, look.SEMIBOLD, l.ink)
+            parts.para(mut v, "b", if text != "" { text.clone() } else { "When it's back it can fill in missed tokens from the other agents' files, but not Antigravity's." }, 14.0, look.SANS, l.ink)
+        }
+        parts.button(mut v, l, "go", "Start server", true, .Start, l.badbg)
+    }
+    v.spacer("bs", .Fill, .Fixed(16.0))
+}
+
+pub fn draw(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, r: frame.Room) {
+    banner(mut v, s, l)
+    let now = match s.now { .Some(n) => n.clone(), .None => {
+        frame.title(mut v, l, r, if s.up() { "Reading your limits." } else { "Nothing has been read yet." }, "They appear here as soon as the server has them.")
+        return
+    } }
+    let (a, b) = now.say(s.zone)
+    frame.title(mut v, l, r, a, b)
+    if now.plans.is_empty() { return }
+    v.row("head", ui.Box { align: .Center }) { mut v =>
+        parts.segments(mut v, l, "mode", [
+            parts.Seg { label: "Used so far", on: !s.last, msg: .Mode { last: false } }
+            parts.Seg { label: "Will it last", on: s.last, msg: .Mode { last: true } }
+        ])
+        v.space()
+        limits.key(mut v, l, s.last)
+    }
+    v.spacer("hs", .Fill, .Fixed(16.0))
+    let w = r.w - 16.0
+    for p in now.plans {
+        let g = parts.card(mut v, l, p.id, ui.Insets { left: 8.0, top: 14.0, right: 8.0, bottom: 8.0 })
+        v.row("head", ui.Box { gap: 10.0, align: .Baseline, pad: ui.Insets { left: 10.0, top: 0.0, right: 10.0, bottom: 6.0 } }) { mut v =>
+            parts.text(mut v, "n", p.name, 15.0, look.SEMIBOLD, l.ink)
+            parts.text(mut v, "p", p.plan, 14.0, look.SANS, l.mute)
+            v.space()
+            parts.text(mut v, "f", origin(s, p), 13.0, look.SANS, if stale(s, p) { l.warn } else { l.mute })
+        }
+        if p.limits.is_empty() {
+            v.col("none", ui.Box { pad: ui.Insets { left: 10.0, top: 2.0, right: 10.0, bottom: 10.0 } }) { mut v =>
+                parts.para(mut v, "t", if p.error != "" { p.error.clone() } else { limits.waiting(s, p.id) }, 14.0, look.SANS, l.mute)
+            }
+        }
+        for i in 0..p.limits.len() {
+            let n = p.limits[i]
+            if n.pool != "" && (i == 0 || p.limits[i - 1].pool != n.pool) {
+                v.row_at("pool", i, ui.Box { pad: ui.Insets { left: 10.0, top: 6.0, right: 10.0, bottom: 0.0 } }) { mut v =>
+                    parts.text(mut v, "t", "${hr.pool_text(n.pool)} models", 13.0, look.SANS, l.mute)
+                }
+            }
+            v.col_at("limit", i, ui.Box {}) { mut v => limits.row(mut v, s, l, n, w) }
+        }
+        if p.error != "" && !p.limits.is_empty() {
+            v.col("err", ui.Box { pad: ui.Insets { left: 10.0, top: 2.0, right: 10.0, bottom: 8.0 } }) { mut v => parts.para(mut v, "t", p.error, 13.0, look.SANS, l.warn) }
+        }
+        parts.card_end(mut v, move g)
+        v.spacer("s-${p.id}", .Fill, .Fixed(12.0))
+    }
+}
+
+/// Why a plan has no limits yet, and what brings them.
+priv fn waiting(s: state.State, id: str) -> str {
+    match id {
+        "claude" => "No limits yet. Claude Code hands them over after a reply, once its status line is set up in Sources."
+        "agy" => "No limits yet. Antigravity hands them over once its status line is set up in Sources."
+        "go" => match s.source("go") {
+            .Some(g) => if g.has_key { "Asking OpenCode for your Go limits." } else { "Tokens are counted. Limits need your OpenCode Go key, which you can save in Sources." }
+            .None => "No limits read yet."
+        }
+        _ => "Asking Codex for its limits."
+    }
+}

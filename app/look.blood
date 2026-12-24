@@ -1,0 +1,72 @@
+/// The Linen look: warm paper, borderless cards, serif headings, blue meters. Every colour, size
+/// and face the window uses is named here.
+namespace look
+
+pub const SERIF: u8 = 16
+pub const SERIF_SMALL: u8 = 17
+pub const SANS: u8 = 18
+pub const MEDIUM: u8 = 19
+pub const SEMIBOLD: u8 = 20
+/// Figures of one width, so that columns of numbers line up.
+pub const TAB: u8 = 21
+pub const TAB_SEMIBOLD: u8 = 22
+pub const FIGURE: u8 = 23
+pub const MONO: u8 = 24
+
+pub const FILES: [(u8, str); 9] = [
+    (16, "HeadroomSerif-Large.ttf"), (17, "HeadroomSerif-Small.ttf"), (18, "HeadroomSans-Regular.ttf")
+    (19, "HeadroomSans-Medium.ttf"), (20, "HeadroomSans-Semibold.ttf"), (21, "HeadroomSans-TabRegular.ttf")
+    (22, "HeadroomSans-TabSemibold.ttf"), (23, "HeadroomSans-Figure.ttf"), (24, "HeadroomMono-Regular.ttf")
+]
+
+@derive(Copy)
+pub struct Look {
+    pub dark: bool
+    pub paper: ui.Color, pub card: ui.Color, pub raise: ui.Color, pub side: ui.Color, pub soft: ui.Color
+    pub ink: ui.Color, pub mute: ui.Color, pub line: ui.Color
+    pub brand: ui.Color, pub pale: ui.Color
+    /// Chart colours: blue, coral, butter, teal, violet. Checked for colour-blind readers.
+    pub a1: ui.Color, pub a2: ui.Color, pub a3: ui.Color, pub a4: ui.Color, pub a5: ui.Color
+    pub warn: ui.Color, pub bad: ui.Color, pub warnbg: ui.Color, pub badbg: ui.Color, pub red: ui.Color
+    pub gone: ui.Color, pub mint: ui.Color, pub off: ui.Color
+}
+
+priv fn c(rgb: u32) -> ui.Color { ui.Color.from_rgb(rgb, 1.0) }
+
+pub fn light() -> Look {
+    Look {
+        dark: false
+        paper: c(0xfcf9f7), card: c(0xffffff), raise: c(0xffffff), side: c(0xf7f4f2), soft: c(0xf2eeec)
+        ink: c(0x1f2225), mute: c(0x5f6367), line: c(0xe4e0de)
+        brand: c(0x0068c9), pale: c(0xdbedfe)
+        a1: c(0x037fed), a2: c(0xe56c46), a3: c(0xdc9e12), a4: c(0x0f9f8f), a5: c(0x8a63d2)
+        warn: c(0xb85a00), bad: c(0xb3261e), warnbg: c(0xfdebd6), badbg: c(0xfbe3e0), red: c(0xd0453a)
+        gone: c(0xb9b4b0), mint: c(0xcdebd4), off: c(0xcdc8c4)
+    }
+}
+
+pub fn dark() -> Look {
+    Look {
+        dark: true
+        paper: c(0x171615), card: c(0x22201f), raise: c(0x2a2827), side: c(0x1d1b1a), soft: c(0x2c2a29)
+        ink: c(0xeeebe9), mute: c(0xa8a4a1), line: c(0x353231)
+        brand: c(0x5ba9f8), pale: c(0x17344f)
+        a1: c(0x3295f6), a2: c(0xdd6d49), a3: c(0xc39227), a4: c(0x1f9f8e), a5: c(0x9b7be0)
+        warn: c(0xf0a04b), bad: c(0xf2857b), warnbg: c(0x43301c), badbg: c(0x48231f), red: c(0xe0675c)
+        gone: c(0x5a5552), mint: c(0x1f3a28), off: c(0x4b4744)
+    }
+}
+
+/// Chart colour `i`. Past the fifth everything is grey, which only `Other` uses.
+pub fn Look.tint(l: Look, i: u64) -> ui.Color {
+    match i { 0 => l.a1, 1 => l.a2, 2 => l.a4, 3 => l.a3, 4 => l.a5, _ => l.gone }
+}
+
+pub fn font(size: f32, face: u8, color: ui.Color) -> ui.Style { ui.Style { font: ui.Font.sized(size, face), color: .Some(color) } }
+
+/// A CSS shadow in Blood's terms. Blood blurs by the spread itself, which is half of CSS's number,
+/// and mixes in linear light, where the same opacity looks fainter.
+pub fn Look.shadow(l: Look, base: ui.Style, dy: f32, blur: f32, light: f32, dark: f32) -> ui.Style {
+    let keep = 1.0 - (if l.dark { dark } else { light * 0.87 })
+    ui.Style { shadow_dy: dy, shadow_blur: blur / 2.0, shadow_alpha: 1.0 - std.f32.pow(keep, 2.2), ..base }
+}
