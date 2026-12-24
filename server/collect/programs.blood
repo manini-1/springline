@@ -79,7 +79,8 @@ priv fn bare_command(places: Places, more: Vec<str>) -> std.sys.Command needs { 
     }
     let cmd = std.sys.command("/usr/bin/env")
     cmd.args = [
-        "-i", "HOME=${places.home}", "USER=${places.user}", "LOGNAME=${places.user}", "TMPDIR=${places.temp}", "LANG=en_US.UTF-8",
+        "-i", "HOME=${places.home}", "USER=${places.user}", "LOGNAME=${places.user}"
+        "TMPDIR=${places.temp}", "LANG=en_US.UTF-8"
         "PATH=${std.text.join(search_path(places), ":")}"
     ]
     for m in more { cmd.args.push(m.clone()) }

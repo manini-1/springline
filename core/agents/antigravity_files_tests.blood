@@ -44,10 +44,18 @@ test "a call in both tables is counted once, with its model, time and folder" {
     rows.push(row("g", [msg(1, [use(4, "r1", 100, 20, 900), txt(19, "gemini-neon")])]))
     rows.push(step(1_798_000_000, [use(9, "r1", 100, 20, 900)]))
     let f = parse_agy_rows("c1", rows, 5, mut Map.new())
-    assert f.strange == 0 && f.usages.len() == 1
+    assert f.strange == 0
+    assert f.usages.len() == 1
     let u = f.usages[0]
-    assert u.id == "agy:r1" && u.model == "gemini-neon" && u.project == "my shop" && u.at == 1_798_000_000 && u.session == "c1"
-    assert u.fresh == 100 && u.output == 20 && u.cache_read == 900 && u.reasoning == 3
+    assert u.id == "agy:r1"
+    assert u.model == "gemini-neon"
+    assert u.project == "my shop"
+    assert u.at == 1_798_000_000
+    assert u.session == "c1"
+    assert u.fresh == 100
+    assert u.output == 20
+    assert u.cache_read == 900
+    assert u.reasoning == 3
 }
 
 test "each try of a call counts once, though its row adds them up" {
@@ -68,7 +76,9 @@ test "each try of a call counts once, though its row adds them up" {
     let f = parse_agy_rows("c1", rows, 5, mut Map.new())
     let fresh: i64 = 0
     for u in f.usages { fresh += u.fresh }
-    assert f.usages.len() == 2 && fresh == 300 && f.usages[1].model == "gemini-neon"
+    assert f.usages.len() == 2
+    assert fresh == 300
+    assert f.usages[1].model == "gemini-neon"
 }
 
 test "a call that no step has still counts, and one without an id doesn't" {
@@ -76,7 +86,9 @@ test "a call that no step has still counts, and one without an id doesn't" {
     rows.push(row("g", [msg(1, [use(4, "r1", 100, 20, 0), txt(21, "Gemini Neon (High)")])]))
     rows.push(row("g", [msg(1, [use(4, "", 1, 0, 0)])]))
     let f = parse_agy_rows("c1", rows, 5, mut Map.new())
-    assert f.usages.len() == 1 && f.usages[0].model == "Gemini Neon (High)" && f.usages[0].at == 1_798_000_000
+    assert f.usages.len() == 1
+    assert f.usages[0].model == "Gemini Neon (High)"
+    assert f.usages[0].at == 1_798_000_000
 }
 
 test "a model's number is enough once its name is known" {
@@ -93,7 +105,8 @@ test "a conversation in an unknown form is told, not counted as nothing" {
     assert parse_agy_rows("c", "s|0AFF01\n", 5, mut Map.new()).strange == 1
     assert parse_agy_rows("c", "s|zz\n", 5, mut Map.new()).strange == 1
     let moved = parse_agy_rows("c", row("g", [msg(1, [use(44, "r1", 1, 1, 0)])]), 5, mut Map.new())
-    assert moved.strange == 1 && moved.usages.is_empty()
+    assert moved.strange == 1
+    assert moved.usages.is_empty()
     // A call that ended in an error has no counts, which is known.
     assert parse_agy_rows(
         "c", row("g", [msg(1, [num(3, 1535)]), txt(5, "refused")]), 5, mut Map.new()
@@ -110,5 +123,8 @@ test "no bytes stop the reader of Antigravity's files" (seed: u64) {
         rows.push("$kind|${b.to_str()?}\n")
     }
     let f = parse_agy_rows("c", rows, T, mut Map.new())
-    for u in f.usages { assert is_moment(u.at) && u.fresh <= MOST_TOKENS }
+    for usage in f.usages {
+        assert is_moment(usage.at)
+        assert usage.fresh <= MOST_TOKENS
+    }
 }

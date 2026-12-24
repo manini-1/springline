@@ -3,8 +3,10 @@ namespace headroom
 test "an agent's text is the same everywhere, and stays as older data has it" {
     let texts = ""
     for a in AGENTS {
-        assert std.json.encode(a) == "\"${a.id()}\"" && std.json.decode<Agent>("\"${a.id()}\"")? == a
-        assert Agent.from_id(a.id()) == .Some(a) && "$a" == a.id()
+        assert std.json.encode(a) == "\"${a.id()}\""
+        assert std.json.decode<Agent>("\"${a.id()}\"")? == a
+        assert Agent.from_id(a.id()) == .Some(a)
+        assert "$a" == a.id()
         texts = "$texts${a.id()} "
     }
     assert texts == "claude codex go agy "
@@ -14,13 +16,16 @@ test "an agent's text is the same everywhere, and stays as older data has it" {
 test "every choice keeps the text that saved settings and the running version use" {
     for id in ["hour", "day", "week", "month"] {
         let p = Period.from_id(id) ?? .Hour
-        assert std.json.encode(p) == "\"$id\"" && "$p" == id
+        assert std.json.encode(p) == "\"$id\""
+        assert "$p" == id
     }
     for id in ["agent", "model", "project"] {
         let by = GroupBy.from_id(id) ?? .Agent
-        assert std.json.encode(by) == "\"$id\"" && "$by" == id
+        assert std.json.encode(by) == "\"$id\""
+        assert "$by" == id
     }
-    assert Origin.Asked.id() == "asked" && Origin.Pushed.id() == "pushed"
+    assert Origin.Asked.id() == "asked"
+    assert Origin.Pushed.id() == "pushed"
     for id in ["none", "official", "local"] {
         assert std.json.encode(std.json.decode<Basis>("\"$id\"")?) == "\"$id\""
     }
@@ -34,7 +39,8 @@ test "every choice keeps the text that saved settings and the running version us
 
 test "settings with a choice that doesn't exist are refused" {
     let good = std.json.decode<Settings>(r#"{"tray":"agy","appearance":"dark"}"#)?
-    assert good.tray == .Antigravity && good.appearance == .Dark
+    assert good.tray == .Antigravity
+    assert good.appearance == .Dark
     assert (try std.json.decode<Settings>(r#"{"tray":"grok"}"#)) is .Err(_)
     assert (try std.json.decode<Settings>(r#"{"appearance":""}"#)) is .Err(_)
 }
@@ -47,7 +53,9 @@ test "small groups are added up, never dropped" {
         r.cells.push([one])
     }
     let t = r.top(4, false)
-    assert t.groups.len() == 5 && t.groups[4].key == "Other" && t.groups[4].sum.new_total() == 6
+    assert t.groups.len() == 5
+    assert t.groups[4].key == "Other"
+    assert t.groups[4].sum.new_total() == 6
     assert t.cells[4][0].new_total() == 6
 }
 

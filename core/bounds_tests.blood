@@ -1,8 +1,15 @@
 namespace headroom
 
 test "times, counts and percentages have to be possible" {
-    assert is_moment(T) && !is_moment(T * 1_000) && !is_moment(0) && !is_moment(std.i64.MIN)
-    assert count(0)? == 0 && (try count(-1)) is .Err(_) && (try count(std.i64.MAX)) is .Err(_)
-    assert percent(100.4)? == 100.0 && percent(-0.2)? == 0.0
-    assert (try percent(0.0 / 0.0)) is .Err(_) && (try percent(1e12)) is .Err(_)
+    assert is_moment(T)
+    assert !is_moment(T * 1_000)
+    assert !is_moment(0)
+    assert !is_moment(std.i64.MIN)
+    assert count(0)? == 0
+    assert (try count(-1)) is .Err(_)
+    assert (try count(std.i64.MAX)) is .Err(_)
+    assert percent(100.4)? == 100.0
+    assert percent(-0.2)? == 0.0
+    assert (try percent(0.0 / 0.0)) is .Err(_)
+    assert (try percent(1e12)) is .Err(_)
 }

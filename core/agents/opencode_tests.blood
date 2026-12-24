@@ -5,7 +5,9 @@ test "OpenCode's reasoning is added back to its output" {
         id: "m", session: "s", at: 1_798_000_000, output: .Some(300), reasoning: .Some(60)
         input: .Some(1500), cache_read: .Some(48000), cache_write: .Some(0)
     }.usage()?
-    assert u.output == 360 && u.reasoning == 60 && u.fresh == 1500
+    assert u.output == 360
+    assert u.reasoning == 60
+    assert u.fresh == 1500
 }
 
 priv fn opencode_row() -> OpenCodeRow {
@@ -27,10 +29,17 @@ test "an OpenCode reply without one of its counts fails" {
 
 test "OpenCode Go has a five-hour, weekly and calendar month limit" {
     let r = parse_go_usage(
-        r#"{"usage":{"rolling":{"status":"ok","percent":12,"resetsAt":"2026-12-23T18:05:00Z"},"weekly":{"percent":30,"resetsAt":"2026-12-28T00:00:00Z"},"monthly":{"percent":41,"resetsAt":"2027-01-06T00:00:00Z"}}}"#,
+        r#"{"usage":{
+            "rolling":{"status":"ok", "percent":12, "resetsAt":"2026-12-23T18:05:00Z"},
+            "weekly":{"percent":30, "resetsAt":"2026-12-28T00:00:00Z"},
+            "monthly":{"percent":41, "resetsAt":"2027-01-06T00:00:00Z"}
+        }}"#,
         1
     )?.readings
-    assert r.len() == 3 && r[2].kind == "monthly" && r[2].minutes == .None && r[0].used == 12.0
+    assert r.len() == 3
+    assert r[2].kind == "monthly"
+    assert r[2].minutes == .None
+    assert r[0].used == 12.0
 }
 
 test "a Go key with a quote or a line break in it is refused" {

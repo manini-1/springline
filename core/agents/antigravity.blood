@@ -4,10 +4,8 @@ namespace headroom
 /// another form is a pool whose window isn't known.
 priv fn split_bucket(id: str) -> (str, Option<i64>) {
     let ends: [(str, i64); 6] = [
-        ("weekly", ONE_WEEK), ("5h", FIVE_HOURS), ("5hr", FIVE_HOURS), ("5-hour", FIVE_HOURS), (
-            "five-hour", FIVE_HOURS
-        )
-        ("daily", ONE_DAY)
+        ("weekly", ONE_WEEK), ("5h", FIVE_HOURS), ("5hr", FIVE_HOURS), ("5-hour", FIVE_HOURS)
+        ("five-hour", FIVE_HOURS), ("daily", ONE_DAY)
     ]
     for (end, minutes) in ends {
         if id == end { return ("", .Some(minutes)) }

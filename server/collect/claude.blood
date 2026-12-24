@@ -11,8 +11,10 @@ priv fn ask_claude(places: Places, now: i64) -> headroom.Status
         text: "Claude Code's command, claude, isn't on this Mac"
     }
     let cmd = bare_command(places, [
-        "CLAUDE_CODE_PLUGIN_CACHE_DIR=${places.dir}/agents/claude-plugins", program, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"
-        "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config", "--tools", "", "--no-chrome"
+        "CLAUDE_CODE_PLUGIN_CACHE_DIR=${places.dir}/agents/claude-plugins"
+        program, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"
+        "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config", "--tools", ""
+        "--no-chrome"
     ])
     cmd.timeout_ns = 30 * SECOND
     let child = start_and_ask(cmd, """

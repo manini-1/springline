@@ -2,37 +2,86 @@ namespace headroom
 
 test "Codex's cached tokens leave the fresh count" {
     let l = parse_logs(
-        r#"{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"attributes":[{"key":"event.name","value":{"stringValue":"codex.sse_event"}},{"key":"event.kind","value":{"stringValue":"response.completed"}},{"key":"input_token_count","value":{"stringValue":"1000"}},{"key":"cached_token_count","value":{"intValue":"600"}},{"key":"output_token_count","value":{"stringValue":"50"}},{"key":"reasoning_token_count","value":{"intValue":"20"}},{"key":"event.timestamp","value":{"stringValue":"2026-12-24T05:00:00.500Z"}},{"key":"conversation.id","value":{"stringValue":"t"}},{"key":"user.email","value":{"stringValue":"ada@example.com"}}]}]}]}]}"#
+        r#"{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"attributes":[
+            {"key":"event.name", "value":{"stringValue":"codex.sse_event"}},
+            {"key":"event.kind", "value":{"stringValue":"response.completed"}},
+            {"key":"input_token_count", "value":{"stringValue":"1000"}},
+            {"key":"cached_token_count", "value":{"intValue":"600"}},
+            {"key":"output_token_count", "value":{"stringValue":"50"}},
+            {"key":"reasoning_token_count", "value":{"intValue":"20"}},
+            {"key":"event.timestamp", "value":{"stringValue":"2026-12-24T05:00:00.500Z"}},
+            {"key":"conversation.id", "value":{"stringValue":"t"}},
+            {"key":"user.email", "value":{"stringValue":"ada@example.com"}}
+        ]}]}]}]}"#
     )?
     assert l.usages.len() == 1
     let u = l.usages[0]
-    assert u.fresh == 400 && u.cache_read == 600 && u.output == 50 && u.reasoning == 20
+    assert u.fresh == 400
+    assert u.cache_read == 600
+    assert u.output == 50
+    assert u.reasoning == 20
     // The session file of the same reply gives the same id, so it is stored once.
     let f = CodexFile {}
     let _ = f.line(r#"{"type":"session_meta","payload":{"cwd":"/w/billing-api"}}"#)?
     let same = f.line(
-        r#"{"type":"token_usage_record","timestamp":"2026-12-24T05:00:00Z","payload":{"thread_id":"t","model":"gpt","usage":{"input_tokens":1000,"cached_input_tokens":600,"output_tokens":50}}}"#
+        r#"{
+            "type":"token_usage_record", "timestamp":"2026-12-24T05:00:00Z",
+            "payload":{
+                "thread_id":"t", "model":"gpt",
+                "usage":{"input_tokens":1000, "cached_input_tokens":600, "output_tokens":50}
+            }
+        }"#
     )? ?? fail NoReply {}
-    assert same.id == u.id && same.project == "billing-api"
+    assert same.id == u.id
+    assert same.project == "billing-api"
 }
 
 test "a Claude reply keeps its request id from telemetry and from the session file" {
     let l = parse_logs(
-        r#"{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"attributes":[{"key":"event.name","value":{"stringValue":"user_prompt"}}]},{"attributes":[{"key":"event.name","value":{"stringValue":"api_request"}},{"key":"input_tokens","value":{"intValue":2}},{"key":"output_tokens","value":{"intValue":4}},{"key":"cache_creation_tokens","value":{"intValue":64000}},{"key":"request_id","value":{"stringValue":"req_1"}},{"key":"event.timestamp","value":{"stringValue":"2026-12-24T05:10:00.500Z"}}]}]}]}]}"#
+        r#"{"resourceLogs":[{"scopeLogs":[{"logRecords":[
+            {"attributes":[{"key":"event.name", "value":{"stringValue":"user_prompt"}}]},
+            {"attributes":[
+                {"key":"event.name", "value":{"stringValue":"api_request"}},
+                {"key":"input_tokens", "value":{"intValue":2}},
+                {"key":"output_tokens", "value":{"intValue":4}},
+                {"key":"cache_creation_tokens", "value":{"intValue":64000}},
+                {"key":"request_id", "value":{"stringValue":"req_1"}},
+                {"key":"event.timestamp", "value":{"stringValue":"2026-12-24T05:10:00.500Z"}}
+            ]}
+        ]}]}]}"#
     )?
     assert l.usages.len() == 1
     let u = parse_claude_line(
-        r#"{"type":"assistant","requestId":"req_1","timestamp":"2026-12-24T05:10:00Z","cwd":"/w/app","message":{"model":"claude","content":[{"type":"text","text":"hi"}],"usage":{"input_tokens":2,"cache_creation_input_tokens":64000,"cache_read_input_tokens":0,"output_tokens":4}}}"#
+        r#"{
+            "type":"assistant", "requestId":"req_1", "timestamp":"2026-12-24T05:10:00Z",
+            "cwd":"/w/app",
+            "message":{
+                "model":"claude", "content":[{"type":"text", "text":"hi"}],
+                "usage":{
+                    "input_tokens":2, "cache_creation_input_tokens":64000,
+                    "cache_read_input_tokens":0, "output_tokens":4
+                }
+            }
+        }"#
     )? ?? fail NoReply {}
-    assert u.id == l.usages[0].id && u.cache_write == 64000 && u.project == "app"
+    assert u.id == l.usages[0].id
+    assert u.cache_write == 64000
+    assert u.project == "app"
     assert parse_claude_line(r#"{"type":"user","message":{"content":"hello"}}"#)? is .None
 }
 
 test "telemetry with a figure that can't be right is refused, not counted as nothing" {
-    let body = r#"{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"attributes":[{"key":"event.name","value":{"stringValue":"api_request"}},{"key":"input_tokens","value":{"intValue":2}},{"key":"output_tokens","value":{"stringValue":"COUNT"}},{"key":"request_id","value":{"stringValue":"r"}},{"key":"event.timestamp","value":{"stringValue":"2026-12-24T05:10:00Z"}}]}]}]}]}"#
+    let body = r#"{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"attributes":[
+        {"key":"event.name", "value":{"stringValue":"api_request"}},
+        {"key":"input_tokens", "value":{"intValue":2}},
+        {"key":"output_tokens", "value":{"stringValue":"COUNT"}},
+        {"key":"request_id", "value":{"stringValue":"r"}},
+        {"key":"event.timestamp", "value":{"stringValue":"2026-12-24T05:10:00Z"}}
+    ]}]}]}]}"#
     assert parse_logs(body.replace("COUNT", "4"))?.usages.len() == 1
     for wrong in ["9223372036854775807", "-1", "many"] {
         let l = parse_logs(body.replace("COUNT", wrong))?
-        assert l.usages.is_empty() && l.refused == 1
+        assert l.usages.is_empty()
+        assert l.refused == 1
     }
 }

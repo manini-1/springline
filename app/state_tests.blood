@@ -10,7 +10,10 @@ test "the server coming up asks for everything" {
     s.hear(.Up)
     assert s.server is .Up
     assert s.asks.len() == 4
-    assert s.asks[0] is .Settings && s.asks[1] is .Now && s.asks[2] is .Sources && s.asks[3] is .Usage { .. }
+    assert s.asks[0] is .Settings
+    assert s.asks[1] is .Now
+    assert s.asks[2] is .Sources
+    assert s.asks[3] is .Usage { .. }
 }
 
 test "a setting that wasn't saved goes back, and says why" {
@@ -21,7 +24,8 @@ test "a setting that wasn't saved goes back, and says why" {
     s.hear(.Settings { settings: headroom.Settings { level: 80, setup: true } })
     assert s.settings.level == 60
     s.hear(.Refused { ask: .Save { settings: s.settings.clone() }, why: "the disk is full" })
-    assert s.settings.level == 80 && said(s) == "That setting wasn't saved: the disk is full"
+    assert s.settings.level == 80
+    assert said(s) == "That setting wasn't saved: the disk is full"
     told(mut s, .Level { level: 65 })
     s.hear(.Settings { settings: s.settings.clone() })
     // Saved, so another window's change shows here from now on.
@@ -38,7 +42,8 @@ test "a source that wasn't switched shows its true state again" {
     told(mut s, .Switch { id: .Codex, on: false })
     assert !s.sources[0].enabled
     s.hear(.Refused { ask: .Switch { id: .Codex, on: false }, why: "the server isn't running" })
-    assert s.sources[0].enabled && said(s) == "That source is still on: the server isn't running"
+    assert s.sources[0].enabled
+    assert said(s) == "That source is still on: the server isn't running"
 }
 
 test "a Refresh that failed can be pressed again" {
@@ -110,7 +115,8 @@ priv fn said(s: State) -> str { match s.toast { .Some(toast) => toast.text.clone
 test "opening an agent asks for its lines, except OpenCode, which has none" {
     let s = State {}
     told(mut s, .OpenSource { id: .Claude })
-    assert s.asks.len() == 1 && s.asks[0] is .Connect { id: .Claude }
+    assert s.asks.len() == 1
+    assert s.asks[0] is .Connect { id: .Claude }
     s.asks.clear()
     told(mut s, .OpenSource { id: .Claude })
     assert s.open_source is .None
@@ -139,7 +145,8 @@ test "Refresh asks once until the server says it's done" {
     s.hear(.Now { now: headroom.Now { at: 1 } })
     told(mut s, .Refresh)
     told(mut s, .Refresh)
-    assert s.asks.len() == 1 && s.asks[0] is .Refresh
+    assert s.asks.len() == 1
+    assert s.asks[0] is .Refresh
     s.hear(.Now { now: headroom.Now { at: 2 } })
     told(mut s, .Refresh)
     assert s.asks.len() == 2
@@ -148,7 +155,8 @@ test "Refresh asks once until the server says it's done" {
 test "All asks for everything, and an answer for some days is dropped" {
     let s = State { screen: .Tokens }
     told(mut s, .Days { range: .All })
-    assert s.asks.len() == 1 && s.asks[0] is .Usage { range: .All, .. }
+    assert s.asks.len() == 1
+    assert s.asks[0] is .Usage { range: .All, .. }
     s.hear(.Usage {
         range: .Last30, by: .Agent, usage: headroom.UsageReply { from: 0, to: 1, by: .Agent, bucket: .Day }
     })
@@ -165,34 +173,43 @@ test "what the toolbar shows as chosen is named like the command that chooses it
         told(mut s, s.read(line) ?? .Woke)
     }
     let c = s.chrome()
-    assert c.screen == "tokens" && c.mode == "last" && c.days == "30" && c.by == "project"
-    assert c.view == "table" && c.appearance == "dark"
+    assert c.screen == "tokens"
+    assert c.mode == "last"
+    assert c.days == "30"
+    assert c.by == "project"
+    assert c.view == "table"
+    assert c.appearance == "dark"
 }
 
 test "what the toolbar and the menus send is understood" {
     let s = State { screen: .Limits, shown: false }
     told(mut s, s.read("screen tokens") ?? .Woke)
-    assert s.screen is .Tokens && s.shown
+    assert s.screen is .Tokens
+    assert s.shown
     told(mut s, s.read("days 0") ?? .Woke)
     told(mut s, s.read("by model") ?? .Woke)
     told(mut s, s.read("mode last") ?? .Woke)
-    assert s.range == .All && s.by == .Model && s.shows_time
+    assert s.range == .All
+    assert s.by == .Model
+    assert s.shows_time
     told(mut s, s.read("level 70") ?? .Woke)
     assert s.settings.level == 70
-    assert s.read(
-        "days many"
-    ) is .None && s.read("days 5") is .None && s.read("level") is .None && s.read("") is .None && s.read(
-        "nonsense 1"
-    ) is .None
+    assert s.read("days many") is .None
+    assert s.read("days 5") is .None
+    assert s.read("level") is .None
+    assert s.read("") is .None
+    assert s.read("nonsense 1") is .None
 }
 
 test "a control that says where a switch stands never flips it twice" {
     let s = State {}
     s.settings.alert_near = false
     told(mut s, s.read("near 1") ?? .Woke)
-    assert s.settings.alert_near && s.read("near 1") is .None
+    assert s.settings.alert_near
+    assert s.read("near 1") is .None
     told(mut s, s.read("view table") ?? .Woke)
-    assert s.table && s.read("view table") is .None
+    assert s.table
+    assert s.read("view table") is .None
 }
 
 test "rows slide only while one opens, and never with Reduce Motion" {
@@ -212,7 +229,10 @@ test "a row of the menu bar panel opens that limit in the window" {
     let s = State { shown: false, panel_open: true, screen: .Tokens }
     let cmds = ui.Cmds.new<Msg>()
     State.on(mut s, .ShowLimit { id: "codex..weekly" }, mut cmds)
-    assert s.shown && !s.panel_open && s.screen is .Limits && s.opened() == .Some("codex..weekly")
+    assert s.shown
+    assert !s.panel_open
+    assert s.screen is .Limits
+    assert s.opened() == .Some("codex..weekly")
 }
 
 test "the arrow keys start at the newest column and stop at both ends" {
@@ -234,9 +254,10 @@ test "what the Mac should do waits in one list, in order" {
     told(mut s, .Copy { id: .Claude })
     told(mut s, .PasteKey)
     s.hear(.Alert { alert: headroom.Alert { title: "a", body: "b" } })
-    assert s.errands.len() == 3 && s.errands[0] == .Copy {
-        text: "the lines"
-    } && s.errands[1] is .PasteKey && s.errands[2] is .Notify { .. }
+    assert s.errands.len() == 3
+    assert s.errands[0] == .Copy { text: "the lines" }
+    assert s.errands[1] is .PasteKey
+    assert s.errands[2] is .Notify { .. }
 }
 
 test "the chart's scale ends at a round number that holds the highest column" {
@@ -255,17 +276,27 @@ test "the toolbar and the menus are told what the window shows" {
         headroom.SourceInfo { id: .Codex, name: "Codex", enabled: true, limits: .None, tokens: .None }
     ]
     let c = s.chrome()
-    assert !c.first && c.up && c.screen == "limits" && c.title == "Limits" && c.mode == "used"
-    assert c.status == "Reading 1 source" && c.light == "up"
+    assert !c.first
+    assert c.up
+    assert c.screen == "limits"
+    assert c.title == "Limits"
+    assert c.mode == "used"
+    assert c.status == "Reading 1 source"
+    assert c.light == "up"
     assert c.trays.len() == TRAY_CHOICES.len()
     s.screen = .Tokens
     s.range = .All
     s.by = .Project
     s.table = true
     let t = s.chrome()
-    assert t.title == "Tokens" && t.subtitle == "All of the history" && t.days == "0" && t.by == "project" && t.view == "table"
+    assert t.title == "Tokens"
+    assert t.subtitle == "All of the history"
+    assert t.days == "0"
+    assert t.by == "project"
+    assert t.view == "table"
     s.server = .Down { since: 0, why: .None }
-    assert s.chrome().subtitle == "Server stopped" && s.chrome().light == "down"
+    assert s.chrome().subtitle == "Server stopped"
+    assert s.chrome().light == "down"
     // Every line that the app hands out is one that it understands.
     for choice in TRAY_CHOICES { assert s.read("tray ${choice.0}") is .Some(_) }
 }

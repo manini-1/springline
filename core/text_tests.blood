@@ -22,17 +22,24 @@ test "times read like the design" {
 }
 
 test "numbers read like the design" {
-    assert num_text(0) == "0" && num_text(950) == "950" && num_text(61_900) == "62K"
-    assert num_text(4_820_000) == "4.8M" && num_text(214_000_000) == "214M" && num_text(
-        2_580_400_000
-    ) == "2.58B"
-    assert num_text(999_700) == "1.0M" && num_text(1_020_000_000) == "1.02B"
+    assert num_text(0) == "0"
+    assert num_text(950) == "950"
+    assert num_text(61_900) == "62K"
+    assert num_text(4_820_000) == "4.8M"
+    assert num_text(214_000_000) == "214M"
+    assert num_text(2_580_400_000) == "2.58B"
+    assert num_text(999_700) == "1.0M"
+    assert num_text(1_020_000_000) == "1.02B"
 }
 
 test "a nearly full limit is never rounded to full" {
-    assert percent_text(99.6) == "99%" && left_text(99.6) == "<1%"
-    assert percent_text(100.0) == "100%" && left_text(100.0) == "0%"
-    assert percent_text(0.4) == "<1%" && percent_text(0.0) == "0%" && percent_text(37.6) == "38%"
+    assert percent_text(99.6) == "99%"
+    assert left_text(99.6) == "<1%"
+    assert percent_text(100.0) == "100%"
+    assert left_text(100.0) == "0%"
+    assert percent_text(0.4) == "<1%"
+    assert percent_text(0.0) == "0%"
+    assert percent_text(37.6) == "38%"
 }
 
 test "the headline names the limit that runs out first" {
@@ -112,19 +119,18 @@ test "a plan's most pressing limit is used up, then running out, then the furthe
     let low = NowLimit { state: .Low, ..week.clone() }
     assert pressing([short.clone(), low.clone()]) == .Some(1)
     let out = NowLimit { state: .Out, used: 100.0, ..week.clone() }
-    assert pressing(
-        [low.clone(), out.clone()]
-    ) == .Some(1) && pressing([out.clone(), low.clone()]) == .Some(0)
+    assert pressing([low.clone(), out.clone()]) == .Some(1)
+    assert pressing([out.clone(), low.clone()]) == .Some(0)
     // One without a reading since its reset only shows when there is nothing else.
     let unknown = NowLimit { state: .Unknown, ..week.clone() }
-    assert pressing([unknown.clone(), short.clone()]) == .Some(1) && pressing(
-        [unknown.clone(), unknown.clone()]
-    ) == .Some(0)
+    assert pressing([unknown.clone(), short.clone()]) == .Some(1)
+    assert pressing([unknown.clone(), unknown.clone()]) == .Some(0)
     assert pressing([]) == .None
 }
 
 test "any time can be written down" (seed: u64, mut random: std.Tape) {
     let at = random.draw<i64>()
     let z = Zone.scan(T, { when => if when < T { -14_400 } else { 50_400 } })
-    assert when_text(z, at, T) != "" && z.local(at).date.year >= 2019
+    assert when_text(z, at, T) != ""
+    assert z.local(at).date.year >= 2019
 }

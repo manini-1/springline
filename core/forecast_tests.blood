@@ -11,15 +11,20 @@ test "a fast pace runs out before the reset" {
 
 test "a slow pace lasts" {
     let f = forecast(27.0, .Some(NOON + 18_000), .Some(300), NOON + 9_000)
-    assert f.state == .Fine && f.dry_at == .None && f.at_reset == .Some(54.0)
+    assert f.state == .Fine
+    assert f.dry_at == .None
+    assert f.at_reset == .Some(54.0)
 }
 
 test "nothing is predicted in the first tenth" {
     let f = forecast(30.0, .Some(NOON + 18_000), .Some(300), NOON + 1_700)
-    assert f.state == .Fine && f.dry_at == .None && f.at_reset == .None
+    assert f.state == .Fine
+    assert f.dry_at == .None
+    assert f.at_reset == .None
     // Right after it, the same use means that it won't last.
     let g = forecast(30.0, .Some(NOON + 18_000), .Some(300), NOON + 1_801)
-    assert g.state == .Low && g.dry_at.is_some()
+    assert g.state == .Low
+    assert g.dry_at.is_some()
 }
 
 test "a used-up limit is out, and a passed reset is unknown rather than zero" {
@@ -35,7 +40,8 @@ test "a calendar month opens on the same day of the month before" {
 test "a trace of use says nothing about when a limit runs out" {
     // Antigravity's remaining fraction can be 0.9999999999999999.
     let f = forecast(0.00000000000001, .Some(T + 9_000), .Some(300), T)
-    assert f.state == .Fine && f.dry_at is .None
+    assert f.state == .Fine
+    assert f.dry_at is .None
 }
 
 test "the forecast never leaves the window" (seed: u64, mut random: std.Tape) {
@@ -43,7 +49,8 @@ test "the forecast never leaves the window" (seed: u64, mut random: std.Tape) {
     let into = random.pick(18_000).to_i64()
     let f = forecast(used, .Some(NOON + 18_000), .Some(300), NOON + into)
     let dry = f.dry_at ?? NOON
-    assert dry >= NOON && dry < NOON + 18_000
+    assert dry >= NOON
+    assert dry < NOON + 18_000
     // Below 95% used, only a limit that runs out early is low.
     assert f.state != .Low || used >= 95.0 || f.dry_at.is_some()
 }

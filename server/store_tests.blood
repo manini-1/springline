@@ -28,8 +28,10 @@ test "a repeated reading refreshes its age without growing the history" {
         assert sql"SELECT count(*) FROM limit_reading".scalar<i64>()? == 2
         Store.set_enabled(.Codex, true)?
         let n = Store.now(T + 100)?
-        assert n.plans.len() == 1 && n.plans[0].read_at == .Some(T + 90)
-        assert n.plans[0].limits[0].points.len() == 2 && n.plans[0].limits[0].used == 41.0
+        assert n.plans.len() == 1
+        assert n.plans[0].read_at == .Some(T + 90)
+        assert n.plans[0].limits[0].points.len() == 2
+        assert n.plans[0].limits[0].used == 41.0
     }
 }
 
@@ -42,8 +44,10 @@ test "one reply seen twice is counted once and gains its project" {
         Store.put_reply(reply("claude:req_1", T))?
         Store.put_reply(reply("claude:req_1", T, "storefront"))?
         let u = Store.usage(T - 86_400, T + 1, .Project, .Day, headroom.Zone.fixed(0))?
-        assert u.groups.len() == 1 && u.groups[0].key == "storefront"
-        assert u.groups[0].sum.new_total() == 35 && u.groups[0].sum.cache_read == 100
+        assert u.groups.len() == 1
+        assert u.groups[0].key == "storefront"
+        assert u.groups[0].sum.new_total() == 35
+        assert u.groups[0].sum.cache_read == 100
     }
 }
 
@@ -143,7 +147,8 @@ test "new tokens don't hide why the limits are missing" {
         Store.set_token_error(.Antigravity, "One is strange")?
         Store.touch_tokens(.Antigravity, T, T)?
         let s = Store.sources()?[3]
-        assert s.error == "agy isn't signed in" && s.token_error == "One is strange"
+        assert s.error == "agy isn't signed in"
+        assert s.token_error == "One is strange"
     }
 }
 
@@ -208,7 +213,8 @@ test "a long history adds up in weeks and in months" {
             let u = Store.usage(T - 400 * 86_400, T + 1, .Agent, bucket, headroom.Zone.fixed(7_200))?
             let n: i64 = 0
             for c in u.cells[0] { n += c.output }
-            assert n == 200 && u.groups[0].sum.output == 200
+            assert n == 200
+            assert u.groups[0].sum.output == 200
             assert u.buckets.len() == (if bucket == .Week { 58 } else { 14 })
         }
     }
@@ -232,11 +238,13 @@ test "figures stored before they were checked neither stop the server nor count"
         })?
         Store.set_aside()?
         let u = Store.usage(T - 86_400, T + 1, .Agent, .Day, headroom.Zone.fixed(0))?
-        assert u.groups[0].sum.output == 5 && u.groups[0].sum.cache_read == 100
+        assert u.groups[0].sum.output == 5
+        assert u.groups[0].sum.cache_read == 100
         assert Store.sources()?[0].odd == 2
         let n = Store.now(T + 60)?
         let limit = n.plans[0].limits[0]
-        assert limit.used == 90.0 && limit.resets_at is .None
+        assert limit.used == 90.0
+        assert limit.resets_at is .None
         assert due_alerts(n, headroom.Settings {}, headroom.Zone.fixed(0))?.is_empty()
         let _ = n.say(headroom.Zone.fixed(0))
         // A second start finds nothing more to do.
@@ -282,13 +290,15 @@ test "a batch that can't be saved waits, and nothing newer overtakes it" {
         // No table to write to stands in for a locked file or a full disk.
         let _ = sql"ALTER TABLE usage_event RENAME TO gone".exec()?
         assert !save_found(queue, wanted, mut held, soon)
-        assert held.batch.is_some() && Store.cursors()?.is_empty()
+        assert held.batch.is_some()
+        assert Store.cursors()?.is_empty()
         let _ = sql"ALTER TABLE gone RENAME TO usage_event".exec()?
         // Not at once: a try can wait for a lock while a window waits for its answer.
         assert !save_found(queue, wanted, mut held, soon)
         held.again_at = .None
         assert save_found(queue, wanted, mut held, soon)
-        assert held.batch.is_none() && Store.cursors()?[0].offset == 20
+        assert held.batch.is_none()
+        assert Store.cursors()?[0].offset == 20
         assert sql"SELECT count(*) FROM usage_event".scalar<i64>()? == 2
     }
 }
@@ -299,13 +309,15 @@ test "damaged settings are kept aside and told, and the first start doesn't come
             migrations: Store.migrations()
         })
     } {
-        assert !Store.settings()?.setup && Store.now(T)?.notice == ""
+        assert !Store.settings()?.setup
+        assert Store.now(T)?.notice == ""
         let _ = sql"INSERT INTO setting (key, value) VALUES ('settings', '{\"level\":7')".exec()?
         assert Store.settings()? == headroom.Settings { setup: true }
         assert Store.now(T)?.notice.contains("couldn't be read")
         assert sql"SELECT value FROM setting WHERE key = 'damaged settings 1'".scalar<str>()? == "{\"level\":7"
         Store.put_settings(headroom.Settings { level: 70, setup: true })?
-        assert Store.settings()?.level == 70 && Store.now(T)?.notice == ""
+        assert Store.settings()?.level == 70
+        assert Store.now(T)?.notice == ""
     }
 }
 
@@ -320,7 +332,8 @@ test "telemetry is saved whole or not at all" {
         // The second reply can't be stored.
         let _ = sql"CREATE TRIGGER no_b BEFORE INSERT ON usage_event WHEN NEW.id = 'b' BEGIN SELECT RAISE(ABORT, 'full'); END".exec()?
         let saved: Option<()> = try take_logs(logs)
-        assert saved is .None && sql"SELECT count(*) FROM usage_event".scalar<i64>()? == 0
+        assert saved is .None
+        assert sql"SELECT count(*) FROM usage_event".scalar<i64>()? == 0
         let _ = sql"DROP TRIGGER no_b".exec()?
         take_logs(logs)?
         assert sql"SELECT count(*) FROM usage_event".scalar<i64>()? == 2
@@ -337,18 +350,24 @@ test "a data file from the first version keeps its replies and settings, and lea
             """.exec()?
         let _ = sql"""
             INSERT INTO file_cursor (path, offset) VALUES
-              ('/Users/me/.codex/sessions/x.jsonl', 900), ('opencode', $T), ('/Users/me/.claude/projects/y.jsonl', 700)
+              ('/Users/me/.codex/sessions/x.jsonl', 900), ('opencode', $T),
+              ('/Users/me/.claude/projects/y.jsonl', 700)
             """.exec()?
         Store.put_settings(headroom.Settings { level: 65, setup: true })?
 
         assert sql.migrate(Store.migrations())? == 3
         Store.set_aside()?
         let u = Store.usage(T - 86_400, T + 1, .Agent, .Day, headroom.Zone.fixed(0))?
-        assert u.groups.len() == 1 && u.groups[0].sum.new_total() == 38 && u.groups[0].sum.cache_read == 101
-        assert Store.first_reply()? == .Some(T - 500) && Store.settings()?.level == 65
+        assert u.groups.len() == 1
+        assert u.groups[0].sum.new_total() == 38
+        assert u.groups[0].sum.cache_read == 101
+        assert Store.first_reply()? == .Some(T - 500)
+        assert Store.settings()?.level == 65
         // Codex and OpenCode are read again from the start. Claude goes on where it was.
         let cursors = Store.cursors()?
-        assert cursors.len() == 1 && cursors[0].offset == 700 && cursors[0].strange == 0
+        assert cursors.len() == 1
+        assert cursors[0].offset == 700
+        assert cursors[0].strange == 0
         assert sql.migrate(Store.migrations())? == 0
     }
 }
@@ -374,13 +393,15 @@ test "passing the level and opening again each interrupt once, and only when wan
         assert due_alerts(judged(79.9, end, T, .Fine), all, z)?.is_empty()
         assert due_alerts(judged(80.0, end, T, .Fine), quiet, z)?.is_empty()
         let near = due_alerts(judged(80.0, end, T, .Fine), all, z)?
-        assert near.len() == 1 && near[0].title == "Claude weekly limit is 80% used"
+        assert near.len() == 1
+        assert near[0].title == "Claude weekly limit is 80% used"
         assert due_alerts(judged(90.0, end, T + 60, .Fine), all, z)?.is_empty()
 
         // Used up, it says nothing until the reset has passed.
         assert due_alerts(judged(100.0, end, T + 90, .Out), all, z)?.is_empty()
         let back = due_alerts(judged(100.0, end, end + 60, .Unknown), all, z)?
-        assert back.len() == 1 && back[0].title == "Claude weekly limit is open again"
+        assert back.len() == 1
+        assert back[0].title == "Claude weekly limit is open again"
         assert due_alerts(judged(100.0, end, end + 120, .Unknown), all, z)?.is_empty()
         // A Mac that slept through it isn't told a day later.
         assert due_alerts(judged(100.0, end + 1_000, end + 90_000, .Unknown), all, z)?.is_empty()
