@@ -1,10 +1,10 @@
-namespace hr
+namespace headroom
 
 priv fn claude_window(limits: std.json.Cursor, key: str, kind: str, minutes: i64, now: i64) -> Option<Reading> fails { std.json.Bad } {
     let w = limits.opt_field(key)? ?? return .None
     let used = w.opt_f64("used_percentage")? ?? return .None
     .Some(Reading {
-        source: hr.CLAUDE.clone(), kind: kind.clone(), minutes: .Some(minutes)
+        source: CLAUDE.clone(), kind: kind.clone(), minutes: .Some(minutes)
         used, resets_at: w.opt_i64("resets_at")?
         at: now, origin: "pushed"
     })
@@ -15,7 +15,7 @@ pub fn parse_claude_status(body: [u8], now: i64) -> Status fails { std.json.Bad 
     let c = std.json.Cursor.new(body)
     let out = Status { session: c.str_or("session_id", "")? }
     if c.opt_field("workspace")? is .Some(ws) {
-        out.project = hr.folder_name(ws.str_or("project_dir", "")?)
+        out.project = folder_name(ws.str_or("project_dir", "")?)
     }
     if c.opt_field("rate_limits")? is .Some(limits) {
         if claude_window(limits, "five_hour", "five_hour", 300, now)? is .Some(r) { out.add(r) }
@@ -37,17 +37,17 @@ pub fn parse_claude_line(line: [u8]) -> Option<Usage> fails { std.json.Bad, Stra
     let id = c.str_or("requestId", "")?
     if id == "" { fail Strange {} }
     let use = msg.opt_field("usage")? ?? fail Strange {}
-    let at = hr.parse_time(c.str_or("timestamp", "")?) ?? fail Strange {}
+    let at = parse_time(c.str_or("timestamp", "")?) ?? fail Strange {}
     .Some(Usage {
-        id: "claude:$id", source: hr.CLAUDE.clone(), at: hr.moment(at)?
+        id: "claude:$id", source: CLAUDE.clone(), at: moment(at)?
         session: c.str_or("sessionId", "")?, model
-        project: hr.folder_name(c.str_or("cwd", "")?)
-        fresh: hr.tokens(use, "input_tokens")?
-        cache_read: hr.tokens(use, "cache_read_input_tokens")?
-        cache_write: hr.tokens(use, "cache_creation_input_tokens")?
-        output: hr.tokens(use, "output_tokens")?
+        project: folder_name(c.str_or("cwd", "")?)
+        fresh: tokens(use, "input_tokens")?
+        cache_read: tokens(use, "cache_read_input_tokens")?
+        cache_write: tokens(use, "cache_creation_input_tokens")?
+        output: tokens(use, "output_tokens")?
         reasoning: match use.opt_field("output_tokens_details")? {
-            .Some(d) => hr.count(d.i64_or("thinking_tokens", 0)?)?
+            .Some(d) => count(d.i64_or("thinking_tokens", 0)?)?
             .None => 0
         }
     })
@@ -62,7 +62,7 @@ pub fn parse_claude_usage(answer: std.json.Cursor, now: i64) -> Status fails { s
     // Claude Code may answer from what it read some minutes ago, and says when that was.
     let at = now
     if limits.opt_field("seven_day_breakdown")? is .Some(b) {
-        if b.kind()? is .Object { at = std.num.clamp(hr.parse_time(b.str_or("as_of", "")?) ?? now, now - 3_600, now) }
+        if b.kind()? is .Object { at = std.num.clamp(parse_time(b.str_or("as_of", "")?) ?? now, now - 3_600, now) }
     }
     if claude_share(limits, "five_hour", "five_hour", 300, at)? is .Some(r) { out.add(r) }
     if claude_share(limits, "seven_day", "weekly", 10080, at)? is .Some(r) { out.add(r) }
@@ -88,7 +88,7 @@ priv fn claude_share(limits: std.json.Cursor, key: str, kind: str, minutes: i64,
 priv fn claude_reading(w: std.json.Cursor, kind: str, minutes: i64, at: i64) -> Option<Reading> fails { std.json.Bad } {
     let used = w.opt_f64("utilization_precise")? ?? (w.opt_f64("utilization")? ?? return .None)
     .Some(Reading {
-        source: hr.CLAUDE.clone(), kind: kind.clone(), minutes: .Some(minutes)
-        used, resets_at: hr.parse_time(w.opt_str("resets_at")? ?? ""), at, origin: "asked"
+        source: CLAUDE.clone(), kind: kind.clone(), minutes: .Some(minutes)
+        used, resets_at: parse_time(w.opt_str("resets_at")? ?? ""), at, origin: "asked"
     })
 }

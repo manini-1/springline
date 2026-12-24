@@ -1,6 +1,6 @@
 /// Pure rules shared by the server and every client: parsers, normaliser, forecast, wire types.
 /// No capabilities: nothing here can read a file, open a socket or see the clock.
 Package {
-    name: "headroom.core"
+    name: "headroom"
     caps: []
 }

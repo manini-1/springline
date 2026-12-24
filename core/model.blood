@@ -1,4 +1,4 @@
-namespace hr
+namespace headroom
 
 /// One reading of one limit. `used` is always percent used, whatever the provider reports.
 @derive(Eq, Show)
@@ -48,9 +48,9 @@ pub struct Status {
 /// Adds a limit, unless its figures make no sense. Then `odd` counts that, and what still makes
 /// sense is kept: a limit with a wrong reset time still says how much is used.
 pub fn Status.add(mut s: Status, move r: Reading) {
-    r.used = hr.percent(r.used) catch { Strange {} => { s.odd += 1; return } }
-    if r.resets_at is .Some(at) { if !hr.is_moment(at) { r.resets_at = .None; s.odd += 1 } }
-    if r.minutes is .Some(m) { if m < 1 || m > hr.LONGEST_WINDOW { s.odd += 1; return } }
+    r.used = percent(r.used) catch { Strange {} => { s.odd += 1; return } }
+    if r.resets_at is .Some(at) { if !is_moment(at) { r.resets_at = .None; s.odd += 1 } }
+    if r.minutes is .Some(m) { if m < 1 || m > LONGEST_WINDOW { s.odd += 1; return } }
     s.readings.push(move r)
 }
 

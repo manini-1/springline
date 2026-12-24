@@ -1,11 +1,11 @@
-namespace hr
+namespace headroom
 
 // Wednesday 23 December 2026, 2:20 PM at UTC+3: the moment the design is drawn at.
 const T: i64 = 1_798_024_800
-priv fn zone() -> Zone { hr.Zone.fixed(10_800) }
+priv fn zone() -> Zone { Zone.fixed(10_800) }
 
 priv fn limit(kind: str, used: f64, end: i64, minutes: i64) -> NowLimit {
-    let f = hr.forecast(used, .Some(end), .Some(minutes), T)
+    let f = forecast(used, .Some(end), .Some(minutes), T)
     NowLimit {
         id: kind.clone(), kind: kind.clone(), used, state: f.state, read_at: T, resets_at: .Some(end)
         starts_at: .Some(end - minutes * 60), dry_at: f.dry_at, at_reset: f.at_reset, elapsed: f.elapsed
@@ -14,23 +14,23 @@ priv fn limit(kind: str, used: f64, end: i64, minutes: i64) -> NowLimit {
 
 test "times read like the design" {
     let z = zone()
-    assert hr.when_text(z, T, T) == "2:20 PM"
-    assert hr.when_text(z, T + 9_600, T) == "5:00 PM"
-    assert hr.when_text(z, T + 86_400, T) == "tomorrow 2:20 PM"
-    assert hr.when_text(z, T + 3 * 86_400, T) == "Sat 2:20 PM"
-    assert hr.when_text(z, T + 14 * 86_400, T) == "Jan 6"
+    assert when_text(z, T, T) == "2:20 PM"
+    assert when_text(z, T + 9_600, T) == "5:00 PM"
+    assert when_text(z, T + 86_400, T) == "tomorrow 2:20 PM"
+    assert when_text(z, T + 3 * 86_400, T) == "Sat 2:20 PM"
+    assert when_text(z, T + 14 * 86_400, T) == "Jan 6"
 }
 
 test "numbers read like the design" {
-    assert hr.num_text(0) == "0" && hr.num_text(950) == "950" && hr.num_text(61_900) == "62K"
-    assert hr.num_text(4_820_000) == "4.8M" && hr.num_text(214_000_000) == "214M" && hr.num_text(2_580_400_000) == "2.58B"
-    assert hr.num_text(999_700) == "1.0M" && hr.num_text(1_020_000_000) == "1.02B"
+    assert num_text(0) == "0" && num_text(950) == "950" && num_text(61_900) == "62K"
+    assert num_text(4_820_000) == "4.8M" && num_text(214_000_000) == "214M" && num_text(2_580_400_000) == "2.58B"
+    assert num_text(999_700) == "1.0M" && num_text(1_020_000_000) == "1.02B"
 }
 
 test "a nearly full limit is never rounded to full" {
-    assert hr.percent_text(99.6) == "99%" && hr.left_text(99.6) == "<1%"
-    assert hr.percent_text(100.0) == "100%" && hr.left_text(100.0) == "0%"
-    assert hr.percent_text(0.4) == "<1%" && hr.percent_text(0.0) == "0%" && hr.percent_text(37.6) == "38%"
+    assert percent_text(99.6) == "99%" && left_text(99.6) == "<1%"
+    assert percent_text(100.0) == "100%" && left_text(100.0) == "0%"
+    assert percent_text(0.4) == "<1%" && percent_text(0.0) == "0%" && percent_text(37.6) == "38%"
 }
 
 test "the headline names the limit that runs out first" {
@@ -74,7 +74,7 @@ test "a meter's tooltip compares use with the time that has passed" {
 test "a day starts at local midnight across a clock change" {
     // New York's clocks went back on 1 November 2026 at 06:00 UTC.
     let change: i64 = 1_793_512_800
-    let z = hr.Zone.scan(1_794_000_000, { at => if at < change { -14_400 } else { -18_000 } })
+    let z = Zone.scan(1_794_000_000, { at => if at < change { -14_400 } else { -18_000 } })
     assert z.offset(change - 1) == -14_400 && z.offset(change) == -18_000
     let day = z.day(change)
     assert z.day_start(day + 1) - z.day_start(day) == 25 * 3_600
@@ -93,12 +93,12 @@ test "small groups are added up, never dropped" {
 }
 
 test "a time in a sentence takes the word its day needs" {
-    let z = hr.Zone.fixed(10_800)
-    assert hr.on_text(z, T + 3_600, T) == "at 3:20 PM"
-    assert hr.on_text(z, T + 86_400, T) == "tomorrow 2:20 PM"
-    assert hr.on_text(z, T + 2 * 86_400, T).starts_with("on ")
-    assert hr.around_text(z, T + 3_600, T) == "around 3:20 PM"
-    assert hr.around_text(z, T + 86_400, T) == "tomorrow around 2:20 PM"
-    assert hr.around_text(z, T + 2 * 86_400, T).ends_with(" around 2:20 PM")
-    assert hr.around_text(z, T + 20 * 86_400, T).starts_with("around Jan")
+    let z = Zone.fixed(10_800)
+    assert on_text(z, T + 3_600, T) == "at 3:20 PM"
+    assert on_text(z, T + 86_400, T) == "tomorrow 2:20 PM"
+    assert on_text(z, T + 2 * 86_400, T).starts_with("on ")
+    assert around_text(z, T + 3_600, T) == "around 3:20 PM"
+    assert around_text(z, T + 86_400, T) == "tomorrow around 2:20 PM"
+    assert around_text(z, T + 2 * 86_400, T).ends_with(" around 2:20 PM")
+    assert around_text(z, T + 20 * 86_400, T).starts_with("around Jan")
 }

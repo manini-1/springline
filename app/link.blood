@@ -55,22 +55,22 @@ priv fn bring_up(s: client.Site, news: std.sync.Channel<state.News>) -> str need
 priv fn done(s: client.Site, news: std.sync.Channel<state.News>, gate: std.sync.Mutex<bool>, a: state.Ask) needs { http.Client, native.Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } fails { client.Failed, std.json.Bad } {
     let t = link.token(s)
     match a {
-        .Now => tell(news, .Now { now: std.json.decode<hr.Now>(client.call(s, t, .Get, "/v1/now", .None, 5_000)?)? })
+        .Now => tell(news, .Now { now: std.json.decode<headroom.Now>(client.call(s, t, .Get, "/v1/now", .None, 5_000)?)? })
         .Usage { days, by } => {
             let now = std.time.wall_ns() / 1_000_000_000
             let z = clock.zone(now)
             // 0 is everything there is, and the server picks how wide the columns are.
             let from = if days == 0 { 0 } else { z.day_start(z.day(now) - (days - 1)) }
             let text = client.call(s, t, .Get, "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=${match days { 0 => "auto", 1 => "hour", _ => "day" }}", .None, 10_000)?
-            tell(news, .Usage { days, by: by.clone(), usage: std.json.decode<hr.UsageReply>(text)? })
+            tell(news, .Usage { days, by: by.clone(), usage: std.json.decode<headroom.UsageReply>(text)? })
         }
-        .Sources => tell(news, .Sources { sources: std.json.decode<Vec<hr.SourceInfo>>(client.call(s, t, .Get, "/v1/sources", .None, 5_000)?)? })
-        .Settings => tell(news, .Settings { settings: std.json.decode<hr.Settings>(client.call(s, t, .Get, "/v1/settings", .None, 5_000)?)? })
-        .Connect { id } => tell(news, .Lines { lines: std.json.decode<hr.Lines>(client.call(s, t, .Get, "/v1/connect/$id", .None, 5_000)?)? })
+        .Sources => tell(news, .Sources { sources: std.json.decode<Vec<headroom.SourceInfo>>(client.call(s, t, .Get, "/v1/sources", .None, 5_000)?)? })
+        .Settings => tell(news, .Settings { settings: std.json.decode<headroom.Settings>(client.call(s, t, .Get, "/v1/settings", .None, 5_000)?)? })
+        .Connect { id } => tell(news, .Lines { lines: std.json.decode<headroom.Lines>(client.call(s, t, .Get, "/v1/connect/$id", .None, 5_000)?)? })
         .Save { settings } => { let _ = client.call(s, t, .Put, "/v1/settings", .Some(std.json.encode(settings)), 5_000)?; tell(news, .Settings { settings: settings.clone() }) }
-        .Switch { id, on } => { let _ = client.call(s, t, .Patch, "/v1/sources/$id", .Some(std.json.encode(hr.SourcePatch { enabled: .Some(on) })), 5_000)?; tell(news, .Changed) }
+        .Switch { id, on } => { let _ = client.call(s, t, .Patch, "/v1/sources/$id", .Some(std.json.encode(headroom.SourcePatch { enabled: .Some(on) })), 5_000)?; tell(news, .Changed) }
         .Key { key } => {
-            let _ = client.call(s, t, .Patch, "/v1/sources/go", .Some(std.json.encode(hr.SourcePatch { key: .Some(key.clone()) })), 15_000)?
+            let _ = client.call(s, t, .Patch, "/v1/sources/go", .Some(std.json.encode(headroom.SourcePatch { key: .Some(key.clone()) })), 15_000)?
             tell(news, .Said { text: if key == "" { "Key removed" } else { "Key saved in Keychain" } })
             tell(news, .Changed)
         }
@@ -166,5 +166,5 @@ priv fn hear(event: str, news: std.sync.Channel<state.News>) needs { native.Bell
         if l.starts_with("data:") { data = l[5..].trim() }
     }
     if kind == "changed" { tell(news, .Changed) }
-    if kind == "alert" { if (try std.json.decode<hr.Alert>(data)) is .Ok(a) { tell(news, .Alert { alert: a }) } }
+    if kind == "alert" { if (try std.json.decode<headroom.Alert>(data)) is .Ok(a) { tell(news, .Alert { alert: a }) } }
 }

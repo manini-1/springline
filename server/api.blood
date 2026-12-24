@@ -32,7 +32,7 @@ priv fn offset_at(at: i64) -> i64 needs { std.sys.Clock } {
     days * 86_400 + secs - at
 }
 
-pub fn zone(now: i64) -> hr.Zone needs { std.sys.Clock } { hr.Zone.scan(now, { at => offset_at(at) }) }
+pub fn zone(now: i64) -> headroom.Zone needs { std.sys.Clock } { headroom.Zone.scan(now, { at => offset_at(at) }) }
 
 priv fn oops() -> http.Response { http.Response.error_json(500, "store", "The data file couldn't be read") }
 
@@ -115,7 +115,7 @@ priv fn answer(route: u32, req: http.Request, tokens: Tokens, places: collect.Pl
             let by = query(req, "by") ?? "agent"
             if by != "agent" && by != "model" && by != "project" { fail Refused { why: "by is agent, model or project" } }
             let bucket = query(req, "bucket") ?? (if to - from <= 90_000 { "hour" } else { "auto" })
-            if bucket == "auto" { bucket = hr.bucket_for(z.day(to - 1) - z.day(from) + 1) }
+            if bucket == "auto" { bucket = headroom.bucket_for(z.day(to - 1) - z.day(from) + 1) }
             if bucket != "hour" && bucket != "day" && bucket != "week" && bucket != "month" { fail Refused { why: "bucket is hour, day, week, month or auto" } }
             if bucket == "day" && to - from > 400 * 86_400 { fail Refused { why: "Days go back 400 days at most" } }
             if bucket == "hour" && to - from > 40 * 86_400 { fail Refused { why: "Hours go back 40 days at most" } }
@@ -125,7 +125,7 @@ priv fn answer(route: u32, req: http.Request, tokens: Tokens, places: collect.Pl
         R_SOURCE => patch_source(req, places, wanted)?
         R_SETTINGS => http.Response.json(200, store.settings()?)
         R_PUT_SETTINGS => {
-            let s = std.json.decode_bytes<hr.Settings>(req.body_bytes()) catch { _ => return bad_json() }
+            let s = std.json.decode_bytes<headroom.Settings>(req.body_bytes()) catch { _ => return bad_json() }
             if s.problem() != "" { fail Refused { why: s.problem() } }
             store.put_settings(s)?
             api.changed()
@@ -146,7 +146,7 @@ priv fn answer(route: u32, req: http.Request, tokens: Tokens, places: collect.Pl
             .None => http.Response.status_json(404)
         }
         R_LOGS => {
-            let logs = hr.parse_logs(req.body_bytes()) catch { _ => return bad_json() }
+            let logs = headroom.parse_logs(req.body_bytes()) catch { _ => return bad_json() }
             api.take_logs(logs)?
             if !logs.usages.is_empty() { api.changed() }
             // The way OpenTelemetry says that some of it wasn't taken, and needn't be sent again.
@@ -157,7 +157,7 @@ priv fn answer(route: u32, req: http.Request, tokens: Tokens, places: collect.Pl
             let agy = (query(req, "from") ?? "claude") == "antigravity"
             let source = if agy { "agy" } else { "claude" }
             let s = try {
-                if agy { hr.parse_antigravity_status(req.body_bytes(), now)? } else { hr.parse_claude_status(req.body_bytes(), now)? }
+                if agy { headroom.parse_antigravity_status(req.body_bytes(), now)? } else { headroom.parse_claude_status(req.body_bytes(), now)? }
             } catch { _ => return bad_json() }
             if !store.enabled(source)? { return http.Response.no_content() }
             take_status(source, s, now)?
@@ -168,25 +168,25 @@ priv fn answer(route: u32, req: http.Request, tokens: Tokens, places: collect.Pl
 }
 
 /// The lines an agent needs, with a status line of the user's own kept working inside.
-pub fn connect(id: str, places: collect.Places, t: Tokens) -> Option<hr.Lines> needs { std.sys.Fs, std.sys.Process } {
-    let file = hr.settings_file(id)
+pub fn connect(id: str, places: collect.Places, t: Tokens) -> Option<headroom.Lines> needs { std.sys.Fs, std.sys.Process } {
+    let file = headroom.settings_file(id)
     if file == "" { return .None }
-    let own = hr.own_status_line(std.sys.Fs.read_text("${places.home}${file[1..]}") ?? "")
+    let own = headroom.own_status_line(std.sys.Fs.read_text("${places.home}${file[1..]}") ?? "")
     let program = std.sys.Process.self_path() ?? "headroom"
-    let text = hr.connect_text(id, hr.status_command(program, id, own), t.ingest, t.port.to_i64()) ?? return .None
-    .Some(hr.Lines { id: id.clone(), file, text })
+    let text = headroom.connect_text(id, headroom.status_command(program, id, own), t.ingest, t.port.to_i64()) ?? return .None
+    .Some(headroom.Lines { id: id.clone(), file, text })
 }
 
 priv fn bad_json() -> http.Response { http.Response.error_json(400, "json", "The body isn't the expected JSON") }
 
-priv fn take_status(source: str, s: hr.Status, now: i64) needs { sql.Db, http.SseHub } fails { sql.Error } {
+priv fn take_status(source: str, s: headroom.Status, now: i64) needs { sql.Db, http.SseHub } fails { sql.Error } {
     let news = take_limits(source, s)?
     store.put_session(s.session, s.project)?
     if news { api.changed() }
 }
 
 /// Saves what an agent said about its limits. Says whether anything is new.
-priv fn take_limits(source: str, s: hr.Status) -> bool needs { sql.Db } fails { sql.Error } {
+priv fn take_limits(source: str, s: headroom.Status) -> bool needs { sql.Db } fails { sql.Error } {
     let news = false
     for r in s.readings { if store.put_reading(r)? { news = true } }
     store.set_plan(source, s.plan)?
@@ -196,7 +196,7 @@ priv fn take_limits(source: str, s: hr.Status) -> bool needs { sql.Db } fails { 
 }
 
 /// Saves all of a telemetry request or nothing of it, because the sender repeats a whole request.
-pub fn take_logs(logs: hr.Logs) needs { sql.Db } fails { sql.Error } {
+pub fn take_logs(logs: headroom.Logs) needs { sql.Db } fails { sql.Error } {
     sql.tx_write({ mut tx: sql.Tx =>
         provide { sql.InTx(tx.id()) } {
             for u in logs.usages {
@@ -222,7 +222,7 @@ priv fn patch_source(req: http.Request, places: collect.Places, wanted: std.sync
     needs { sql.Db, http.SseHub, std.sys.Fs, std.sys.Process } fails { sql.Error, Refused } {
     let id = req.param(0) ?? ""
     if id != "claude" && id != "codex" && id != "go" && id != "agy" { return http.Response.status_json(404) }
-    let p = std.json.decode_bytes<hr.SourcePatch>(req.body_bytes()) catch { _ => return bad_json() }
+    let p = std.json.decode_bytes<headroom.SourcePatch>(req.body_bytes()) catch { _ => return bad_json() }
     if p.enabled.is_none() && p.key.is_none() { fail Refused { why: "Send enabled, key or both" } }
     if p.key.is_some() && id != "go" { fail Refused { why: "Only OpenCode Go takes a key" } }
     // The key first, because Keychain can refuse it. Then nothing has changed.
@@ -253,12 +253,12 @@ pub fn want(wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>) needs { sql
 
 priv const UNSAVED: str = "What was read can't be saved right now, and waits. Is the disk full?"
 
-pub fn sources(places: collect.Places, wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>) -> Vec<hr.SourceInfo> needs { sql.Db, std.sys.Fs, std.sys.Process } fails { sql.Error } {
-    let out: Vec<hr.SourceInfo> = []
+pub fn sources(places: collect.Places, wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>) -> Vec<headroom.SourceInfo> needs { sql.Db, std.sys.Fs, std.sys.Process } fails { sql.Error } {
+    let out: Vec<headroom.SourceInfo> = []
     let unsaved = std.sync.Shared.with_mutex(wanted, { mut w => w.unsaved })
     for s in store.sources()? {
         let last: Option<i64> = if s.last_limits is .None { s.last_tokens } else { .Some(std.num.max(s.last_limits ?? 0, s.last_tokens ?? 0)) }
-        out.push(hr.SourceInfo {
+        out.push(headroom.SourceInfo {
             id: s.id.clone(), name: s.name.clone(), enabled: s.enabled, found: collect.found(places, s.id)
             last_seen: last, last_limits: s.last_limits, last_tokens: s.last_tokens
             // The limits come from the agent or its provider. Tokens are counted here, from the agent's files.

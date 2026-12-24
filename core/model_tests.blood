@@ -1,18 +1,18 @@
-namespace hr
+namespace headroom
 
 test "windows are named by their length" {
-    assert hr.kind_of_minutes(300) == "five_hour"
-    assert hr.kind_of_minutes(10080) == "weekly"
-    assert hr.kind_of_minutes(43200) == "monthly"
-    assert hr.kind_of_minutes(90) == "m90"
+    assert kind_of_minutes(300) == "five_hour"
+    assert kind_of_minutes(10080) == "weekly"
+    assert kind_of_minutes(43200) == "monthly"
+    assert kind_of_minutes(90) == "m90"
 }
 
 test "only the folder name of a path is kept" {
-    assert hr.folder_name("/Users/ada/work/storefront/") == "storefront"
-    assert hr.folder_name("") == ""
+    assert folder_name("/Users/ada/work/storefront/") == "storefront"
+    assert folder_name("") == ""
 }
 
 test "times parse to whole seconds" {
-    assert hr.parse_time("2026-12-24T05:10:00.269Z") == .Some(1798089000)
-    assert hr.parse_time("soon") == .None
+    assert parse_time("2026-12-24T05:10:00.269Z") == .Some(1798089000)
+    assert parse_time("soon") == .None
 }

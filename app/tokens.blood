@@ -14,13 +14,13 @@ pub fn name(by: str, key: str) -> str {
 }
 
 /// Groups that have anything to show, largest first.
-priv fn order(u: hr.UsageReply, cache: bool) -> Vec<u64> {
+priv fn order(u: headroom.UsageReply, cache: bool) -> Vec<u64> {
     let ix: Vec<u64> = [i for i in 0..u.groups.len() if u.groups[i].sum.total(cache) > 0]
     ix.sort_by { a, b => u.groups[b].sum.total(cache).cmp(u.groups[a].sum.total(cache)) }
     ix
 }
 
-priv fn bucket_total(u: hr.UsageReply, b: u64, cache: bool) -> i64 {
+priv fn bucket_total(u: headroom.UsageReply, b: u64, cache: bool) -> i64 {
     let n: i64 = 0
     for row in u.cells { n += row[b].total(cache) }
     n
@@ -36,7 +36,7 @@ priv fn ceiling(most: i64) -> i64 {
 
 priv fn level(t: i64, top: i64) -> f32 { LOW - (t.to_f64() / top.to_f64()).to_f32() * (LOW - TOP) }
 
-priv fn bars(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.UsageReply, w: f32) {
+priv fn bars(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: headroom.UsageReply, w: f32) {
     let n = u.buckets.len()
     if n == 0 { return }
     let most: i64 = 1
@@ -49,7 +49,7 @@ priv fn bars(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.Usag
         let small = ui.Font.aligned(11.0, look.SANS, .Right)
         for t in [0i64, top / 2, top] {
             let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(LEFT, level(t, top) - 0.5, far - LEFT, 1.0), fill: l.line })
-            let _ = v.paint_text(hr.num_text(t), ui.PaintText { at: ui.Rect.new(0.0, level(t, top) - 9.0, LEFT - 8.0, 18.0), color: l.mute, font: small })
+            let _ = v.paint_text(headroom.num_text(t), ui.PaintText { at: ui.Rect.new(0.0, level(t, top) - 9.0, LEFT - 8.0, 18.0), color: l.mute, font: small })
         }
         let every = std.num.max((n.to_f32() / (w / 64.0)).to_u64() + (if n.to_f32() > w / 64.0 { 1 } else { 0 }), 1)
         for b in 0..n {
@@ -74,7 +74,7 @@ priv fn bars(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.Usag
                 if round > 0.0 && h > round { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x, upper + round, wide, h - round), fill: ink }) }
             }
             if (n - 1 - b) % every == 0 {
-                let _ = v.paint_text(hr.bucket_text(s.zone, u.buckets[b], u.bucket, n), ui.PaintText { at: ui.Rect.new(mid - 40.0, 211.0, 80.0, 18.0), color: l.mute, font: ui.Font.aligned(11.0, look.SANS, .Center) })
+                let _ = v.paint_text(headroom.bucket_text(s.zone, u.buckets[b], u.bucket, n), ui.PaintText { at: ui.Rect.new(mid - 40.0, 211.0, 80.0, 18.0), color: l.mute, font: ui.Font.aligned(11.0, look.SANS, .Center) })
             }
         }
         if s.hover >= 0 && s.hover < n.to_i64() { tip(mut v, s, l, u, s.hover.to_u64(), LEFT + step * (s.hover.to_f32() + 0.5), w) }
@@ -96,24 +96,24 @@ priv fn bars(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.Usag
 }
 
 /// One column of the chart in words.
-pub fn column(s: state.State, u: hr.UsageReply, b: u64) -> str {
+pub fn column(s: state.State, u: headroom.UsageReply, b: u64) -> str {
     let parts: Vec<str> = []
     for g in 0..u.groups.len() {
         let q = u.cells[g][b].total(s.cache)
-        if q > 0 { parts.push("${tokens.name(s.by, u.groups[g].key)} ${hr.num_text(q)}") }
+        if q > 0 { parts.push("${tokens.name(s.by, u.groups[g].key)} ${headroom.num_text(q)}") }
     }
-    "${hr.span_text(s.zone, u.buckets[b], u.bucket, 7)}: ${hr.num_text(bucket_total(u, b, s.cache))} tokens. ${std.text.join(parts, ", ")}"
+    "${headroom.span_text(s.zone, u.buckets[b], u.bucket, 7)}: ${headroom.num_text(bucket_total(u, b, s.cache))} tokens. ${std.text.join(parts, ", ")}"
 }
 
-priv fn tip(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.UsageReply, b: u64, mid: f32, w: f32) {
+priv fn tip(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: headroom.UsageReply, b: u64, mid: f32, w: f32) {
     let wide: f32 = if u.bucket == "week" { 224.0 } else { 196.0 }
     let x = if mid + 30.0 + wide > w { mid - wide - 14.0 } else { mid + 18.0 }
     v.row("tip", ui.Box { pad: ui.Insets { left: std.num.max(x, 0.0), top: 22.0, right: 0.0, bottom: 0.0 } }) { mut v =>
         let st = v.style(l.shadow(ui.Style { bg: .Some(l.raise), radius: 10.0, squircle: true, border_w: 0.5, border: .Some(l.line) }, 8.0, 30.0, 0.16, 0.6))
         v.col("box", ui.Box { style: st, w: .Fixed(wide), pad: ui.Insets.xy(12.0, 10.0), gap: 4.0 }) { mut v =>
             v.row("sum", ui.Box { gap: 6.0 }) { mut v =>
-                parts.text(mut v, "n", hr.num_text(bucket_total(u, b, s.cache)), look.SMALL, look.SEMIBOLD, l.ink)
-                parts.text(mut v, "d", hr.span_text(s.zone, u.buckets[b], u.bucket, 7), look.SMALL, look.SANS, l.mute)
+                parts.text(mut v, "n", headroom.num_text(bucket_total(u, b, s.cache)), look.SMALL, look.SEMIBOLD, l.ink)
+                parts.text(mut v, "d", headroom.span_text(s.zone, u.buckets[b], u.bucket, 7), look.SMALL, look.SANS, l.mute)
             }
             for g in 0..u.groups.len() {
                 let q = u.cells[g][b].total(s.cache)
@@ -121,7 +121,7 @@ priv fn tip(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.Usage
                 v.row_ix(g, ui.Box { gap: 7.0, align: .Center }) { mut v =>
                     dot(mut v, s.tint(l, u.groups[g].key))
                     parts.para(mut v, "n", tokens.name(s.by, u.groups[g].key), look.SMALL, look.SANS, l.ink)
-                    parts.text(mut v, "q", hr.num_text(q), look.SMALL, look.SEMIBOLD, l.ink)
+                    parts.text(mut v, "q", headroom.num_text(q), look.SMALL, look.SEMIBOLD, l.ink)
                 }
             }
         }
@@ -141,7 +141,7 @@ priv fn figure(mut v: ui.View<state.Msg>, l: look.Look, key: str, n: str, under:
     }
 }
 
-priv fn as_table(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.UsageReply, ix: Vec<u64>, w: f32) {
+priv fn as_table(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: headroom.UsageReply, ix: Vec<u64>, w: f32) {
     let col = std.num.min((w - 110.0) / (ix.len() + 1).to_f32(), 130.0)
     let head = w - col * (ix.len() + 1).to_f32()
     v.row("h", ui.Box { h: .Fixed(28.0), align: .Center }) { mut v =>
@@ -153,9 +153,9 @@ priv fn as_table(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.
         v.col_at("b", b, ui.Box {}) { mut v =>
             v.col("line", ui.Box { pad: ui.Insets.xy(10.0, 0.0) }) { mut v => parts.rule(mut v, l, "l") }
             v.row("r", ui.Box { h: .Fixed(28.0), align: .Center }) { mut v =>
-                v.row("k", ui.Box { w: .Fixed(head), pad: ui.Insets.xy(10.0, 0.0) }) { mut v => parts.text(mut v, "t", if u.bucket == "week" { hr.full_date_text(s.zone, u.buckets[b]) } else { hr.span_text(s.zone, u.buckets[b], u.bucket, u.buckets.len()) }, look.BODY, look.SANS, l.ink) }
-                for g in ix { v.row_ix(g, ui.Box { w: .Fixed(col) }) { mut v => parts.right(mut v, "t", hr.num_text(u.cells[g][b].total(s.cache)), col - 10.0, look.BODY, look.TAB, l.ink) } }
-                parts.right(mut v, "sum", hr.num_text(bucket_total(u, b, s.cache)), col - 10.0, look.BODY, look.TAB, l.ink)
+                v.row("k", ui.Box { w: .Fixed(head), pad: ui.Insets.xy(10.0, 0.0) }) { mut v => parts.text(mut v, "t", if u.bucket == "week" { headroom.full_date_text(s.zone, u.buckets[b]) } else { headroom.span_text(s.zone, u.buckets[b], u.bucket, u.buckets.len()) }, look.BODY, look.SANS, l.ink) }
+                for g in ix { v.row_ix(g, ui.Box { w: .Fixed(col) }) { mut v => parts.right(mut v, "t", headroom.num_text(u.cells[g][b].total(s.cache)), col - 10.0, look.BODY, look.TAB, l.ink) } }
+                parts.right(mut v, "sum", headroom.num_text(bucket_total(u, b, s.cache)), col - 10.0, look.BODY, look.TAB, l.ink)
             }
         }
     }
@@ -173,7 +173,7 @@ priv fn width(c: u64, w: f32) -> f32 {
     rest
 }
 
-priv fn totals(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.UsageReply, ix: Vec<u64>, all: i64, w: f32) {
+priv fn totals(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: headroom.UsageReply, ix: Vec<u64>, all: i64, w: f32) {
     let g = parts.card(mut v, l, "totals", ui.Insets { left: 2.0, top: 2.0, right: 2.0, bottom: 4.0 })
     let heads: [str; 6] = [match s.by { "model" => "Model", "project" => "Project", _ => "Agent" }, "Fresh input", "Cache writes", "Output", "Cache reads", "Share"]
     v.row("h", ui.Box { h: .Fixed(28.0), align: .Center }) { mut v =>
@@ -184,7 +184,7 @@ priv fn totals(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.Us
         let r = u.groups[i]
         let t = r.sum
         let share = if all > 0 { (t.total(s.cache) * 100 + all / 2) / all } else { 0 }
-        let cells: [str; 6] = ["", hr.num_text(t.fresh), hr.num_text(t.cache_write), hr.num_text(t.output), hr.num_text(t.cache_read), if share == 0 { "<1%" } else { "$share%" }]
+        let cells: [str; 6] = ["", headroom.num_text(t.fresh), headroom.num_text(t.cache_write), headroom.num_text(t.output), headroom.num_text(t.cache_read), if share == 0 { "<1%" } else { "$share%" }]
         let dim = v.style(ui.Style { opacity: if s.only != "" && s.only != r.key { 0.45 } else { 1.0 } })
         v.col_at("r", i, ui.Box { style: dim }) { mut v =>
             v.col("line", ui.Box { pad: ui.Insets.xy(10.0, 0.0) }) { mut v => parts.rule(mut v, l, "l") }
@@ -204,7 +204,7 @@ priv fn totals(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, u: hr.Us
 }
 
 /// How far back the numbers go, and whether older ones are still being read.
-priv fn past(s: state.State, u: hr.UsageReply) -> str {
+priv fn past(s: state.State, u: headroom.UsageReply) -> str {
     let out: Vec<str> = []
     let left: i64 = 0
     for x in s.sources { if x.enabled { left += x.left } }
@@ -213,7 +213,7 @@ priv fn past(s: state.State, u: hr.UsageReply) -> str {
         let from: Vec<str> = []
         for id in state.ORDER {
             let x = s.source(id) ?? continue
-            if x.first is .Some(at) { from.push("${tokens.name("agent", id)} from ${hr.full_date_text(s.zone, at)}") }
+            if x.first is .Some(at) { from.push("${tokens.name("agent", id)} from ${headroom.full_date_text(s.zone, at)}") }
         }
         out.push("As far back as the files on this Mac go: ${std.text.join(from, ", ")}.")
     }
@@ -224,7 +224,7 @@ pub fn draw(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, r: frame.Ro
     limits.banner(mut v, s, l)
     let .Some(u) = s.usage else { parts.para(mut v, "wait", "Counting…", look.BODY, look.SANS, l.mute); return }
     let ix = order(u, s.cache)
-    let sum = hr.Tokens {}
+    let sum = headroom.Tokens {}
     for g in u.groups { sum.add(g.sum) }
     let all = sum.total(s.cache)
     if ix.is_empty() {
@@ -233,8 +233,8 @@ pub fn draw(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, r: frame.Ro
     }
     let input = sum.fresh + sum.cache_write + sum.cache_read
     v.row("fig", ui.Box { gap: 40.0, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
-        figure(mut v, l, "a", hr.num_text(all), if s.cache { "Tokens, cache reads included" } else { "New tokens" })
-        figure(mut v, l, "b", hr.num_text(sum.output), "Written by models")
+        figure(mut v, l, "a", headroom.num_text(all), if s.cache { "Tokens, cache reads included" } else { "New tokens" })
+        figure(mut v, l, "b", headroom.num_text(sum.output), "Written by models")
         figure(mut v, l, "c", "${if input > 0 { (sum.cache_read * 100 + input / 2) / input } else { 0 }}%", "Of input read from cache")
     }
     let since = past(s, u)

@@ -72,7 +72,7 @@ pub fn migrations() -> Vec<sql.Migration> {
 pub fn set_aside() needs { sql.Db } fails { sql.Error } {
     sql.tx_write({ mut tx: sql.Tx =>
         provide { sql.InTx(tx.id()) } {
-            let (first, last, most) = (hr.EARLIEST, hr.LATEST, hr.MOST_TOKENS)
+            let (first, last, most) = (headroom.EARLIEST, headroom.LATEST, headroom.MOST_TOKENS)
             let odd = sql"""
                 at NOT BETWEEN $first AND $last OR input_fresh NOT BETWEEN 0 AND $most OR cache_read NOT BETWEEN 0 AND $most
                 OR cache_write NOT BETWEEN 0 AND $most OR output NOT BETWEEN 0 AND $most OR reasoning NOT BETWEEN 0 AND $most
@@ -88,8 +88,8 @@ pub fn set_aside() needs { sql.Db } fails { sql.Error } {
             // A limit without a reset time is one whose reset isn't known.
             let _ = sql"UPDATE limit_window SET resets_at = NULL WHERE resets_at NOT BETWEEN $first AND $last".exec()?
             let _ = sql"UPDATE limit_reading SET resets_at = NULL WHERE resets_at NOT BETWEEN $first AND $last".exec()?
-            let _ = sql"DELETE FROM limit_reading WHERE window_id IN (SELECT id FROM limit_window WHERE minutes NOT BETWEEN 1 AND ${hr.LONGEST_WINDOW})".exec()?
-            let _ = sql"DELETE FROM limit_window WHERE minutes NOT BETWEEN 1 AND ${hr.LONGEST_WINDOW}".exec()?
+            let _ = sql"DELETE FROM limit_reading WHERE window_id IN (SELECT id FROM limit_window WHERE minutes NOT BETWEEN 1 AND ${headroom.LONGEST_WINDOW})".exec()?
+            let _ = sql"DELETE FROM limit_window WHERE minutes NOT BETWEEN 1 AND ${headroom.LONGEST_WINDOW}".exec()?
         }
     })?
 }
@@ -155,7 +155,7 @@ priv fn same_reset(a: Option<i64>, b: Option<i64>) -> bool {
 
 /// Saves a reading. History gains a row only when the figure changed or five minutes passed, so an
 /// agent that redraws its status line every second doesn't fill the file.
-pub fn put_reading(r: hr.Reading) -> bool needs { sql.Db } fails { sql.Error } {
+pub fn put_reading(r: headroom.Reading) -> bool needs { sql.Db } fails { sql.Error } {
     let id = r.window_id()
     let held = sql"SELECT used, resets_at, read_at, (SELECT max(at) FROM limit_reading WHERE window_id = $id) AS last FROM limit_window WHERE id = $id".query_opt<Held>()?
     // Claude Code can answer with what it knew some minutes ago, when its status line has told more since.
@@ -190,7 +190,7 @@ priv struct IdRow { id: str }
 /// Stores one reply once. The same reply can come from telemetry and from the agent's own file:
 /// both use the same id, so the second only fills in what the first didn't know. A fork's copy of a
 /// reply can come first, and the original then brings the right time.
-pub fn put_usage(u: hr.Usage) needs { sql.Db } fails { sql.Error } {
+pub fn put_usage(u: headroom.Usage) needs { sql.Db } fails { sql.Error } {
     // A lookup of its own: Blood's SQLite engine refuses a subquery inside VALUES.
     let project = if u.project != "" || u.session == "" { u.project.clone() } else {
         sql"SELECT project FROM session_project WHERE session = ${u.session}".scalar_opt<str>()? ?? ""
@@ -251,12 +251,12 @@ priv struct PointRow { at: i64, used: f64 }
 /// At most this many points are sent for one curve.
 priv const CURVE: u64 = 120
 
-priv fn curve(id: str, from: i64) -> Vec<hr.Point> needs { sql.Db } fails { sql.Error } {
+priv fn curve(id: str, from: i64) -> Vec<headroom.Point> needs { sql.Db } fails { sql.Error } {
     let rows = sql"SELECT at, used FROM limit_reading WHERE window_id = $id AND at >= $from ORDER BY at".query_as<PointRow>()?
     let step = rows.len() / CURVE + 1
-    let out: Vec<hr.Point> = []
+    let out: Vec<headroom.Point> = []
     for i in 0..rows.len() {
-        if i % step == 0 || i + 1 == rows.len() { out.push(hr.Point { at: rows[i].at, used: rows[i].used }) }
+        if i % step == 0 || i + 1 == rows.len() { out.push(headroom.Point { at: rows[i].at, used: rows[i].used }) }
     }
     out
 }
@@ -267,21 +267,21 @@ priv fn window_rank(w: WindowRow) -> i64 {
     pool + (w.minutes ?? 44_640)
 }
 
-pub fn now(at: i64) -> hr.Now needs { sql.Db } fails { sql.Error } {
+pub fn now(at: i64) -> headroom.Now needs { sql.Db } fails { sql.Error } {
     let rows = sql"SELECT id, source_id, kind, pool, minutes, used, resets_at, read_at, origin FROM limit_window".query_as<WindowRow>()?
     rows.sort_by { a, b => window_rank(a).cmp(window_rank(b)) }
-    let out = hr.Now { at, setup: settings()?.setup }
+    let out = headroom.Now { at, setup: settings()?.setup }
     if store.settings_damaged()? { out.notice = DAMAGED.clone() }
     for s in sources()? {
         if !s.enabled { continue }
-        let p = hr.NowPlan { id: s.id.clone(), name: s.name.clone(), plan: hr.plan_text(s.id, s.plan), error: s.error.clone() }
+        let p = headroom.NowPlan { id: s.id.clone(), name: s.name.clone(), plan: headroom.plan_text(s.id, s.plan), error: s.error.clone() }
         for w in rows {
             if w.source_id != s.id { continue }
-            let f = hr.forecast(w.used, w.resets_at, w.minutes, at)
-            let starts: Option<i64> = match w.resets_at { .Some(e) => .Some(hr.window_start(e, w.minutes)), .None => .None }
+            let f = headroom.forecast(w.used, w.resets_at, w.minutes, at)
+            let starts: Option<i64> = match w.resets_at { .Some(e) => .Some(headroom.window_start(e, w.minutes)), .None => .None }
             p.origin = w.origin.clone()
             p.read_at = .Some(std.num.max(p.read_at ?? 0, w.read_at))
-            p.limits.push(hr.NowLimit {
+            p.limits.push(headroom.NowLimit {
                 id: w.id.clone(), kind: w.kind.clone(), pool: w.pool.clone(), used: w.used, state: f.state
                 read_at: w.read_at, starts_at: starts, resets_at: w.resets_at, dry_at: f.dry_at
                 at_reset: f.at_reset, elapsed: f.elapsed, points: curve(w.id, starts ?? at - 604_800)?
@@ -298,20 +298,20 @@ priv struct SumRow { b: i64, k: str, fresh: i64, cache_write: i64, output: i64, 
 /// Quarter hours are the finest step that lines up with every time zone's midnight.
 priv const SLOT: i64 = 900
 
-pub fn usage(from: i64, to: i64, by: str, bucket: str, z: hr.Zone) -> hr.UsageReply needs { sql.Db } fails { sql.Error } {
+pub fn usage(from: i64, to: i64, by: str, bucket: str, z: headroom.Zone) -> headroom.UsageReply needs { sql.Db } fails { sql.Error } {
     let col = match by { "model" => sql.frag("model"), "project" => sql.frag("project"), _ => sql.frag("source_id") }
     let rows = sql"""
         SELECT at / $SLOT AS b, $col AS k, sum(input_fresh) AS fresh, sum(cache_write) AS cache_write,
           sum(output) AS output, sum(cache_read) AS cache_read
         FROM usage_event WHERE at >= $from AND at < $to GROUP BY 1, 2 ORDER BY 1
         """.query_as<SumRow>()?
-    let out = hr.UsageReply { from, to, by: by.clone(), bucket: bucket.clone() }
+    let out = headroom.UsageReply { from, to, by: by.clone(), bucket: bucket.clone() }
     if bucket == "hour" {
         let h = from - (from + z.offset(from)) % 3_600
         while h < to { out.buckets.push(h); h += 3_600 }
     } else {
-        let d = hr.first_day(z.day(from), bucket)
-        while d <= z.day(to - 1) { out.buckets.push(z.day_start(d)); d = hr.next_day(d, bucket) }
+        let d = headroom.first_day(z.day(from), bucket)
+        while d <= z.day(to - 1) { out.buckets.push(z.day_start(d)); d = headroom.next_day(d, bucket) }
     }
     let n = out.buckets.len()
     let index: Map<str, u64> = Map.new()
@@ -324,12 +324,12 @@ pub fn usage(from: i64, to: i64, by: str, bucket: str, z: hr.Zone) -> hr.UsageRe
             .None => {
                 let g = out.groups.len()
                 index.insert(r.k.clone(), g)
-                out.groups.push(hr.UsageGroup { key: r.k.clone() })
-                out.cells.push([hr.Tokens {} for _ in 0..n])
+                out.groups.push(headroom.UsageGroup { key: r.k.clone() })
+                out.cells.push([headroom.Tokens {} for _ in 0..n])
                 g
             }
         }
-        let t = hr.Tokens { fresh: r.fresh, cache_write: r.cache_write, output: r.output, cache_read: r.cache_read }
+        let t = headroom.Tokens { fresh: r.fresh, cache_write: r.cache_write, output: r.output, cache_read: r.cache_read }
         out.groups[g].sum.add(t)
         out.cells[g][b].add(t)
     }
@@ -342,12 +342,12 @@ priv fn setting(key: str) -> Option<str> needs { sql.Db } fails { sql.Error } {
 
 /// The settings. Ones that can't be read are put aside, never thrown away, and the defaults hold
 /// until something is changed. `setup` is on then, because the first start is long past.
-pub fn settings() -> hr.Settings needs { sql.Db } fails { sql.Error } {
-    let text = setting("settings")? ?? return hr.Settings { setup: store.settings_damaged()? }
-    std.json.decode<hr.Settings>(text) catch { _ => {
+pub fn settings() -> headroom.Settings needs { sql.Db } fails { sql.Error } {
+    let text = setting("settings")? ?? return headroom.Settings { setup: store.settings_damaged()? }
+    std.json.decode<headroom.Settings>(text) catch { _ => {
         let _ = sql"INSERT INTO setting (key, value) SELECT 'damaged settings ' || (count(*) + 1), $text FROM setting WHERE key LIKE 'damaged settings %'".exec()?
         let _ = sql"DELETE FROM setting WHERE key = 'settings'".exec()?
-        hr.Settings { setup: true }
+        headroom.Settings { setup: true }
     } }
 }
 
@@ -358,7 +358,7 @@ pub fn settings_damaged() -> bool needs { sql.Db } fails { sql.Error } {
 
 priv const DAMAGED: str = "Your settings couldn't be read, so the standard ones hold until you change one. The old text is kept in the data file."
 
-pub fn put_settings(s: hr.Settings) needs { sql.Db } fails { sql.Error } {
+pub fn put_settings(s: headroom.Settings) needs { sql.Db } fails { sql.Error } {
     let _ = sql"INSERT OR REPLACE INTO setting (key, value) VALUES ('settings', ${std.json.encode(s)})".exec()?
 }
 

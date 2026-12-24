@@ -1,9 +1,9 @@
 /// `headroom`: the background server and the command line, in one binary.
 Package {
     name: "headroom.server"
-    entry: "headroom.main"
+    entry: "headroom.server.main"
     deps: [
-        Dep { name: "headroom.core" }
+        Dep { name: "headroom" }
         Dep { name: "headroom.client", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "sql", source: .Blood, caps: [.Clock] }

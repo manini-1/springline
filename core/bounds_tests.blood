@@ -1,47 +1,47 @@
-namespace hr
+namespace headroom
 
 test "times, counts and percentages have to be possible" {
-    assert hr.is_moment(T) && !hr.is_moment(T * 1_000) && !hr.is_moment(0) && !hr.is_moment(std.i64.MIN)
-    assert hr.count(0)? == 0 && (try hr.count(-1)) is .Err(_) && (try hr.count(std.i64.MAX)) is .Err(_)
-    assert hr.percent(100.4)? == 100.0 && hr.percent(-0.2)? == 0.0
-    assert (try hr.percent(0.0 / 0.0)) is .Err(_) && (try hr.percent(1e12)) is .Err(_)
+    assert is_moment(T) && !is_moment(T * 1_000) && !is_moment(0) && !is_moment(std.i64.MIN)
+    assert count(0)? == 0 && (try count(-1)) is .Err(_) && (try count(std.i64.MAX)) is .Err(_)
+    assert percent(100.4)? == 100.0 && percent(-0.2)? == 0.0
+    assert (try percent(0.0 / 0.0)) is .Err(_) && (try percent(1e12)) is .Err(_)
 }
 
 test "a limit with a wrong reset time still says how much is used" {
-    let s = hr.parse_claude_status(r#"{"rate_limits":{"five_hour":{"used_percentage":41,"resets_at":1798100000000},"seven_day":{"used_percentage":1e40}}}"#, T)?
+    let s = parse_claude_status(r#"{"rate_limits":{"five_hour":{"used_percentage":41,"resets_at":1798100000000},"seven_day":{"used_percentage":1e40}}}"#, T)?
     assert s.readings.len() == 1 && s.readings[0].used == 41.0 && s.readings[0].resets_at is .None
     assert s.odd == 2 && !s.is_empty()
 }
 
 test "a window longer than a year isn't believed" {
-    let s = hr.parse_codex_limits(std.json.Cursor.new(r#"{"rateLimits":{"primary":{"usedPercent":5,"windowDurationMins":9223372036854775807}}}"#), T)?
+    let s = parse_codex_limits(std.json.Cursor.new(r#"{"rateLimits":{"primary":{"usedPercent":5,"windowDurationMins":9223372036854775807}}}"#), T)?
     assert s.readings.is_empty() && s.odd == 1
 }
 
 test "a trace of use says nothing about when a limit runs out" {
     // Antigravity's remaining fraction can be 0.9999999999999999.
-    let f = hr.forecast(0.00000000000001, .Some(T + 9_000), .Some(300), T)
+    let f = forecast(0.00000000000001, .Some(T + 9_000), .Some(300), T)
     assert f.state == .Fine && f.dry_at is .None
 }
 
 test "any time can be written down" (seed: u64, mut random: std.Tape) {
     let at = random.draw<i64>()
-    let z = hr.Zone.scan(T, { when => if when < T { -14_400 } else { 50_400 } })
-    assert hr.when_text(z, at, T) != "" && z.local(at).date.year >= 2019
+    let z = Zone.scan(T, { when => if when < T { -14_400 } else { 50_400 } })
+    assert when_text(z, at, T) != "" && z.local(at).date.year >= 2019
 }
 
 priv fn claude_refuses(line: str) -> bool {
-    try { let _ = hr.parse_claude_line(line)?; false } catch { hr.Strange {} => true, _ => false }
+    try { let _ = parse_claude_line(line)?; false } catch { Strange {} => true, _ => false }
 }
 
 priv fn codex_refuses(line: str) -> bool {
-    let f = hr.CodexFile {}
-    try { let _ = f.line(line)?; false } catch { hr.Strange {} => true, _ => false }
+    let f = CodexFile {}
+    try { let _ = f.line(line)?; false } catch { Strange {} => true, _ => false }
 }
 
 test "a reply whose figures can't be right fails, and doesn't count as nothing" {
     let line = r#"{"type":"assistant","requestId":"r","timestamp":"2026-12-24T05:10:00Z","message":{"model":"m","usage":{"input_tokens":2,"cache_creation_input_tokens":3,"cache_read_input_tokens":4,"output_tokens":5}}}"#
-    assert hr.parse_claude_line(line)? is .Some(_)
+    assert parse_claude_line(line)? is .Some(_)
     // Missing, renamed, too large or below zero. Each one alone is enough.
     for (from, to) in [
         ("\"input_tokens\":2", "\"tokens_in\":2"), ("\"output_tokens\":5", "\"output_tokens\":9223372036854775807")
@@ -51,7 +51,7 @@ test "a reply whose figures can't be right fails, and doesn't count as nothing" 
         assert line.contains(from)
         assert claude_refuses(line.replace(from, to))
     }
-    assert hr.parse_claude_line(line.replace("\"model\":\"m\"", "\"model\":\"<synthetic>\""))? is .None
+    assert parse_claude_line(line.replace("\"model\":\"m\"", "\"model\":\"<synthetic>\""))? is .None
 }
 
 test "a Codex reply whose figures can't be right fails too" {
@@ -66,29 +66,29 @@ test "a Codex reply whose figures can't be right fails too" {
         assert codex_refuses(line.replace(from, to))
     }
     // Written before the first reply of a session.
-    let f = hr.CodexFile {}
+    let f = CodexFile {}
     assert f.line(r#"{"type":"event_msg","payload":{"type":"token_count","info":null}}"#)? is .None
 }
 
-priv fn opencode_row() -> hr.OpenCodeRow {
-    hr.OpenCodeRow { id: "m", session: "s", at: T, input: .Some(1), output: .Some(2), reasoning: .Some(3), cache_read: .Some(4), cache_write: .Some(5) }
+priv fn opencode_row() -> OpenCodeRow {
+    OpenCodeRow { id: "m", session: "s", at: T, input: .Some(1), output: .Some(2), reasoning: .Some(3), cache_read: .Some(4), cache_write: .Some(5) }
 }
 
 test "an OpenCode reply without one of its counts fails" {
     assert opencode_row().usage()?.output == 5
     // More reasoning than output, which some of OpenCode's providers report.
-    assert hr.OpenCodeRow { output: .Some(-2), ..opencode_row() }.usage()?.output == 3
-    assert (try hr.OpenCodeRow { output: .Some(-4), ..opencode_row() }.usage()) is .Err(_)
-    assert (try hr.OpenCodeRow { cache_read: .None, ..opencode_row() }.usage()) is .Err(_)
-    assert (try hr.OpenCodeRow { output: .Some(std.i64.MAX), ..opencode_row() }.usage()) is .Err(_)
-    assert (try hr.OpenCodeRow { at: T * 1_000, ..opencode_row() }.usage()) is .Err(_)
+    assert OpenCodeRow { output: .Some(-2), ..opencode_row() }.usage()?.output == 3
+    assert (try OpenCodeRow { output: .Some(-4), ..opencode_row() }.usage()) is .Err(_)
+    assert (try OpenCodeRow { cache_read: .None, ..opencode_row() }.usage()) is .Err(_)
+    assert (try OpenCodeRow { output: .Some(std.i64.MAX), ..opencode_row() }.usage()) is .Err(_)
+    assert (try OpenCodeRow { at: T * 1_000, ..opencode_row() }.usage()) is .Err(_)
 }
 
 test "telemetry with a figure that can't be right is refused, not counted as nothing" {
     let body = r#"{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"attributes":[{"key":"event.name","value":{"stringValue":"api_request"}},{"key":"input_tokens","value":{"intValue":2}},{"key":"output_tokens","value":{"stringValue":"COUNT"}},{"key":"request_id","value":{"stringValue":"r"}},{"key":"event.timestamp","value":{"stringValue":"2026-12-24T05:10:00Z"}}]}]}]}]}"#
-    assert hr.parse_logs(body.replace("COUNT", "4"))?.usages.len() == 1
+    assert parse_logs(body.replace("COUNT", "4"))?.usages.len() == 1
     for wrong in ["9223372036854775807", "-1", "many"] {
-        let l = hr.parse_logs(body.replace("COUNT", wrong))?
+        let l = parse_logs(body.replace("COUNT", wrong))?
         assert l.usages.is_empty() && l.refused == 1
     }
 }
@@ -101,12 +101,12 @@ test "no bytes stop the reader of Antigravity's files" (seed: u64) {
         for _ in 0..random.pick(60) { b.push_hex(random.pick(256), 2, .Upper) }
         rows.push("$kind|${b.to_str()?}\n")
     }
-    let f = hr.parse_agy_rows("c", rows, T, mut Map.new())
-    for u in f.usages { assert hr.is_moment(u.at) && u.fresh <= hr.MOST_TOKENS }
+    let f = parse_agy_rows("c", rows, T, mut Map.new())
+    for u in f.usages { assert is_moment(u.at) && u.fresh <= MOST_TOKENS }
 }
 
 test "settings outside their choices are named" {
-    assert hr.Settings {}.problem() == "" && hr.Settings { level: 95, tray: "agy", appearance: "dark" }.problem() == ""
-    assert hr.Settings { level: -5 }.problem().starts_with("level") && hr.Settings { tray: "grok" }.problem().starts_with("tray")
-    assert hr.Settings { appearance: "" }.problem().starts_with("appearance")
+    assert Settings {}.problem() == "" && Settings { level: 95, tray: "agy", appearance: "dark" }.problem() == ""
+    assert Settings { level: -5 }.problem().starts_with("level") && Settings { tray: "grok" }.problem().starts_with("tray")
+    assert Settings { appearance: "" }.problem().starts_with("appearance")
 }

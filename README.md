@@ -23,7 +23,7 @@ left alone. With the window closed the menu bar item stays; click it with the ri
 
 ```sh
 blood check && blood test
-blood build headroom.main -o build/headroom && scripts/check-live.py build/headroom
+blood build headroom.server.main -o build/headroom && scripts/check-live.py build/headroom
 blood build headroom.shots.main -o build/shots && shots/shoot.sh build/shots build/pictures
 scripts/drive.sh open /tmp/headroom-test 4790    # the real app on data of its own
 scripts/drive.sh do "menu Tokens" "shot /tmp/tokens.png" quit

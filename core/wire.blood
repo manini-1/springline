@@ -1,4 +1,4 @@
-namespace hr
+namespace headroom
 
 @derive(Copy, Eq, Show, std.Json)
 pub struct Point { pub at: i64, pub used: f64 }
@@ -107,7 +107,7 @@ pub struct Settings {
 /// ends.
 pub fn Settings.problem(s: Settings) -> str {
     if s.level < 50 || s.level > 95 { return "level goes from 50 to 95" }
-    if !["tight", hr.CLAUDE, hr.CODEX, hr.OPENCODE, hr.ANTIGRAVITY].to_vec().contains(s.tray) { return "tray is tight, claude, codex, go or agy" }
+    if !["tight", CLAUDE, CODEX, OPENCODE, ANTIGRAVITY].to_vec().contains(s.tray) { return "tray is tight, claude, codex, go or agy" }
     if !["auto", "light", "dark"].to_vec().contains(s.appearance) { return "appearance is auto, light or dark" }
     ""
 }

@@ -2,12 +2,12 @@ namespace store
 
 const T: i64 = 1_798_024_800
 
-priv fn reading(used: f64, at: i64) -> hr.Reading {
-    hr.Reading { source: "codex", kind: "five_hour", minutes: .Some(300), used, resets_at: .Some(T + 9_600), at, origin: "asked" }
+priv fn reading(used: f64, at: i64) -> headroom.Reading {
+    headroom.Reading { source: "codex", kind: "five_hour", minutes: .Some(300), used, resets_at: .Some(T + 9_600), at, origin: "asked" }
 }
 
-priv fn reply(id: str, at: i64, project: str = "") -> hr.Usage {
-    hr.Usage { id: id.clone(), source: "claude", at, session: "s1", model: "opus", project: project.clone(), fresh: 10, cache_write: 20, output: 5, cache_read: 100 }
+priv fn reply(id: str, at: i64, project: str = "") -> headroom.Usage {
+    headroom.Usage { id: id.clone(), source: "claude", at, session: "s1", model: "opus", project: project.clone(), fresh: 10, cache_write: 20, output: 5, cache_read: 100 }
 }
 
 test "a repeated reading refreshes its age without growing the history" {
@@ -27,7 +27,7 @@ test "one reply seen twice is counted once and gains its project" {
     provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
         store.put_usage(reply("claude:req_1", T))?
         store.put_usage(reply("claude:req_1", T, "storefront"))?
-        let u = store.usage(T - 86_400, T + 1, "project", "day", hr.Zone.fixed(0))?
+        let u = store.usage(T - 86_400, T + 1, "project", "day", headroom.Zone.fixed(0))?
         assert u.groups.len() == 1 && u.groups[0].key == "storefront"
         assert u.groups[0].sum.new_total() == 35 && u.groups[0].sum.cache_read == 100
     }
@@ -47,7 +47,7 @@ test "usage falls in the reader's own day" {
         // 23:30 UTC on 23 December is already 24 December at UTC+3.
         let late = T - T % 86_400 + 84_600
         store.put_usage(reply("a", late))?
-        let there = store.usage(late - 86_400, late + 86_400, "agent", "day", hr.Zone.fixed(10_800))?
+        let there = store.usage(late - 86_400, late + 86_400, "agent", "day", headroom.Zone.fixed(10_800))?
         let day: u64 = 0
         for b in 0..there.buckets.len() { if there.cells[0][b].output == 5 { assert there.buckets[b] == late + 1_800 - 10_800; day += 1 } }
         assert day == 1
@@ -72,11 +72,11 @@ test "limits a plan no longer has are dropped" {
 
 test "a limit that will run out and is past the level interrupts once" {
     provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
-        let weekly = hr.NowLimit { id: "claude/weekly", kind: "weekly", used: 87.0, read_at: T, resets_at: .Some(T + 90_000), dry_at: .Some(T + 20_000), state: .Low }
-        let n = hr.Now { at: T, setup: true, plans: [hr.NowPlan { id: "claude", name: "Claude", limits: [weekly] }] }
-        let s = hr.Settings { level: 80 }
-        assert alerts.due(n, s, hr.Zone.fixed(0))?.len() == 1
-        assert alerts.due(n, s, hr.Zone.fixed(0))?.is_empty()
+        let weekly = headroom.NowLimit { id: "claude/weekly", kind: "weekly", used: 87.0, read_at: T, resets_at: .Some(T + 90_000), dry_at: .Some(T + 20_000), state: .Low }
+        let n = headroom.Now { at: T, setup: true, plans: [headroom.NowPlan { id: "claude", name: "Claude", limits: [weekly] }] }
+        let s = headroom.Settings { level: 80 }
+        assert alerts.due(n, s, headroom.Zone.fixed(0))?.len() == 1
+        assert alerts.due(n, s, headroom.Zone.fixed(0))?.is_empty()
     }
 }
 
@@ -137,7 +137,7 @@ test "a long history adds up in weeks and in months" {
     provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
         for i in 0..40i64 { store.put_usage(reply("r$i", T - i * 9 * 86_400))? }
         for bucket in ["week", "month"] {
-            let u = store.usage(T - 400 * 86_400, T + 1, "agent", bucket, hr.Zone.fixed(7_200))?
+            let u = store.usage(T - 400 * 86_400, T + 1, "agent", bucket, headroom.Zone.fixed(7_200))?
             let n: i64 = 0
             for c in u.cells[0] { n += c.output }
             assert n == 200 && u.groups[0].sum.output == 200
@@ -153,18 +153,18 @@ test "figures stored before they were checked neither stop the server nor count"
         let huge = reply("huge", T)
         huge.cache_read = std.i64.MAX
         store.put_usage(huge)?
-        store.put_usage(hr.Usage { id: "another", ..huge })?
+        store.put_usage(headroom.Usage { id: "another", ..huge })?
         // The time in milliseconds, for a limit that has to be shown and may bring an alert.
-        let _ = store.put_reading(hr.Reading { resets_at: .Some((T + 9_600) * 1_000), ..reading(90.0, T) })?
+        let _ = store.put_reading(headroom.Reading { resets_at: .Some((T + 9_600) * 1_000), ..reading(90.0, T) })?
         store.set_aside()?
-        let u = store.usage(T - 86_400, T + 1, "agent", "day", hr.Zone.fixed(0))?
+        let u = store.usage(T - 86_400, T + 1, "agent", "day", headroom.Zone.fixed(0))?
         assert u.groups[0].sum.output == 5 && u.groups[0].sum.cache_read == 100
         assert store.sources()?[0].odd == 2
         let n = store.now(T + 60)?
         let limit = n.plans[0].limits[0]
         assert limit.used == 90.0 && limit.resets_at is .None
-        assert alerts.due(n, hr.Settings {}, hr.Zone.fixed(0))?.is_empty()
-        let _ = n.say(hr.Zone.fixed(0))
+        assert alerts.due(n, headroom.Settings {}, headroom.Zone.fixed(0))?.is_empty()
+        let _ = n.say(headroom.Zone.fixed(0))
         // A second start finds nothing more to do.
         store.set_aside()?
         assert store.sources()?[0].odd == 2
@@ -174,12 +174,12 @@ test "figures stored before they were checked neither stop the server nor count"
 test "a wrong reset time is told, and the next good answer settles it" {
     provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
         store.set_enabled("codex", true)?
-        let told = hr.Status {}
-        told.add(hr.Reading { resets_at: .Some((T + 9_600) * 1_000), ..reading(90.0, T) })
+        let told = headroom.Status {}
+        told.add(headroom.Reading { resets_at: .Some((T + 9_600) * 1_000), ..reading(90.0, T) })
         let _ = api.absorb(.Limits { source: "codex", told })?
         assert store.sources()?[1].error.contains("can't be right")
         assert store.now(T)?.plans[0].limits[0].resets_at is .None
-        let good = hr.Status {}
+        let good = headroom.Status {}
         good.add(reading(91.0, T + 60))
         let _ = api.absorb(.Limits { source: "codex", told: good })?
         assert store.sources()?[1].error == ""
@@ -215,10 +215,10 @@ test "damaged settings are kept aside and told, and the first start doesn't come
     provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
         assert !store.settings()?.setup && store.now(T)?.notice == ""
         let _ = sql"INSERT INTO setting (key, value) VALUES ('settings', '{\"level\":7')".exec()?
-        assert store.settings()? == hr.Settings { setup: true }
+        assert store.settings()? == headroom.Settings { setup: true }
         assert store.now(T)?.notice.contains("couldn't be read")
         assert sql"SELECT value FROM setting WHERE key = 'damaged settings 1'".scalar<str>()? == "{\"level\":7"
-        store.put_settings(hr.Settings { level: 70, setup: true })?
+        store.put_settings(headroom.Settings { level: 70, setup: true })?
         assert store.settings()?.level == 70 && store.now(T)?.notice == ""
     }
 }
@@ -226,7 +226,7 @@ test "damaged settings are kept aside and told, and the first start doesn't come
 test "telemetry is saved whole or not at all" {
     provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
         store.set_enabled("claude", true)?
-        let logs = hr.Logs { usages: [reply("a", T), reply("b", T + 1)] }
+        let logs = headroom.Logs { usages: [reply("a", T), reply("b", T + 1)] }
         // The second reply can't be stored.
         let _ = sql"CREATE TRIGGER no_b BEFORE INSERT ON usage_event WHEN NEW.id = 'b' BEGIN SELECT RAISE(ABORT, 'full'); END".exec()?
         let saved: Option<()> = try api.take_logs(logs)

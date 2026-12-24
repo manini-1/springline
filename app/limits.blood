@@ -1,17 +1,17 @@
 namespace limits
 
 /// How a plan's figures arrived and how old they are.
-priv fn origin(s: state.State, p: hr.NowPlan) -> str {
+priv fn origin(s: state.State, p: headroom.NowPlan) -> str {
     let at = p.read_at ?? return ""
-    if !s.up() { return "Last known at ${hr.when_text(s.zone, at, s.at)}" }
-    let ago = hr.ago_text(std.num.max(s.at - at, 0))
+    if !s.up() { return "Last known at ${headroom.when_text(s.zone, at, s.at)}" }
+    let ago = headroom.ago_text(std.num.max(s.at - at, 0))
     if p.origin == "asked" { return "Asked $ago" }
     if p.id == "claude" { "From your last Claude Code reply, $ago" } else { "From its status line, $ago" }
 }
 
 /// Old enough to say so: well past the server's own next question, or a day for figures that only
 /// come when an agent is used or someone presses Refresh.
-priv fn stale(s: state.State, p: hr.NowPlan) -> bool {
+priv fn stale(s: state.State, p: headroom.NowPlan) -> bool {
     let age = s.at - (p.read_at ?? s.at)
     let wait: i64 = if p.origin != "asked" || p.id == "agy" { 24 * 3_600 } else if p.id == "claude" { 1_500 } else { 600 }
     !s.up() || age > wait
@@ -27,7 +27,7 @@ priv fn Axes.x(x: Axes, t: i64) -> f32 {
 priv fn Axes.y(x: Axes, used: f64) -> f32 { x.low - (std.num.clamp(used, 0.0, 100.0) / 100.0).to_f32() * (x.low - x.top) }
 priv fn Axes.pt(x: Axes, t: i64, used: f64) -> ui.canvas.Pt { ui.canvas.Pt.new(x.x(t), x.y(used)) }
 
-priv fn curve(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, n: hr.NowLimit, w: f32) {
+priv fn curve(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, n: headroom.NowLimit, w: f32) {
     let (a, b) = match (n.starts_at, n.resets_at) { (.Some(a), .Some(b)) => (a, b), _ => return }
     if b <= a { return }
     let left: f32 = 40.0
@@ -44,8 +44,8 @@ priv fn curve(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, n: hr.Now
         let _ = v.paint_text("100%", ui.PaintText { at: ui.Rect.new(0.0, ax.y(100.0) - 9.0, 34.0, 18.0), color: l.mute, font: small })
         let plain = ui.Font.sized(11.0, look.SANS)
         let _ = v.paint_text("Limit", ui.PaintText { at: ui.Rect.new(left + 4.0, 0.0, 80.0, 18.0), color: l.mute, font: plain })
-        let _ = v.paint_text(hr.when_text(s.zone, a, s.at), ui.PaintText { at: ui.Rect.new(left, 171.0, 160.0, 18.0), color: l.mute, font: plain })
-        let _ = v.paint_text("Resets ${hr.when_text(s.zone, b, s.at)}", ui.PaintText { at: ui.Rect.new(far - 200.0, 171.0, 200.0, 18.0), color: l.mute, font: small })
+        let _ = v.paint_text(headroom.when_text(s.zone, a, s.at), ui.PaintText { at: ui.Rect.new(left, 171.0, 160.0, 18.0), color: l.mute, font: plain })
+        let _ = v.paint_text("Resets ${headroom.when_text(s.zone, b, s.at)}", ui.PaintText { at: ui.Rect.new(far - 200.0, 171.0, 200.0, 18.0), color: l.mute, font: small })
         if nowx - left > 110.0 && far - nowx > 110.0 {
             let _ = v.paint_text("Now", ui.PaintText { at: ui.Rect.new(nowx - 30.0, 171.0, 60.0, 18.0), color: l.mute, font: ui.Font.aligned(11.0, look.SANS, .Center) })
         }
@@ -90,7 +90,7 @@ priv const NAME: f32 = 72.0
 priv const PERCENT: f32 = 48.0
 priv const WHEN: f32 = 168.0
 
-priv fn row(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, plan: str, n: hr.NowLimit, w: f32) {
+priv fn row(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, plan: str, n: headroom.NowLimit, w: f32) {
     let open = s.opened() == n.id
     let st = v.style(l.ringed(ui.Style { bg: .Some(l.card), pressed_bg: .Some(l.touch), radius: 9.0, squircle: true, pad: ui.Insets.xy(12.0, 0.0) }))
     let tip = ""
@@ -101,12 +101,12 @@ priv fn row(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, plan: str, 
         v.describe(if open { ui.EXPANDED } else { 0 }, "")
         parts.symbol(mut v, "c", if open { "chevron.down" } else { "chevron.right" }, 10.0, 10.0, 12.0, l.mute, 2)
         v.stack("k", ui.Box { w: .Fixed(NAME), h: .Fixed(16.0) }) { mut v =>
-            parts.aloud(mut v, "$plan, ${if n.pool == "" { "" } else { "${hr.pool_text(n.pool)} " }}${hr.kind_text(n.kind)}: ${hr.percent_text(n.used)} used. ${n.when(s.zone, s.at)}", NAME, 16.0)
-            parts.text(mut v, "t", hr.kind_text(n.kind), look.BODY, look.SANS, l.ink)
+            parts.aloud(mut v, "$plan, ${if n.pool == "" { "" } else { "${headroom.pool_text(n.pool)} " }}${headroom.kind_text(n.kind)}: ${headroom.percent_text(n.used)} used. ${n.when(s.zone, s.at)}", NAME, 16.0)
+            parts.text(mut v, "t", headroom.kind_text(n.kind), look.BODY, look.SANS, l.ink)
             v.decorative()
         }
         parts.meter(mut v, l, n, s.last, long, l.card)
-        parts.right(mut v, "p", if n.state is .Unknown { "?" } else { hr.percent_text(n.used) }, PERCENT, look.BODY, look.SEMIBOLD, l.ink)
+        parts.right(mut v, "p", if n.state is .Unknown { "?" } else { headroom.percent_text(n.used) }, PERCENT, look.BODY, look.SEMIBOLD, l.ink)
         // The row says all of this in one go.
         v.decorative()
         let ink = match n.state { .Out => l.bad, .Low => l.warn, _ => l.mute }
@@ -204,7 +204,7 @@ pub fn draw(mut v: ui.View<state.Msg>, s: state.State, l: look.Look, r: frame.Ro
                 if i > 0 { v.col("line", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v => parts.rule(mut v, l, "l") } }
                 if n.pool != "" && (i == 0 || p.limits[i - 1].pool != n.pool) {
                     v.row("pool", ui.Box { pad: ui.Insets { left: 34.0, top: 8.0, right: 12.0, bottom: 0.0 } }) { mut v =>
-                        parts.text(mut v, "t", "${hr.pool_text(n.pool)} models", look.SMALL, look.SEMIBOLD, l.mute)
+                        parts.text(mut v, "t", "${headroom.pool_text(n.pool)} models", look.SMALL, look.SEMIBOLD, l.mute)
                     }
                 }
                 limits.row(mut v, s, l, p.name, n, r.w)

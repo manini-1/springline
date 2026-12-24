@@ -32,7 +32,7 @@ fn show_tray(s: state.State, mut last: str) needs { native.Mac } {
         (.Some(n), .Some(t)) => {
             let l = n.at_spot(t)
             let level: u32 = match l.state { .Fine => 0, .Low => 1, .Out => 2, .Unknown => 3 }
-            ("${n.plans[t.plan].name} ${if l.state is .Unknown { "?" } else { hr.left_text(l.used) }} left", level, (l.used * 10.0).to_i64().to_u32())
+            ("${n.plans[t.plan].name} ${if l.state is .Unknown { "?" } else { headroom.left_text(l.used) }} left", level, (l.used * 10.0).to_i64().to_u32())
         }
         _ => (if s.first() { "Set up" } else { "" }, 3u32, 0u32)
     }

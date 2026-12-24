@@ -4,9 +4,9 @@
 namespace collect
 
 pub enum Found {
-    Limits { source: str, told: hr.Status }
+    Limits { source: str, told: headroom.Status }
     /// Replies read from an agent's own files, with how far the reading got.
-    Replies { source: str, usages: Vec<hr.Usage>, cursor: store.CursorRow }
+    Replies { source: str, usages: Vec<headroom.Usage>, cursor: store.CursorRow }
     /// Why the limits couldn't be read.
     Trouble { source: str, text: str }
     /// Why some tokens couldn't be read, or nothing once they can.
@@ -91,7 +91,7 @@ struct Silent { text: str }
 
 /// Starts Codex's own server, asks for the limits and stops it. Codex uses its own login, so no
 /// token passes through here.
-pub fn ask_codex(p: Places, now: i64) -> hr.Status needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { Silent } {
+pub fn ask_codex(p: Places, now: i64) -> headroom.Status needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { Silent } {
     let program = find_program(p, "codex") ?? fail Silent { text: "Codex isn't installed" }
     let cmd = std.sys.command("/usr/bin/env")
     cmd.args = ["PATH=${std.text.join(search_path(p), ":")}", program, "app-server"]
@@ -126,7 +126,7 @@ pub fn ask_codex(p: Places, now: i64) -> hr.Status needs { std.sys.Fs, std.sys.P
     }
 }
 
-priv fn codex_answer(line: [u8], now: i64) -> Option<Result<hr.Status, Silent>> fails { std.json.Bad } {
+priv fn codex_answer(line: [u8], now: i64) -> Option<Result<headroom.Status, Silent>> fails { std.json.Bad } {
     let c = std.json.Cursor.new(line)
     let id = c.opt_field("id")? ?? return .None
     if !(id.kind()? is .Number) || id.as_i64()? != 2 { return .None }
@@ -134,7 +134,7 @@ priv fn codex_answer(line: [u8], now: i64) -> Option<Result<hr.Status, Silent>> 
         return .Some(.Err(Silent { text: "Codex says: ${e.str_or("message", "no reason given")?}" }))
     }
     let result = c.opt_field("result")? ?? return .None
-    .Some(.Ok(hr.parse_codex_limits(result, now)?))
+    .Some(.Ok(headroom.parse_codex_limits(result, now)?))
 }
 
 /// A bare environment, with a folder of Headroom's own to work in. What an agent was started with
@@ -153,7 +153,7 @@ priv fn bare(p: Places, more: Vec<str>) -> std.sys.Command needs { std.sys.Fs } 
 /// costs nothing, and Claude Code uses its own login. The flags keep it from loading settings,
 /// hooks and MCP servers and from saving a session. It tidies its folder of plugins on each start,
 /// so it gets an empty one: with the real one it would mark versions that are in use as unused.
-pub fn ask_claude(p: Places, now: i64) -> hr.Status needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { Silent } {
+pub fn ask_claude(p: Places, now: i64) -> headroom.Status needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { Silent } {
     let program = find_program(p, "claude") ?? fail Silent { text: "Claude Code's command, claude, isn't on this Mac" }
     let cmd = bare(p, [
         "CLAUDE_CODE_PLUGIN_CACHE_DIR=${p.dir}/agents/claude-plugins", program, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"
@@ -174,7 +174,7 @@ pub fn ask_claude(p: Places, now: i64) -> hr.Status needs { std.sys.Fs, std.sys.
     told
 }
 
-priv fn hear_claude(mut child: std.sys.IoChild, hello: str, now: i64) -> hr.Status needs { std.sys.Process, std.sys.Clock } fails { Silent } {
+priv fn hear_claude(mut child: std.sys.IoChild, hello: str, now: i64) -> headroom.Status needs { std.sys.Process, std.sys.Clock } fails { Silent } {
     child.write_all(hello) catch { _ => fail Silent { text: "Claude Code stopped early" } }
     let buf = std.bytes.Bytes.new()
     let start: u64 = 0
@@ -194,29 +194,29 @@ priv fn hear_claude(mut child: std.sys.IoChild, hello: str, now: i64) -> hr.Stat
     }
 }
 
-priv fn claude_answer(line: [u8], now: i64) -> Option<hr.Status> fails { std.json.Bad } {
+priv fn claude_answer(line: [u8], now: i64) -> Option<headroom.Status> fails { std.json.Bad } {
     if !has(line, "control_response") { return .None }
     let r = std.json.Cursor.new(line).opt_field("response")? ?? return .None
     if r.str_or("request_id", "")? != "2" { return .None }
     // An older version refuses the request. No readings, then.
-    if r.str_or("subtype", "")? != "success" { return .Some(hr.Status {}) }
-    let answer = r.opt_field("response")? ?? return .Some(hr.Status {})
-    .Some(hr.parse_claude_usage(answer, now)?)
+    if r.str_or("subtype", "")? != "success" { return .Some(headroom.Status {}) }
+    let answer = r.opt_field("response")? ?? return .Some(headroom.Status {})
+    .Some(headroom.parse_claude_usage(answer, now)?)
 }
 
 /// Runs Antigravity's own command for its limits, as a person would in a terminal. Only a press of
 /// the Refresh button leads here.
-pub fn ask_agy(p: Places, now: i64) -> hr.Status needs { std.sys.Fs, std.sys.Process } fails { Silent } {
+pub fn ask_agy(p: Places, now: i64) -> headroom.Status needs { std.sys.Fs, std.sys.Process } fails { Silent } {
     let program = find_program(p, "agy") ?? fail Silent { text: "Antigravity's limits come from its command line tool, agy, which isn't on this Mac" }
     let first = bare(p, [program.clone(), "--version"])
     first.timeout_ns = 10 * SECOND
     let version = std.sys.Process.run_status(first) catch { _ => fail Silent { text: "agy didn't start" } }
     // An older one would take the word for a prompt.
-    if !hr.agy_can_tell(version.stdout) { fail Silent { text: "This agy can't tell its limits. Update it to 1.5.22 or newer" } }
+    if !headroom.agy_can_tell(version.stdout) { fail Silent { text: "This agy can't tell its limits. Update it to 1.5.22 or newer" } }
     let cmd = bare(p, [program, "usage", "--json"])
     cmd.timeout_ns = 30 * SECOND
     let out = std.sys.Process.run_status(cmd) catch { _ => fail Silent { text: "agy didn't answer in time" } }
-    let told = try { hr.parse_agy_usage(out.stdout, now)? } catch { _ => hr.Status {} }
+    let told = try { headroom.parse_agy_usage(out.stdout, now)? } catch { _ => headroom.Status {} }
     if !told.is_empty() { return told }
     let said = "${out.stdout} ${out.stderr}".lower()
     if said.contains("sign in") || said.contains("not signed in") { fail Silent { text: "agy isn't signed in. Run agy in a terminal to sign in" } }
@@ -227,7 +227,7 @@ pub fn ask_agy(p: Places, now: i64) -> hr.Status needs { std.sys.Fs, std.sys.Pro
 
 /// The one call that leaves this Mac with a key. macOS's own curl makes it, because Blood's TLS is
 /// unaudited, and the key goes in through standard input so that it never shows in `ps`.
-pub fn ask_go(key: str, now: i64) -> Result<hr.Status, str> needs { std.sys.Process } {
+pub fn ask_go(key: str, now: i64) -> Result<headroom.Status, str> needs { std.sys.Process } {
     for c in key.chars() { if c <= ' ' || c == '"' || c == '\\' { return .Err("That doesn't look like an OpenCode Go key") } }
     let cmd = std.sys.command("/usr/bin/curl")
     cmd.args = ["--silent", "--max-time", "15", "--proto", "=https", "--write-out", "\n%{http_code}", "--config", "-"]
@@ -243,7 +243,7 @@ pub fn ask_go(key: str, now: i64) -> Result<hr.Status, str> needs { std.sys.Proc
     if code == "403" { return .Err("That key isn't on an OpenCode Go plan") }
     if code != "200" { return .Err("OpenCode couldn't be reached") }
     let body = out.stdout[0..out.stdout.len() - code.len() - 1]
-    let told = try { hr.parse_go_usage(body, now)? } catch { _ => hr.Status {} }
+    let told = try { headroom.parse_go_usage(body, now)? } catch { _ => headroom.Status {} }
     if told.is_empty() { .Err("OpenCode's answer wasn't understood") } else { .Ok(told) }
 }
 
@@ -266,7 +266,7 @@ priv const HAS_TOKENS: str = "(json_extract(m.data, '$$.tokens') IS NOT NULL OR 
 
 /// Reads finished replies through macOS's own sqlite3 in read-only mode. OpenCode may be writing
 /// to the file, and only the real SQLite is trusted beside it.
-pub fn read_opencode(p: Places, after: i64) -> Result<Vec<hr.OpenCodeRow>, str> needs { std.sys.Process } {
+pub fn read_opencode(p: Places, after: i64) -> Result<Vec<headroom.OpenCodeRow>, str> needs { std.sys.Process } {
     ask_opencode(p, """
         SELECT m.id AS id, m.session_id AS session, m.time_created / 1000 AS at,
           coalesce(json_extract(m.data, '$$.model.id'), '') AS model, coalesce(s.directory, '') AS dir,
@@ -278,7 +278,7 @@ pub fn read_opencode(p: Places, after: i64) -> Result<Vec<hr.OpenCodeRow>, str> 
 }
 
 /// Replies that OpenCode left behind in its older table when it moved to the one above.
-priv fn read_older_opencode(p: Places) -> Result<Vec<hr.OpenCodeRow>, str> needs { std.sys.Process } {
+priv fn read_older_opencode(p: Places) -> Result<Vec<headroom.OpenCodeRow>, str> needs { std.sys.Process } {
     ask_opencode(p, """
         SELECT m.id AS id, m.session_id AS session, m.time_created / 1000 AS at,
           coalesce(json_extract(m.data, '$$.modelID'), '') AS model, coalesce(json_extract(m.data, '$$.path.cwd'), '') AS dir,
@@ -291,7 +291,7 @@ priv fn read_older_opencode(p: Places) -> Result<Vec<hr.OpenCodeRow>, str> needs
 
 priv const OTHER_FORM: str = "This OpenCode version keeps its data in another form"
 
-priv fn ask_opencode(p: Places, query: str) -> Result<Vec<hr.OpenCodeRow>, str> needs { std.sys.Process } {
+priv fn ask_opencode(p: Places, query: str) -> Result<Vec<headroom.OpenCodeRow>, str> needs { std.sys.Process } {
     let cmd = std.sys.command("/usr/bin/sqlite3")
     cmd.args = ["-readonly", "-json", "-cmd", ".timeout 3000", "file:${opencode_db(p)}?mode=ro", query.clone()]
     cmd.timeout_ns = 60 * SECOND
@@ -299,7 +299,7 @@ priv fn ask_opencode(p: Places, query: str) -> Result<Vec<hr.OpenCodeRow>, str> 
     if out.stderr.contains("no such table") { return .Err(OTHER_FORM.clone()) }
     if !(out.status is .Code(0)) { return .Err("OpenCode's database couldn't be read") }
     if out.stdout.trim() == "" { return .Ok([]) }
-    try { Result<Vec<hr.OpenCodeRow>, str>.Ok(std.json.decode<Vec<hr.OpenCodeRow>>(out.stdout)?) } catch { _ => .Err("OpenCode's database gave rows of an unknown shape") }
+    try { Result<Vec<headroom.OpenCodeRow>, str>.Ok(std.json.decode<Vec<headroom.OpenCodeRow>>(out.stdout)?) } catch { _ => .Err("OpenCode's database gave rows of an unknown shape") }
 }
 
 // Session files ----------------------------------------------------------------------------
@@ -343,7 +343,7 @@ priv const LINE_MAX: u64 = 64 * 1024 * 1024
 
 /// Hands over replies with how far the reading got. Only the last part moves the position on, so a
 /// stop in between reads the same replies again, and the same reply is never stored twice.
-priv fn hand_over(source: str, usages: Vec<hr.Usage>, before: store.CursorRow, after: store.CursorRow, out: std.sync.Channel<Found>) {
+priv fn hand_over(source: str, usages: Vec<headroom.Usage>, before: store.CursorRow, after: store.CursorRow, out: std.sync.Channel<Found>) {
     let i: u64 = 0
     while usages.len() - i > PART {
         let _ = out.send(.Replies { source: source.clone(), usages: usages[i..i + PART].to_vec(), cursor: before.clone() })
@@ -355,14 +355,14 @@ priv fn hand_over(source: str, usages: Vec<hr.Usage>, before: store.CursorRow, a
 /// Takes the replies out of the whole lines in `buf`, from where the last look for a line's end
 /// stopped, and counts the ones that can't be read. Returns how much of it is done with. What
 /// follows the last line's end is a line that is still being written.
-priv fn take_lines(source: str, mut codex: hr.CodexFile, buf: [u8], from: u64, mut usages: Vec<hr.Usage>, mut strange: i64) -> u64 {
+priv fn take_lines(source: str, mut codex: headroom.CodexFile, buf: [u8], from: u64, mut usages: Vec<headroom.Usage>, mut strange: i64) -> u64 {
     let start: u64 = 0
     let seen = from
     while seen < buf.len() {
         let end = std.bytes.find_byte(buf, seen, buf.len(), '\n')
         if end == buf.len() { break }
         let line = buf[start..end]
-        match if source == hr.CLAUDE { claude_line(line) } else { codex_line(mut codex, line) } {
+        match if source == headroom.CLAUDE { claude_line(line) } else { codex_line(mut codex, line) } {
             .Reply { usage } => usages.push(usage.clone())
             .Strange => strange += 1
             .Other => {}
@@ -378,7 +378,7 @@ priv fn take_lines(source: str, mut codex: hr.CodexFile, buf: [u8], from: u64, m
 pub fn read_log(source: str, log: Log, from: store.CursorRow, until: u64, out: std.sync.Channel<Found>) -> store.CursorRow needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
     let cur = store.CursorRow { path: log.path.clone(), offset: from.offset, note: from.note.clone(), strange: from.strange }
     if log.len < cur.offset { cur = store.CursorRow { path: log.path.clone() } }
-    let codex = hr.CodexFile.resume(cur.note)
+    let codex = headroom.CodexFile.resume(cur.note)
     let fd = std.sys.Fs.open(log.path, std.sys.OpenHow.Read)?
     defer std.sys.Fs.close_quiet(move fd)
     let buf = std.bytes.Bytes.new()
@@ -386,7 +386,7 @@ pub fn read_log(source: str, log: Log, from: store.CursorRow, until: u64, out: s
         let had = buf.len()
         let got = std.sys.Fs.read_at(fd, cur.offset.to_u64() + had, CHUNK, mut buf)?
         if got == 0 { break }
-        let usages: Vec<hr.Usage> = []
+        let usages: Vec<headroom.Usage> = []
         let before = cur.clone()
         let done = take_lines(source, mut codex, buf.view_of(), had, mut usages, mut cur.strange)
         cur.offset += done.to_i64()
@@ -401,13 +401,13 @@ pub fn read_log(source: str, log: Log, from: store.CursorRow, until: u64, out: s
 /// Reads a packed file, which never grows, in one go. Nothing when it is damaged.
 priv fn read_packed(source: str, log: Log, out: std.sync.Channel<Found>) -> Option<store.CursorRow> needs { std.sys.Fs } fails { std.sys.IoError } {
     let start = store.CursorRow { path: log.path.clone() }
-    let codex = hr.CodexFile {}
+    let codex = headroom.CodexFile {}
     let fd = std.sys.Fs.open(log.path, std.sys.OpenHow.Read)?
     defer std.sys.Fs.close_quiet(move fd)
     let unpacker = std.compress.zstd.Decoder.with_options(std.compress.zstd.DecodeOptions { max_out: 16 * 1024 * 1024 * 1024, max_window: 128 * 1024 * 1024 })
     let at: u64 = 0
     let buf = std.bytes.Bytes.new()
-    let usages: Vec<hr.Usage> = []
+    let usages: Vec<headroom.Usage> = []
     let strange: i64 = 0
     loop {
         let packed = std.bytes.Bytes.new()
@@ -435,15 +435,15 @@ priv fn has(line: [u8], word: [u8]) -> bool { std.bytes.find(line, 0, line.len()
 
 /// What a line of a session file is. Most hold no reply, which is normal. `Strange` is one that
 /// should hold a reply and can't be read.
-enum Line { Reply { usage: hr.Usage }, Other, Strange }
+enum Line { Reply { usage: headroom.Usage }, Other, Strange }
 
 /// The word search first: parsing every tool result in gigabytes of history would take minutes.
 priv fn claude_line(line: [u8]) -> Line {
     if !line.starts_with("{") || !has(line, "\"assistant\"") { return .Other }
-    match hr.parse_claude_line(line) catch { _ => return .Strange } { .Some(usage) => .Reply { usage: usage.clone() }, .None => .Other }
+    match headroom.parse_claude_line(line) catch { _ => return .Strange } { .Some(usage) => .Reply { usage: usage.clone() }, .None => .Other }
 }
 
-priv fn codex_line(mut f: hr.CodexFile, line: [u8]) -> Line {
+priv fn codex_line(mut f: headroom.CodexFile, line: [u8]) -> Line {
     let head = line[0..std.num.min(line.len(), 300)]
     if !line.starts_with("{") { return .Other }
     let counts = has(head, "token_usage_record") || has(head, "token_count")
@@ -554,14 +554,14 @@ priv fn read_agy(p: Places, mut cursors: Map<str, store.CursorRow>, mut notes: A
         match agy_rows(path, !now_mark.ends_with("/")) {
             .Err(again) => if !again { notes.strange.insert(path, now_mark) }
             .Ok(rows) => {
-                let session = hr.folder_name(path).replace(".db", "")
-                let file = hr.parse_agy_rows(session, rows, changed, mut notes.models)
+                let session = headroom.folder_name(path).replace(".db", "")
+                let file = headroom.parse_agy_rows(session, rows, changed, mut notes.models)
                 // What could be read counts. The rest is told, and tried again when the file changes.
                 let cursor = store.CursorRow { path: path.clone(), offset: changed, note: if file.strange > 0 { "" } else { now_mark.clone() } }
                 if file.strange > 0 { notes.strange.insert(path.clone(), now_mark) } else { let _ = notes.strange.remove(path) }
                 let before = cursors.lookup(path) ?? store.CursorRow { path: path.clone() }
                 cursors.insert(path, cursor.clone())
-                hand_over(hr.ANTIGRAVITY, file.usages, before, cursor, out)
+                hand_over(headroom.ANTIGRAVITY, file.usages, before, cursor, out)
             }
         }
     }
@@ -680,25 +680,25 @@ pub fn history(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, known
             if w.go {
                 let left = opencode(p, mut cursors, mut told, out)
                 if left > 0 { more = true }
-                tell_past(mut told, hr.OPENCODE, left, 0, out)
+                tell_past(mut told, headroom.OPENCODE, left, 0, out)
             }
             if w.codex {
-                let left = read_new(hr.CODEX, codex_dirs, mut cursors, mut codex_gaps, out)
+                let left = read_new(headroom.CODEX, codex_dirs, mut cursors, mut codex_gaps, out)
                 if left > 0 { more = true }
-                tell_past(mut told, hr.CODEX, left, 0, out)
-                tell(mut told, hr.CODEX, gap_text(codex_gaps, cursors, codex_dirs, "Codex"), out)
+                tell_past(mut told, headroom.CODEX, left, 0, out)
+                tell(mut told, headroom.CODEX, gap_text(codex_gaps, cursors, codex_dirs, "Codex"), out)
             }
             if w.claude {
-                let left = read_new(hr.CLAUDE, claude_dirs, mut cursors, mut claude_gaps, out)
+                let left = read_new(headroom.CLAUDE, claude_dirs, mut cursors, mut claude_gaps, out)
                 if left > 0 { more = true }
-                tell_past(mut told, hr.CLAUDE, left, 0, out)
-                tell(mut told, hr.CLAUDE, gap_text(claude_gaps, cursors, claude_dirs, "Claude Code"), out)
+                tell_past(mut told, headroom.CLAUDE, left, 0, out)
+                tell(mut told, headroom.CLAUDE, gap_text(claude_gaps, cursors, claude_dirs, "Claude Code"), out)
             }
             if w.agy {
                 let left = read_agy(p, mut cursors, mut notes, out)
                 if left > 0 { more = true }
-                tell_past(mut told, hr.ANTIGRAVITY, left, notes.sealed, out)
-                tell(mut told, hr.ANTIGRAVITY, trouble(notes.strange.len(), "Antigravity conversation", "Antigravity conversations"), out)
+                tell_past(mut told, headroom.ANTIGRAVITY, left, notes.sealed, out)
+                tell(mut told, headroom.ANTIGRAVITY, trouble(notes.strange.len(), "Antigravity conversation", "Antigravity conversations"), out)
             }
             if more { at = 0; continue }
         }
@@ -707,37 +707,37 @@ pub fn history(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, known
 }
 
 /// The replies in some rows, with the times of those that can't be read.
-priv fn replies_in(rows: Vec<hr.OpenCodeRow>) -> (Vec<hr.Usage>, Vec<i64>) {
-    let out: Vec<hr.Usage> = []
+priv fn replies_in(rows: Vec<headroom.OpenCodeRow>) -> (Vec<headroom.Usage>, Vec<i64>) {
+    let out: Vec<headroom.Usage> = []
     let strange: Vec<i64> = []
-    for r in rows { out.push(r.usage() catch { hr.Strange {} => { strange.push(r.at); continue } }) }
+    for r in rows { out.push(r.usage() catch { headroom.Strange {} => { strange.push(r.at); continue } }) }
     (out, strange)
 }
 
 /// Reads the replies since the last look, and says whether its turn left some over. Replies are read
 /// again for two hours, because a long one is saved when it starts.
 priv fn opencode(p: Places, mut cursors: Map<str, store.CursorRow>, mut told: Map<str, str>, out: std.sync.Channel<Found>) -> i64 needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
-    if !found(p, hr.OPENCODE) { return 0 }
+    if !found(p, headroom.OPENCODE) { return 0 }
     let key = "opencode"
     let until = std.sys.Clock.now() + TURN
     let cur = cursors.lookup(key) ?? store.CursorRow { path: key.clone() }
     loop {
         match read_opencode(p, cur.offset) {
-            .Err(text) => { tell(mut told, hr.OPENCODE, text, out); return 0 }
+            .Err(text) => { tell(mut told, headroom.OPENCODE, text, out); return 0 }
             .Ok(rows) => {
                 let newest = cur.offset
                 // A time that can't be right must not move the position past everything.
-                for r in rows { if hr.is_moment(r.at) { newest = std.num.max(newest, r.at) } }
+                for r in rows { if headroom.is_moment(r.at) { newest = std.num.max(newest, r.at) } }
                 let full = rows.len() == 4000 && newest > cur.offset
                 let (usages, strange) = replies_in(rows)
                 let next = store.CursorRow { path: key.clone(), offset: if full { newest } else { std.num.max(cur.offset, newest - 7_200) }, strange: cur.strange }
                 // Rows from the next position on are read again, and only counted for good after that.
                 let again: i64 = 0
                 for at in strange { if at < next.offset { next.strange += 1 } else { again += 1 } }
-                if !rows.is_empty() { hand_over(hr.OPENCODE, usages, cur, next, out) }
+                if !rows.is_empty() { hand_over(headroom.OPENCODE, usages, cur, next, out) }
                 cursors.insert(key.clone(), next.clone())
                 let older = match cursors.get_view("opencode older") { .Some(o) => o.strange, .None => 0 }
-                tell(mut told, hr.OPENCODE, trouble((next.strange + again + older).to_u64(), "OpenCode reply", "OpenCode replies"), out)
+                tell(mut told, headroom.OPENCODE, trouble((next.strange + again + older).to_u64(), "OpenCode reply", "OpenCode replies"), out)
                 if !full { break }
                 cur = next
                 if std.sys.Clock.now() >= until || out.is_closed() { return 1 }
@@ -746,14 +746,14 @@ priv fn opencode(p: Places, mut cursors: Map<str, store.CursorRow>, mut told: Ma
     }
     let older = "opencode older"
     if !cursors.contains(older) {
-        let rows: Vec<hr.OpenCodeRow> = match read_older_opencode(p) {
+        let rows: Vec<headroom.OpenCodeRow> = match read_older_opencode(p) {
             .Ok(rows) => rows.clone()
             // Without that table there is nothing to read. Anything else may pass.
             .Err(text) => if text == OTHER_FORM { [] } else { return 0 }
         }
         let (usages, strange) = replies_in(rows)
         let done = store.CursorRow { path: older.clone(), offset: 1, strange: strange.len().to_i64() }
-        hand_over(hr.OPENCODE, usages, store.CursorRow { path: older.clone() }, done, out)
+        hand_over(headroom.OPENCODE, usages, store.CursorRow { path: older.clone() }, done, out)
         cursors.insert(older.clone(), done)
     }
     0

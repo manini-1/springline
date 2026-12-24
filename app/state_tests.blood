@@ -15,22 +15,22 @@ test "the server coming up asks for everything" {
 
 test "a setting that wasn't saved goes back, and says why" {
     let s = State {}
-    s.hear(.Settings { settings: hr.Settings { level: 80, setup: true } })
+    s.hear(.Settings { settings: headroom.Settings { level: 80, setup: true } })
     told(mut s, .Level { level: 60 })
     // An answer that was on its way already doesn't undo what someone just chose.
-    s.hear(.Settings { settings: hr.Settings { level: 80, setup: true } })
+    s.hear(.Settings { settings: headroom.Settings { level: 80, setup: true } })
     assert s.settings.level == 60
     s.hear(.Refused { ask: .Save { settings: s.settings.clone() }, why: "the disk is full" })
     assert s.settings.level == 80 && s.toast == "That setting wasn't saved: the disk is full"
     told(mut s, .Level { level: 65 })
     s.hear(.Settings { settings: s.settings.clone() })
     // Saved, so another window's change shows here from now on.
-    s.hear(.Settings { settings: hr.Settings { level: 90, setup: true } })
+    s.hear(.Settings { settings: headroom.Settings { level: 90, setup: true } })
     assert s.settings.level == 90
 }
 
 test "a source that wasn't switched shows its true state again" {
-    let s = State { sources: [hr.SourceInfo { id: "codex", name: "Codex", enabled: true, limits: "none", tokens: "none" }] }
+    let s = State { sources: [headroom.SourceInfo { id: "codex", name: "Codex", enabled: true, limits: "none", tokens: "none" }] }
     told(mut s, .Switch { id: "codex", on: false })
     assert !s.sources[0].enabled
     s.hear(.Refused { ask: .Switch { id: "codex", on: false }, why: "the server isn't running" })
@@ -39,7 +39,7 @@ test "a source that wasn't switched shows its true state again" {
 
 test "a Refresh that failed can be pressed again" {
     let s = State {}
-    s.hear(.Now { now: hr.Now { at: 1 } })
+    s.hear(.Now { now: headroom.Now { at: 1 } })
     told(mut s, .Refresh)
     s.hear(.Refused { ask: .Refresh, why: "no" })
     told(mut s, .Refresh)
@@ -66,7 +66,7 @@ test "a stop keeps the time it was first noticed" {
 test "an answer to an older question is dropped" {
     let s = State { screen: .Tokens }
     told(mut s, .Days { days: 30 })
-    s.hear(.Usage { days: 7, by: "agent", usage: hr.UsageReply { from: 0, to: 1, by: "agent", bucket: "day", buckets: [], groups: [], cells: [] } })
+    s.hear(.Usage { days: 7, by: "agent", usage: headroom.UsageReply { from: 0, to: 1, by: "agent", bucket: "day", buckets: [], groups: [], cells: [] } })
     assert s.usage is .None
 }
 
@@ -84,8 +84,8 @@ test "the first run turns on only what was picked" {
 test "an agent that isn't on this Mac isn't picked" {
     // Until the settings arrive the window takes setup for done, so that its page never flashes by.
     let s = State {}
-    s.hear(.Settings { settings: hr.Settings {} })
-    s.hear(.Sources { sources: [hr.SourceInfo { id: "agy", name: "Antigravity", enabled: false, found: false, limits: "official", tokens: "none" }] })
+    s.hear(.Settings { settings: headroom.Settings {} })
+    s.hear(.Sources { sources: [headroom.SourceInfo { id: "agy", name: "Antigravity", enabled: false, found: false, limits: "official", tokens: "none" }] })
     let picked = ""
     for p in s.picks { picked = "$picked$p " }
     assert picked == "true true true false "
@@ -120,11 +120,11 @@ test "Refresh asks once until the server says it's done" {
     let s = State {}
     told(mut s, .Refresh)
     assert s.asks.is_empty()
-    s.hear(.Now { now: hr.Now { at: 1 } })
+    s.hear(.Now { now: headroom.Now { at: 1 } })
     told(mut s, .Refresh)
     told(mut s, .Refresh)
     assert s.asks.len() == 1 && s.asks[0] is .Refresh
-    s.hear(.Now { now: hr.Now { at: 2 } })
+    s.hear(.Now { now: headroom.Now { at: 2 } })
     told(mut s, .Refresh)
     assert s.asks.len() == 2
 }
@@ -133,9 +133,9 @@ test "All asks for everything, and an answer for some days is dropped" {
     let s = State { screen: .Tokens }
     told(mut s, .Days { days: 0 })
     assert s.asks.len() == 1 && s.asks[0] is .Usage { days: 0, .. }
-    s.hear(.Usage { days: 30, by: "agent", usage: hr.UsageReply { from: 0, to: 1, by: "agent", bucket: "day" } })
+    s.hear(.Usage { days: 30, by: "agent", usage: headroom.UsageReply { from: 0, to: 1, by: "agent", bucket: "day" } })
     assert s.usage is .None
-    s.hear(.Usage { days: 0, by: "agent", usage: hr.UsageReply { from: 0, to: 1, by: "agent", bucket: "week" } })
+    s.hear(.Usage { days: 0, by: "agent", usage: headroom.UsageReply { from: 0, to: 1, by: "agent", bucket: "week" } })
     assert s.usage is .Some(_)
 }
 

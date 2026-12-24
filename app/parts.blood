@@ -126,7 +126,7 @@ pub fn rested(mut v: ui.View<state.Msg>) -> bool {
 
 /// A tooltip under a row whose meter starts at `from` and is `w` wide. It is drawn, since Blood has
 /// none of its own, and takes no room: an overlay floats, but still counts in the group around it.
-pub fn hint(mut v: ui.View<state.Msg>, l: look.Look, n: hr.NowLimit, text: str, from: f32, w: f32) {
+pub fn hint(mut v: ui.View<state.Msg>, l: look.Look, n: headroom.NowLimit, text: str, from: f32, w: f32) {
     if text == "" { return }
     let mid = from + w * (std.num.clamp(n.elapsed ?? 0.0, 0.0, 1.0)).to_f32()
     let wide = v.measure_text(text, ui.Font.sized(look.SMALL, look.SANS)) + 17.0
@@ -140,7 +140,7 @@ pub fn hint(mut v: ui.View<state.Msg>, l: look.Look, n: hr.NowLimit, text: str, 
 }
 
 /// A limit's bar. `last` shows time instead of use: what has passed, what is covered, what isn't.
-pub fn meter(mut v: ui.View<state.Msg>, l: look.Look, n: hr.NowLimit, last: bool, w: f32, back: ui.Color) {
+pub fn meter(mut v: ui.View<state.Msg>, l: look.Look, n: headroom.NowLimit, last: bool, w: f32, back: ui.Color) {
     let gone = (std.num.clamp(n.elapsed ?? 0.0, 0.0, 1.0)).to_f32()
     let known = n.elapsed.is_some() && !(n.state is .Unknown)
     let used = (std.num.clamp(n.used, 0.0, 100.0) / 100.0).to_f32()

@@ -1,4 +1,4 @@
-namespace hr
+namespace headroom
 
 pub fn settings_file(source: str) -> str {
     match source {

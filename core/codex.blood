@@ -1,4 +1,4 @@
-namespace hr
+namespace headroom
 
 priv fn codex_window(limit: std.json.Cursor, key: str, pool: str, now: i64) -> Option<Reading> fails { std.json.Bad } {
     let w = limit.opt_field(key)? ?? return .None
@@ -6,8 +6,8 @@ priv fn codex_window(limit: std.json.Cursor, key: str, pool: str, now: i64) -> O
     let used = w.opt_f64("usedPercent")? ?? return .None
     let minutes = w.opt_i64("windowDurationMins")?
     .Some(Reading {
-        source: hr.CODEX.clone(), pool: pool.clone(), minutes
-        kind: match minutes { .Some(m) => hr.kind_of_minutes(m), .None => key.clone() }
+        source: CODEX.clone(), pool: pool.clone(), minutes
+        kind: match minutes { .Some(m) => kind_of_minutes(m), .None => key.clone() }
         used, resets_at: w.opt_i64("resetsAt")?, at: now, origin: "asked"
     })
 }
@@ -56,11 +56,11 @@ pub fn CodexFile.resume(note: str) -> CodexFile {
 }
 
 priv fn codex_counts(id: str, u: std.json.Cursor, thread: str, model: str, project: str, at: i64) -> Usage fails { std.json.Bad, Strange } {
-    let r = hr.codex_usage(
+    let r = codex_usage(
         thread, model, project, at
-        hr.tokens(u, "input_tokens")?, hr.tokens(u, "cached_input_tokens")?
-        hr.count(u.i64_or("cache_write_input_tokens", 0)?)?, hr.tokens(u, "output_tokens")?
-        hr.count(u.i64_or("reasoning_output_tokens", 0)?)?
+        tokens(u, "input_tokens")?, tokens(u, "cached_input_tokens")?
+        count(u.i64_or("cache_write_input_tokens", 0)?)?, tokens(u, "output_tokens")?
+        count(u.i64_or("reasoning_output_tokens", 0)?)?
     )?
     if id != "" { r.id = id.clone() }
     r
@@ -76,7 +76,7 @@ pub fn CodexFile.line(mut f: CodexFile, line: [u8]) -> Option<Usage> fails { std
     let p = c.opt_field("payload")? ?? return .None
     if kind == "session_meta" || kind == "turn_context" {
         let cwd = p.str_or("cwd", "")?
-        if cwd != "" { f.project = hr.folder_name(cwd) }
+        if cwd != "" { f.project = folder_name(cwd) }
         let model = p.str_or("model", "")?
         if model != "" { f.model = model }
         // A fork repeats its parent's first line after its own.
@@ -86,7 +86,7 @@ pub fn CodexFile.line(mut f: CodexFile, line: [u8]) -> Option<Usage> fails { std
     if kind == "token_usage_record" {
         f.records = true
         let u = p.opt_field("usage")? ?? fail Strange {}
-        let at = hr.parse_time(c.str_or("timestamp", "")?) ?? fail Strange {}
+        let at = parse_time(c.str_or("timestamp", "")?) ?? fail Strange {}
         return .Some(codex_counts("", u, p.str_or("thread_id", "")?, p.str_or("model", "")?, f.project, at)?)
     }
     if kind != "event_msg" || f.records || p.str_or("type", "")? != "token_count" { return .None }
@@ -97,8 +97,8 @@ pub fn CodexFile.line(mut f: CodexFile, line: [u8]) -> Option<Usage> fails { std
     let total = codex_figures(all)?
     if total == f.total { return .None }
     f.total = total.clone()
-    if hr.tokens(last, "input_tokens")? + hr.tokens(last, "output_tokens")? == 0 { return .None }
-    let at = hr.parse_time(c.str_or("timestamp", "")?) ?? fail Strange {}
+    if tokens(last, "input_tokens")? + tokens(last, "output_tokens")? == 0 { return .None }
+    let at = parse_time(c.str_or("timestamp", "")?) ?? fail Strange {}
     // A fork's file starts with copies of its parent's lines. They have the same two sets of figures,
     // so an id made of these, without the thread, counts each reply once.
     .Some(codex_counts("codex:count:${codex_figures(last)?}:$total", last, f.thread, f.model, f.project, at)?)

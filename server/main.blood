@@ -1,4 +1,4 @@
-namespace headroom
+namespace headroom.server
 
 pub const PORT: u16 = 4777
 
@@ -157,20 +157,20 @@ fn pad(s: str, n: u64) -> str {
 fn show_now(s: client.Site, json: bool) -> str needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Clock } fails { Stop } {
     let text = ask(s, tokens(s)?.client, .Get, "/v1/now", .None, 3_000)?
     if json { return "$text\n" }
-    let n = std.json.decode<hr.Now>(text) catch { _ => fail Stop { text: "the server's answer wasn't understood" } }
+    let n = std.json.decode<headroom.Now>(text) catch { _ => fail Stop { text: "the server's answer wasn't understood" } }
     let z = api.zone(n.at)
     let (a, b) = n.say(z)
     let out = "$a\n$b\n"
     for p in n.plans {
         out.push("\n${p.name}${if p.plan == "" { "" } else { "  ${p.plan}" }}")
-        if p.read_at is .Some(at) { out.push("  (${if p.origin == "pushed" { "from its last reply" } else { "asked" }} ${hr.ago_text(n.at - at)})") }
+        if p.read_at is .Some(at) { out.push("  (${if p.origin == "pushed" { "from its last reply" } else { "asked" }} ${headroom.ago_text(n.at - at)})") }
         out.push("\n")
         if p.error != "" { out.push("  ${p.error}\n") }
         if p.limits.is_empty() && p.error == "" { out.push("  No limits read yet\n") }
         for l in p.limits {
-            let pool = hr.pool_text(l.pool)
-            let name = if pool == "" { hr.kind_text(l.kind) } else { "$pool ${hr.kind_text(l.kind).lower()}" }
-            out.push("  ${pad(name, 24)}${bar(l.used)} ${pad(hr.percent_text(l.used), 5)} ${l.when(z, n.at)}\n")
+            let pool = headroom.pool_text(l.pool)
+            let name = if pool == "" { headroom.kind_text(l.kind) } else { "$pool ${headroom.kind_text(l.kind).lower()}" }
+            out.push("  ${pad(name, 24)}${bar(l.used)} ${pad(headroom.percent_text(l.used), 5)} ${l.when(z, n.at)}\n")
         }
     }
     out
@@ -181,20 +181,20 @@ fn show_usage(s: client.Site, days: i64, by: str) -> str needs { http.Client, st
     let z = api.zone(now)
     let from = if days == 0 { 0 } else { z.day_start(z.day(now) - days + 1) }
     let text = ask(s, tokens(s)?.client, .Get, "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=auto", .None, 10_000)?
-    let u = std.json.decode<hr.UsageReply>(text) catch { _ => fail Stop { text: "the server's answer wasn't understood" } }
-    let since = hr.full_date_text(z, u.from)
+    let u = std.json.decode<headroom.UsageReply>(text) catch { _ => fail Stop { text: "the server's answer wasn't understood" } }
+    let since = headroom.full_date_text(z, u.from)
     let r = u.top(12, false)
     let out = if days == 0 { "Since $since\n" } else { "" }
     out.push("${pad("", 34)}${pad("fresh", 9)}${pad("written", 9)}${pad("output", 9)}cache reads\n")
     for g in r.groups {
         let name = if g.key == "" { "unknown" } else { g.key.clone() }
-        out.push("${pad(name, 34)}${pad(hr.num_text(g.sum.fresh), 9)}${pad(hr.num_text(g.sum.cache_write), 9)}${pad(hr.num_text(g.sum.output), 9)}${hr.num_text(g.sum.cache_read)}\n")
+        out.push("${pad(name, 34)}${pad(headroom.num_text(g.sum.fresh), 9)}${pad(headroom.num_text(g.sum.cache_write), 9)}${pad(headroom.num_text(g.sum.output), 9)}${headroom.num_text(g.sum.cache_read)}\n")
     }
     out
 }
 
 fn show_sources(s: client.Site) -> str needs { http.Client, std.sys.Fs, std.sys.Random } fails { Stop } {
-    let list = std.json.decode<Vec<hr.SourceInfo>>(ask(s, tokens(s)?.client, .Get, "/v1/sources", .None, 3_000)?) catch { _ => fail Stop { text: "the server's answer wasn't understood" } }
+    let list = std.json.decode<Vec<headroom.SourceInfo>>(ask(s, tokens(s)?.client, .Get, "/v1/sources", .None, 3_000)?) catch { _ => fail Stop { text: "the server's answer wasn't understood" } }
     let out = ""
     for x in list {
         let state = if !x.found { "not on this Mac" } else if x.enabled { "on" } else { "off" }
@@ -252,7 +252,7 @@ fn run(s: client.Site, args: Vec<str>) -> str needs { std.sys.Host, http.Client,
             let b = std.bytes.Bytes.new()
             while (std.sys.Stdio.read_in(mut b) ?? 0) > 0 {}
             let key = std.text.from_utf8_lossy(b.view_of())
-            let _ = ask(s, tokens(s)?.client, .Patch, "/v1/sources/go", .Some(std.json.encode(hr.SourcePatch { key: .Some(key.trim()) })), 15_000)?
+            let _ = ask(s, tokens(s)?.client, .Patch, "/v1/sources/go", .Some(std.json.encode(headroom.SourcePatch { key: .Some(key.trim()) })), 15_000)?
             "Saved in Keychain.\n"
         }
         "connect" => {

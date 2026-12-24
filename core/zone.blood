@@ -1,4 +1,4 @@
-namespace hr
+namespace headroom
 
 /// The Mac's UTC offsets around now, so that text and day totals can be worked out without asking
 /// the clock again. Each span starts at `from` and holds until the next one.
@@ -42,7 +42,7 @@ pub fn Zone.offset(z: Zone, at: i64) -> i64 {
 /// A time in the Mac's own clock. One that can't be right shows as the nearest that can, because
 /// drawing a wrong time is better than stopping the program that draws it.
 pub fn Zone.local(z: Zone, at: i64) -> std.time.DateTime {
-    let safe = std.num.clamp(at, hr.EARLIEST, hr.LATEST)
+    let safe = std.num.clamp(at, EARLIEST, LATEST)
     std.time.utc(std.time.Timestamp { ns: (safe + z.offset(safe)) * 1_000_000_000 })
 }
 
@@ -68,7 +68,7 @@ pub fn first_day(day: i64, bucket: str) -> i64 {
 
 /// The first day of the next day, week or month. `day` is itself a first day.
 pub fn next_day(day: i64, bucket: str) -> i64 {
-    match bucket { "week" => day + 7, "month" => hr.first_day(day + 31, bucket), _ => day + 1 }
+    match bucket { "week" => day + 7, "month" => first_day(day + 31, bucket), _ => day + 1 }
 }
 
 /// How wide the columns are for a whole history, so that they stay wide enough to see.

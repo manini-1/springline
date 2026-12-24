@@ -7,4 +7,4 @@ priv fn offset_at(at: i64) -> i64 needs { std.sys.Clock } {
 }
 
 pub fn now() -> i64 needs { std.sys.Clock } { std.time.wall_ns() / 1_000_000_000 }
-pub fn zone(now: i64) -> hr.Zone needs { std.sys.Clock } { hr.Zone.scan(now, { at => offset_at(at) }) }
+pub fn zone(now: i64) -> headroom.Zone needs { std.sys.Clock } { headroom.Zone.scan(now, { at => offset_at(at) }) }

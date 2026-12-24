@@ -1,7 +1,7 @@
 /// What other programs write is checked here before anything is worked out from it. Blood stops a
 /// program whose arithmetic overflows, so one absurd number in a file could otherwise end the
 /// server, and would do so again after every restart.
-namespace hr
+namespace headroom
 
 /// A figure that can't be right. Whoever reads it says so on the Sources screen, because a silent
 /// zero would look like a fact.
@@ -19,7 +19,7 @@ pub const LONGEST_WINDOW: i64 = 527_040
 
 pub fn is_moment(at: i64) -> bool { at >= EARLIEST && at <= LATEST }
 
-pub fn moment(at: i64) -> i64 fails { Strange } { if hr.is_moment(at) { at } else { fail Strange {} } }
+pub fn moment(at: i64) -> i64 fails { Strange } { if is_moment(at) { at } else { fail Strange {} } }
 
 /// A number of tokens in one reply.
 pub fn count(n: i64) -> i64 fails { Strange } { if n >= 0 && n <= MOST_TOKENS { n } else { fail Strange {} } }
@@ -33,5 +33,5 @@ pub fn percent(p: f64) -> f64 fails { Strange } {
 
 /// A reply's count under `key`, which has to be there.
 pub fn tokens(from: std.json.Cursor, key: str) -> i64 fails { std.json.Bad, Strange } {
-    hr.count(from.opt_i64(key)? ?? fail Strange {})?
+    count(from.opt_i64(key)? ?? fail Strange {})?
 }

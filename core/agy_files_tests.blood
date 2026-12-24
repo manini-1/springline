@@ -1,4 +1,4 @@
-namespace hr
+namespace headroom
 
 /// Writes protobuf the way Antigravity does, for made-up conversations.
 priv fn num(field: u64, n: u64) -> Vec<u8> {
@@ -43,7 +43,7 @@ test "a call in both tables is counted once, with its model, time and folder" {
     let rows = row("t", [msg(1, [txt(1, "file:///Users/ada/work/my%20shop")])])
     rows.push(row("g", [msg(1, [use(4, "r1", 100, 20, 900), txt(19, "gemini-neon")])]))
     rows.push(step(1_798_000_000, [use(9, "r1", 100, 20, 900)]))
-    let f = hr.parse_agy_rows("c1", rows, 5, mut Map.new())
+    let f = parse_agy_rows("c1", rows, 5, mut Map.new())
     assert f.strange == 0 && f.usages.len() == 1
     let u = f.usages[0]
     assert u.id == "agy:r1" && u.model == "gemini-neon" && u.project == "my shop" && u.at == 1_798_000_000 && u.session == "c1"
@@ -54,7 +54,7 @@ test "each try of a call counts once, though its row adds them up" {
     // The row says 300, which is both tries. The second one is only among the step's tries.
     let rows = row("g", [msg(1, [use(4, "r2", 300, 30, 0), msg(17, [use(2, "r1", 100, 10, 0)]), msg(17, [use(2, "r2", 200, 20, 0)]), txt(19, "gemini-neon")])])
     rows.push(step(1_798_000_000, [use(9, "r2", 200, 20, 0), msg(28, [use(2, "r1", 100, 10, 0)])]))
-    let f = hr.parse_agy_rows("c1", rows, 5, mut Map.new())
+    let f = parse_agy_rows("c1", rows, 5, mut Map.new())
     let fresh: i64 = 0
     for u in f.usages { fresh += u.fresh }
     assert f.usages.len() == 2 && fresh == 300 && f.usages[1].model == "gemini-neon"
@@ -64,24 +64,24 @@ test "a call that no step has still counts, and one without an id doesn't" {
     let rows = step(1_798_000_000, [])
     rows.push(row("g", [msg(1, [use(4, "r1", 100, 20, 0), txt(21, "Gemini Neon (High)")])]))
     rows.push(row("g", [msg(1, [use(4, "", 1, 0, 0)])]))
-    let f = hr.parse_agy_rows("c1", rows, 5, mut Map.new())
+    let f = parse_agy_rows("c1", rows, 5, mut Map.new())
     assert f.usages.len() == 1 && f.usages[0].model == "Gemini Neon (High)" && f.usages[0].at == 1_798_000_000
 }
 
 test "a model's number is enough once its name is known" {
     let models: Map<i64, str> = Map.new()
-    let _ = hr.parse_agy_rows("c1", row("g", [msg(1, [use(4, "r1", 1, 1, 0), txt(19, "gemini-neon")])]), 5, mut models)
-    let f = hr.parse_agy_rows("c2", step(1_798_000_000, [use(9, "r2", 1, 1, 0)]), 5, mut models)
+    let _ = parse_agy_rows("c1", row("g", [msg(1, [use(4, "r1", 1, 1, 0), txt(19, "gemini-neon")])]), 5, mut models)
+    let f = parse_agy_rows("c2", step(1_798_000_000, [use(9, "r2", 1, 1, 0)]), 5, mut models)
     assert f.usages[0].model == "gemini-neon"
 }
 
 test "a conversation in an unknown form is told, not counted as nothing" {
     // Broken bytes, then a call whose counts have moved to another field.
-    assert hr.parse_agy_rows("c", "s|0AFF01\n", 5, mut Map.new()).strange == 1
-    assert hr.parse_agy_rows("c", "s|zz\n", 5, mut Map.new()).strange == 1
-    let moved = hr.parse_agy_rows("c", row("g", [msg(1, [use(44, "r1", 1, 1, 0)])]), 5, mut Map.new())
+    assert parse_agy_rows("c", "s|0AFF01\n", 5, mut Map.new()).strange == 1
+    assert parse_agy_rows("c", "s|zz\n", 5, mut Map.new()).strange == 1
+    let moved = parse_agy_rows("c", row("g", [msg(1, [use(44, "r1", 1, 1, 0)])]), 5, mut Map.new())
     assert moved.strange == 1 && moved.usages.is_empty()
     // A call that ended in an error has no counts, which is known.
-    assert hr.parse_agy_rows("c", row("g", [msg(1, [num(3, 1535)]), txt(5, "refused")]), 5, mut Map.new()).strange == 0
-    assert hr.parse_agy_rows("c", "", 5, mut Map.new()).strange == 0
+    assert parse_agy_rows("c", row("g", [msg(1, [num(3, 1535)]), txt(5, "refused")]), 5, mut Map.new()).strange == 0
+    assert parse_agy_rows("c", "", 5, mut Map.new()).strange == 0
 }

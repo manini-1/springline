@@ -10,7 +10,7 @@ mkdir -p "$tmp"
 
 # One after the other: a second build in the same folder cancels the first.
 blood build headroom.app.main -o "$tmp/headroom-app" --release
-blood build headroom.main -o "$tmp/headroom" --release
+blood build headroom.server.main -o "$tmp/headroom" --release
 clang -fobjc-arc app/mac/icon.m -framework AppKit -o "$tmp/icon"
 "$tmp/icon" "$tmp/Headroom.iconset"
 iconutil -c icns "$tmp/Headroom.iconset" -o "$tmp/Headroom.icns"

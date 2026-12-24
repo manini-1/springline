@@ -1,4 +1,4 @@
-namespace hr
+namespace headroom
 
 test "a status line that was there is kept" {
     assert status_command("/Apps/headroom", "claude", "") == "/Apps/headroom statusline"

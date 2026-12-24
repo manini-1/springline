@@ -12,7 +12,7 @@ pub enum Ask {
     Usage { days: i64, by: str }
     Sources
     Settings
-    Save { settings: hr.Settings }
+    Save { settings: headroom.Settings }
     Switch { id: str, on: bool }
     Key { key: str }
     Start
@@ -26,14 +26,14 @@ pub enum News {
     Up
     Down { text: str }
     Changed
-    Now { now: hr.Now }
-    Usage { days: i64, by: str, usage: hr.UsageReply }
-    Sources { sources: Vec<hr.SourceInfo> }
+    Now { now: headroom.Now }
+    Usage { days: i64, by: str, usage: headroom.UsageReply }
+    Sources { sources: Vec<headroom.SourceInfo> }
     /// The settings as the server has them, after a question or a change.
-    Settings { settings: hr.Settings }
-    Alert { alert: hr.Alert }
+    Settings { settings: headroom.Settings }
+    Alert { alert: headroom.Alert }
     Said { text: str }
-    Lines { lines: hr.Lines }
+    Lines { lines: headroom.Lines }
     /// This wasn't done, and why.
     Refused { ask: Ask, why: str }
     /// This app started the server, so it also ends it.
@@ -87,7 +87,7 @@ pub enum Msg {
 
 pub struct State {
     pub at: i64 = 0
-    pub zone: hr.Zone = hr.Zone.fixed(0)
+    pub zone: headroom.Zone = headroom.Zone.fixed(0)
     pub dark: bool = false
     /// The Mac's accent colour, and what someone set in Accessibility.
     pub accent: u32 = 0x0088ff
@@ -100,13 +100,13 @@ pub struct State {
     pub side: f32 = 200.0
     pub server: Server = .Starting
     pub screen: Screen = .Limits
-    pub now: Option<hr.Now> = .None
-    pub sources: Vec<hr.SourceInfo> = []
-    pub settings: hr.Settings = hr.Settings { setup: true }
+    pub now: Option<headroom.Now> = .None
+    pub sources: Vec<headroom.SourceInfo> = []
+    pub settings: headroom.Settings = headroom.Settings { setup: true }
     /// The settings as the server has them. They differ while a change is on its way.
-    pub kept: hr.Settings = hr.Settings { setup: true }
+    pub kept: headroom.Settings = headroom.Settings { setup: true }
     /// The setup lines of the agents opened so far.
-    pub lines: Vec<hr.Lines> = []
+    pub lines: Vec<headroom.Lines> = []
     pub address: str = "127.0.0.1:4777"
     pub data_file: str = "~/.headroom/headroom.db"
 
@@ -121,7 +121,7 @@ pub struct State {
     pub table: bool = false
     pub only: str = ""
     pub hover: i64 = -1
-    pub usage: Option<hr.UsageReply> = .None
+    pub usage: Option<headroom.UsageReply> = .None
     pub usage_days: i64 = 0
     /// Which chart colour each group has. A group keeps its colour while it is on screen.
     pub tints: Vec<str> = []
@@ -149,7 +149,7 @@ pub struct State {
     pub asks: Vec<Ask> = []
     /// Text for the clipboard, picked up by `main`.
     pub clip: str = ""
-    pub alerts: Vec<hr.Alert> = []
+    pub alerts: Vec<headroom.Alert> = []
 }
 
 /// Shows a message at the bottom for a few seconds.
@@ -163,7 +163,7 @@ pub fn State.first(s: State) -> bool { !s.settings.setup }
 pub fn State.up(s: State) -> bool { !(s.server is .Down { .. }) }
 pub fn State.look(s: State) -> look.Look { look.Look { glide: s.moving > 0 && !s.still, ..look.make(s.dark, s.accent, s.contrast, s.active) } }
 
-pub fn State.source(s: State, id: str) -> Option<hr.SourceInfo> {
+pub fn State.source(s: State, id: str) -> Option<headroom.SourceInfo> {
     for x in s.sources { if x.id == id { return .Some(x.clone()) } }
     .None
 }
@@ -182,16 +182,16 @@ pub fn State.opened(s: State) -> str {
 }
 
 /// The limit the menu bar shows.
-pub fn State.tray_spot(s: State) -> Option<hr.Spot> {
+pub fn State.tray_spot(s: State) -> Option<headroom.Spot> {
     let n = s.now ?? return .None
     if s.settings.tray != "tight" {
         for p in 0..n.plans.len() {
             if n.plans[p].id != s.settings.tray { continue }
             for i in 0..n.plans[p].limits.len() {
                 let l = n.plans[p].limits[i]
-                if l.kind == "five_hour" && (l.pool == "" || l.pool == "gemini") { return .Some(hr.Spot { plan: p, limit: i }) }
+                if l.kind == "five_hour" && (l.pool == "" || l.pool == "gemini") { return .Some(headroom.Spot { plan: p, limit: i }) }
             }
-            if !n.plans[p].limits.is_empty() { return .Some(hr.Spot { plan: p, limit: 0 }) }
+            if !n.plans[p].limits.is_empty() { return .Some(headroom.Spot { plan: p, limit: 0 }) }
         }
     }
     n.tightest()
@@ -213,7 +213,7 @@ pub fn State.fetch(mut s: State) {
 priv fn State.save(mut s: State) { s.asks.push(.Save { settings: s.settings.clone() }) }
 
 /// Gives each group a colour, keeping the ones that groups already have.
-priv fn State.paint(mut s: State, u: hr.UsageReply) {
+priv fn State.paint(mut s: State, u: headroom.UsageReply) {
     let next: Vec<str> = ["", "", "", "", ""]
     for g in u.groups { for i in 0..5u64 { if i < s.tints.len() && s.tints[i] == g.key { next[i] = g.key.clone() } } }
     for g in u.groups {
@@ -279,7 +279,7 @@ priv fn State.undo(mut s: State, ask: Ask, why: str) {
         }
         .Key { .. } => s.say("The key wasn't changed: $why")
         .Refresh => {
-            if s.now is .Some(n) { s.now = .Some(hr.Now { asking: false, ..n.clone() }) }
+            if s.now is .Some(n) { s.now = .Some(headroom.Now { asking: false, ..n.clone() }) }
             s.say("That didn't work: $why")
         }
         _ => s.say("That didn't work: $why")

@@ -1,4 +1,4 @@
-namespace hr
+namespace headroom
 
 /// Splits a bucket id such as `gemini-weekly` into its pool and window.
 priv fn split_bucket(id: str) -> (str, str, Option<i64>) {
@@ -21,7 +21,7 @@ priv fn split_bucket(id: str) -> (str, str, Option<i64>) {
 pub fn parse_antigravity_status(body: [u8], now: i64) -> Status fails { std.json.Bad } {
     let c = std.json.Cursor.new(body)
     let out = Status { session: c.str_or("session_id", "")?, plan: c.str_or("plan_tier", "")? }
-    if c.opt_field("workspace")? is .Some(ws) { out.project = hr.folder_name(ws.str_or("project_dir", "")?) }
+    if c.opt_field("workspace")? is .Some(ws) { out.project = folder_name(ws.str_or("project_dir", "")?) }
     if c.opt_field("quota")? is .Some(quota) {
         let fields = quota
         while fields.next_field()? is .Some(f) {
@@ -29,7 +29,7 @@ pub fn parse_antigravity_status(body: [u8], now: i64) -> Status fails { std.json
             let left = f.value.opt_f64("remaining_fraction")? ?? continue
             let (pool, kind, minutes) = split_bucket(f.key_str()?)
             out.add(Reading {
-                source: hr.ANTIGRAVITY.clone(), kind, pool, minutes
+                source: ANTIGRAVITY.clone(), kind, pool, minutes
                 used: (1.0 - left) * 100.0
                 resets_at: begun(f.value.str_or("reset_time", "")?), at: now, origin: "pushed"
             })
@@ -40,7 +40,7 @@ pub fn parse_antigravity_status(body: [u8], now: i64) -> Status fails { std.json
 
 /// A reset time. A window that nobody has used yet reports 1970, which is none.
 priv fn begun(s: str) -> Option<i64> {
-    match hr.parse_time(s) { .Some(t) => if t > 0 { .Some(t) } else { .None }, .None => .None }
+    match parse_time(s) { .Some(t) => if t > 0 { .Some(t) } else { .None }, .None => .None }
 }
 
 /// What `agy usage --json` prints. No readings when it holds no limits in a form known here.
@@ -58,7 +58,7 @@ pub fn parse_agy_usage(body: [u8], now: i64) -> Status fails { std.json.Bad } {
             let (pool, kind, minutes) = split_bucket(b.str_or("id", "")?)
             if kind == "limit" { continue }
             out.add(Reading {
-                source: hr.ANTIGRAVITY.clone(), kind, pool, minutes
+                source: ANTIGRAVITY.clone(), kind, pool, minutes
                 used: (1.0 - left) * 100.0
                 resets_at: begun(b.str_or("reset_time", "")?), at: now, origin: "asked"
             })

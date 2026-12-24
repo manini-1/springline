@@ -1,7 +1,7 @@
 /// Antigravity keeps each conversation in a SQLite file, and in it one protobuf message per step.
 /// The field numbers below were read from the program itself, and nobody promises they stay. So a
 /// file that doesn't fit fails as `Strange`, and is never taken for a conversation without usage.
-namespace hr
+namespace headroom
 
 /// One field's value: a number, or where its bytes lie.
 @derive(Copy) enum Wire { Num { n: u64 }, Part { from: u64, to: u64 }, Other }
@@ -64,8 +64,8 @@ struct AgyCall { id: str, model: i64, fresh: i64, write: i64, output: i64, read:
 
 priv fn agy_call(u: [u8]) -> AgyCall fails { Strange } {
     AgyCall {
-        id: word_at(u, 11)?, model: number(u, 1)?, fresh: hr.count(number(u, 2)?)?, output: hr.count(number(u, 3)?)?
-        write: hr.count(number(u, 4)?)?, read: hr.count(number(u, 5)?)?, reasoning: hr.count(number(u, 9)?)?
+        id: word_at(u, 11)?, model: number(u, 1)?, fresh: count(number(u, 2)?)?, output: count(number(u, 3)?)?
+        write: count(number(u, 4)?)?, read: count(number(u, 5)?)?, reasoning: count(number(u, 9)?)?
     }
 }
 
@@ -95,7 +95,7 @@ struct AgyMade { call: AgyCall, name: str, at: i64 }
 /// The time under a field, or 0 when there is none.
 priv fn agy_stamp(b: [u8], want: u64) -> i64 fails { Strange } {
     let at = match part(b, want)? { .Some(t) => number(t, 1)?, .None => 0 }
-    if at == 0 { 0 } else { hr.moment(at)? }
+    if at == 0 { 0 } else { moment(at)? }
 }
 
 /// The folder a conversation is about: a `file://` address in its first workspace.
@@ -105,7 +105,7 @@ priv fn agy_project(b: [u8]) -> str fails { Strange } {
     std.enc.push_percent_decode_lossy(mut path, word_at(place, 1)?)
     if !path.starts_with("file://") { return "" }
     let folder = path[7..].clone()
-    hr.folder_name(folder)
+    folder_name(folder)
 }
 
 /// Reads the rows of one conversation, each `KIND|HEX`: `t` for what the conversation is about,
@@ -161,7 +161,7 @@ pub fn parse_agy_rows(session: str, rows: str, changed: i64, mut models: Map<i64
 
 priv fn AgyCall.usage(c: AgyCall, session: str, project: str, model: str, at: i64) -> Usage {
     Usage {
-        id: "agy:${c.id}", source: hr.ANTIGRAVITY.clone(), at, session: session.clone(), model: model.clone(), project: project.clone()
+        id: "agy:${c.id}", source: ANTIGRAVITY.clone(), at, session: session.clone(), model: model.clone(), project: project.clone()
         fresh: c.fresh, cache_read: c.read, cache_write: c.write, output: c.output, reasoning: c.reasoning
     }
 }

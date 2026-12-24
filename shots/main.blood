@@ -5,10 +5,10 @@ namespace headroom.shots
 
 @derive(std.Json)
 struct Pose {
-    now: Option<hr.Now> = .None
-    usage: Option<hr.UsageReply> = .None
-    sources: Vec<hr.SourceInfo> = []
-    settings: hr.Settings = hr.Settings { setup: true }
+    now: Option<headroom.Now> = .None
+    usage: Option<headroom.UsageReply> = .None
+    sources: Vec<headroom.SourceInfo> = []
+    settings: headroom.Settings = headroom.Settings { setup: true }
     at: i64 = 0
     offset: i64 = 0
     screen: str = "limits"
@@ -30,14 +30,14 @@ struct Pose {
 
 priv fn pose(p: Pose) -> state.State {
     let s = state.State {
-        at: p.at, zone: hr.Zone.fixed(p.offset), dark: p.dark, settings: p.settings.clone(), sources: p.sources.clone(), now: p.now.clone()
+        at: p.at, zone: headroom.Zone.fixed(p.offset), dark: p.dark, settings: p.settings.clone(), sources: p.sources.clone(), now: p.now.clone()
         last: p.last, open: p.open.clone(), days: p.days, by: p.by.clone(), cache: p.cache, table: p.table, only: p.only.clone(), hover: p.hover
         expand: p.expand.clone(), toast: p.toast.clone(), contrast: p.contrast
         screen: match p.screen { "tokens" => .Tokens, "sources" => .Sources, _ => .Limits }
         server: if p.down { .Down { since: p.at - 1_680, text: "" } } else { .Up }
     }
     for id in ["claude", "codex", "agy"] {
-        s.lines.push(hr.Lines { id: id.clone(), file: hr.settings_file(id), text: hr.connect_text(id, hr.status_command("headroom", id, ""), "INGEST_TOKEN", 4777) ?? "" })
+        s.lines.push(headroom.Lines { id: id.clone(), file: headroom.settings_file(id), text: headroom.connect_text(id, headroom.status_command("headroom", id, ""), "INGEST_TOKEN", 4777) ?? "" })
     }
     if p.usage is .Some(u) { s.hear(.Usage { days: p.days, by: p.by.clone(), usage: u.clone() }) }
     s

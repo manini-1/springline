@@ -2,16 +2,16 @@
 namespace alerts
 
 /// Alerts that are due now, each recorded so that it comes once per window.
-pub fn due(n: hr.Now, s: hr.Settings, z: hr.Zone) -> Vec<hr.Alert> needs { sql.Db } fails { sql.Error } {
-    let out: Vec<hr.Alert> = []
+pub fn due(n: headroom.Now, s: headroom.Settings, z: headroom.Zone) -> Vec<headroom.Alert> needs { sql.Db } fails { sql.Error } {
+    let out: Vec<headroom.Alert> = []
     for p in 0..n.plans.len() {
         for i in 0..n.plans[p].limits.len() {
             let l = n.plans[p].limits[i]
             let end = l.resets_at ?? continue
-            let name = "${n.name(hr.Spot { plan: p, limit: i })} ${hr.kind_text(l.kind).lower()}"
+            let name = "${n.name(headroom.Spot { plan: p, limit: i })} ${headroom.kind_text(l.kind).lower()}"
             if l.used >= 100.0 && end <= n.at {
                 if s.alert_back && n.at - end < 6 * 3_600 && store.first_alert(l.id, end, "back")? {
-                    out.push(hr.Alert { title: "$name limit is open again", body: "It reset ${hr.on_text(z, end, n.at)}." })
+                    out.push(headroom.Alert { title: "$name limit is open again", body: "It reset ${headroom.on_text(z, end, n.at)}." })
                 }
                 continue
             }
@@ -20,15 +20,15 @@ pub fn due(n: hr.Now, s: hr.Settings, z: hr.Zone) -> Vec<hr.Alert> needs { sql.D
                 if s.alert_dry && store.first_alert(l.id, end, "dry")? {
                     // Says more than the level would, so that one isn't sent as well.
                     if l.used >= s.level.to_f64() { let _ = store.first_alert(l.id, end, "near")? }
-                    out.push(hr.Alert {
-                        title: "$name limit runs out ${hr.around_text(z, d, n.at)}"
-                        body: "That's ${hr.gap_text(end - d)} before it resets, at today's pace."
+                    out.push(headroom.Alert {
+                        title: "$name limit runs out ${headroom.around_text(z, d, n.at)}"
+                        body: "That's ${headroom.gap_text(end - d)} before it resets, at today's pace."
                     })
                     continue
                 }
             }
             if s.alert_near && l.used >= s.level.to_f64() && store.first_alert(l.id, end, "near")? {
-                out.push(hr.Alert { title: "$name limit is ${hr.percent_text(l.used)} used", body: "It resets ${hr.when_text(z, end, n.at)}." })
+                out.push(headroom.Alert { title: "$name limit is ${headroom.percent_text(l.used)} used", body: "It resets ${headroom.when_text(z, end, n.at)}." })
             }
         }
     }

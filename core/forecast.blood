@@ -1,4 +1,4 @@
-namespace hr
+namespace headroom
 
 /// `Fine` lasts until the reset at today's pace, `Low` does not, `Out` is used up, and `Unknown`
 /// means the reset time has passed and nothing has been read since.
@@ -30,7 +30,7 @@ pub fn window_start(resets_at: i64, minutes: Option<i64>) -> i64 {
 pub fn forecast(used: f64, resets_at: Option<i64>, minutes: Option<i64>, now: i64) -> Forecast {
     let end = resets_at ?? return Forecast { state: if used >= 100.0 { .Out } else { .Fine } }
     if end <= now { return Forecast { state: .Unknown } }
-    let start = hr.window_start(end, minutes)
+    let start = window_start(end, minutes)
     let span = (end - start).to_f64()
     let gone = (now - start).to_f64()
     let elapsed = if span <= 0.0 { 0.0 } else { gone / span }

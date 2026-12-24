@@ -1,4 +1,4 @@
-namespace hr
+namespace headroom
 
 /// The fields that are kept from one telemetry record. Everything else in it, the account's email
 /// address and any prompt text included, is never copied out of the request body.
@@ -33,7 +33,7 @@ priv fn any_count(v: std.json.Cursor) -> i64 fails { std.json.Bad, Strange } {
     let n = if raw.kind()? is .Str {
         std.num.parse_i64(raw.as_str()?) catch { std.Malformed { .. } | std.Overflow { .. } => fail Strange {}, _ => ? }
     } else { raw.as_i64()? }
-    hr.count(n)?
+    count(n)?
 }
 
 /// The same for a record that may not be a reply at all: its counts only matter if it is one.
@@ -51,7 +51,7 @@ priv fn read_record(attrs: std.json.Cursor) -> Rec fails { std.json.Bad } {
         match a.str_or("key", "")? {
             "event.name" => r.name = any_str(v)?
             "event.kind" => r.kind = any_str(v)?
-            "event.timestamp" => r.at = hr.parse_time(any_str(v)?)
+            "event.timestamp" => r.at = parse_time(any_str(v)?)
             "session.id" | "conversation.id" => r.session = any_str(v)?
             "model" => r.model = any_str(v)?
             "request_id" => r.request = any_str(v)?
@@ -70,9 +70,9 @@ priv fn read_record(attrs: std.json.Cursor) -> Rec fails { std.json.Bad } {
 /// Codex counts cached tokens inside its input figure, so they are taken out here.
 pub fn codex_usage(thread: str, model: str, project: str, at: i64, input: i64, cached: i64, write: i64, output: i64, reasoning: i64) -> Usage fails { Strange } {
     Usage {
-        id: "codex:$thread:$input:$cached:$output", source: hr.CODEX.clone(), at: hr.moment(at)?
+        id: "codex:$thread:$input:$cached:$output", source: CODEX.clone(), at: moment(at)?
         session: thread.clone(), model: model.clone(), project: project.clone()
-        fresh: hr.count(input - cached - write)?, cache_read: cached, cache_write: write, output, reasoning
+        fresh: count(input - cached - write)?, cache_read: cached, cache_write: write, output, reasoning
     }
 }
 
@@ -96,14 +96,14 @@ pub fn parse_logs(body: [u8]) -> Logs fails { std.json.Bad } {
                 }
                 let input = r.input ?? 0
                 let at = r.at ?? 0
-                if r.odd || !hr.is_moment(at) { out.refused += 1; continue }
+                if r.odd || !is_moment(at) { out.refused += 1; continue }
                 if claude {
                     out.usages.push(Usage {
-                        id: "claude:${r.request}", source: hr.CLAUDE.clone(), at, session: r.session, model: r.model
+                        id: "claude:${r.request}", source: CLAUDE.clone(), at, session: r.session, model: r.model
                         fresh: input, cache_read: r.read, cache_write: r.write, output: r.output
                     })
                 } else {
-                    out.usages.push(hr.codex_usage(r.session, r.model, "", at, input, r.read, r.write, r.output, r.reasoning) catch { Strange {} => { out.refused += 1; continue } })
+                    out.usages.push(codex_usage(r.session, r.model, "", at, input, r.read, r.write, r.output, r.reasoning) catch { Strange {} => { out.refused += 1; continue } })
                 }
             }
         }

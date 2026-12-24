@@ -1,4 +1,4 @@
-namespace hr
+namespace headroom
 
 // Every sentence and number a client shows. English for now, in one place.
 
@@ -24,14 +24,14 @@ pub fn weekday_text(z: Zone, at: i64) -> str { std.time.weekday_short(std.time.w
 /// `5:00 PM`, `tomorrow 9:00 AM`, `Sat 2:00 AM` or `Jan 6`, depending on how far away it is.
 pub fn when_text(z: Zone, at: i64, now: i64) -> str {
     let days = z.day(at) - z.day(now)
-    if days == 0 { return hr.time_text(z, at) }
-    if days == 1 { return "tomorrow ${hr.time_text(z, at)}" }
-    if days == -1 { return "yesterday ${hr.time_text(z, at)}" }
+    if days == 0 { return time_text(z, at) }
+    if days == 1 { return "tomorrow ${time_text(z, at)}" }
+    if days == -1 { return "yesterday ${time_text(z, at)}" }
     if days > 1 && days < 7 {
-        if at - now > 6 * DAY_S { return hr.weekday_text(z, at) }
-        return "${hr.weekday_text(z, at)} ${hr.time_text(z, at)}"
+        if at - now > 6 * DAY_S { return weekday_text(z, at) }
+        return "${weekday_text(z, at)} ${time_text(z, at)}"
     }
-    hr.date_text(z, at)
+    date_text(z, at)
 }
 
 priv fn round_div(a: i64, b: i64) -> i64 { (a + b / 2) / b }
@@ -39,18 +39,18 @@ priv fn round_div(a: i64, b: i64) -> i64 { (a + b / 2) / b }
 /// The same with the word it needs in a sentence: `at 5:00 PM`, `tomorrow 9:00 AM`, `on Sat 2:00 AM`.
 pub fn on_text(z: Zone, at: i64, now: i64) -> str {
     let days = z.day(at) - z.day(now)
-    let t = hr.when_text(z, at, now)
+    let t = when_text(z, at, now)
     if days == 0 { "at $t" } else if days == 1 || days == -1 { t } else { "on $t" }
 }
 
 /// For a time that is only an estimate: `around 5:00 PM`, `tomorrow around 9:00 AM`, `around Jan 6`.
 pub fn around_text(z: Zone, at: i64, now: i64) -> str {
     let days = z.day(at) - z.day(now)
-    let t = hr.time_text(z, at)
+    let t = time_text(z, at)
     if days == 0 { return "around $t" }
     if days == 1 { return "tomorrow around $t" }
-    let day = hr.when_text(z, at, now)
-    if day.ends_with(t) { "${hr.weekday_text(z, at)} around $t" } else { "around $day" }
+    let day = when_text(z, at, now)
+    if day.ends_with(t) { "${weekday_text(z, at)} around $t" } else { "around $day" }
 }
 
 /// How long before the reset a limit runs out: `28 minutes`, `an hour`, `three hours`, `4 days`.
@@ -73,14 +73,14 @@ pub fn ago_text(seconds: i64) -> str {
 }
 
 /// `Dec 17, 2026`, for days that can be long ago.
-pub fn full_date_text(z: Zone, at: i64) -> str { "${hr.date_text(z, at)}, ${z.local(at).date.year.to_i64()}" }
+pub fn full_date_text(z: Zone, at: i64) -> str { "${date_text(z, at)}, ${z.local(at).date.year.to_i64()}" }
 
 /// A column's name where it stands alone: `5 PM`, `Dec 17`, `Week of Dec 14, 2026` or `Dec 2026`.
 pub fn span_text(z: Zone, at: i64, bucket: str, columns: u64) -> str {
     match bucket {
-        "week" => "Week of ${hr.full_date_text(z, at)}"
+        "week" => "Week of ${full_date_text(z, at)}"
         "month" => "${std.time.month_short(z.local(at).date.month)} ${z.local(at).date.year.to_i64()}"
-        _ => hr.bucket_text(z, at, bucket, columns)
+        _ => bucket_text(z, at, bucket, columns)
     }
 }
 
@@ -91,8 +91,8 @@ pub fn bucket_text(z: Zone, at: i64, bucket: str, columns: u64) -> str {
         return "${if h % 12 == 0 { 12 } else { h % 12 }} ${if h < 12 { "AM" } else { "PM" }}"
     }
     if bucket == "month" { return std.time.month_short(z.local(at).date.month).clone() }
-    if columns > 7 || bucket == "week" { return hr.date_text(z, at) }
-    "${z.local(at).date.day.to_i64()} ${hr.weekday_text(z, at)}"
+    if columns > 7 || bucket == "week" { return date_text(z, at) }
+    "${z.local(at).date.day.to_i64()} ${weekday_text(z, at)}"
 }
 
 
@@ -149,7 +149,7 @@ pub fn pool_text(pool: str) -> str {
 
 /// Provider plan codes in the words the provider uses for them.
 pub fn plan_text(source: str, plan: str) -> str {
-    if source == hr.CODEX {
+    if source == CODEX {
         return match plan {
             "" => ""
             "free" => "ChatGPT Free"
@@ -161,7 +161,7 @@ pub fn plan_text(source: str, plan: str) -> str {
             _ => "ChatGPT $plan"
         }
     }
-    if source == hr.CLAUDE {
+    if source == CLAUDE {
         return match plan {
             "pro" => "Pro"
             "max" | "max_5x" | "max_20x" => "Max"
@@ -173,7 +173,7 @@ pub fn plan_text(source: str, plan: str) -> str {
 }
 
 /// The same where there is little room.
-pub fn pool_short(pool: str) -> str { if pool == "3p" { "Claude/GPT" } else { hr.pool_text(pool) } }
+pub fn pool_short(pool: str) -> str { if pool == "3p" { "Claude/GPT" } else { pool_text(pool) } }
 
 /// A window whose first use hasn't happened yet has a reset that keeps moving away.
 pub fn NowLimit.unstarted(l: NowLimit) -> bool {
@@ -184,12 +184,12 @@ pub fn NowLimit.unstarted(l: NowLimit) -> bool {
 pub fn NowLimit.when(l: NowLimit, z: Zone, now: i64) -> str {
     if l.unstarted() { return "Not started" }
     let end = l.resets_at ?? return "No reset time given"
-    let at = hr.when_text(z, end, now)
+    let at = when_text(z, end, now)
     match l.state {
-        .Out => "Back ${hr.on_text(z, end, now)}"
-        .Unknown => "Reset ${hr.on_text(z, end, now)}, no reading since"
+        .Out => "Back ${on_text(z, end, now)}"
+        .Unknown => "Reset ${on_text(z, end, now)}, no reading since"
         .Low | .Fine => match l.dry_at {
-            .Some(d) => "Runs out ${hr.when_text(z, d, now)}"
+            .Some(d) => "Runs out ${when_text(z, d, now)}"
             .None => "Resets $at"
         }
     }
@@ -199,11 +199,11 @@ pub fn NowLimit.when(l: NowLimit, z: Zone, now: i64) -> str {
 pub fn NowLimit.pace(l: NowLimit, z: Zone, now: i64, last: bool) -> str {
     let gone = l.elapsed ?? return ""
     if l.state is .Unknown || l.unstarted() { return "" }
-    let part = hr.percent_text(std.num.clamp(gone, 0.0, 1.0) * 100.0)
-    if !last { return "${hr.percent_text(l.used)} used. An even pace would be $part by now." }
+    let part = percent_text(std.num.clamp(gone, 0.0, 1.0) * 100.0)
+    if !last { return "${percent_text(l.used)} used. An even pace would be $part by now." }
     if l.state is .Out { return "$part of the time has passed. Nothing is left until it resets." }
     match l.dry_at {
-        .Some(d) => "$part of the time has passed. The rest runs out ${hr.when_text(z, d, now)}."
+        .Some(d) => "$part of the time has passed. The rest runs out ${when_text(z, d, now)}."
         .None => "$part of the time has passed. The rest lasts until it resets."
     }
 }
@@ -212,11 +212,11 @@ pub fn NowLimit.pace(l: NowLimit, z: Zone, now: i64, last: bool) -> str {
 pub fn NowLimit.explain(l: NowLimit, z: Zone, now: i64) -> str {
     if l.unstarted() { return "This window opens with your next message." }
     let end = l.resets_at ?? return "The provider gave no reset time, so there's no forecast."
-    let at = hr.on_text(z, end, now)
+    let at = on_text(z, end, now)
     if l.state is .Out { return "Used up. The limit opens again $at." }
     if l.state is .Unknown { return "It reset $at and nothing has been read since, so what's left is unknown." }
     if l.dry_at is .Some(d) {
-        return "At this pace it runs out ${hr.when_text(z, d, now)}, ${hr.gap_text(end - d)} before the reset $at."
+        return "At this pace it runs out ${when_text(z, d, now)}, ${gap_text(end - d)} before the reset $at."
     }
     if l.at_reset is .Some(p) {
         let whole = std.num.min((p + 0.5).to_i64(), 99)
@@ -253,7 +253,7 @@ pub fn Now.tightest(n: Now) -> Option<Spot> {
 
 pub fn Now.name(n: Now, s: Spot) -> str {
     let p = n.plans[s.plan]
-    let pool = hr.pool_text(p.limits[s.limit].pool)
+    let pool = pool_text(p.limits[s.limit].pool)
     if pool == "" { p.name.clone() } else { "${p.name} ($pool)" }
 }
 
@@ -263,7 +263,7 @@ pub fn Now.say(n: Now, z: Zone) -> (str, str) {
     let t = n.tightest() ?? return ("No limits have been read yet.", "They appear after an agent's next reply, or when the server next asks.")
     let l = n.at_spot(t)
     if l.state is .Out {
-        let until = match l.resets_at { .Some(e) => " until ${hr.when_text(z, e, n.at)}", .None => "" }
+        let until = match l.resets_at { .Some(e) => " until ${when_text(z, e, n.at)}", .None => "" }
         let room: Option<Spot> = .None
         for p in 0..n.plans.len() {
             if p == t.plan { continue }
@@ -278,7 +278,7 @@ pub fn Now.say(n: Now, z: Zone) -> (str, str) {
         return (
             "${n.name(t)} is used up$until.",
             match room {
-                .Some(r) => "${n.name(r)} has the most room now, with ${hr.left_text(n.at_spot(r).used)} of its 5-hour limit left."
+                .Some(r) => "${n.name(r)} has the most room now, with ${left_text(n.at_spot(r).used)} of its 5-hour limit left."
                 .None => "Nothing else with a short limit has room."
             }
         )
@@ -286,9 +286,9 @@ pub fn Now.say(n: Now, z: Zone) -> (str, str) {
     if l.state is .Low {
         if l.dry_at is .Some(d) {
             let end = l.resets_at ?? d
-            return ("${n.name(t)} runs out ${hr.around_text(z, d, n.at)}, ${hr.gap_text(end - d)} before it resets.", "That assumes you keep today's pace.${n.others(t)}")
+            return ("${n.name(t)} runs out ${around_text(z, d, n.at)}, ${gap_text(end - d)} before it resets.", "That assumes you keep today's pace.${n.others(t)}")
         }
-        return ("${n.name(t)} is almost used up.", "${hr.left_text(l.used)} is left until it resets.${n.others(t)}")
+        return ("${n.name(t)} is almost used up.", "${left_text(l.used)} is left until it resets.${n.others(t)}")
     }
     ("Every plan lasts until it resets.", "Nothing needs you to slow down.")
 }
