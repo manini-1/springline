@@ -48,7 +48,9 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
     runner.set_quit_policy(.Explicit)
     runner.set_fonts(fonts())
     let start = headroom.client.seconds_now()
-    let s = State { at: start, zone: headroom.client.local_zone(start), address: "127.0.0.1:${site.port}" }
+    let s = State {
+        at: start, zone: headroom.client.local_zone(start), address: "127.0.0.1:${site.port}", page_waits: true
+    }
     s.data_file = if site.dir == "${site.home}/.headroom" {
         "~/.headroom/headroom.db"
     } else {
@@ -103,6 +105,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
             changed = true
         }
         if follow_panel(mut s, mut runner) { changed = true }
+        if s.follow_page() { changed = true }
         for ask in std.mem.replace(mut s.asks, []) { let _ = asks.send(ask.clone()) }
         if s.shown != told_shown { told_shown = s.shown; Mac.dock(if told_shown { 1 } else { 0 }) }
         show_item(s, mut told_item)

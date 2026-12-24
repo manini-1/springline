@@ -52,9 +52,10 @@ priv fn follow_panel(mut s: State, mut runner: ui.app.Runner<Win, Msg>) -> bool
             if !s.panel_open { return false }
             send_in(s)
             s.panel = .Empty
+            s.panel_waits = true
         }
         .Empty => { if hand_icons(mut runner, .Panel, s.apps, mut s.panel_icons) { s.panel = .Drawn } }
-        .Drawn => { Mac.panel_is_drawn(); s.panel = .Shown }
+        .Drawn => { Mac.panel_is_drawn(); s.panel = .Shown; s.panel_waits = false }
         .Shown => return false
         .Leaving => {
             if !s.panel_open { return false }

@@ -8,6 +8,7 @@ priv const WHEN_W: f32 = 168.0
 
 priv fn limit_row(
     mut v: ui.View<Msg>, s: State, pal: Palette, limit: LimitView, told: headroom.NowLimit, width: f32
+    place: u64
 ) {
     let open = s.opened() == .Some(limit.id.clone())
     let st = v.style(pal.ringed(ui.Style {
@@ -27,7 +28,8 @@ priv fn limit_row(
             label(mut v, "t", limit.kind, BODY, SANS, pal.ink)
             v.decorative()
         }
-        meter(mut v, pal, limit, s.shows_time, long, pal.card)
+        let there = arrival(mut v, s.page_waits, place)
+        meter(mut v, pal, limit, s.shows_time, long, pal.card, there)
         used_label(mut v, pal, limit, USED_W, BODY)
         // The row says all of this in one go.
         v.decorative()
@@ -88,6 +90,7 @@ priv fn classic_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, 
     if view.has_pace {
         meter_legend(mut v, pal, s.shows_time)
     }
+    let place: u64 = 0
     for p in 0..view.plans.len() {
         let plan = view.plans[p]
         v.row("head-${plan.id.id()}", ui.Box {
@@ -123,7 +126,8 @@ priv fn classic_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, 
                         label(mut v, "t", limit.part, SMALL, SEMIBOLD, pal.mute)
                     }
                 }
-                limit_row(mut v, s, pal, limit, now.plans[p].limits[i], room.w)
+                limit_row(mut v, s, pal, limit, now.plans[p].limits[i], room.w, place)
+                place += 1
             }
         }
         if plan.error != "" && !plan.limits.is_empty() {

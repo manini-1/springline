@@ -83,6 +83,9 @@ pub struct State {
     /// How far it is with that, and whether the menu bar's icon has come down into it.
     pub panel: PanelStep = .Closed
     pub panel_has_icon: bool = false
+    /// Nobody has seen the panel's or the window's figures yet since it opened, see `arrive.blood`. The window
+    /// has been drawn without them.
+    pub panel_waits: bool = false, pub page_waits: bool = false, pub page_drawn: bool = false
     /// What the server should do and what the Mac should do. `main` sends both on and empties them.
     pub asks: Vec<Ask> = []
     pub errands: Vec<Errand> = []

@@ -1,0 +1,37 @@
+/// How the figures arrive when the panel or the window opens: one part after another, each a little after the
+/// one above it. For every look: a bar fills up, an icon rises, and the figure beside it is right from the start.
+/// `waits` is `State.panel_waits` or `State.page_waits`: what should arrive hasn't been seen yet.
+namespace headroom.app
+
+/// How a value fills up: with a little weight, a slow finish, and no swing past its end. A new value while it
+/// is on screen goes the same way from where it is.
+priv const FILLING: ui.motion.Token = ui.motion.Token {
+    enter: ui.motion.Spring { duration: 0.55, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.45, bounce: 0.0 }
+}
+/// How far a part has come when its value sets off.
+priv const ARRIVED: f32 = 0.8
+
+/// How far the part at `place`, counted from 0, has arrived: from 0 to 1.
+priv fn arrival(mut v: ui.View<Msg>, waits: bool, place: u64) -> f32 {
+    let spring = ui.motion.Spring { duration: 0.2 + place.to_f32() * 0.05, bounce: 0.0 }
+    v.spring("arrives-$place", if waits { 0.0 } else { 1.0 }, ui.motion.Token { enter: spring, exit: spring })
+}
+
+/// `value` for a part that is `there` as far as `arrival` says: nothing at first, and then on its way.
+priv fn filling(
+    mut v: ui.View<Msg>, name: str, value: f32, there: f32, token: ui.motion.Token = FILLING
+) -> f32 {
+    v.spring(name, if there < ARRIVED { 0.0 } else { value }, token)
+}
+
+/// How well words can be seen in a part that arrives. They come well before it has stopped.
+priv fn seen_at(there: f32) -> f32 { std.num.min(there * 1.5, 1.0) }
+
+/// The window's figures arrive once each time it opens, not when someone comes back from another screen.
+/// Goes one step on, and says whether to draw again: first with nothing, so that there is a start to go from.
+pub fn State.follow_page(mut s: State) -> bool {
+    if !s.shown { s.page_waits = true; s.page_drawn = false; return false }
+    if !s.page_waits || s.now.is_none() { return false }
+    if s.page_drawn { s.page_waits = false } else { s.page_drawn = true }
+    true
+}

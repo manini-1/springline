@@ -164,14 +164,18 @@ static void mouse(NSWindow *w, NSEventType type, double x, double y) {
     [NSApp postEvent:e atStart:NO];
 }
 
+// Whether `press` has found its control. Several can have one name, and only the first is pressed.
+static BOOL g_pressed;
+
 static void walk(id e, int depth, NSString *press) {
-    if (depth > 24) return;
+    if (depth > 24 || (press && g_pressed)) return;
     NSString *label = [e respondsToSelector:@selector(accessibilityLabel)] ? [e accessibilityLabel] : nil;
     if (!label.length && [e respondsToSelector:@selector(accessibilityTitle)]) label = [e accessibilityTitle];
     id value = [e respondsToSelector:@selector(accessibilityValue)] ? [e accessibilityValue] : nil;
     NSString *role = [e respondsToSelector:@selector(accessibilityRole)] ? [e accessibilityRole] : nil;
     if (press) {
         if ([label isEqualToString:press] && [e respondsToSelector:@selector(accessibilityPerformPress)]) {
+            g_pressed = YES;
             fprintf(g_out, "pressed %d\n", [e accessibilityPerformPress]);
             return;
         }
@@ -620,6 +624,7 @@ static void act(NSArray<NSString *> *a) {
         for (NSToolbarItem *i in window(NO).toolbar.items) used = used || (i.view && use(i.view, label));
         if (!used) fprintf(g_out, "no control named %s\n", label.UTF8String);
     }
+    if ([c isEqual:@"press"]) g_pressed = NO;
     if ([c isEqual:@"press"])
         walk(to.contentView, 0,
              [[a subarrayWithRange:NSMakeRange(1, a.count - 1)] componentsJoinedByString:@" "]);

@@ -212,6 +212,9 @@ tests it without drawing anything. A look gets that `Overview` and decides only 
 `looks.blood` is the one place that knows which looks there are. Each has a folder in `app/looks/`; read
 `classic/` first.
 
+How the figures arrive when the panel or the window opens is shared too: `app/arrive.blood` lets one part follow
+the other, and `app/arrive_tests.blood` measures the bars in every picture until they stand on their values.
+
 ### 12. `app/native.blood` and `app/mac/`: what Blood can't do
 
 ```blood

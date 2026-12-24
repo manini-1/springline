@@ -33,26 +33,31 @@ priv fn classic_panel(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overvie
         paragraph(mut v, "h", if fits { view.glance } else { view.glance_brief }, 14.0, SEMIBOLD, pal.ink)
     }
     v.spacer("s", .Fill, .Fixed(8.0))
+    let place: u64 = 0
     for plan in view.plans {
         let limit = plan.limits[plan.first ?? continue]
-        let st = v.style(pal.ringed(ui.Style { radius: 8.0 }))
+        let there = arrival(mut v, s.panel_waits, place)
+        place += 1
+        let down = (1.0 - there) * 12.0
+        let st = v.style(pal.ringed(ui.Style { radius: 8.0, opacity: seen_at(there) }))
         v.stack(plan.id.id(), ui.Box { style: st, h: .Fixed(PANEL_ROW) }) { mut v =>
             v.on_click(.ShowLimit { id: limit.id.clone() })
             let tip = if is_rested(mut v, s) { limit.pace.clone() } else { "" }
             spoken(mut v, limit.aloud_brief, 200.0, 16.0)
             if !s.is_flying(view, plan.id) {
-                v.row("who", ui.Box { pad: ui.Insets { left: 0.0, top: 4.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                let pad = ui.Insets { left: 0.0, top: 4.0 + down, right: 0.0, bottom: 0.0 }
+                v.row("who", ui.Box { pad }) { mut v =>
                     agent_icon(mut v, s, pal, plan.id, PANEL_ICON)
                 }
                 v.decorative()
             }
             v.col("words", ui.Box {
-                pad: ui.Insets { left: PANEL_WORDS, top: 0.0, right: 0.0, bottom: 0.0 }
+                pad: ui.Insets { left: PANEL_WORDS, top: down, right: 0.0, bottom: 0.0 }
             }) { mut v =>
                 let wide = PANEL_W - 2.0 * PANEL_PAD - PANEL_WORDS
                 row_names(mut v, pal, plan, limit, wide)
                 v.row("bar", ui.Box { align: .Center }) { mut v =>
-                    meter(mut v, pal, limit, false, wide - PANEL_USED, ui.Color.clear())
+                    meter(mut v, pal, limit, false, wide - PANEL_USED, ui.Color.clear(), there)
                     used_label(mut v, pal, limit, PANEL_USED, SMALL)
                 }
                 v.decorative()

@@ -83,12 +83,12 @@ def motion(is_open):
     parts = ("Headroom icon", "Headroom limits", "Headroom shadow")
     left = lambda: [w for w in parts if f'"{w}" visible 1' in drive("windows")]
     with tempfile.TemporaryDirectory(prefix="headroom-film-") as d:
-        drive(f"film {d} 1500", "tray")
+        drive(f"film {d} 2200", "tray")
         check("the menu bar item opens its panel", until(is_open), drive("windows"))
         check("the item's icon is in the panel", drive("icon").strip() == "panel", drive("icon"))
-        time.sleep(2)
+        time.sleep(2.6)
         seen = sorted(pathlib.Path(d).glob("*.png"))
-        rest = [p for p in seen if int(p.name[:4]) >= 1100]
+        rest = [p for p in seen if int(p.name[:4]) >= 1700]
         check("it shows its way there", len(seen) > len(rest) + 10, len(seen))
         moves = [b.name for a, b in zip(rest, rest[1:]) if a.read_bytes() != b.read_bytes()]
         check("it comes to rest", rest and not moves, moves)

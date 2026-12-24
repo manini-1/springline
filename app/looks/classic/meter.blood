@@ -49,9 +49,11 @@ priv fn meter_tip(
     }
 }
 
-/// A limit's bar. `last` shows time instead of use: what has passed, what is covered, what isn't.
+/// A limit's bar, which fills once its row is `there`, see `arrive.blood`. `shows_time` shows time instead of
+/// use: what has passed, what is covered, what isn't.
 priv fn meter(
     mut v: ui.View<Msg>, pal: Palette, limit: LimitView, shows_time: bool, width: f32, back: ui.Color
+    there: f32
 ) {
     let gone = limit.passed ?? 0.0
     let known = limit.passed.is_some()
@@ -61,8 +63,7 @@ priv fn meter(
         .Fine => pal.a1
         .Unknown => pal.gone
     }
-    // New numbers slide into place.
-    let shown = v.spring("used", limit.used, ui.motion.SETTLE)
+    let shown = filling(mut v, "used", limit.used, there)
     let dry = limit.dry
     let track = if back == ui.Color.clear() { pal.glass } else { pal.soft }
     v.stack("meter", ui.Box { w: .Fixed(width), h: .Fixed(20.0) }) { mut v =>
