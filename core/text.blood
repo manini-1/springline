@@ -61,9 +61,10 @@ pub fn gap_text(seconds: i64) -> str {
     if h < 6 { words[h.to_u64()].clone() } else { "$h hours" }
 }
 
+/// Counts in steps of ten seconds. Each new text means drawing again, and nobody needs a stopwatch here.
 pub fn ago_text(seconds: i64) -> str {
-    if seconds < 5 { return "just now" }
-    if seconds < 90 { return "$seconds seconds ago" }
+    if seconds < 10 { return "just now" }
+    if seconds < 90 { return "${seconds / 10 * 10} seconds ago" }
     if seconds < 90 * 60 { return "${round_div(seconds, 60)} min ago" }
     if seconds < 36 * HOUR { return "${round_div(seconds, HOUR)} hours ago" }
     "${round_div(seconds, DAY)} days ago"

@@ -22,7 +22,7 @@ priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>, bell: i32) {
     let spec = ui.app.WindowSpec { kind, theme, motion: if s.system.still { .Reduced } else { .Full } }
     sh.window_with(.Main, "Headroom", spec)
     sh.on_close(.Hide)
-    // Only while it is open: with a second window, even a hidden one, Blood wakes 60 times a second.
+    // Only while it is open: a second window, even a hidden one, costs time on every turn.
     if !(s.panel is .Closed) {
         let size = panel_size(s, s.overview())
         sh.window_with(.Panel, "Headroom limits", ui.app.WindowSpec {
@@ -106,7 +106,13 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         for ask in std.mem.replace(mut s.asks, []) { let _ = asks.send(ask.clone()) }
         if s.shown != told_shown { told_shown = s.shown; Mac.dock(if told_shown { 1 } else { 0 }) }
         show_item(s, mut told_item)
-        if changed { runner.invalidate_all(); runner.wake_now() }
+        if changed {
+            runner.invalidate_all()
+            runner.wake_now()
+        } else if s.panel is .Shown {
+            // With a second window Blood goes round 60 times a second, even when nothing moves.
+            Mac.rest(if s.awaits_rest() { 50 } else { 500 })
+        }
     }
 }
 

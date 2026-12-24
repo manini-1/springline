@@ -13,6 +13,9 @@
 int32_t headroom_pipe(void);
 void headroom_wake(void);
 void headroom_drain(void);
+// Waits until there is something to do, for `ms` at most. Whatever wakes the app also puts an event into its
+// queue, and that is left there.
+void headroom_rest(uint32_t ms);
 
 // The bits and values below are written again in app/native.blood. scripts/check-bridge.py compares them.
 enum {

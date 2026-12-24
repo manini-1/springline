@@ -31,6 +31,14 @@ void headroom_drain(void) {
     while (g_pipe[0] >= 0 && read(g_pipe[0], buf, sizeof buf) > 0) {}
 }
 
+void headroom_rest(uint32_t ms) {
+    if (!NSThread.isMainThread || !NSApp) return;
+    @autoreleasepool {
+        [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:[NSDate dateWithTimeIntervalSinceNow:ms / 1000.0]
+                              inMode:NSDefaultRunLoopMode dequeue:NO];
+    }
+}
+
 void HeadroomHappened(uint32_t what) {
     atomic_fetch_or(&g_events, what);
     headroom_wake();

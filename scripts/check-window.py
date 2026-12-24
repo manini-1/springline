@@ -92,10 +92,22 @@ def motion(is_open):
         check("it shows its way there", len(seen) > len(rest) + 10, len(seen))
         moves = [b.name for a, b in zip(rest, rest[1:]) if a.read_bytes() != b.read_bytes()]
         check("it comes to rest", rest and not moves, moves)
+    before = cpu_seconds()
+    time.sleep(10)
+    share = (cpu_seconds() - before) * 10
+    check("while it is open and nothing moves the app takes less than 2% of a processor", share < 2, share)
     drive("tray")
     check("it closes and leaves nothing behind", until(lambda: not left()), left())
     check("the icon is back in the menu bar", drive("icon").strip() == "menu bar", drive("icon"))
     drive("tray", "wait 0.8")
+
+
+def cpu_seconds():
+    """How long the app has kept a processor busy so far."""
+    pid = (ROOT / "build/parts/app.pid").read_text().strip()
+    text = subprocess.run(["ps", "-o", "time=", "-p", pid], capture_output=True, text=True).stdout.strip()
+    minutes, seconds = text.split(":")[-2:]
+    return int(minutes) * 60 + float(seconds)
 
 
 def panel():
