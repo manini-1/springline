@@ -30,6 +30,17 @@ pub struct LimitView {
     pub aloud: str, pub aloud_brief: str, pub aloud_left: str
 }
 
+/// What is left as a part of the whole. Nobody knows it once a limit has reset unread.
+pub fn LimitView.height(limit: LimitView) -> f32 { if limit.state is .Unknown { 0.0 } else { limit.left } }
+
+/// How much would be left now at an even pace, for a mark.
+pub fn LimitView.even(limit: LimitView) -> Option<f32> {
+    if limit.state is .Unknown | .Out { return .None }
+    let passed = limit.passed ?? return .None
+    // Just begun, the two are the same, and the mark would only be in the way.
+    if passed < 0.02 { .None } else { .Some(1.0 - passed) }
+}
+
 /// An agent's plan with its limits.
 pub struct PlanView {
     pub id: headroom.Agent
@@ -58,6 +69,8 @@ pub struct Overview {
     pub is_asking: bool = false
     /// There are limits whose pace is known.
     pub has_pace: bool = false
+    /// The plan to worry about first. Its `first` is a limit.
+    pub hero: Option<u64> = .None
     pub plans: Vec<PlanView> = []
 }
 
@@ -76,9 +89,16 @@ pub fn State.overview(s: State) -> Overview {
     let (glance, glance_brief) = glances(s, now)
     Overview {
         head, under, glance, glance_brief, cheer: cheer(s, now), notice: now.notice.clone(), is_asking: now.asking
-        has_pace: now.has_pace()
+        has_pace: now.has_pace(), hero: hero(now)
         plans: [plan_view(s, plan) for plan in now.plans]
     }
+}
+
+/// The same choice as in the headline. While nothing at all is known it is simply the first.
+priv fn hero(now: headroom.Now) -> Option<u64> {
+    if now.tightest() is .Some(spot) { return .Some(spot.plan) }
+    for p in 0..now.plans.len() { if !now.plans[p].limits.is_empty() { return .Some(p) } }
+    .None
 }
 
 priv fn glances(s: State, now: headroom.Now) -> (str, str) {
@@ -86,6 +106,15 @@ priv fn glances(s: State, now: headroom.Now) -> (str, str) {
     if !s.is_up() { return (STOPPED.clone(), STOPPED.clone()) }
     let (head, _) = now.say(s.zone)
     (head, now.say_briefly(s.zone))
+}
+
+/// The plan and the place in it of the limit that is opened.
+pub fn State.opened_in(s: State, view: Overview) -> Option<(u64, u64)> {
+    let id = s.opened() ?? return .None
+    for p in 0..view.plans.len() {
+        for i in 0..view.plans[p].limits.len() { if view.plans[p].limits[i].id == id { return .Some((p, i)) } }
+    }
+    .None
 }
 
 /// More than this, in percent, and there is no more plenty of room.

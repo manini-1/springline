@@ -50,7 +50,7 @@ priv fn air_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, view
     let head = paragraph_height(mut v, view.head, 26.0, SERIF, room.w - 24.0) + 4.0
         + paragraph_height(mut v, view.under, BODY, SANS, room.w - 24.0)
     let f = Field.make(room, head, view.plans.len())
-    let opened = air_opened(s, view)
+    let opened = s.opened_in(view)
     v.stack("scene", ui.Box { w: .Fixed(room.w), h: .Fixed(f.ground + STRIP) }) { mut v =>
         if !view.plans.is_empty() { sky_scale(mut v, sky, f) }
         v.col("head", ui.Box { gap: 4.0, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
@@ -71,15 +71,6 @@ priv fn air_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, view
             }
         }
     }
-}
-
-/// The plan and the place in it of the limit that someone opened.
-priv fn air_opened(s: State, view: Overview) -> Option<(u64, u64)> {
-    let id = s.opened() ?? return .None
-    for p in 0..view.plans.len() {
-        for i in 0..view.plans[p].limits.len() { if view.plans[p].limits[i].id == id { return .Some((p, i)) } }
-    }
-    .None
 }
 
 /// Whether the icon of a plan has marks beside it.

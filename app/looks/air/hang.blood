@@ -37,17 +37,6 @@ priv const SWAY: ui.motion.Token = ui.motion.Token {
     enter: ui.motion.Spring { duration: 0.5, bounce: 0.2 }, exit: ui.motion.Spring { duration: 0.9, bounce: 0.5 }
 }
 
-/// What is left as a part of the whole. Nobody knows it once a limit has reset unread.
-pub fn LimitView.height(limit: LimitView) -> f32 { if limit.state is .Unknown { 0.0 } else { limit.left } }
-
-/// How high it would float now at an even pace.
-pub fn LimitView.even(limit: LimitView) -> Option<f32> {
-    if limit.state is .Unknown | .Out { return .None }
-    let passed = limit.passed ?? return .None
-    // Just begun, both are at the top, and the mark would only be in the way.
-    if passed < 0.02 { .None } else { .Some(1.0 - passed) }
-}
-
 /// An agent's colour for its string, a little deeper in a light sky.
 priv fn string_ink(pal: Palette, sky: Sky, agent: headroom.Agent) -> ui.Color {
     if pal.dark { pal.agent_tint(agent) } else { ui.Color.mix_srgb(pal.agent_tint(agent), sky.ink, 0.16) }
