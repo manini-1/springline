@@ -4,7 +4,7 @@
     scripts/check-live.py path/to/headroom
 
 Nothing here touches your own agents, settings or Keychain: HOME, PATH and the data folder all point
-into a temporary folder, and `codex` is a small script that answers like the real one.
+into a temporary folder, and `codex`, `claude` and `agy` are small scripts that answer like the real ones.
 """
 import datetime, json, os, pathlib, re, signal, socket, sqlite3, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
@@ -45,10 +45,69 @@ while read -r line; do case "$line" in *rateLimits/read*) echo '{json.dumps({"id
 """
 
 
+# Claude Code answers with 41% and 63%. It notes how it was started, and `claude.out` breaks it.
+FAKE_CLAUDE = f"""#!/bin/sh
+echo "$PWD|$CLAUDE_CODE_PLUGIN_CACHE_DIR|$LEAK|$*" >> "$HOME/claude.log"
+while read -r line; do case "$line" in *get_usage*)
+  if [ -e "$HOME/claude.out" ]; then echo '{json.dumps({"type": "control_response", "response": {"subtype": "success", "request_id": "2", "response": {"rate_limits": None}}})}'
+  else echo '{json.dumps({"type": "control_response", "response": {"subtype": "success", "request_id": "2", "response": {"subscription_type": "pro", "rate_limits": {
+    "five_hour": {"utilization": 41, "resets_at": iso(NOW + 9600)}, "seven_day": {"utilization": 63, "resets_at": iso(NOW + 400000)}}}}})}'; fi ;; esac; done
+"""
+
+FAKE_AGY = f"""#!/bin/sh
+echo "$*" >> "$HOME/agy.log"
+[ "$1" = --version ] && {{ echo 1.6.4; exit; }}
+sleep 1
+[ -e "$HOME/agy.out" ] && {{ echo 'Please sign in to view account usage.' >&2; exit 1; }}
+echo '{json.dumps({"status": "SUCCESS", "command": {"name": "usage", "data": {"groups": [{"name": "Gemini Models", "buckets": [
+    {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.4, "reset_time": iso(NOW + 400000)},
+    {"id": "gemini-5h", "window": "5h", "remaining_fraction": 1, "reset_time": "1970-01-01T00:00:00Z"}]}]}}})}'
+"""
+
+
+def num(field, n):
+    out = b""
+    for x in (field << 3, n):
+        while x > 127:
+            out += bytes([x & 127 | 128])
+            x >>= 7
+        out += bytes([x])
+    return out
+
+
+def msg(field, *parts):
+    """A protobuf field with a message or text in it."""
+    body = b"".join(p.encode() if isinstance(p, str) else p for p in parts)
+    head = num(field, len(body))
+    return bytes([head[0] | 2]) + head[1:] + body
+
+
+def counts(field, rid, fresh, out, read):
+    return msg(field, num(1, 1535), num(2, fresh), num(3, out), num(5, read), num(9, 1), msg(11, rid))
+
+
+def conversation(path, calls, wal=False):
+    """Antigravity's file for one conversation: each call is in both of its tables."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path)
+    db.execute("PRAGMA journal_mode=WAL")
+    db.execute("CREATE TABLE IF NOT EXISTS trajectory_metadata_blob (id TEXT PRIMARY KEY, data BLOB)")
+    db.execute("CREATE TABLE IF NOT EXISTS gen_metadata (idx INTEGER PRIMARY KEY, data BLOB)")
+    db.execute("CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, metadata BLOB, step_payload BLOB)")
+    db.execute("INSERT OR IGNORE INTO trajectory_metadata_blob VALUES ('main', ?)", (msg(1, msg(1, "file:///Users/ada/work/garden")),))
+    for rid, t, fresh, out, read in calls:
+        db.execute("INSERT INTO gen_metadata (data) VALUES (?)", (msg(1, msg(1, "SECRET PROMPT TEXT"), counts(4, rid, fresh, out, read), msg(19, "gemini-neon")),))
+        db.execute("INSERT INTO steps (metadata, step_payload) VALUES (?, 'SECRET PROMPT TEXT')", (msg(1, num(1, t)) + msg(4, "SECRET TOOL CALL ada@example.com") + counts(9, rid, fresh, out, read),))
+    db.commit()
+    if wal:
+        return db
+    db.close()
+
+
 class Server:
     def __init__(self, home, port):
         self.home, self.port = home, port
-        self.env = {"HOME": str(home), "PATH": f"{home}/bin:/usr/bin:/bin", "HEADROOM_PORT": str(port), "TZ": "UTC"}
+        self.env = {"HOME": str(home), "PATH": f"{home}/bin:/usr/bin:/bin", "HEADROOM_PORT": str(port), "TZ": "UTC", "USER": "ada", "TMPDIR": str(home), "LEAK": "leaked"}
         self.start()
 
     def start(self):
@@ -104,8 +163,9 @@ def main():
         codex.mkdir(parents=True)
         (codex / "rollout.jsonl").write_text("".join(codex_lines(NOW - 1800)))
         (home / "bin").mkdir()
-        (home / "bin/codex").write_text(FAKE_CODEX)
-        (home / "bin/codex").chmod(0o755)
+        for name, text in (("codex", FAKE_CODEX), ("claude", FAKE_CLAUDE), ("agy", FAKE_AGY)):
+            (home / "bin" / name).write_text(text)
+            (home / "bin" / name).chmod(0o755)
         (home / ".local/share/opencode").mkdir(parents=True)
         db = sqlite3.connect(home / ".local/share/opencode/opencode.db")
         db.execute("CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT)")
@@ -115,7 +175,10 @@ def main():
             "time": {"completed": NOW * 1000}, "tokens": {"input": 300, "output": 40, "reasoning": 10, "cache": {"read": 700, "write": 0}}})))
         db.commit()
         db.close()
-        (home / ".gemini/antigravity-cli").mkdir(parents=True)
+        # The desktop app's folder and the command line tool's. One call is in both, as in a fork.
+        app, cli = (home / ".gemini" / n / "conversations" for n in ("antigravity", "antigravity-cli"))
+        conversation(app / "a1.db", [("g1", NOW - 5000, 100, 20, 900), ("g2", NOW - 4000, 200, 30, 800)])
+        conversation(cli / "a2.db", [("g2", NOW - 4000, 200, 30, 800), ("g3", NOW - 3000, 300, 40, 700)])
 
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
@@ -157,7 +220,7 @@ def run(srv, home, log, last):
         srv.ask("PATCH", f"/v1/sources/{i}", {"enabled": True})
     check("the stream tells of a change", b"event: changed" in stream.recv(4096), True)
 
-    want = {"claude": (20, 40, 10, 200), "codex": (100, 0, 50, 900), "go": (300, 0, 50, 700)}
+    want = {"claude": (20, 40, 10, 200), "codex": (100, 0, 50, 900), "go": (300, 0, 50, 700), "agy": (600, 0, 90, 2400)}
     until(lambda: srv.totals() == want)
     check("tokens from the agents' files", srv.totals(), want)
     with open(log, "a") as f:
@@ -165,11 +228,17 @@ def run(srv, home, log, last):
     want["claude"] = (30, 60, 15, 300)
     until(lambda: srv.totals() == want, 15)
     check("a half-written line is read when it's whole", srv.totals(), want)
-    check("tokens by project", sorted(srv.totals("project")), ["billing-api", "mobile-app", "storefront"])
+    check("tokens by project", sorted(srv.totals("project")), ["billing-api", "garden", "mobile-app", "storefront"])
+    antigravity(srv, home, want)
 
     until(lambda: any(p["id"] == "codex" and p["limits"] for p in srv.ask("GET", "/v1/now")[1]["plans"]))
     plan = next(p for p in srv.ask("GET", "/v1/now")[1]["plans"] if p["id"] == "codex")
     check("Codex's limits", (plan["plan"], [(l["kind"], l["used"]) for l in plan["limits"]]), ("ChatGPT Plus", [("five_hour", 82.0), ("weekly", 27.0)]))
+
+    plan = until(lambda: next((p for p in srv.ask("GET", "/v1/now")[1]["plans"] if p["id"] == "claude" and p["limits"]), None))
+    check("Claude's limits, from Claude Code", (plan["plan"], plan["origin"], [(l["kind"], l["used"]) for l in plan["limits"]]), ("Pro", "asked", [("five_hour", 41.0), ("weekly", 63.0)]))
+    folder_, plugins, leak, args = (home / "claude.log").read_text().splitlines()[0].split("|")
+    check("Claude Code runs bare, in Headroom's folder", (pathlib.Path(folder_).resolve() == (folder / "agents").resolve(), plugins.startswith(str(folder)), leak, "--no-session-persistence" in args), (True, True, "", True))
 
     own = home / "own.sh"
     own.write_text("#!/bin/sh\ncat >/dev/null\necho mine\n")
@@ -178,6 +247,7 @@ def run(srv, home, log, last):
     plans = {p["id"]: p for p in srv.ask("GET", "/v1/now")[1]["plans"]}
     check("Claude's limits, from its status line", [l["used"] for l in plans["claude"]["limits"]], [12.0, 64.0])
     check("Antigravity's limits, turned into used", len(plans["agy"]["limits"]), 4)
+    refresh(srv, home)
 
     before = srv.totals()
     code = [srv.ask("POST", "/v1/logs", (ROOT / f"fixtures/{f}.json").read_bytes(), srv.ingest)[0] for f in ("claude-logs", "codex-logs") * 2]
@@ -196,13 +266,64 @@ def run(srv, home, log, last):
     check("the terminal shows tokens", "claude" in srv.cli("usage", "7", "agent")[1], True)
 
     check("the app can stop the server", (srv.ask("POST", "/v1/stop")[0], srv.proc.wait(5)), (204, 0))
-    data = b"".join(p.read_bytes() for p in folder.iterdir())
+    data = b"".join(p.read_bytes() for p in folder.rglob("*") if p.is_file())
     check("no prompt text in the data", b"SECRET" in data, False)
     check("no address in the data", re.findall(rb"[\w.+-]+@[\w-]+\.\w+", data), [])
     check("the data file is sound", sqlite3.connect(folder / "headroom.db").execute("PRAGMA integrity_check").fetchone()[0], "ok")
     check("a command with no server says so", srv.cli("now")[0], 1)
     srv.start()
     check("everything is still there after a restart", srv.totals(), after)
+
+
+def antigravity(srv, home, want):
+    app = home / ".gemini/antigravity/conversations"
+    source = lambda: next(s for s in srv.ask("GET", "/v1/sources")[1] if s["id"] == "agy")
+    check("reading leaves nothing beside Antigravity's files", sorted(p.name for p in app.iterdir()), ["a1.db"])
+    # Antigravity is open: its newest call is only in the -wal file.
+    db = conversation(app / "a1.db", [("g4", NOW - 100, 1000, 1, 0)], wal=True)
+    want["agy"] = (1600, 0, 91, 2400)
+    until(lambda: srv.totals() == want, 15)
+    check("a call that Antigravity hasn't folded in yet", srv.totals(), want)
+    db.close()
+    check("no trouble with files that can be read", source()["error"], "")
+    (app / "old.pb").write_bytes(os.urandom(300))
+    (app / "bad.db").write_bytes(b"not a database")
+    strange = sqlite3.connect(app / "new.db")
+    strange.execute("CREATE TABLE calls (id TEXT)")
+    strange.commit()
+    strange.close()
+    until(lambda: source()["error"], 15)
+    check("files that can't be read are told", (source()["error"].startswith("3 Antigravity conversations"), srv.totals() == want), (True, True))
+    for n in ("old.pb", "bad.db", "new.db"):
+        (app / n).unlink()
+    until(lambda: not source()["error"], 15)
+    check("and no longer once they're gone", source()["error"], "")
+    tags = {s["id"]: (s["limits"], s["tokens"]) for s in srv.ask("GET", "/v1/sources")[1]}
+    check("the labels say what was read", (tags["agy"], tags["go"], tags["codex"][1]), (("none", "local"), ("none", "local"), "local"))
+
+
+def refresh(srv, home):
+    now = lambda: srv.ask("GET", "/v1/now")[1]
+    plans = lambda: {p["id"]: p for p in now()["plans"]}
+    lines = lambda n: len((home / n).read_text().splitlines()) if (home / n).exists() else 0
+    check("agy doesn't run by itself", lines("agy.log"), 0)
+    asked = lines("claude.log")
+    check("an agent's token can't refresh", srv.ask("POST", "/v1/refresh", token=srv.ingest)[0], 401)
+    for _ in range(3):
+        srv.ask("POST", "/v1/refresh")
+    check("it says that it's asking", now()["asking"], True)
+    until(lambda: not now()["asking"], 20)
+    check("three presses at once ask once", (now()["asking"], lines("agy.log"), lines("claude.log") - asked), (False, 2, 1))
+    p = plans()
+    check("Antigravity's limits, from agy", (p["agy"]["origin"], sorted((l["pool"], l["kind"], l["used"]) for l in p["agy"]["limits"])), ("asked", [("gemini", "five_hour", 0.0), ("gemini", "weekly", 60.0)]))
+    check("Claude's limits are fresh again", [l["used"] for l in p["claude"]["limits"]], [41.0, 63.0])
+    (home / "claude.out").touch()
+    srv.ask("POST", "/v1/refresh")
+    until(lambda: not now()["asking"], 20)
+    p = plans()
+    check("one that fails keeps its numbers and says why", ([l["used"] for l in p["claude"]["limits"]], p["claude"]["error"]), ([41.0, 63.0], "Claude Code gave no limits this time"))
+    check("and doesn't hide the others", (p["codex"]["error"], len(p["codex"]["limits"])), ("", 2))
+    check("agy runs once a minute at most", lines("agy.log"), 2)
 
 
 sys.exit(main())

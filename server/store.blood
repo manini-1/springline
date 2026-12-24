@@ -44,6 +44,8 @@ pub fn migrations() -> Vec<sql.Migration> {
         CREATE TABLE alert_sent (
           window_id TEXT NOT NULL, resets_at INTEGER NOT NULL, rule TEXT NOT NULL,
           PRIMARY KEY (window_id, resets_at, rule));
+        """ }, sql.Migration { version: 2, name: "token errors", up: """
+        ALTER TABLE source ADD COLUMN token_error TEXT NOT NULL DEFAULT '';
         """ }]
 }
 
@@ -55,11 +57,14 @@ pub struct SourceRow {
     pub plan: str
     pub last_limits: Option<i64>
     pub last_tokens: Option<i64>
+    /// Why the limits couldn't be read.
     pub error: str
+    /// Why some tokens couldn't be read.
+    pub token_error: str
 }
 
 pub fn sources() -> Vec<SourceRow> needs { sql.Db } fails { sql.Error } {
-    sql"SELECT id, name, enabled, plan, last_limits, last_tokens, error FROM source ORDER BY position".query_as<SourceRow>()?
+    sql"SELECT id, name, enabled, plan, last_limits, last_tokens, error, token_error FROM source ORDER BY position".query_as<SourceRow>()?
 }
 
 pub fn enabled(id: str) -> bool needs { sql.Db } fails { sql.Error } {
@@ -67,11 +72,15 @@ pub fn enabled(id: str) -> bool needs { sql.Db } fails { sql.Error } {
 }
 
 pub fn set_enabled(id: str, on: bool) needs { sql.Db } fails { sql.Error } {
-    let _ = sql"UPDATE source SET enabled = $on, error = '' WHERE id = $id".exec()?
+    let _ = sql"UPDATE source SET enabled = $on, error = '', token_error = '' WHERE id = $id".exec()?
 }
 
 pub fn set_error(id: str, text: str) needs { sql.Db } fails { sql.Error } {
     let _ = sql"UPDATE source SET error = $text WHERE id = $id".exec()?
+}
+
+pub fn set_token_error(id: str, text: str) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"UPDATE source SET token_error = $text WHERE id = $id".exec()?
 }
 
 pub fn set_plan(id: str, plan: str) needs { sql.Db } fails { sql.Error } {
@@ -79,7 +88,7 @@ pub fn set_plan(id: str, plan: str) needs { sql.Db } fails { sql.Error } {
 }
 
 @derive(sql.Row)
-priv struct Held { used: f64, resets_at: Option<i64>, last: Option<i64> }
+priv struct Held { used: f64, resets_at: Option<i64>, read_at: i64, last: Option<i64> }
 
 /// Reset times that providers work out afresh each time wander by a second or two.
 priv fn same_reset(a: Option<i64>, b: Option<i64>) -> bool {
@@ -93,7 +102,9 @@ priv fn same_reset(a: Option<i64>, b: Option<i64>) -> bool {
 /// agent that redraws its status line every second doesn't fill the file.
 pub fn put_reading(r: hr.Reading) -> bool needs { sql.Db } fails { sql.Error } {
     let id = r.window_id()
-    let held = sql"SELECT used, resets_at, (SELECT max(at) FROM limit_reading WHERE window_id = $id) AS last FROM limit_window WHERE id = $id".query_opt<Held>()?
+    let held = sql"SELECT used, resets_at, read_at, (SELECT max(at) FROM limit_reading WHERE window_id = $id) AS last FROM limit_window WHERE id = $id".query_opt<Held>()?
+    // Claude Code can answer with what it knew some minutes ago, when its status line has told more since.
+    if held is .Some(h) { if h.read_at > r.at && h.read_at - r.at < 3_600 { return false } }
     let changed = match held { .None => true, .Some(h) => h.used != r.used || !same_reset(h.resets_at, r.resets_at) }
     let _ = sql"""
         INSERT INTO limit_window (id, source_id, kind, pool, minutes, used, resets_at, read_at, origin)
@@ -142,7 +153,7 @@ pub fn put_usage(u: hr.Usage) needs { sql.Db } fails { sql.Error } {
 }
 
 pub fn touch_tokens(source: str, at: i64) needs { sql.Db } fails { sql.Error } {
-    let _ = sql"UPDATE source SET last_tokens = max(coalesce(last_tokens, 0), $at), error = '' WHERE id = $source".exec()?
+    let _ = sql"UPDATE source SET last_tokens = max(coalesce(last_tokens, 0), $at) WHERE id = $source".exec()?
 }
 
 /// Claude Code's telemetry doesn't say which folder a session is in, but its status line does.

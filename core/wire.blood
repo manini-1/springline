@@ -33,7 +33,13 @@ pub struct NowPlan {
 }
 
 @derive(Eq, Show, std.Json)
-pub struct Now { pub at: i64, pub setup: bool = true, pub plans: Vec<NowPlan> = [] }
+pub struct Now {
+    pub at: i64
+    pub setup: bool = true
+    /// Every source is being asked, because someone pressed Refresh.
+    pub asking: bool = false
+    pub plans: Vec<NowPlan> = []
+}
 
 @derive(Copy, Eq, Show, std.Json)
 pub struct Tokens {

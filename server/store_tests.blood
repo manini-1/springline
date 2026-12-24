@@ -79,3 +79,21 @@ test "a limit that will run out and is past the level interrupts once" {
         assert alerts.due(n, s, hr.Zone.fixed(0))?.is_empty()
     }
 }
+
+test "an answer older than the last reading doesn't replace it" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
+        assert store.put_reading(reading(41.0, T))?
+        assert !store.put_reading(reading(40.0, T - 300))?
+        assert sql"SELECT used FROM limit_window".scalar<f64>()? == 41.0
+    }
+}
+
+test "new tokens don't hide why the limits are missing" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: store.migrations() }) } {
+        store.set_error("agy", "agy isn't signed in")?
+        store.set_token_error("agy", "One is strange")?
+        store.touch_tokens("agy", T)?
+        let s = store.sources()?[3]
+        assert s.error == "agy isn't signed in" && s.token_error == "One is strange"
+    }
+}

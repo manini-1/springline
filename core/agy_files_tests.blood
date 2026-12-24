@@ -1,0 +1,87 @@
+namespace hr
+
+/// Writes protobuf the way Antigravity does, for made-up conversations.
+priv fn num(field: u64, n: u64) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for first in [true, false] {
+        let x = if first { field << 3 } else { n }
+        while x >= 128 { out.push(((x & 127) | 128).to_u8()); x = x >> 7 }
+        out.push(x.to_u8())
+    }
+    out
+}
+
+priv fn msg(field: u64, parts: Vec<Vec<u8>>) -> Vec<u8> {
+    let size: u64 = 0
+    for p in parts { size += p.len() }
+    // A length is written like a number, only its field's kind is 2.
+    let out = num(field, size)
+    out[0] = out[0] | 2
+    for p in parts { for b in p { out.push(b) } }
+    out
+}
+
+priv fn txt(field: u64, s: str) -> Vec<u8> { msg(field, [std.bytes.of_str(s)]) }
+
+priv fn use(field: u64, id: str, fresh: u64, output: u64, read: u64, model: u64 = 1535) -> Vec<u8> {
+    msg(field, [num(1, model), num(2, fresh), num(3, output), num(5, read), num(9, 3), txt(11, id)])
+}
+
+priv fn row(kind: str, parts: Vec<Vec<u8>>) -> str {
+    let out = std.bytes.Bytes.new()
+    for p in parts { for b in p { out.push_hex(b.to_u64(), 2, .Upper) } }
+    "$kind|${out.to_str() ?? ""}\n"
+}
+
+priv fn step(at: u64, calls: Vec<Vec<u8>>) -> str {
+    let parts: Vec<Vec<u8>> = [msg(1, [num(1, at)])]
+    for c in calls { parts.push(c.clone()) }
+    row("s", parts)
+}
+
+test "a call in both tables is counted once, with its model, time and folder" {
+    let rows = row("t", [msg(1, [txt(1, "file:///Users/ada/work/my%20shop")])])
+    rows.push(row("g", [msg(1, [use(4, "r1", 100, 20, 900), txt(19, "gemini-neon")])]))
+    rows.push(step(1_798_000_000, [use(9, "r1", 100, 20, 900)]))
+    let f = hr.parse_agy_rows("c1", rows, 5, mut Map.new())
+    assert f.strange == 0 && f.usages.len() == 1
+    let u = f.usages[0]
+    assert u.id == "agy:r1" && u.model == "gemini-neon" && u.project == "my shop" && u.at == 1_798_000_000 && u.session == "c1"
+    assert u.fresh == 100 && u.output == 20 && u.cache_read == 900 && u.reasoning == 3
+}
+
+test "each try of a call counts once, though its row adds them up" {
+    // The row says 300, which is both tries. The second one is only among the step's tries.
+    let rows = row("g", [msg(1, [use(4, "r2", 300, 30, 0), msg(17, [use(2, "r1", 100, 10, 0)]), msg(17, [use(2, "r2", 200, 20, 0)]), txt(19, "gemini-neon")])])
+    rows.push(step(1_798_000_000, [use(9, "r2", 200, 20, 0), msg(28, [use(2, "r1", 100, 10, 0)])]))
+    let f = hr.parse_agy_rows("c1", rows, 5, mut Map.new())
+    let fresh: i64 = 0
+    for u in f.usages { fresh += u.fresh }
+    assert f.usages.len() == 2 && fresh == 300 && f.usages[1].model == "gemini-neon"
+}
+
+test "a call that no step has still counts, and one without an id doesn't" {
+    let rows = step(1_798_000_000, [])
+    rows.push(row("g", [msg(1, [use(4, "r1", 100, 20, 0), txt(21, "Gemini Neon (High)")])]))
+    rows.push(row("g", [msg(1, [use(4, "", 1, 0, 0)])]))
+    let f = hr.parse_agy_rows("c1", rows, 5, mut Map.new())
+    assert f.usages.len() == 1 && f.usages[0].model == "Gemini Neon (High)" && f.usages[0].at == 1_798_000_000
+}
+
+test "a model's number is enough once its name is known" {
+    let models: Map<i64, str> = Map.new()
+    let _ = hr.parse_agy_rows("c1", row("g", [msg(1, [use(4, "r1", 1, 1, 0), txt(19, "gemini-neon")])]), 5, mut models)
+    let f = hr.parse_agy_rows("c2", step(9, [use(9, "r2", 1, 1, 0)]), 5, mut models)
+    assert f.usages[0].model == "gemini-neon"
+}
+
+test "a conversation in an unknown form is told, not counted as nothing" {
+    // Broken bytes, then a call whose counts have moved to another field.
+    assert hr.parse_agy_rows("c", "s|0AFF01\n", 5, mut Map.new()).strange == 1
+    assert hr.parse_agy_rows("c", "s|zz\n", 5, mut Map.new()).strange == 1
+    let moved = hr.parse_agy_rows("c", row("g", [msg(1, [use(44, "r1", 1, 1, 0)])]), 5, mut Map.new())
+    assert moved.strange == 1 && moved.usages.is_empty()
+    // A call that ended in an error has no counts, which is known.
+    assert hr.parse_agy_rows("c", row("g", [msg(1, [num(3, 1535)]), txt(5, "refused")]), 5, mut Map.new()).strange == 0
+    assert hr.parse_agy_rows("c", "", 5, mut Map.new()).strange == 0
+}

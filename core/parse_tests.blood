@@ -13,16 +13,38 @@ test "a status line without limits gives no reading, not zero" {
 
 test "Antigravity's remaining fraction is turned into percent used" {
     let s = hr.parse_antigravity_status(r#"{"quota":{"3p-5h":{"remaining_fraction":1},"gemini-weekly":{"remaining_fraction":0.25,"reset_time":"2026-12-27T12:00:00Z"},"old-5h":{"remaining_fraction":0,"disabled":true}},"context_window":{"current_usage":null}}"#, 7)?
-    assert s.readings.len() == 2 && s.usage.is_none()
+    assert s.readings.len() == 2
     assert s.readings[0].window_id() == "agy/3p/five_hour" && s.readings[0].used == 0.0 && s.readings[0].resets_at == .None
     assert s.readings[1].window_id() == "agy/gemini/weekly" && s.readings[1].used == 75.0
 }
 
-test "a redrawn status line names the same Antigravity call" {
-    let body = r#"{"session_id":"a","context_window":{"current_usage":{"input_tokens":10,"output_tokens":4,"cache_read_input_tokens":2}}}"#
-    let one = hr.parse_antigravity_status(body, 1)?.usage ?? return
-    let two = hr.parse_antigravity_status(body, 9)?.usage ?? return
-    assert one.id == two.id && one.output == 4
+test "agy's own answer gives two pools, and a window nobody used has no reset" {
+    let r = hr.parse_agy_usage(r#"{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.25,"reset_time":"2026-12-27T12:00:00Z"},{"id":"gemini-5h","window":"5h","remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z"}]},{"name":"Claude and GPT models","buckets":[{"id":"3p-weekly","window":"weekly"},{"id":"3p-5h","window":"5h","remaining_fraction":0}]}]}}}"#, 7)?
+    assert r.len() == 3
+    assert r[0].window_id() == "agy/gemini/weekly" && r[0].used == 75.0 && r[0].origin == "asked"
+    assert r[1].used == 0.0 && r[1].resets_at == .None
+    assert r[2].window_id() == "agy/3p/five_hour" && r[2].used == 100.0
+}
+
+test "an answer from agy in another form gives no reading, not zero" {
+    assert hr.parse_agy_usage(r#"{"status":"ERROR"}"#, 1)?.is_empty()
+    assert hr.parse_agy_usage(r#"{"status":"SUCCESS","command":{"name":"usage","data":{"limits":[1]}}}"#, 1)?.is_empty()
+    assert hr.agy_can_tell("1.5.22\n") && hr.agy_can_tell("1.6.4") && hr.agy_can_tell("2.0.0")
+    assert !hr.agy_can_tell("1.5.21") && !hr.agy_can_tell("1.4.90") && !hr.agy_can_tell("what?")
+}
+
+test "Claude Code's own answer gives its limits, dated when it read them" {
+    let answer = std.json.Cursor.new(r#"{"subscription_type":"pro","rate_limits_available":true,"rate_limits":{"five_hour":{"utilization":42,"utilization_precise":41.5,"resets_at":"2026-12-24T09:00:00+00:00"},"seven_day":{"utilization":63,"resets_at":null},"seven_day_opus":null,"model_scoped":[{"display_name":"Opus","utilization":12,"resets_at":null},{"display_name":"Haiku","utilization":null}],"seven_day_breakdown":{"as_of":"2026-12-24T06:30:00.250000+00:00"}}}"#)
+    let s = hr.parse_claude_usage(answer, 1_798_094_000)?
+    assert s.plan == "pro" && s.readings.len() == 3
+    assert s.readings[0].window_id() == "claude/five_hour" && s.readings[0].used == 41.5 && s.readings[0].at == 1_798_093_800
+    assert s.readings[1].window_id() == "claude/weekly" && s.readings[1].used == 63.0 && s.readings[1].resets_at == .None
+    assert s.readings[2].window_id() == "claude/Opus/weekly"
+}
+
+test "Claude Code's answer without limits gives no reading, not zero" {
+    assert hr.parse_claude_usage(std.json.Cursor.new(r#"{"rate_limits_available":false,"rate_limits":null}"#), 1)?.readings.is_empty()
+    assert hr.parse_claude_usage(std.json.Cursor.new(r#"{"rate_limits":{"five_hour":{"share":0.5}}}"#), 1)?.readings.is_empty()
 }
 
 test "Codex's cached tokens leave the fresh count" {

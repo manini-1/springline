@@ -1,7 +1,7 @@
 namespace client
 
 /// Where everything lives. `HEADROOM_HOME` moves it, and `HEADROOM_PORT` moves the address.
-pub struct Site { pub home: str, pub dir: str, pub port: u16, pub path: str }
+pub struct Site { pub home: str, pub dir: str, pub port: u16, pub path: str, pub user: str, pub temp: str }
 
 /// Why there is no answer. `down` is false when something did answer, but not with what was asked.
 pub struct Failed { pub text: str, pub down: bool = false }
@@ -12,6 +12,7 @@ pub fn site() -> Site needs { std.sys.Env } {
     Site {
         dir: std.sys.Env.var("HEADROOM_HOME") ?? "$home/.headroom"
         port: port.to_u16(), path: std.sys.Env.var("PATH") ?? "", home
+        user: std.sys.Env.var("USER") ?? "", temp: std.sys.Env.var("TMPDIR") ?? "/tmp"
     }
 }
 

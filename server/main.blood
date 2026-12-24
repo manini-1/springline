@@ -58,7 +58,10 @@ priv layer Ticks(found: view std.sync.Channel<collect.Found>, wanted: view std.s
         let until = std.sys.Clock.now() + 60_000_000
         while std.sys.Clock.now() < until {
             match found.try_recv() {
-                .Ok(f) => { if api.absorb(f) catch { e => { std.sys.Stdio.eprintln("headroom: a batch wasn't saved: $e"); false } } { news = true } }
+                .Ok(f) => {
+                    if f is .Asked { std.sync.Shared.with_mutex(wanted, { mut w => w.asking = false }) }
+                    if api.absorb(f) catch { e => { std.sys.Stdio.eprintln("headroom: a batch wasn't saved: $e"); false } } { news = true }
+                }
                 .Err(_) => break
             }
         }
@@ -86,9 +89,13 @@ fn alert_now() needs { sql.Db, http.SseHub, std.sys.Clock } fails { sql.Error } 
     }
 }
 
+fn places_of(s: client.Site) -> collect.Places {
+    collect.Places { home: s.home.clone(), path: s.path.clone(), dir: s.dir.clone(), user: s.user.clone(), temp: s.temp.clone() }
+}
+
 fn serve(s: client.Site) needs { std.sys.Host, std.tasks.Tasks } fails { Stop } {
     let t = tokens(s)?
-    let places = collect.Places { home: s.home.clone(), path: s.path.clone() }
+    let places = places_of(s)
     let listener = http.listen(s.port) catch { _ => fail Stop { text: "port ${s.port} is taken. Is Headroom already running?" } }
     defer std.sys.Net.close_quiet(move listener)
     let wanted = std.sync.Shared.new_mutex<collect.Wanted>(collect.Wanted { go_key: secret.go_key() })
@@ -250,7 +257,7 @@ fn run(s: client.Site, args: Vec<str>) -> str needs { std.sys.Host, http.Client,
         "connect" => {
             let id = if args.len() > 1 { args[1].clone() } else { "" }
             let t = tokens(s)?
-            let lines = api.connect(id, collect.Places { home: s.home.clone(), path: s.path.clone() }, t) ?? fail Stop { text: "connect which agent? claude, codex or agy" }
+            let lines = api.connect(id, places_of(s), t) ?? fail Stop { text: "connect which agent? claude, codex or agy" }
             std.sys.Stdio.eprintln("Add this to ${lines.file}:")
             lines.text
         }

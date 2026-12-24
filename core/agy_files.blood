@@ -1,0 +1,183 @@
+namespace hr
+
+/// Antigravity keeps each conversation in a SQLite file, and in it one protobuf message per step.
+/// The field numbers below were read from the program itself, and nobody promises they stay. So a
+/// file that doesn't fit is an error to show, never a conversation without usage.
+struct BadProto {}
+
+/// One field's value: a number, or where its bytes lie.
+@derive(Copy) enum Wire { Num { n: u64 }, Part { from: u64, to: u64 }, Other }
+
+priv fn varint(b: [u8], mut at: u64) -> u64 fails { BadProto } {
+    let out: u64 = 0
+    for i in 0..10u64 {
+        if at >= b.len() { fail BadProto {} }
+        let x = b[at].to_u64()
+        at += 1
+        out = out | ((x & 127) << (i * 7))
+        if x < 128 { return out }
+    }
+    fail BadProto {}
+}
+
+/// The next field from `at` on, with its number.
+priv fn next(b: [u8], mut at: u64) -> (u64, Wire) fails { BadProto } {
+    let tag = varint(b, mut at)?
+    let field = tag >> 3
+    if field == 0 { fail BadProto {} }
+    let kind = tag & 7
+    if kind == 0 { return (field, .Num { n: varint(b, mut at)? }) }
+    let size: u64 = if kind == 2 { varint(b, mut at)? } else if kind == 1 { 8 } else if kind == 5 { 4 } else { fail BadProto {} }
+    if size > b.len() - at { fail BadProto {} }
+    let from = at
+    at += size
+    (field, if kind == 2 { Wire.Part { from, to: at } } else { Wire.Other })
+}
+
+/// The first message or text under a field.
+priv fn part(b: [u8], want: u64) -> Option<[u8]> fails { BadProto } {
+    let at: u64 = 0
+    while at < b.len() {
+        let (f, v) = next(b, mut at)?
+        if f == want { if v is .Part { from, to } { return .Some(b[from..to]) } }
+    }
+    .None
+}
+
+priv fn number(b: [u8], want: u64) -> i64 fails { BadProto } {
+    let at: u64 = 0
+    while at < b.len() {
+        let (f, v) = next(b, mut at)?
+        if f == want { if v is .Num { n } { return hr.nonneg(n.to_i64()) } }
+    }
+    0
+}
+
+priv fn word_at(b: [u8], want: u64) -> str fails { BadProto } {
+    match part(b, want)? { .Some(p) => std.text.from_utf8_lossy(p), .None => "" }
+}
+
+/// A call as a file tells it. Input leaves cache reads out: in nearly every call there are more
+/// cache reads than input. Output holds the thinking already.
+struct AgyCall { id: str, model: i64, fresh: i64, write: i64, output: i64, read: i64, reasoning: i64 }
+
+priv fn agy_call(u: [u8]) -> AgyCall fails { BadProto } {
+    AgyCall {
+        id: word_at(u, 11)?, model: number(u, 1)?, fresh: number(u, 2)?, output: number(u, 3)?
+        write: number(u, 4)?, read: number(u, 5)?, reasoning: number(u, 9)?
+    }
+}
+
+/// The calls in one message: its own under `own`, and one for every try under `tries`.
+priv fn agy_calls(b: [u8], own: u64, tries: u64) -> Vec<AgyCall> fails { BadProto } {
+    let out: Vec<AgyCall> = []
+    let at: u64 = 0
+    while at < b.len() {
+        let (f, v) = next(b, mut at)?
+        if v is .Part { from, to } {
+            if f == own { out.push(agy_call(b[from..to])?) }
+            if f == tries { if part(b[from..to], 2)? is .Some(u) { out.push(agy_call(u)?) } }
+        }
+    }
+    out
+}
+
+pub struct AgyFile {
+    pub usages: Vec<Usage> = []
+    /// Rows that couldn't be read, or that hold nothing known where there should be a call.
+    pub strange: u64 = 0
+}
+
+/// A call from a `g` row, with what the row knows about it.
+struct AgyMade { call: AgyCall, name: str, at: i64 }
+
+priv fn agy_stamp(b: [u8], want: u64) -> i64 fails { BadProto } {
+    match part(b, want)? { .Some(t) => number(t, 1)?, .None => 0 }
+}
+
+/// The folder a conversation is about: a `file://` address in its first workspace.
+priv fn agy_project(b: [u8]) -> str fails { BadProto } {
+    let place = part(b, 1)? ?? return ""
+    let path = ""
+    std.enc.push_percent_decode_lossy(mut path, word_at(place, 1)?)
+    if !path.starts_with("file://") { return "" }
+    let folder = path[7..].clone()
+    hr.folder_name(folder)
+}
+
+/// Reads the rows of one conversation, each `KIND|HEX`: `t` for what the conversation is about,
+/// `g` for a call to a model and `s` for a step.
+///
+/// A call is in both `g` and `s` rows. The steps decide, because a `g` row adds up the tries of a
+/// call that had several. The `g` rows give the model's name, and any call that no step has.
+/// `models` remembers names from one file to the next, for calls that only have a model's number.
+/// `changed` dates what has no time of its own.
+pub fn parse_agy_rows(session: str, rows: str, changed: i64, mut models: Map<i64, str>) -> AgyFile {
+    let out = AgyFile {}
+    let project = ""
+    let made: Vec<AgyMade> = []
+    let steps: Vec<Vec<u8>> = []
+    let some: u64 = 0
+    let known: u64 = 0
+    for line in rows.split("\n") {
+        if line.len() < 2 { continue }
+        let b: Vec<u8> = []
+        let _ = b.push_hex_decoded(line[2..].trim()) catch { _ => { out.strange += 1; continue } }
+        match line[0..2] {
+            "t|" => project = agy_project(b) catch { _ => { out.strange += 1; continue } }
+            "g|" => {
+                some += 1
+                if agy_made(b, mut made, mut models) catch { _ => { out.strange += 1; continue } } { known += 1 }
+            }
+            "s|" => steps.push(move b)
+            _ => out.strange += 1
+        }
+    }
+    // Calls were made, and none is where it should be: the form has changed.
+    if some > 0 && known == 0 { out.strange += some }
+
+    let names: Map<str, str> = Map.new()
+    for m in made { if m.name != "" { names.insert(m.call.id.clone(), m.name.clone()) } }
+    let seen: Set<str> = Set.new()
+    let last = changed
+    for b in steps {
+        let at = agy_stamp(b, 1) catch { _ => { out.strange += 1; continue } }
+        if at > 0 { last = at }
+        for c in agy_calls(b, 9, 28) catch { _ => { out.strange += 1; continue } } {
+            if c.id == "" || !seen.insert(c.id.clone()) { continue }
+            let name = names.lookup(c.id) ?? (models.lookup(c.model) ?? "")
+            out.usages.push(c.usage(session, project, name, last))
+        }
+    }
+    for m in made {
+        if m.call.id == "" || !seen.insert(m.call.id.clone()) { continue }
+        out.usages.push(m.call.usage(session, project, m.name, if m.at > 0 { m.at } else { last }))
+    }
+    out
+}
+
+priv fn AgyCall.usage(c: AgyCall, session: str, project: str, model: str, at: i64) -> Usage {
+    Usage {
+        id: "agy:${c.id}", source: hr.ANTIGRAVITY.clone(), at, session: session.clone(), model: model.clone(), project: project.clone()
+        fresh: c.fresh, cache_read: c.read, cache_write: c.write, output: c.output, reasoning: c.reasoning
+    }
+}
+
+/// Takes the calls out of a `g` row. Says whether the row had the form known here: a call with
+/// its counts, or one that ended in an error.
+priv fn agy_made(b: [u8], mut made: Vec<AgyMade>, mut models: Map<i64, str>) -> bool fails { BadProto } {
+    let chat = part(b, 1)? ?? return false
+    let own = match part(chat, 4)? { .Some(u) => agy_call(u)?, .None => return part(b, 5)?.is_some() }
+    let name = word_at(chat, 19)?
+    if name != "" { models.insert(own.model, name.clone()) }
+    if name == "" { name = word_at(chat, 21)? }
+    let at = match part(chat, 9)? { .Some(start) => agy_stamp(start, 4)?, .None => 0 }
+    // With the tries at hand, the row's own figures would count them again.
+    let tries = agy_calls(chat, 0, 17)?
+    if tries.is_empty() { tries.push(own.clone()) }
+    for c in tries {
+        let called = if c.model == own.model { name.clone() } else { models.lookup(c.model) ?? "" }
+        made.push(AgyMade { call: c.clone(), name: called, at })
+    }
+    true
+}

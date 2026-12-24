@@ -89,7 +89,11 @@ priv fn answer(route: u32, req: http.Request, tokens: Tokens, places: collect.Pl
     needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Fs, std.sys.Process } fails { sql.Error } {
     let now = now_s()
     match route {
-        R_NOW => http.Response.json(200, store.now(now)?)
+        R_NOW => {
+            let n = store.now(now)?
+            std.sync.Shared.with_mutex(wanted, { mut w => n.asking = w.asking })
+            http.Response.json(200, n)
+        }
         R_USAGE => {
             let from = int(query(req, "from"), now - 7 * 86_400)
             let to = std.num.min(int(query(req, "to"), now + 1), now + 86_400)
@@ -109,7 +113,9 @@ priv fn answer(route: u32, req: http.Request, tokens: Tokens, places: collect.Pl
             http.Response.json(200, s)
         }
         R_REFRESH => {
-            std.sync.Shared.with_mutex(wanted, { mut w => w.refreshes += 1 })
+            // One round at a time. A press during one is part of it.
+            std.sync.Shared.with_mutex(wanted, { mut w => if !w.asking { w.asking = true; w.refreshes += 1; w.presses += 1 } })
+            api.changed()
             http.Response.no_content()
         }
         R_STOP => {
@@ -162,11 +168,6 @@ priv fn take_status(source: str, s: hr.Status, now: i64) needs { sql.Db, http.Ss
     for r in s.readings { if store.put_reading(r)? { news = true } }
     store.set_plan(source, s.plan)?
     store.put_session(s.session, s.project)?
-    if s.usage is .Some(u) {
-        store.put_usage(u)?
-        store.touch_tokens(source, now)?
-        news = true
-    }
     if news { api.changed() }
 }
 
@@ -195,10 +196,12 @@ pub fn want(wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>) needs { sql
     let claude = store.enabled("claude")?
     let codex = store.enabled("codex")?
     let go = store.enabled("go")?
+    let agy = store.enabled("agy")?
     std.sync.Shared.with_mutex(wanted, { mut w =>
         w.claude = claude
         w.codex = codex
         w.go = go
+        w.agy = agy
         w.refreshes += 1
     })
 }
@@ -206,16 +209,13 @@ pub fn want(wanted: std.sync.Shared<std.sync.Mutex<collect.Wanted>>) needs { sql
 pub fn sources(places: collect.Places) -> Vec<hr.SourceInfo> needs { sql.Db, std.sys.Fs, std.sys.Process } fails { sql.Error } {
     let out: Vec<hr.SourceInfo> = []
     for s in store.sources()? {
-        let (limits, tokens) = match s.id {
-            "go" => ("official", "local")
-            "agy" => ("official", "partial")
-            _ => ("official", "official")
-        }
         let last: Option<i64> = if s.last_limits is .None { s.last_tokens } else { .Some(std.num.max(s.last_limits ?? 0, s.last_tokens ?? 0)) }
         out.push(hr.SourceInfo {
             id: s.id.clone(), name: s.name.clone(), enabled: s.enabled, found: collect.found(places, s.id)
-            last_seen: last, last_limits: s.last_limits, last_tokens: s.last_tokens, limits, tokens
-            error: s.error.clone(), has_key: s.id == "go" && secret.has_go_key()
+            last_seen: last, last_limits: s.last_limits, last_tokens: s.last_tokens
+            // The limits come from the agent or its provider. Tokens are counted here, from the agent's files.
+            limits: if s.last_limits is .None { "none" } else { "official" }, tokens: if s.last_tokens is .None { "none" } else { "local" }
+            error: "${s.error} ${s.token_error}".trim().clone(), has_key: s.id == "go" && secret.has_go_key()
         })
     }
     out
@@ -234,6 +234,8 @@ pub fn absorb(f: collect.Found) -> bool needs { sql.Db } fails { sql.Error } {
             news
         }
         .Trouble { source, text } => { store.set_error(source, text)?; true }
+        .TokenTrouble { source, text } => { store.set_token_error(source, text)?; true }
+        .Asked => true
         .Replies { source, usages, cursor } => {
             sql.tx_write({ mut tx: sql.Tx =>
                 provide { sql.InTx(tx.id()) } {

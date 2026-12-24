@@ -7,7 +7,12 @@ pub enum Found {
     Limits { source: str, plan: str, readings: Vec<hr.Reading> }
     /// Replies read from an agent's own files, with how far the reading got.
     Replies { source: str, usages: Vec<hr.Usage>, cursor: store.CursorRow }
+    /// Why the limits couldn't be read.
     Trouble { source: str, text: str }
+    /// Why some tokens couldn't be read, or nothing once they can.
+    TokenTrouble { source: str, text: str }
+    /// Everything was asked once, as someone wished.
+    Asked
 }
 
 /// What the server wants collected. The server changes it when a source is switched.
@@ -15,18 +20,28 @@ pub enum Found {
     pub claude: bool = false
     pub codex: bool = false
     pub go: bool = false
+    pub agy: bool = false
     pub go_key: str = ""
     /// Counts the times someone asked for fresh figures.
     pub refreshes: u64 = 0
+    /// Counts the presses of the Refresh button, the only thing that makes `agy` run.
+    pub presses: u64 = 0
+    /// A press is being answered.
+    pub asking: bool = false
     /// The app asked the server to end.
     pub stop: bool = false
 }
 
-pub struct Places { pub home: str, pub path: str }
+pub struct Places { pub home: str, pub path: str, pub dir: str = "", pub user: str = "", pub temp: str = "" }
 
 priv const SECOND: u64 = 1_000_000_000
 priv const CODEX_EVERY: i64 = 120
 priv const GO_EVERY: i64 = 120
+priv const CLAUDE_EVERY: i64 = 600
+/// The longest wait after Claude Code gave no limits several times.
+priv const CLAUDE_REST: i64 = 3_600
+/// `agy` runs at most this often, however often someone presses.
+priv const AGY_REST: i64 = 60
 priv const FILES_EVERY: i64 = 10
 priv const HISTORY_DAYS: i64 = 40
 /// The longest one source reads files before the next one gets its turn.
@@ -57,26 +72,27 @@ pub fn found(p: Places, id: str) -> bool needs { std.sys.Fs } {
         "claude" => (std.sys.Fs.exists("${p.home}/.claude") ?? false)
         "codex" => find_program(p, "codex").is_some()
         "go" => (std.sys.Fs.exists(opencode_db(p)) ?? false)
-        "agy" => (std.sys.Fs.exists("${p.home}/.gemini/antigravity-cli") ?? false)
+        "agy" => agy_dirs(p).len() > 0
         _ => false
     }
 }
 
 priv fn opencode_db(p: Places) -> str { "${p.home}/.local/share/opencode/opencode.db" }
 
-// Codex ------------------------------------------------------------------------------------
+// Limits, from the agents' own programs ------------------------------------------------------------------------------------
 
-struct CodexSilent { text: str }
+/// Why a program gave no limits, in words for the screen.
+struct Silent { text: str }
 
 /// Starts Codex's own server, asks for the limits and stops it. Codex uses its own login, so no
 /// token passes through here.
-pub fn ask_codex(p: Places, now: i64) -> hr.CodexLimits needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { CodexSilent } {
-    let program = find_program(p, "codex") ?? fail CodexSilent { text: "Codex isn't installed" }
+pub fn ask_codex(p: Places, now: i64) -> hr.CodexLimits needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { Silent } {
+    let program = find_program(p, "codex") ?? fail Silent { text: "Codex isn't installed" }
     let cmd = std.sys.command("/usr/bin/env")
     cmd.args = ["PATH=${std.text.join(search_path(p), ":")}", program, "app-server"]
     cmd.cwd = p.home.clone()
     cmd.timeout_ns = 25 * SECOND
-    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch { _ => fail CodexSilent { text: "Codex didn't start" } }
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch { _ => fail Silent { text: "Codex didn't start" } }
     defer std.sys.IoChild.abort(move child)
     let hello = """
         {"id":1,"method":"initialize","params":{"clientInfo":{"name":"headroom","title":"Headroom","version":"0.1.0"}}}
@@ -84,32 +100,122 @@ pub fn ask_codex(p: Places, now: i64) -> hr.CodexLimits needs { std.sys.Fs, std.
         {"id":2,"method":"account/rateLimits/read"}
 
         """
-    child.write_all(hello) catch { _ => fail CodexSilent { text: "Codex stopped early" } }
+    child.write_all(hello) catch { _ => fail Silent { text: "Codex stopped early" } }
     let buf = std.bytes.Bytes.new()
     let start: u64 = 0
     loop {
-        let got = child.read_stdout_within(mut buf, 25 * SECOND) catch { _ => fail CodexSilent { text: "Codex didn't answer in time" } }
-        if got == 0 { fail CodexSilent { text: "Codex stopped before answering" } }
+        let got = child.read_stdout_within(mut buf, 25 * SECOND) catch { _ => fail Silent { text: "Codex didn't answer in time" } }
+        if got == 0 { fail Silent { text: "Codex stopped before answering" } }
         while start < buf.len() {
             let end = std.bytes.find_byte(buf.view_of(), start, buf.len(), '\n')
             if end == buf.len() { break }
             let line = buf.view_of()[start..end]
             start = end + 1
             let answer = codex_answer(line, now) catch { _ => .None }
-            if answer is .Some(a) { return a.clone()? }
+            if answer is .Some(a) {
+                let l = a.clone()?
+                if l.readings.is_empty() { fail Silent { text: "Codex gave no limits" } }
+                return l
+            }
         }
     }
 }
 
-priv fn codex_answer(line: [u8], now: i64) -> Option<Result<hr.CodexLimits, CodexSilent>> fails { std.json.Bad } {
+priv fn codex_answer(line: [u8], now: i64) -> Option<Result<hr.CodexLimits, Silent>> fails { std.json.Bad } {
     let c = std.json.Cursor.new(line)
     let id = c.opt_field("id")? ?? return .None
     if !(id.kind()? is .Number) || id.as_i64()? != 2 { return .None }
     if c.opt_field("error")? is .Some(e) {
-        return .Some(.Err(CodexSilent { text: "Codex says: ${e.str_or("message", "no reason given")?}" }))
+        return .Some(.Err(Silent { text: "Codex says: ${e.str_or("message", "no reason given")?}" }))
     }
     let result = c.opt_field("result")? ?? return .None
     .Some(.Ok(hr.parse_codex_limits(result, now)?))
+}
+
+/// A bare environment, with a folder of Headroom's own to work in. What an agent was started with
+/// must not reach another one through this server.
+priv fn bare(p: Places, more: Vec<str>) -> std.sys.Command needs { std.sys.Fs } {
+    let here = "${p.dir}/agents"
+    if !(std.sys.Fs.exists(here) ?? false) { let _ = try std.sys.Fs.create_dir_mode(here, 448) }
+    let cmd = std.sys.command("/usr/bin/env")
+    cmd.args = ["-i", "HOME=${p.home}", "USER=${p.user}", "LOGNAME=${p.user}", "TMPDIR=${p.temp}", "LANG=en_US.UTF-8", "PATH=${std.text.join(search_path(p), ":")}"]
+    for m in more { cmd.args.push(m.clone()) }
+    cmd.cwd = here
+    cmd
+}
+
+/// Starts Claude Code, asks it for the plan's limits and lets it end. No prompt is sent, so it
+/// costs nothing, and Claude Code uses its own login. The flags keep it from loading settings,
+/// hooks and MCP servers and from saving a session. It tidies its folder of plugins on each start,
+/// so it gets an empty one: with the real one it would mark versions that are in use as unused.
+pub fn ask_claude(p: Places, now: i64) -> hr.Status needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { Silent } {
+    let program = find_program(p, "claude") ?? fail Silent { text: "Claude Code's command, claude, isn't on this Mac" }
+    let cmd = bare(p, [
+        "CLAUDE_CODE_PLUGIN_CACHE_DIR=${p.dir}/agents/claude-plugins", program, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"
+        "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config", "--tools", "", "--no-chrome"
+    ])
+    cmd.timeout_ns = 30 * SECOND
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch { _ => fail Silent { text: "Claude Code didn't start" } }
+    let hello = """
+        {"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}
+        {"type":"control_request","request_id":"2","request":{"subtype":"get_usage","skip_behaviors":true}}
+
+        """
+    let told = hear_claude(mut child, hello, now) catch { Silent { text } => { std.sys.IoChild.abort(move child); fail Silent { text } } }
+    // It ends by itself once its input does, which leaves its own files whole.
+    child.close_stdin()
+    let _ = try std.sys.IoChild.close(move child)
+    if told.readings.is_empty() { fail Silent { text: "Claude Code gave no limits this time" } }
+    told
+}
+
+priv fn hear_claude(mut child: std.sys.IoChild, hello: str, now: i64) -> hr.Status needs { std.sys.Process, std.sys.Clock } fails { Silent } {
+    child.write_all(hello) catch { _ => fail Silent { text: "Claude Code stopped early" } }
+    let buf = std.bytes.Bytes.new()
+    let start: u64 = 0
+    loop {
+        let got = child.read_stdout_within(mut buf, 25 * SECOND) catch { _ => fail Silent { text: "Claude Code didn't answer in time" } }
+        if got == 0 { fail Silent { text: "Claude Code stopped before answering" } }
+        while start < buf.len() {
+            let end = std.bytes.find_byte(buf.view_of(), start, buf.len(), '\n')
+            if end == buf.len() { break }
+            let line = buf.view_of()[start..end]
+            start = end + 1
+            match claude_answer(line, now) catch { _ => fail Silent { text: "Claude Code's answer wasn't understood" } } {
+                .Some(s) => return s.clone()
+                .None => {}
+            }
+        }
+    }
+}
+
+priv fn claude_answer(line: [u8], now: i64) -> Option<hr.Status> fails { std.json.Bad } {
+    if !has(line, "control_response") { return .None }
+    let r = std.json.Cursor.new(line).opt_field("response")? ?? return .None
+    if r.str_or("request_id", "")? != "2" { return .None }
+    // An older version refuses the request. No readings, then.
+    if r.str_or("subtype", "")? != "success" { return .Some(hr.Status {}) }
+    let answer = r.opt_field("response")? ?? return .Some(hr.Status {})
+    .Some(hr.parse_claude_usage(answer, now)?)
+}
+
+/// Runs Antigravity's own command for its limits, as a person would in a terminal. Only a press of
+/// the Refresh button leads here.
+pub fn ask_agy(p: Places, now: i64) -> Vec<hr.Reading> needs { std.sys.Fs, std.sys.Process } fails { Silent } {
+    let program = find_program(p, "agy") ?? fail Silent { text: "Antigravity's limits come from its command line tool, agy, which isn't on this Mac" }
+    let first = bare(p, [program.clone(), "--version"])
+    first.timeout_ns = 10 * SECOND
+    let version = std.sys.Process.run_status(first) catch { _ => fail Silent { text: "agy didn't start" } }
+    // An older one would take the word for a prompt.
+    if !hr.agy_can_tell(version.stdout) { fail Silent { text: "This agy can't tell its limits. Update it to 1.5.22 or newer" } }
+    let cmd = bare(p, [program, "usage", "--json"])
+    cmd.timeout_ns = 30 * SECOND
+    let out = std.sys.Process.run_status(cmd) catch { _ => fail Silent { text: "agy didn't answer in time" } }
+    let readings = try { hr.parse_agy_usage(out.stdout, now)? } catch { _ => Vec<hr.Reading>.new() }
+    if !readings.is_empty() { return readings }
+    let said = "${out.stdout} ${out.stderr}".lower()
+    if said.contains("sign in") || said.contains("not signed in") { fail Silent { text: "agy isn't signed in. Run agy in a terminal to sign in" } }
+    fail Silent { text: "agy gave no limits this time" }
 }
 
 // OpenCode Go ------------------------------------------------------------------------------
@@ -132,7 +238,8 @@ pub fn ask_go(key: str, now: i64) -> Result<Vec<hr.Reading>, str> needs { std.sy
     if code == "403" { return .Err("That key isn't on an OpenCode Go plan") }
     if code != "200" { return .Err("OpenCode couldn't be reached") }
     let body = out.stdout[0..out.stdout.len() - code.len() - 1]
-    try { Result<Vec<hr.Reading>, str>.Ok(hr.parse_go_usage(body, now)?) } catch { _ => .Err("OpenCode's answer wasn't understood") }
+    let readings = try { hr.parse_go_usage(body, now)? } catch { _ => Vec<hr.Reading>.new() }
+    if readings.is_empty() { .Err("OpenCode's answer wasn't understood") } else { .Ok(readings) }
 }
 
 // OpenCode's database ----------------------------------------------------------------------
@@ -253,6 +360,100 @@ priv fn read_new(source: str, dirs: Vec<str>, mut cursors: Map<str, store.Cursor
     false
 }
 
+// Antigravity's conversations --------------------------------------------------------------
+
+/// The desktop app and the command line tool keep the same kind of files in folders of their own.
+priv fn agy_dirs(p: Places) -> Vec<str> needs { std.sys.Fs } {
+    [d.clone() for d in ["${p.home}/.gemini/antigravity", "${p.home}/.gemini/antigravity-cli"] if std.sys.Fs.exists(d) ?? false]
+}
+
+/// A file's size and time in one text, which changes whenever the file does.
+priv fn mark(path: str) -> (str, i64) needs { std.sys.Fs } {
+    let s = std.sys.Fs.stat(path) ?? return ("", 0)
+    ("${s.len}:${s.modified.ns}", s.modified.ns / 1_000_000_000)
+}
+
+/// Prints a conversation's rows as `KIND|HEX`. `immutable` keeps SQLite from making files of its own
+/// beside the database, which even reading does. It would miss what still waits in Antigravity's
+/// `-wal` file, so it's only for when that has nothing in it.
+priv fn agy_rows(path: str, waiting: bool) -> Result<str, bool> needs { std.sys.Process } {
+    let query = """
+        SELECT 't', hex(data) FROM trajectory_metadata_blob;
+        SELECT 'g', hex(data) FROM gen_metadata ORDER BY idx;
+        SELECT 's', hex(metadata) FROM steps WHERE metadata IS NOT NULL ORDER BY idx;
+        """
+    let cmd = std.sys.command("/usr/bin/sqlite3")
+    cmd.args = ["-readonly", "-list", "-separator", "|", "-cmd", ".timeout 3000", "file:$path?mode=ro${if waiting { "" } else { "&immutable=1" }}", query]
+    cmd.timeout_ns = 30 * SECOND
+    let out = std.sys.Process.run_status(cmd) catch { _ => return .Err(true) }
+    if out.status is .Code(0) { return .Ok(out.stdout) }
+    // `true` when another moment may do better.
+    .Err(out.stderr.contains("locked") || out.stderr.contains("busy"))
+}
+
+/// What is remembered about Antigravity's files between looks.
+struct AgyNotes {
+    /// Files that can't be read, with the mark they had.
+    strange: Map<str, str>
+    models: Map<i64, str>
+}
+
+/// Reads the conversations that changed, newest first. True when its turn ended before they did.
+priv fn read_agy(p: Places, mut cursors: Map<str, store.CursorRow>, mut notes: AgyNotes, out: std.sync.Channel<Found>) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    let files: Vec<(str, str, i64)> = []
+    let oldest = now_s() - HISTORY_DAYS * 86_400
+    let marks: Map<str, bool> = Map.new()
+    for d in agy_dirs(p) {
+        for e in std.sys.Fs.list("$d/conversations") ?? continue {
+            if !e.name.ends_with(".db") && !e.name.ends_with(".pb") { continue }
+            let path = "$d/conversations/${e.name}"
+            let (a, at) = mark(path)
+            let (b, later) = mark("$path-wal")
+            // An empty `-wal` says nothing, and comes and goes.
+            let wal = if b.starts_with("0:") { "" } else { b }
+            let changed = if wal == "" { at } else { std.num.max(at, later) }
+            if changed < oldest { continue }
+            marks.insert(path.clone(), true)
+            files.push((path, "$a/$wal", changed))
+        }
+    }
+    for path in [k.clone() for k in notes.strange.keys_view()] { if !marks.contains(path) { let _ = notes.strange.remove(path) } }
+    files.sort_by { a, b => b.2.cmp(a.2) }
+    let until = std.sys.Clock.now() + TURN
+    for f in files {
+        let (path, now_mark, changed) = f.clone()
+        let known = match cursors.lookup(path) { .Some(c) => c.note, .None => "" }
+        if known == now_mark || notes.strange.lookup(path) == .Some(now_mark.clone()) { continue }
+        if std.sys.Clock.now() >= until || out.is_closed() { return true }
+        // The older form is encrypted.
+        if path.ends_with(".pb") { notes.strange.insert(path, now_mark); continue }
+        match agy_rows(path, !now_mark.ends_with("/")) {
+            .Err(again) => if !again { notes.strange.insert(path, now_mark) }
+            .Ok(rows) => {
+                let session = hr.folder_name(path).replace(".db", "")
+                let file = hr.parse_agy_rows(session, rows, changed, mut notes.models)
+                // What could be read counts. The rest is told, and tried again when the file changes.
+                let cursor = store.CursorRow { path: path.clone(), offset: changed, note: if file.strange > 0 { "" } else { now_mark.clone() } }
+                if file.strange > 0 { notes.strange.insert(path.clone(), now_mark) } else { let _ = notes.strange.remove(path) }
+                cursors.insert(path, cursor.clone())
+                let _ = out.send(.Replies { source: hr.ANTIGRAVITY.clone(), usages: file.usages.clone(), cursor })
+            }
+        }
+    }
+    false
+}
+
+priv fn agy_trouble(n: u64) -> str {
+    if n == 0 { "" } else if n == 1 { "One Antigravity conversation couldn't be read, so its tokens are missing." } else { "$n Antigravity conversations couldn't be read, so their tokens are missing." }
+}
+
+/// Passes on what is wrong with a source's tokens, when that has changed.
+priv fn tell(mut told: Map<str, str>, source: str, text: str, out: std.sync.Channel<Found>) {
+    if told.lookup(source) == .Some(text.clone()) { return }
+    told.insert(source.clone(), text.clone())
+    let _ = out.send(.TokenTrouble { source: source.clone(), text: text.clone() })
+}
+
 /// A copy of what is wanted right now.
 priv fn look(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> Wanted {
     std.sync.Shared.with_mutex(wanted, { mut w => w.clone() })
@@ -262,10 +463,17 @@ priv fn look(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> Wanted {
 pub fn limits(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, out: std.sync.Channel<Found>) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
     let codex_at: i64 = 0
     let go_at: i64 = 0
+    let claude_at: i64 = 0
+    let claude_wait = CLAUDE_EVERY
+    let agy_at: i64 = 0
     let refreshes: u64 = 0
+    let presses: u64 = 0
     while !out.is_closed() {
         let w = look(wanted)
+        let pressed = w.presses != presses
+        presses = w.presses
         if w.refreshes != refreshes { refreshes = w.refreshes; codex_at = 0; go_at = 0 }
+        if pressed || !w.claude { claude_at = 0; claude_wait = CLAUDE_EVERY }
         if !w.codex { codex_at = 0 }
         if !w.go || w.go_key == "" { go_at = 0 }
         let now = now_s()
@@ -274,7 +482,7 @@ pub fn limits(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, out: s
             try {
                 let l = ask_codex(p, now)?
                 let _ = out.send(.Limits { source: "codex", plan: l.plan.clone(), readings: l.readings.clone() })
-            } catch { CodexSilent { text } => { let _ = out.send(.Trouble { source: "codex", text }) } }
+            } catch { Silent { text } => { let _ = out.send(.Trouble { source: "codex", text }) } }
         }
         if w.go && w.go_key != "" && now - go_at >= GO_EVERY {
             go_at = now
@@ -283,6 +491,26 @@ pub fn limits(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, out: s
                 .Err(text) => { let _ = out.send(.Trouble { source: "go", text: text.clone() }) }
             }
         }
+        if w.claude && now - claude_at >= claude_wait {
+            claude_at = now
+            try {
+                let s = ask_claude(p, now)?
+                claude_wait = CLAUDE_EVERY
+                let _ = out.send(.Limits { source: "claude", plan: s.plan.clone(), readings: s.readings.clone() })
+            } catch { Silent { text } => {
+                // It may have asked too often. Each time without an answer doubles the wait.
+                claude_wait = std.num.min(claude_wait * 2, CLAUDE_REST)
+                let _ = out.send(.Trouble { source: "claude", text })
+            } }
+        }
+        if pressed && w.agy && now - agy_at >= AGY_REST {
+            agy_at = now
+            try {
+                let r = ask_agy(p, now)?
+                let _ = out.send(.Limits { source: "agy", plan: "", readings: r.clone() })
+            } catch { Silent { text } => { let _ = out.send(.Trouble { source: "agy", text }) } }
+        }
+        if pressed { let _ = out.send(.Asked) }
         std.tasks.sleep(std.time.millis(500)) catch { _ => return }
     }
 }
@@ -294,17 +522,23 @@ pub fn history(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, known
     for c in known { cursors.insert(c.path.clone(), c.clone()) }
     let at: i64 = 0
     let last = Wanted {}
+    let told: Map<str, str> = Map.new()
+    let notes = AgyNotes { strange: Map.new(), models: Map.new() }
     while !out.is_closed() {
         let w = look(wanted)
-        if w != last { at = 0; last = w.clone() }
+        if w != last { at = 0; last = w.clone(); told = Map.new() }
         if now_s() - at >= FILES_EVERY {
             at = now_s()
-            if w.go { opencode(p, mut cursors, out) }
+            if w.go { opencode(p, mut cursors, mut told, out) }
             let more = false
             if w.codex {
                 if read_new("codex", ["${p.home}/.codex/sessions", "${p.home}/.codex/archived_sessions"], mut cursors, out) { more = true }
             }
             if w.claude && read_new("claude", ["${p.home}/.claude/projects"], mut cursors, out) { more = true }
+            if w.agy {
+                if read_agy(p, mut cursors, mut notes, out) { more = true }
+                tell(mut told, hr.ANTIGRAVITY, agy_trouble(notes.strange.len()), out)
+            }
             if more { at = 0; continue }
         }
         std.tasks.sleep(std.time.millis(500)) catch { _ => return }
@@ -312,15 +546,16 @@ pub fn history(p: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, known
 }
 
 /// Replies are read again for two hours, because a long one is saved when it starts.
-priv fn opencode(p: Places, mut cursors: Map<str, store.CursorRow>, out: std.sync.Channel<Found>) needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+priv fn opencode(p: Places, mut cursors: Map<str, store.CursorRow>, mut told: Map<str, str>, out: std.sync.Channel<Found>) needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
     if !found(p, "go") { return }
     let key = "opencode"
     let last = match cursors.lookup(key) { .Some(c) => c.offset, .None => now_s() - HISTORY_DAYS * 86_400 }
     let from = last
     loop {
         match read_opencode(p, from) {
-            .Err(text) => { let _ = out.send(.Trouble { source: "go", text: text.clone() }); return }
+            .Err(text) => { tell(mut told, "go", text, out); return }
             .Ok(rows) => {
+                tell(mut told, "go", "", out)
                 let newest = from
                 for r in rows { newest = std.num.max(newest, r.at) }
                 let next = store.CursorRow { path: key.clone(), offset: std.num.max(last, newest - 7_200), note: "" }

@@ -16,6 +16,8 @@ priv fn split_bucket(id: str) -> (str, str, Option<i64>) {
 }
 
 /// Antigravity's status line JSON. It reports what is left, so the figure is turned round here.
+/// Its token counts are left alone: they cover only the latest call, and the conversation files
+/// hold every one.
 pub fn parse_antigravity_status(body: [u8], now: i64) -> Status fails { std.json.Bad } {
     let c = std.json.Cursor.new(body)
     let out = Status { session: c.str_or("session_id", "")?, plan: c.str_or("plan_tier", "")? }
@@ -26,27 +28,49 @@ pub fn parse_antigravity_status(body: [u8], now: i64) -> Status fails { std.json
             if f.value.bool_or("disabled", false)? { continue }
             let left = f.value.opt_f64("remaining_fraction")? ?? continue
             let (pool, kind, minutes) = split_bucket(f.key_str()?)
-            let reset = hr.parse_time(f.value.str_or("reset_time", "")?)
             out.readings.push(Reading {
                 source: hr.ANTIGRAVITY.clone(), kind, pool, minutes
                 used: hr.clamp_percent((1.0 - left) * 100.0)
-                resets_at: reset, at: now, origin: "pushed"
+                resets_at: begun(f.value.str_or("reset_time", "")?), at: now, origin: "pushed"
             })
         }
     }
-    let ctx = c.opt_field("context_window")? ?? return out
-    let use = ctx.opt_field("current_usage")? ?? return out
-    let model = match c.opt_field("model")? { .Some(m) => m.str_or("id", "")?, .None => "" }
-    let fresh = hr.nonneg(use.i64_or("input_tokens", 0)?)
-    let read = hr.nonneg(use.i64_or("cache_read_input_tokens", 0)?)
-    let write = hr.nonneg(use.i64_or("cache_creation_input_tokens", 0)?)
-    let output = hr.nonneg(use.i64_or("output_tokens", 0)?)
-    if fresh + read + write + output == 0 { return out }
-    // No request id is sent, and the same call is repeated on every redraw, so its own counts name it.
-    out.usage = .Some(Usage {
-        id: "agy:${out.session}:$fresh:$read:$write:$output", source: hr.ANTIGRAVITY.clone(), at: now
-        session: out.session.clone(), model, project: out.project.clone()
-        fresh, cache_read: read, cache_write: write, output
-    })
     out
+}
+
+/// A reset time. A window that nobody has used yet reports 1970, which is none.
+priv fn begun(s: str) -> Option<i64> {
+    match hr.parse_time(s) { .Some(t) => if t > 0 { .Some(t) } else { .None }, .None => .None }
+}
+
+/// What `agy usage --json` prints. No readings when it holds no limits in a form known here.
+pub fn parse_agy_usage(body: [u8], now: i64) -> Vec<Reading> fails { std.json.Bad } {
+    let out: Vec<Reading> = []
+    let c = std.json.Cursor.new(body)
+    if c.str_or("status", "")? != "SUCCESS" { return out }
+    let command = c.opt_field("command")? ?? return out
+    let data = command.opt_field("data")? ?? return out
+    let groups = data.opt_field("groups")? ?? return out
+    while groups.next_elem()? is .Some(g) {
+        let buckets = g.opt_field("buckets")? ?? continue
+        while buckets.next_elem()? is .Some(b) {
+            let left = b.opt_f64("remaining_fraction")? ?? continue
+            let (pool, kind, minutes) = split_bucket(b.str_or("id", "")?)
+            if kind == "limit" { continue }
+            out.push(Reading {
+                source: hr.ANTIGRAVITY.clone(), kind, pool, minutes
+                used: hr.clamp_percent((1.0 - left) * 100.0)
+                resets_at: begun(b.str_or("reset_time", "")?), at: now, origin: "asked"
+            })
+        }
+    }
+    out
+}
+
+/// Whether a version such as `1.6.4` has `agy usage`, which came with 1.5.22.
+pub fn agy_can_tell(version: str) -> bool {
+    let n: Vec<i64> = []
+    for part in version.trim().split(".") { n.push(try { std.num.parse_i64(part)? } catch { _ => return false }) }
+    if n.len() < 3 { return false }
+    n[0] > 1 || (n[0] == 1 && (n[1] > 5 || (n[1] == 5 && n[2] >= 22)))
 }

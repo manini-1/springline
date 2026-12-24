@@ -1,12 +1,11 @@
 namespace hr
 
-/// What a status line command is told, reduced to what is kept.
+/// What an agent says about its limits, reduced to what is kept.
 pub struct Status {
     pub session: str = ""
     pub project: str = ""
     pub plan: str = ""
     pub readings: Vec<Reading> = []
-    pub usage: Option<Usage> = .None
 }
 
 priv fn claude_window(limits: std.json.Cursor, key: str, kind: str, minutes: i64, now: i64) -> Option<Reading> fails { std.json.Bad } {
@@ -56,5 +55,45 @@ pub fn parse_claude_line(line: [u8]) -> Option<Usage> fails { std.json.Bad } {
             .Some(d) => hr.nonneg(d.i64_or("thinking_tokens", 0)?)
             .None => 0
         }
+    })
+}
+
+/// What Claude Code answers to a `get_usage` request. Its makers call the request experimental, so
+/// anything unknown gives no reading.
+pub fn parse_claude_usage(answer: std.json.Cursor, now: i64) -> Status fails { std.json.Bad } {
+    let out = Status { plan: answer.str_or("subscription_type", "")? }
+    let limits = answer.opt_field("rate_limits")? ?? return out
+    if !(limits.kind()? is .Object) { return out }
+    // Claude Code may answer from what it read some minutes ago, and says when that was.
+    let at = now
+    if limits.opt_field("seven_day_breakdown")? is .Some(b) {
+        if b.kind()? is .Object { at = std.num.clamp(hr.parse_time(b.str_or("as_of", "")?) ?? now, now - 3_600, now) }
+    }
+    if claude_share(limits, "five_hour", "five_hour", 300, at)? is .Some(r) { out.readings.push(r) }
+    if claude_share(limits, "seven_day", "weekly", 10080, at)? is .Some(r) { out.readings.push(r) }
+    if limits.opt_field("model_scoped")? is .Some(list) {
+        if list.kind()? is .Array {
+            let each = list
+            while each.next_elem()? is .Some(m) {
+                let pool = m.str_or("display_name", "")?
+                if pool == "" { continue }
+                if claude_reading(m, "weekly", 10080, at)? is .Some(r) { r.pool = pool; out.readings.push(r) }
+            }
+        }
+    }
+    out
+}
+
+priv fn claude_share(limits: std.json.Cursor, key: str, kind: str, minutes: i64, at: i64) -> Option<Reading> fails { std.json.Bad } {
+    let w = limits.opt_field(key)? ?? return .None
+    if !(w.kind()? is .Object) { return .None }
+    claude_reading(w, kind, minutes, at)?
+}
+
+priv fn claude_reading(w: std.json.Cursor, kind: str, minutes: i64, at: i64) -> Option<Reading> fails { std.json.Bad } {
+    let used = w.opt_f64("utilization_precise")? ?? (w.opt_f64("utilization")? ?? return .None)
+    .Some(Reading {
+        source: hr.CLAUDE.clone(), kind: kind.clone(), minutes: .Some(minutes)
+        used: hr.clamp_percent(used), resets_at: hr.parse_time(w.opt_str("resets_at")? ?? ""), at, origin: "asked"
     })
 }
