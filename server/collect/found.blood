@@ -33,8 +33,8 @@ priv struct Wanted {
     pub asking: bool = false
     /// The app asked the server to end.
     pub stop: bool = false
-    /// Something that was found can't be saved right now, and waits.
-    pub unsaved: bool = false
+    /// Since when what was found can't be saved, and waits.
+    pub unsaved_since: Option<i64> = .None
 }
 
 /// A copy of what is wanted right now.

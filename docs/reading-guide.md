@@ -165,7 +165,10 @@ A crash in between can then neither lose replies nor count them twice. In `repli
 `needs` says what a function uses. `provide` decides what it gets:
 
 ```blood
-        provide { sql.sqlite.Open("${s.dir}/headroom.db", .{}), http.SseHub.Memory(http.SseHubConfig {}) } {
+        provide {
+            sql.sqlite.Open("${s.dir}/headroom.db", busy_ms: LOCK_WAIT_MS)
+            http.SseHub.Memory(http.SseHubConfig {})
+        } {
 ```
 
 The tests run the same functions with a database in memory and a clock that stands still. Look at the first

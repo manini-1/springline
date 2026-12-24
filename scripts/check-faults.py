@@ -52,6 +52,20 @@ def locked(c):
     db.execute("BEGIN IMMEDIATE")
     c.add(claude_line("r2", NOW - 400))
     told = until(lambda: c.source("claude")["error"], 20)
+    # As long as this window's questions may take before it says that the server is gone.
+    waits = []
+    for _ in range(60):
+        began = time.time()
+        c.srv.ask("GET", "/v1/now")
+        waits.append(time.time() - began)
+        time.sleep(0.1)
+    yield "a locked data file holds no question up for a second", max(waits) < 1, True
+    c.srv.ask("POST", "/v1/refresh")
+    time.sleep(3)
+    now = c.srv.ask("GET", "/v1/now")[1]
+    yield "the first screen says so too, and doesn't seem to be asking for ever", (
+        "can't be saved" in now["notice"], now["asking"],
+    ), (True, False)
     db.execute("ROLLBACK")
     c.add(claude_line("r3", NOW - 300))
     until(lambda: c.fresh() == 30)
@@ -59,7 +73,9 @@ def locked(c):
         "can't be saved" in told, c.fresh(),
     ), (True, 30)
     until(lambda: not c.source("claude")["error"])
-    yield "and no longer once it's saved", c.source("claude")["error"], ""
+    yield "and no longer once it's saved", (
+        c.source("claude")["error"], c.srv.ask("GET", "/v1/now")[1]["notice"],
+    ), ("", "")
     # Killed with replies read and not saved: they are read again.
     db.execute("BEGIN IMMEDIATE")
     c.add(claude_line("r4", NOW - 200))
@@ -274,7 +290,24 @@ def damaged_settings(c):
     ), (503, {}, [200, 200], 1)
 
 
+def no_start(c):
+    """A server that can't start says what is really in the way."""
+    said = lambda port, home=c.home: subprocess.run(
+        [BINARY, "serve"], env={**c.srv.env, "HEADROOM_PORT": str(port), "HOME": str(home)},
+        capture_output=True, timeout=15,
+    ).stderr.decode().strip()
+    yield "a taken port", said(c.srv.port), f"headroom: port {c.srv.port} is taken. Is Headroom already running?"
+    yield "a port that only the system may use", said(80), "headroom: macOS doesn't let Headroom use port 80"
+    for name, spoil in (("folder", lambda f: f.mkdir()), ("text", lambda f: f.write_text("not a database" * 99))):
+        home = c.home / name
+        (home / ".headroom").mkdir(parents=True)
+        spoil(home / ".headroom/headroom.db")
+        words = said(free_port(), home)
+        yield f"a data file that is a {name}", ("headroom.db" in words, "readable?" in words, words.count("\n")), (True, False, 0)
+
+
 CASES = [
+    (no_start, None, None),
     (nonsense, None, None), (damaged_settings, None, None), (unreadable, None, None),
     (new_form, None, None), (impossible, None, None), (locked, None, None), (full_disk, small_disk, eject),
 ]

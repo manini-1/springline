@@ -15,7 +15,7 @@ priv const R_STOP: u32 = 11
 priv const R_CONNECT: u32 = 12
 
 priv fn store_failed() -> http.Response {
-    http.Response.error_json(500, "store", "The data file couldn't be read")
+    http.Response.error_json(500, "store", "The data file can't be used right now")
 }
 
 priv fn try_later() -> http.Response {
@@ -86,7 +86,10 @@ priv fn answer(
     match route {
         R_NOW => {
             let n = Store.now(now)?
-            std.sync.Shared.with_mutex(wanted, { mut w => n.asking = w.asking })
+            let w = current_wishes(wanted)
+            // While nothing can be saved, the end of a round can't be taken in either.
+            n.asking = w.asking && w.unsaved_since.is_none()
+            if w.unsaved_since is .Some(since) { n.notice = unsaved_text(since, now) }
             http.Response.json(200, n)
         }
         R_USAGE => usage_answer(req, now)?
@@ -221,7 +224,7 @@ priv fn tell_windows() needs { http.SseHub } {
 priv fn patch_source(
     req: http.Request, places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>
 ) -> http.Response
-    needs { sql.Db, http.SseHub, std.sys.Fs, std.sys.Process } fails { sql.Error, Refused } {
+    needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Fs, std.sys.Process } fails { sql.Error, Refused } {
     let id = headroom.Agent.from_id(req.param(0) ?? "") ?? return http.Response.status_json(404)
     let p = std.json.decode_bytes<headroom.SourcePatch>(req.body_bytes()) catch { _ => return bad_json() }
     if p.enabled.is_none() && p.key.is_none() { fail Refused { why: "Send enabled, key or both" } }
@@ -254,28 +257,32 @@ priv fn read_switches(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) needs { s
     })
 }
 
-priv const UNSAVED: str = "What was read can't be saved right now, and waits. Is the disk full?"
+priv fn unsaved_text(since: i64, now: i64) -> str needs { std.sys.Clock } {
+    let when = headroom.when_text(headroom.client.local_zone(now), since, now)
+    "What was read since $when can't be saved, so newer figures are missing. Is the disk full?"
+}
 
 priv fn source_infos(places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> Vec<headroom.SourceInfo>
-    needs { sql.Db, std.sys.Fs } fails { sql.Error } {
+    needs { sql.Db, std.sys.Clock, std.sys.Fs } fails { sql.Error } {
     let out: Vec<headroom.SourceInfo> = []
-    let (unsaved, has_key) = std.sync.Shared.with_mutex(wanted, { mut w => (w.unsaved, w.go_key != "") })
+    let w = current_wishes(wanted)
+    let now = headroom.client.seconds_now()
+    let waits = match w.unsaved_since { .Some(since) => unsaved_text(since, now), .None => "" }
     for s in Store.sources()? {
         let last: Option<i64> = if s.last_limits is .None {
             s.last_tokens
         } else {
             .Some(std.num.max(s.last_limits ?? 0, s.last_tokens ?? 0))
         }
-        let waits = if unsaved && s.enabled { UNSAVED } else { "" }
         out.push(headroom.SourceInfo {
             id: s.agent()?, name: s.name.clone(), enabled: s.enabled, found: is_installed(places, s.agent()?)
             last_seen: last, last_limits: s.last_limits, last_tokens: s.last_tokens
             // The limits come from the agent or its provider. Tokens are counted here, from the agent's files.
             limits: if s.last_limits is .None { .None } else { .Official }
             tokens: if s.last_tokens is .None { .None } else { .Local }
-            error: "${s.error} ${s.token_error} ${odd_replies(s.odd)} $waits".trim().clone()
+            error: "${s.error} ${s.token_error} ${odd_replies(s.odd)} ${if s.enabled { waits } else { "" }}".trim().clone()
             first: s.first_tokens, left: s.files_left, sealed: s.sealed
-            has_key: s.agent()? == .OpenCode && has_key
+            has_key: s.agent()? == .OpenCode && w.go_key != ""
         })
     }
     out

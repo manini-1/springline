@@ -3,6 +3,10 @@ namespace headroom.server
 
 priv const TICK_MS: u64 = 250
 
+/// How long the data file may be locked by another program before a read or a write gives up. The
+/// window's questions wait behind it, and after five seconds they take the server for gone.
+priv const LOCK_WAIT_MS: u64 = 250
+
 /// Takes in what the collector found, then looks for alerts about twice a minute.
 priv layer Ticks(
     found: view std.sync.Channel<Found>, held: view std.sync.Shared<std.sync.Mutex<Waiting>>,
@@ -18,7 +22,11 @@ priv layer Ticks(
         let waits = now.batch.is_some()
         std.sync.Shared.with_mutex(held, { mut h => { h = now.clone() } })
         let turned = std.sync.Shared.with_mutex(wanted, { mut w =>
-            std.mem.replace(mut w.unsaved, waits) != waits
+            let waited = w.unsaved_since.is_some()
+            if waits != waited {
+                w.unsaved_since = if waits { .Some(headroom.client.seconds_now()) } else { .None }
+            }
+            waits != waited
         })
         if news || turned { tell_windows() }
         if now_ms - last.get() >= 25_000 {
@@ -57,7 +65,7 @@ fn serve(s: headroom.client.Site) needs { std.sys.Host, std.tasks.Tasks } fails 
     let t = tokens(s)?
     let places = places_of(s)
     let listener = http.listen(s.port) catch {
-        _ => fail Stop { text: "port ${s.port} is taken. Is Headroom already running?" }
+        std.sys.IoError { kind, .. } => fail Stop { text: listen_failed(s.port, kind) }
     }
     defer std.sys.Net.close_quiet(move listener)
     let wanted = std.sync.Shared.new_mutex<Wanted>(Wanted { go_key: Keychain.go_key() })
@@ -67,31 +75,55 @@ fn serve(s: headroom.client.Site) needs { std.sys.Host, std.tasks.Tasks } fails 
     let held = std.sync.Shared.new_mutex<Waiting>(Waiting {})
     defer std.sync.Shared.release_mutex(move held)
     try {
-        provide { sql.sqlite.Open("${s.dir}/headroom.db", .{}), http.SseHub.Memory(http.SseHubConfig {}) } {
-            let known = prepare(wanted)?
-            std.sys.Stdio.eprintln("headroom: listening on 127.0.0.1:${s.port}")
-            scope {
-                let limits = fork { watch_limits(places, wanted, found) }
-                let history = fork { watch_files(places, wanted, known, found) }
-                defer {
-                    found.close()
-                    std.tasks.Task.cancel(move limits)
-                    std.tasks.Task.cancel(move history)
-                }
-                provide {
-                    Api(t, places, wanted), Ticks(
-                        found, held, wanted
-                    ), http.WorkerLane.None, http.PipeLane.None
-                } {
-                    http.serve_exchange_on(listener, http.ServeOptions {
-                        tick_ms: .Some(TICK_MS), config: http.Config { max_body: 16 * 1024 * 1024 }
-                    })?
-                }
-            }
+        provide {
+            sql.sqlite.Open("${s.dir}/headroom.db", busy_ms: LOCK_WAIT_MS)
+            http.SseHub.Memory(http.SseHubConfig {})
+        } {
+            answer_until_stopped(listener, t, places, wanted, found, held)?
         }
     } catch {
         Stop { text } => fail Stop { text }
-        _ => fail Stop { text: "the server couldn't go on: is ${s.dir}/headroom.db readable?" }
+        std.sys.IoError { kind, .. } => fail Stop { text: "the server couldn't start: $kind" }
+        e => fail Stop { text: "the data file ${s.dir}/headroom.db couldn't be opened: $e" }
+    }
+}
+
+/// Starts the two threads that collect, and answers questions until the app asks for the end.
+priv fn answer_until_stopped(
+    listener: std.os.Fd, tokens: AccessTokens, places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>,
+    found: std.sync.Channel<Found>, held: std.sync.Shared<std.sync.Mutex<Waiting>>
+) needs { sql.Db, http.SseHub, std.sys.Host, std.tasks.Tasks } fails { Stop } {
+    let known = prepare(wanted)?
+    std.sys.Stdio.eprintln("headroom: listening on 127.0.0.1:${tokens.port}")
+    scope {
+        let limits = fork { watch_limits(places, wanted, found) }
+        let history = fork { watch_files(places, wanted, known, found) }
+        defer {
+            found.close()
+            std.tasks.Task.cancel(move limits)
+            std.tasks.Task.cancel(move history)
+        }
+        provide {
+            Api(tokens, places, wanted), Ticks(found, held, wanted), http.WorkerLane.None, http.PipeLane.None
+        } {
+            http.serve_exchange_on(listener, http.ServeOptions {
+                tick_ms: .Some(TICK_MS), config: http.Config { max_body: 16 * 1024 * 1024 }
+            }) catch {
+                std.sys.IoError { kind, .. } => fail Stop { text: "the server couldn't go on: $kind" }
+                e => fail Stop { text: "the server's addresses don't fit together: $e" }
+            }
+        }
+    }
+}
+
+/// macOS's number for a port that another program listens on.
+priv const ADDRESS_IN_USE: i32 = 48
+
+priv fn listen_failed(port: u16, why: std.sys.IoKind) -> str {
+    match why {
+        .Other { code: ADDRESS_IN_USE } => "port $port is taken. Is Headroom already running?"
+        .Denied => "macOS doesn't let Headroom use port $port"
+        _ => "port $port couldn't be opened: $why"
     }
 }
 
