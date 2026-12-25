@@ -1,20 +1,8 @@
 /// The picture beside an agent's name: the icon of its own app, as macOS gives it.
 namespace headroom.app
 
-/// The bundle id of the app that an agent comes in. Codex is part of ChatGPT's app.
-priv fn app_id(agent: headroom.Agent) -> str {
-    match agent {
-        .Claude => "com.anthropic.claudefordesktop"
-        .Codex => "com.openai.codex"
-        .OpenCode => "ai.opencode.desktop"
-        .Antigravity => "com.google.antigravity"
-    }
-}
-
 /// The letter that stands for an agent whose app isn't on this Mac.
-priv fn initial(agent: headroom.Agent) -> str {
-    match agent { .Claude | .Codex => "C", .OpenCode => "O", .Antigravity => "A" }
-}
+priv fn initial(agent: headroom.Agent) -> str { agent.name()[..1].clone() }
 
 /// The agent whose icon stands for a group in Tokens. Models and projects have none.
 pub fn State.icon_agent(s: State, key: str) -> Option<headroom.Agent> {

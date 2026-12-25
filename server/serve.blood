@@ -150,6 +150,7 @@ priv fn prepare(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> Vec<CursorRo
     try {
         sql.sqlite.Sqlite.pragma_exec("cache_size = -$CACHE_KIB")?
         let _ = sql.migrate(Store.migrations())?
+        Store.add_agents()?
         Store.set_aside()?
         read_switches(wanted)?
         let settings = Store.settings()?

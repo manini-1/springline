@@ -317,7 +317,7 @@ test "the toolbar and the menus are told what the window shows" {
     assert c.mode == "used"
     assert c.status == "1 source on"
     assert c.light == "up"
-    assert c.trays.len() == TRAY_CHOICES.len()
+    assert c.trays == tray_choices()
     s.screen = .Tokens
     s.range = .All
     s.by = .Project
@@ -332,7 +332,7 @@ test "the toolbar and the menus are told what the window shows" {
     assert s.chrome().subtitle == "Server stopped"
     assert s.chrome().light == "down"
     // Every line that the app hands out is one that it understands.
-    for choice in TRAY_CHOICES { assert s.read("tray ${choice.0}") is .Some(_) }
+    for choice in tray_choices() { assert s.read("tray ${choice[0]}") is .Some(_) }
 }
 
 test "a tooltip waits anew on each row, and not at all beside them" {

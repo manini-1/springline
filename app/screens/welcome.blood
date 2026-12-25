@@ -15,12 +15,10 @@ pub fn State.welcome_title(s: State) -> str {
     if s.sources.is_empty() { return "Welcome to Headroom" }
     let found: u64 = 0
     for source in s.sources { if source.found { found += 1 } }
-    let words: [str; 5] = [
-        "No agents are on this Mac yet", "One agent is already on this Mac",
-        "Two agents are already on this Mac", "Three agents are already on this Mac",
-        "Four agents are already on this Mac"
-    ]
-    words[std.num.min(found, 4)].clone()
+    if found == 0 { return "No agents are on this Mac yet" }
+    if found == 1 { return "One agent is already on this Mac" }
+    let words: [str; 8] = ["Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"]
+    "${if found < 10 { words[found - 2].clone() } else { "$found" }} agents are already on this Mac"
 }
 
 priv fn draw_welcome(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
@@ -37,8 +35,8 @@ priv fn draw_welcome(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
             )
             v.spacer("s2", .Fill, .Fixed(18.0))
             let box = card(mut v, pal, "found", ui.Insets.xy(12.0, 0.0))
-            for i in 0..headroom.AGENTS.len() {
-                let agent = headroom.AGENTS[i]
+            for i in 0..headroom.Agent.values().len() {
+                let agent = headroom.Agent.values()[i]
                 let here = match s.source(agent) { .Some(source) => source.found, .None => false }
                 v.col_ix(i, ui.Box {}) { mut v =>
                     if i > 0 { divider(mut v, pal, "l") }

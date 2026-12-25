@@ -51,7 +51,7 @@ test "words on the paper and on the pebbles can be read" {
         for strong in [false, true] {
             let c = Cosy.make(dark, strong)
             for ink in [c.ink, c.mute, c.warn] { assert contrast(ink, c.paper) >= 4.5 }
-            for agent in headroom.AGENTS {
+            for agent in headroom.Agent.values() {
                 let (pale, deep) = pebble_colours(agent, strong)
                 assert contrast(deep, pale) >= 4.5
                 let (faint, words) = faint_colours(agent, c)

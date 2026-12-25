@@ -1,0 +1,49 @@
+namespace headroom.app
+
+/// What an agent still lacks or shares with another one, in plain sentences.
+priv fn lacks(agent: headroom.Agent) -> Vec<str> {
+    let (own, out): (headroom.AgentFacts, Vec<str>) = (agent.facts(), [])
+    let who = if own.name == "" { "The agent ${own.id}" } else { own.name.clone() }
+    for (what, text) in [
+        ("id", own.id.clone()), ("name", own.name.clone()), ("name for its plan", own.plan.clone())
+        ("app to take its icon from", own.app.clone()), ("words for the menu bar choice", own.in_menu_bar.clone())
+        ("text in Sources", source_about(agent)), ("text on the welcome page", welcome_text(agent))
+    ] { if text == "" { out.push("$who has no $what.") } }
+    let written = std.json.encode(agent)
+    if written != "\"${own.id}\"" { out.push("$who is written as $written in JSON, but its id is ${own.id}.") }
+    if own.status_line.is_some() && headroom.connect_text(agent, "c", "t", 1) is .None {
+        out.push("$who has a status line, but Sources shows no lines to add for it.")
+    }
+    let pal = Palette.make(System {})
+    if pal.agent_tint(agent) == pal.gone { out.push("$who has no colour. There are only $CHART_COLOURS, see Palette.tint.") }
+    for other in headroom.Agent.values() {
+        if other == agent { break }
+        let its = other.facts()
+        for (what, same) in [
+            ("id", its.id == own.id), ("name", its.name == own.name), ("app", its.app == own.app)
+            ("colour", its.colour == own.colour), ("menu bar choice", its.in_menu_bar == own.in_menu_bar)
+            ("pebble", pebble_colours(other, false).0 == pebble_colours(agent, false).0)
+            ("status line", own.status_line.is_some() && its.status_line == own.status_line)
+        ] { if same { out.push("$who has the same $what as ${its.name}.") } }
+    }
+    move out
+}
+
+test "no agent lacks anything" {
+    let all: Vec<str> = []
+    for agent in headroom.Agent.values() { for sentence in lacks(agent) { all.push(sentence.clone()) } }
+    assert std.text.join(all, " ") == ""
+}
+
+test "the welcome page counts as many agents as there are" {
+    let s = State {}
+    for (found, title) in [
+        (0u64, "No agents are on this Mac yet"), (1, "One agent is already on this Mac")
+        (4, "Four agents are already on this Mac"), (5, "Five agents are already on this Mac")
+        (9, "Nine agents are already on this Mac"), (12, "12 agents are already on this Mac")
+    ] {
+        s.sources = [headroom.SourceInfo { found: true, ..a_source(.Claude) } for _ in 0..found]
+        if found == 0 { s.sources = [a_source(.Claude)] }
+        assert s.welcome_title() == title
+    }
+}

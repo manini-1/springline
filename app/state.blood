@@ -161,7 +161,7 @@ pub fn State.is_seen(s: State) -> bool {
 /// The limit the menu bar shows.
 pub fn State.tray_spot(s: State) -> Option<headroom.Spot> {
     let now = s.now ?? return .None
-    if s.settings.tray.agent() is .Some(agent) {
+    if headroom.Agent.from_id(s.settings.tray) is .Some(agent) {
         for plan in 0..now.plans.len() {
             if now.plans[plan].id != agent { continue }
             for index in 0..now.plans[plan].limits.len() {

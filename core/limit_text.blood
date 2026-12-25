@@ -22,8 +22,14 @@ pub fn pool_text(pool: str) -> str {
 
 /// Provider plan codes in the words the provider uses for them.
 pub fn plan_text(source: Agent, plan: str) -> str {
-    if source == .Codex {
-        return match plan {
+    match source {
+        .Claude => match plan {
+            "pro" => "Pro"
+            "max" | "max_5x" | "max_20x" => "Max"
+            "ultra" => "Ultra"
+            _ => plan.clone()
+        }
+        .Codex => match plan {
             "" => ""
             "free" => "ChatGPT Free"
             "go" => "ChatGPT Go"
@@ -33,16 +39,9 @@ pub fn plan_text(source: Agent, plan: str) -> str {
             "enterprise" => "ChatGPT Enterprise"
             _ => "ChatGPT $plan"
         }
+        // OpenCode names none, and Antigravity gives it in words already.
+        .OpenCode | .Antigravity => plan.clone()
     }
-    if source == .Claude {
-        return match plan {
-            "pro" => "Pro"
-            "max" | "max_5x" | "max_20x" => "Max"
-            "ultra" => "Ultra"
-            _ => plan.clone()
-        }
-    }
-    plan.clone()
 }
 
 /// The same where there is little room.

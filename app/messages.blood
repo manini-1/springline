@@ -88,7 +88,7 @@ pub enum Msg {
     AlertBack
     CountByItself
     Level { level: i64 }
-    Tray { tray: headroom.TrayChoice }
+    Tray { tray: str }
     Amounts { to: headroom.Amounts }
     Appearance { to: headroom.Appearance }
     Look { to: headroom.Look }

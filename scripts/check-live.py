@@ -343,6 +343,11 @@ def run(srv, home, log, last):
         (204, []),
     )
 
+    check(
+        "a status line of an agent that has none is nobody else's",
+        [srv.ask("POST", f"/v1/statusline?from={i}", claude, srv.ingest)[0] for i in ("codex", "grok")], [404, 404],
+    )
+
     stream = socket.create_connection(("127.0.0.1", srv.port))
     stream.sendall(f"GET /v1/stream HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {srv.client}\r\n\r\n".encode())
     stream.settimeout(5)
@@ -356,6 +361,7 @@ def run(srv, home, log, last):
         "claude": (20, 40, 10, 200), "codex": (100, 0, 50, 900), "go": (300, 0, 50, 700),
         "agy": (600, 0, 90, 2400),
     }
+    check("no agent is without made-up files here", [s["id"] for s in sources if s["id"] not in want], [])
     until(lambda: srv.totals() == want)
     check("tokens from the agents' files", srv.totals(), want)
     with open(log, "a") as f:

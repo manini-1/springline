@@ -192,16 +192,13 @@ priv fn log_answer(req: http.Request) -> http.Response needs { sql.Db, http.SseH
 /// What an agent hands to its status line.
 priv fn status_answer(req: http.Request, now: i64) -> http.Response
     needs { sql.Db, http.SseHub } fails { sql.Error } {
-    let source: headroom.Agent = if query_text(req, "from") == .Some("antigravity") {
-        .Antigravity
-    } else {
-        .Claude
-    }
+    let source = headroom.Agent.from_status_line(query_text(req, "from") ?? "claude") ?? return http.Response.status_json(404)
     let status = try {
-        if source == .Antigravity {
-            headroom.parse_antigravity_status(req.body_bytes(), now)?
-        } else {
-            headroom.parse_claude_status(req.body_bytes(), now)?
+        match source {
+            .Claude => headroom.parse_claude_status(req.body_bytes(), now)?
+            .Antigravity => headroom.parse_antigravity_status(req.body_bytes(), now)?
+            // These two have no status line that says anything about limits.
+            .Codex | .OpenCode => return http.Response.status_json(404)
         }
     } catch { _ => return bad_json() }
     if !Store.enabled(source)? { return http.Response.no_content() }
@@ -277,7 +274,7 @@ priv fn patch_source(
 /// Copies the switches to the collector's side and asks it to look again.
 priv fn read_switches(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) needs { sql.Db } fails { sql.Error } {
     let on: Vec<headroom.Agent> = []
-    for agent in headroom.AGENTS { if Store.enabled(agent)? { on.push(agent) } }
+    for agent in headroom.Agent.values() { if Store.enabled(agent)? { on.push(agent) } }
     std.sync.Shared.with_mutex(wanted, { mut w =>
         w.on = on
         Wanted.look_now(mut w)

@@ -325,6 +325,19 @@ test "a batch that can't be saved waits, and nothing newer overtakes it" {
     }
 }
 
+test "a menu bar choice from a newer version is the tightest limit, and the other settings stay" {
+    provide {
+        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
+    } {
+        for (tray, read) in [("agy", "agy"), ("tight", "tight"), ("grok", "tight")] {
+            Store.put_settings(headroom.Settings { tray: tray.clone(), level: 65, look: "air", setup: true })?
+            let s = Store.settings()?
+            assert s == headroom.Settings { tray: read.clone(), level: 65, look: "air", setup: true }
+            assert s.problem() is .None
+        }
+    }
+}
+
 test "damaged settings are kept aside and told, and the first start doesn't come back" {
     provide {
         std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
@@ -391,6 +404,34 @@ test "a data file from the first version keeps its replies and settings, and lea
         assert cursors[0].offset == 700
         assert cursors[0].strange == 0
         assert sql.migrate(Store.migrations())? == 0
+    }
+}
+
+test "an agent that is new gets its row, and nobody else's row changes" {
+    provide {
+        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
+    } {
+        // As in the data files that people have: four rows from the first version, in this order.
+        assert Store.sources()?.map({ r => "${r.id} ${r.name}" }) == ["claude Claude", "codex Codex", "go OpenCode", "agy Antigravity"]
+        Store.set_enabled(.Codex, true)?
+        let _ = sql"UPDATE source SET name = 'My Codex', plan = 'plus', last_limits = $T WHERE id = 'codex'".exec()?
+        let before = Store.sources()?
+        // An agent without a row stands in for a new one.
+        let _ = sql"DELETE FROM source WHERE id = 'agy'".exec()?
+        for _ in 0..2u64 {
+            Store.add_agents()?
+            let after = Store.sources()?
+            assert after.len() == headroom.Agent.values().len()
+            for i in 0..3u64 { assert after[i] == before[i] }
+            assert after[3].id == "agy" && after[3].name == "Antigravity" && !after[3].enabled
+        }
+        Store.set_enabled(.Antigravity, true)?
+        assert Store.enabled(.Antigravity)?
+        // A row from a newer version is left alone and does no harm.
+        let _ = sql"INSERT INTO source (id, name, position, enabled) VALUES ('grok', 'Grok', 9, 1)".exec()?
+        assert Store.sources()?.len() == headroom.Agent.values().len()
+        assert sql"SELECT count(*) FROM source WHERE id = 'grok'".scalar<i64>()? == 1
+        let _ = Store.now(T)?
     }
 }
 

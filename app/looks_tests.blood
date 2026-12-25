@@ -12,7 +12,7 @@ priv const SITUATIONS: [Situation; 10] = [
 priv fn state_in(what: Situation, look: str) -> State {
     let s = still_state()
     s.settings.look = look.clone()
-    s.settings.tray = .Tightest
+    s.settings.tray = headroom.TIGHTEST.clone()
     s.panel = .Shown
     let plans: Vec<headroom.NowPlan> = [a_plan(.Claude), a_plan(.Codex), a_plan(.OpenCode), a_plan(.Antigravity)]
     for p in 0..plans.len() {

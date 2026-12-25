@@ -141,15 +141,8 @@ pub fn Palette.tint(pal: Palette, i: u64) -> ui.Color {
     match i { 0 => pal.a1, 1 => pal.a2, 2 => pal.a4, 3 => pal.a3, 4 => pal.a5, _ => pal.gone }
 }
 
-/// The agents in the order of the chart's colours: Codex is blue, Claude coral, OpenCode teal and
-/// Antigravity butter, whatever else is in the chart.
-priv const AGENT_COLOURS: [headroom.Agent; 4] = [.Codex, .Claude, .OpenCode, .Antigravity]
-
-/// The colour that stands for an agent, also in the chart.
-pub fn Palette.agent_tint(pal: Palette, agent: headroom.Agent) -> ui.Color {
-    for i in 0..AGENT_COLOURS.len() { if AGENT_COLOURS[i] == agent { return pal.tint(i) } }
-    pal.gone
-}
+/// The colour that stands for an agent, also in the chart, whatever else is in it.
+pub fn Palette.agent_tint(pal: Palette, agent: headroom.Agent) -> ui.Color { pal.tint(agent.facts().colour) }
 
 priv fn font(size: f32, face: u8, color: ui.Color) -> ui.Style {
     ui.Style { font: ui.Font.sized(size, face), color: .Some(color) }

@@ -9,7 +9,7 @@ priv fn setting(key: str) -> Option<str> needs { sql.Db } fails { sql.Error } {
 /// until something is changed. `setup` is on then, because the first start is long past.
 pub fn Store.settings() -> headroom.Settings needs { sql.Db } fails { sql.Error } {
     let text = setting("settings")? ?? return headroom.Settings { setup: Store.settings_damaged()? }
-    std.json.decode<headroom.Settings>(text) catch { _ => {
+    let kept = std.json.decode<headroom.Settings>(text) catch { _ => {
         let _ = sql"""
             INSERT INTO setting (key, value) SELECT 'damaged settings ' || (count(*) + 1), $text
             FROM setting WHERE key LIKE 'damaged settings %'
@@ -17,6 +17,9 @@ pub fn Store.settings() -> headroom.Settings needs { sql.Db } fails { sql.Error 
         let _ = sql"DELETE FROM setting WHERE key = 'settings'".exec()?
         headroom.Settings { setup: true }
     } }
+    // An agent that only a newer version knows. Kept, it would have every later change refused.
+    if headroom.Agent.from_id(kept.tray) is .None { kept.tray = headroom.TIGHTEST.clone() }
+    kept
 }
 
 /// The settings were put aside, and nobody has changed one since.

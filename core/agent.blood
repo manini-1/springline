@@ -1,8 +1,9 @@
 namespace headroom
 
-/// An agent whose limits and tokens Headroom reads. In JSON, in the data file and in web addresses
-/// it has the short text that `id` gives, which must never change: older data holds it.
-@derive(Copy, Eq, Hash, std.Json) @std.Json(rename_all: "lowercase")
+/// An agent whose limits and tokens Headroom reads, in the order they are shown. In JSON, in the data file and in
+/// web addresses it has the short text that `AgentFacts.id` gives, which must never change: older data holds it.
+/// `docs/adding-an-agent.md` says how to add one.
+@derive(Copy, Eq, Hash, std.Json, std.Variants) @std.Json(rename_all: "lowercase")
 pub enum Agent {
     Claude
     Codex
@@ -11,26 +12,59 @@ pub enum Agent {
     @std.Json(rename: "agy") Antigravity
 }
 
-/// Every agent, in the order they are shown.
-pub const AGENTS: [Agent; 4] = [.Claude, .Codex, .OpenCode, .Antigravity]
-
-pub fn Agent.id(a: Agent) -> str {
-    match a { .Claude => "claude", .Codex => "codex", .OpenCode => "go", .Antigravity => "agy" }
+/// What the rest of Headroom needs to know about an agent. Everything that lists the agents goes by this.
+pub struct AgentFacts {
+    pub id: str
+    /// The program that writes the tokens.
+    pub name: str
+    /// What the limits belong to. The data file gets it with the agent's row.
+    pub plan: str
+    /// The app on this Mac that lends its icon, by its bundle id. Without it there is the name's first letter.
+    pub app: str
+    /// Its place in the chart's colours, see `Palette.tint`. No two agents share one.
+    pub colour: u64
+    /// What Settings calls it under "Menu bar shows".
+    pub in_menu_bar: str
+    /// Only a press of Refresh asks it for its limits, never the server by itself.
+    pub waits_for_refresh: bool
+    /// Its word in `headroom statusline --from`, when its status line can hand over limits.
+    pub status_line: Option<str>
 }
 
+pub fn Agent.facts(a: Agent) -> AgentFacts {
+    match a {
+        .Claude => AgentFacts {
+            id: "claude", name: "Claude Code", plan: "Claude", app: "com.anthropic.claudefordesktop", colour: 1
+            in_menu_bar: "Claude, 5-hour", waits_for_refresh: false, status_line: .Some("claude")
+        }
+        // Codex is part of ChatGPT's app.
+        .Codex => AgentFacts {
+            id: "codex", name: "Codex", plan: "Codex", app: "com.openai.codex", colour: 0
+            in_menu_bar: "Codex, first limit", waits_for_refresh: false, status_line: .None
+        }
+        .OpenCode => AgentFacts {
+            id: "go", name: "OpenCode", plan: "OpenCode", app: "ai.opencode.desktop", colour: 2
+            in_menu_bar: "OpenCode Go, 5-hour", waits_for_refresh: false, status_line: .None
+        }
+        .Antigravity => AgentFacts {
+            id: "agy", name: "Antigravity", plan: "Antigravity", app: "com.google.antigravity", colour: 3
+            in_menu_bar: "Antigravity, Gemini 5-hour", waits_for_refresh: true, status_line: .Some("antigravity")
+        }
+    }
+}
+
+pub fn Agent.id(a: Agent) -> str { a.facts().id }
+pub fn Agent.name(a: Agent) -> str { a.facts().name }
+
 pub fn Agent.from_id(id: str) -> Option<Agent> {
-    for a in AGENTS { if a.id() == id { return .Some(a) } }
+    for a in Agent.values() { if a.id() == id { return .Some(a) } }
     .None
 }
 
-/// The name of the program that writes the tokens.
-pub fn Agent.name(a: Agent) -> str {
-    match a {
-        .Claude => "Claude Code"
-        .Codex => "Codex"
-        .OpenCode => "OpenCode"
-        .Antigravity => "Antigravity"
-    }
+/// The agent with this word in `headroom statusline --from`.
+pub fn Agent.from_status_line(word: str) -> Option<Agent> {
+    for a in Agent.values() { if a.facts().status_line == .Some(word.clone()) { return .Some(a) } }
+    .None
 }
 
 /// In a sentence or an address an agent is its text. The derived form would be its name in the code.

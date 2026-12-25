@@ -6,7 +6,7 @@ priv fn asked(agent: headroom.Agent, turn: Turn, answered: bool) -> Turn {
 }
 
 test "an agent that wasn't asked yet is due, except Antigravity" {
-    for agent in headroom.AGENTS {
+    for agent in headroom.Agent.values() {
         assert is_due(agent, first_turn(agent), false, T) == (agent != .Antigravity)
     }
 }

@@ -8,7 +8,7 @@ priv fn limit_of(used: f64, state: headroom.State) -> headroom.NowLimit {
 priv fn shows(move limit: headroom.NowLimit) -> State {
     let plan = headroom.NowPlan { id: .Codex, name: "Codex", limits: [move limit] }
     State {
-        settings: headroom.Settings { setup: true, tray: .Codex }
+        settings: headroom.Settings { setup: true, tray: "codex" }
         now: .Some(headroom.Now { at: 1, plans: [move plan] })
     }
 }
@@ -67,7 +67,7 @@ test "the item has the agent's app, or else its letter and colour" {
 test "every choice in Settings shows the agent it names" {
     let plans: Vec<headroom.NowPlan> = []
     let used = 10.0
-    for agent in headroom.AGENTS {
+    for agent in headroom.Agent.values() {
         let pool = if agent == .Antigravity { "gemini" } else { "" }
         let limit = headroom.NowLimit { pool, ..limit_of(used, .Fine) }
         plans.push(headroom.NowPlan { id: agent, name: agent.name(), limits: [move limit] })
@@ -75,8 +75,8 @@ test "every choice in Settings shows the agent it names" {
     }
     let s = State { now: .Some(headroom.Now { at: 1, plans }) }
     let seen: Vec<str> = []
-    for (tray, _) in TRAY_CHOICES {
-        let msg = s.read("tray $tray") ?? { assert false; return }
+    for choice in tray_choices() {
+        let msg = s.read("tray ${choice[0]}") ?? { assert false; return }
         let cmds = ui.Cmds.new<Msg>()
         State.on(mut s, move msg, mut cmds)
         seen.push(s.menu_bar_item().title.clone())
@@ -89,7 +89,7 @@ priv fn two_agents(move its: Vec<headroom.NowLimit>, move limits: Vec<headroom.N
     let claude = headroom.NowPlan { id: .Claude, name: "Claude", limits: move its }
     let codex = headroom.NowPlan { id: .Codex, name: "Codex", limits: move limits }
     State {
-        settings: headroom.Settings { setup: true, tray: .Claude }
+        settings: headroom.Settings { setup: true, tray: "claude" }
         now: .Some(headroom.Now { at: 100_000, plans: [move claude, move codex] })
     }
 }

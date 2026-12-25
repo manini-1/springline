@@ -105,14 +105,14 @@ priv fn show_sources(site: headroom.client.Site) -> str
 /// would have printed. It must never slow the agent down or show an error in it.
 fn statusline(site: headroom.client.Site, args: Vec<str>)
     needs { http.Client, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stop } {
-    let agy = false
+    let from = "claude"
     let own: Vec<str> = []
     let rest = false
     for i in 0..args.len() {
         if rest { own.push(args[i].clone()) }
         else if args[i] == "--" { rest = true }
-        else if args[i] == "antigravity" { agy = true }
-        else if args[i] != "--from" && args[i] != "claude" {
+        else if headroom.Agent.from_status_line(args[i]) is .Some(_) { from = args[i].clone() }
+        else if args[i] != "--from" {
             fail Stop { text: "statusline doesn't know ${args[i]}" }
         }
     }
@@ -122,7 +122,7 @@ fn statusline(site: headroom.client.Site, args: Vec<str>)
     let body = std.text.from_utf8_lossy(input.view_of())
     if ingest != "" {
         let _ = try ask(
-            site, ingest.trim(), .Post, "/v1/statusline?from=${if agy { "antigravity" } else { "claude" }}",
+            site, ingest.trim(), .Post, "/v1/statusline?from=$from",
             .Some(body), 400
         )
     }

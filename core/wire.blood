@@ -123,26 +123,8 @@ pub struct SourceInfo {
 @derive(std.Json)
 pub struct SourcePatch { pub enabled: Option<bool> = .None, pub key: Option<str> = .None }
 
-/// Which limit the menu bar shows.
-@derive(Copy, Eq, Show, std.Json) @std.Json(rename_all: "lowercase")
-pub enum TrayChoice {
-    @std.Json(rename: "tight") Tightest
-    Claude
-    Codex
-    @std.Json(rename: "go") OpenCode
-    @std.Json(rename: "agy") Antigravity
-}
-
-/// The agent whose limit it is, unless it's the tightest of all.
-pub fn TrayChoice.agent(t: TrayChoice) -> Option<Agent> {
-    match t {
-        .Tightest => .None
-        .Claude => .Some(.Claude)
-        .Codex => .Some(.Codex)
-        .OpenCode => .Some(.OpenCode)
-        .Antigravity => .Some(.Antigravity)
-    }
-}
+/// What `Settings.tray` holds when the menu bar shows the tightest limit of all.
+pub const TIGHTEST: str = "tight"
 
 @derive(Copy, Eq, Show, std.Json) @std.Json(rename_all: "lowercase")
 pub enum Appearance { Auto, Light, Dark }
@@ -176,7 +158,8 @@ pub struct Settings {
     pub alert_near: bool = true
     pub alert_back: bool = true
     pub level: i64 = 80
-    pub tray: TrayChoice = .Tightest
+    /// Which limit the menu bar shows: an agent's id, or `TIGHTEST`.
+    pub tray: str = "tight"
     pub appearance: Appearance = .Auto
     /// The name of a `Look`. As text, so that a name from a newer version is kept and does no harm.
     pub look: str = "classic"
@@ -195,6 +178,8 @@ pub const HIGHEST_LEVEL: i64 = 95
 pub fn Settings.problem(s: Settings) -> Option<str> {
     if s.level < LOWEST_LEVEL || s.level > HIGHEST_LEVEL {
         .Some("level goes from $LOWEST_LEVEL to $HIGHEST_LEVEL")
+    } else if s.tray != TIGHTEST && Agent.from_id(s.tray) is .None {
+        .Some("tray is $TIGHTEST or an agent's id")
     } else {
         .None
     }

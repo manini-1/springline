@@ -131,7 +131,7 @@ test "every source opens and shuts in small steps, the last one too" {
     let t = Stage.open(still_state())
     t.s.screen = .Sources
     t.send(.Tick)
-    for id in headroom.AGENTS {
+    for id in headroom.Agent.values() {
         let row = Row { drawer: "list/${id.id()}/open", card: "list", after: "foot" }
         assert t.follow(row, .OpenSource { id }) > 10
         assert t.follow(row, .OpenSource { id }) > 10

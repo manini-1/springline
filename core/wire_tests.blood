@@ -2,13 +2,14 @@ namespace headroom
 
 test "an agent's text is the same everywhere, and stays as older data has it" {
     let texts = ""
-    for a in AGENTS {
+    for a in Agent.values() {
         assert std.json.encode(a) == "\"${a.id()}\""
         assert std.json.decode<Agent>("\"${a.id()}\"")? == a
         assert Agent.from_id(a.id()) == .Some(a)
         assert "$a" == a.id()
         texts = "$texts${a.id()} "
     }
+    // These are in people's data files. Only add to the end.
     assert texts == "claude codex go agy "
     assert Agent.from_id("grok") is .None
 }
@@ -35,16 +36,25 @@ test "every choice keeps the text that saved settings and the running version us
     for id in ["auto", "used", "left"] {
         assert std.json.encode(std.json.decode<Amounts>("\"$id\"")?) == "\"$id\""
     }
-    for id in ["tight", "claude", "codex", "go", "agy"] {
-        assert std.json.encode(std.json.decode<TrayChoice>("\"$id\"")?) == "\"$id\""
+}
+
+test "what someone chose for the menu bar is read from older settings and written as it was" {
+    let agents: [Option<Agent>; 5] = [.None, .Some(.Claude), .Some(.Codex), .Some(.OpenCode), .Some(.Antigravity)]
+    let ids: [str; 5] = ["tight", "claude", "codex", "go", "agy"]
+    for i in 0..5u64 {
+        // As version 0.1 wrote them, with every field.
+        let old = r#"{"alert_dry":true,"alert_near":false,"alert_back":true,"level":85,"tray":"ID","appearance":"dark","look":"air","amounts":"left","counts_by_itself":true,"setup":true}"#
+            .replace("ID", ids[i])
+        let read = std.json.decode<Settings>(old)?
+        assert Agent.from_id(read.tray) == agents[i]
+        assert std.json.encode(read) == old
     }
 }
 
 test "settings with a choice that doesn't exist are refused" {
     let good = std.json.decode<Settings>(r#"{"tray":"agy","appearance":"dark"}"#)?
-    assert good.tray == .Antigravity
     assert good.appearance == .Dark
-    assert (try std.json.decode<Settings>(r#"{"tray":"grok"}"#)) is .Err(_)
+    assert (try std.json.decode<Settings>(r#"{"tray":4}"#)) is .Err(_)
     assert (try std.json.decode<Settings>(r#"{"appearance":""}"#)) is .Err(_)
 }
 
@@ -86,4 +96,6 @@ test "settings outside their choices are named" {
     assert Settings { level: 95 }.problem() is .None
     assert Settings { level: -5 }.problem() == .Some("level goes from 50 to 95")
     assert Settings { level: 100 }.problem() is .Some(_)
+    assert Settings { tray: "agy" }.problem() is .None
+    assert Settings { tray: "grok" }.problem() == .Some("tray is tight or an agent's id")
 }

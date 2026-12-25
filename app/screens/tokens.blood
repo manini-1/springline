@@ -33,7 +33,7 @@ priv fn history_note(s: State, usage: headroom.UsageReply) -> str {
     if left > 0 { out.push("Still reading older files, so these numbers will grow.") }
     if s.range == .All {
         let from: Vec<str> = []
-        for id in headroom.AGENTS {
+        for id in headroom.Agent.values() {
             let source = s.source(id) ?? continue
             if source.first is .Some(at) {
                 from.push("${id.name()} from ${headroom.full_date_text(s.zone, at)}")

@@ -18,10 +18,10 @@ priv fn rests(agent: headroom.Agent) -> (i64, i64) {
 priv fn first_turn(agent: headroom.Agent) -> Turn { Turn { rest: rests(agent).0 } }
 
 /// Whether an agent should be asked now. `pressed` is a press of the Refresh button, which every agent
-/// follows at once. Antigravity follows nothing else, and never twice within a minute.
+/// follows at once. One that waits for it follows nothing else, and never before it has rested.
 priv fn is_due(agent: headroom.Agent, turn: Turn, pressed: bool, now: i64) -> bool {
     let rested = has_passed(turn.rest, turn.asked_at, now)
-    if agent == .Antigravity { pressed && rested } else { pressed || rested }
+    if agent.facts().waits_for_refresh { pressed && rested } else { pressed || rested }
 }
 
 /// The turn after an agent was asked.
@@ -68,10 +68,10 @@ priv fn watch_limits(
         presses = wishes.presses
         // A new key is tried at once.
         if wishes.go_key != go_key { let _ = turns.remove(.OpenCode); go_key = wishes.go_key.clone() }
-        for agent in headroom.AGENTS {
+        for agent in headroom.Agent.values() {
             if !can_ask(wishes, agent) {
-                // Once it's switched on again it is asked at once. Antigravity's minute still holds.
-                if agent != .Antigravity { let _ = turns.remove(agent) }
+                // Once it's switched on again it is asked at once. One that waits for Refresh still rests.
+                if !agent.facts().waits_for_refresh { let _ = turns.remove(agent) }
                 continue
             }
             let turn = turns.lookup(agent) ?? first_turn(agent)

@@ -115,7 +115,13 @@ priv fn take_lines(
         let end = std.bytes.find_byte(buf, seen, buf.len(), '\n')
         if end == buf.len() { break }
         let line = buf[start..end]
-        match move if source == .Claude { claude_line(line) } else { codex_line(mut codex, line) } {
+        let told: Line = match source {
+            .Claude => claude_line(line)
+            .Codex => codex_line(mut codex, line)
+            // These two keep their replies in databases, and never come here.
+            .OpenCode | .Antigravity => .Other
+        }
+        match move told {
             .Reply { usage } => usages.push(usage)
             .Strange => strange += 1
             .Other => {}

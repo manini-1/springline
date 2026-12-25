@@ -35,7 +35,13 @@ priv fn State.save(mut s: State) { s.asks.push(.Save { settings: s.settings.clon
 
 /// Gives each group a colour. An agent has one of its own. The others keep what they already have.
 priv fn State.paint(mut s: State, usage: headroom.UsageReply) {
-    if s.by == .Agent { s.group_colours = [a.id() for a in AGENT_COLOURS]; return }
+    if s.by == .Agent {
+        // Each agent has a colour of its own, whatever else is in the chart.
+        let agents = headroom.Agent.values()
+        agents.sort_by { a, b => a.facts().colour.cmp(b.facts().colour) }
+        s.group_colours = [a.id() for a in agents]
+        return
+    }
     let next: Vec<str> = ["" for _ in 0..CHART_COLOURS]
     for g in usage.groups {
         for i in 0..CHART_COLOURS {
@@ -183,7 +189,7 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         .Choose { id, on } => { let _ = if on { s.unticked.remove(id) } else { s.unticked.insert(id) } }
         .Begin => {
-            for id in headroom.AGENTS { s.asks.push(.Switch { id, on: !s.unticked.contains(id) }) }
+            for id in headroom.Agent.values() { s.asks.push(.Switch { id, on: !s.unticked.contains(id) }) }
             s.settings.setup = true
             s.save()
             s.screen = .Limits

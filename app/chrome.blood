@@ -20,10 +20,12 @@ priv struct Chrome {
     pub looks: Vec<str>, pub look: str, pub glimpse: Vec<Vec<f32>>
 }
 
-priv const TRAY_CHOICES: [(str, str); 5] = [
-    ("tight", "The tightest limit"), ("claude", "Claude, 5-hour"), ("codex", "Codex, first limit")
-    ("go", "OpenCode Go, 5-hour"), ("agy", "Antigravity, Gemini 5-hour")
-]
+/// What the menu bar can show: the text that is saved, and the words in Settings.
+priv fn tray_choices() -> Vec<Vec<str>> {
+    let out: Vec<Vec<str>> = [[headroom.TIGHTEST.clone(), "The tightest limit"]]
+    for agent in headroom.Agent.values() { out.push([agent.id(), agent.facts().in_menu_bar]) }
+    out
+}
 
 /// The small line under the title.
 pub fn State.subtitle(s: State) -> str {
@@ -59,8 +61,6 @@ pub fn State.subtitle(s: State) -> str {
 }
 
 pub fn State.chrome(s: State) -> Chrome {
-    let trays: Vec<Vec<str>> = []
-    for choice in TRAY_CHOICES { trays.push([choice.0.clone(), choice.1.clone()]) }
     Chrome {
         title: if s.is_first_start() {
             "Welcome"
@@ -93,7 +93,7 @@ pub fn State.chrome(s: State) -> Chrome {
             .Starting => "Starting"
             .Down { .. } => "Stopped"
         }
-        address: s.address.clone(), file: s.data_file.clone(), settings: s.settings.clone(), trays
+        address: s.address.clone(), file: s.data_file.clone(), settings: s.settings.clone(), trays: tray_choices()
         looks: [name.clone() for (_, name) in headroom.LOOKS], look: s.look().name(), glimpse: s.glimpse()
     }
 }
@@ -160,9 +160,7 @@ priv fn State.read_value(s: State, line: str) -> Option<Msg> {
             let level = std.num.parse_i64(value) catch { _ => return .None }
             .Some(.Level { level })
         }
-        "tray" => .Some(.Tray {
-            tray: std.json.decode<headroom.TrayChoice>("\"$value\"") catch { _ => return .None }
-        })
+        "tray" => if tray_choices().any({ c => c[0] == value }) { .Some(.Tray { tray: value.clone() }) } else { .None }
         "look" => .Some(.Look { to: headroom.Look.named(value) })
         _ => .None
     }

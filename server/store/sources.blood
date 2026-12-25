@@ -1,7 +1,7 @@
 /// The agents as rows: which are on, what is wrong with them and how far back they go.
 namespace headroom.server
 
-@derive(sql.Row)
+@derive(Eq, Show, sql.Row)
 pub struct SourceRow {
     pub id: str
     pub name: str
@@ -26,12 +26,25 @@ pub fn SourceRow.agent(s: SourceRow) -> headroom.Agent fails { sql.Error } {
     headroom.Agent.from_id(s.id) ?? fail sql.Error.Decode
 }
 
+/// Gives every agent its row. One that has a row keeps it as it is, with its switch and its place.
+pub fn Store.add_agents() needs { sql.Db } fails { sql.Error } {
+    let place: i64 = 0
+    for agent in headroom.Agent.values() {
+        place += 1
+        let _ = sql"""
+            INSERT OR IGNORE INTO source (id, name, position) VALUES (${agent.id()}, ${agent.facts().plan}, $place)
+            """.exec()?
+    }
+}
+
+/// Rows of agents that this version doesn't know, from a newer one, are left out.
 pub fn Store.sources() -> Vec<SourceRow> needs { sql.Db } fails { sql.Error } {
-    sql"""
+    let rows = sql"""
         SELECT id, name, enabled, plan, last_limits, last_tokens, error, token_error, first_tokens, files_left, sealed,
           (SELECT count(*) FROM odd_reply o WHERE o.source_id = source.id) AS odd
         FROM source ORDER BY position
         """.query_as<SourceRow>()?
+    [row.clone() for row in rows if headroom.Agent.from_id(row.id) is .Some(_)]
 }
 
 pub fn Store.enabled(source: headroom.Agent) -> bool needs { sql.Db } fails { sql.Error } {

@@ -35,7 +35,9 @@ priv fn word(s: str) -> str {
 /// The status line command that takes the numbers and then runs the one that was there. An agent
 /// allows only one, so replacing it would lose it.
 pub fn status_command(program: str, source: Agent, own: str) -> str {
-    let ask = "${word(program)} statusline${if source == .Antigravity { " --from antigravity" } else { "" }}"
+    // Claude's lines never named it, and those that people have must stay as they are.
+    let from = match source.facts().status_line { .Some(name) if source != .Claude => " --from $name", _ => "" }
+    let ask = "${word(program)} statusline$from"
     if own.contains(ask) { return own.clone() }
     if own == "" { return ask }
     // The agent's shell reads the line, so a plain command can follow as it is. One that uses the

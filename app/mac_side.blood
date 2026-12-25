@@ -29,9 +29,9 @@ priv fn obey(mut s: State, is_veiled: bool) -> bool needs { Mac } {
 /// Where each agent's app is, for those that are on this Mac.
 priv fn find_apps() -> Map<headroom.Agent, str> needs { Mac } {
     let apps: Map<headroom.Agent, str> = Map.new()
-    for agent in headroom.AGENTS {
+    for agent in headroom.Agent.values() {
         let path: [u8; 1024] = [0; 1024]
-        let length = Mac.app(app_id(agent), mut path)
+        let length = Mac.app(agent.facts().app, mut path)
         if length > 0 { apps.insert(agent, std.text.from_utf8_lossy(path[0..length])) }
     }
     apps
@@ -43,7 +43,7 @@ priv fn hand_icons(
     mut icons: Map<headroom.Agent, Vec<ui.ImageId>>
 ) -> bool needs { ui.WindowHost, Mac } {
     runner.with_window(win, { mut w =>
-        for agent in headroom.AGENTS {
+        for agent in headroom.Agent.values() {
             let path = apps.lookup(agent) ?? continue
             let sizes: Vec<ui.ImageId> = []
             for wanted in ICON_SIDES {
