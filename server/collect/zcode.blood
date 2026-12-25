@@ -1,0 +1,76 @@
+/// ZCode: its tokens from its own database, the limits of a GLM Coding Plan from Z.ai.
+namespace headroom.server
+
+priv fn zcode_db(p: Places) -> str { "${p.home}/.zcode/cli/db/db.sqlite" }
+
+/// Z.ai has one address for keys from its own site and one for those from its Chinese site, bigmodel.cn. A key
+/// doesn't tell which it is for, so the second is only asked when the first turns it down.
+priv const ZAI_USAGE: [str; 2] = [
+    "https://api.z.ai/api/monitor/usage/quota/limit", "https://open.bigmodel.cn/api/monitor/usage/quota/limit"
+]
+
+priv fn ask_zai(places: Places, key: str, now: i64, urls: [str; 2] = ZAI_USAGE, proto: str = "=https") -> headroom.Status
+    needs { std.sys.Fs, std.sys.Process } fails { Silent } {
+    if !headroom.can_be_key(key) { fail Silent { text: "That doesn't look like a Z.ai key" } }
+    for url in urls {
+        // The key goes alone, without `Bearer`, as in Z.ai's own plugin.
+        let (code, body) = ask_with_key(places, url, key, "Z.ai", proto)?
+        if code == "401" || (code == "200" && headroom.zai_refuses(body)) { continue }
+        if code != "200" { fail Silent { text: "Z.ai couldn't be reached" } }
+        let told = try { headroom.parse_zai_limits(body, now)? } catch { _ => headroom.Status {} }
+        if told.is_empty() { fail Silent { text: "Z.ai told its limits in a form that Headroom doesn't know yet" } }
+        return told
+    }
+    fail Silent { text: "Z.ai refused the key" }
+}
+
+/// The finished replies from a time on. The one reply that a request led to lends its id, so that it's the same in the
+/// older table below.
+priv fn zcode_query(from: i64) -> str {
+    """
+    SELECT u.started_at AS place, u.started_at / 1000 AS saved, u.started_at / 1000 AS at,
+      coalesce(u.assistant_message_id, u.id) AS id, u.session_id AS session, u.model_id AS model,
+      coalesce(s.directory, '') AS dir, ${whole("u.input_tokens", "input")}, ${whole("u.output_tokens", "output")},
+      ${whole("u.reasoning_tokens", "reasoning")}, ${whole("u.cache_read_input_tokens", "cache_read")},
+      ${whole("u.cache_creation_input_tokens", "cache_write")}
+    FROM model_usage u LEFT JOIN session s ON s.id = u.session_id
+    WHERE u.status = 'completed' AND u.started_at >= $from
+    ORDER BY u.started_at LIMIT $PART_OF_TABLE;
+    """
+}
+
+/// Replies from before ZCode kept the table above. They only have their tokens in the message itself. One that the
+/// table names counts there and nowhere else.
+priv const OLDER_ZCODE: str = """
+    SELECT m.time_created AS place, m.time_created / 1000 AS saved, m.time_created / 1000 AS at, m.id AS id,
+      m.session_id AS session, coalesce(json_extract(m.data, '$$.modelID'), '') AS model,
+      coalesce(s.directory, '') AS dir, json_extract(m.data, '$$.tokens.input') AS input,
+      json_extract(m.data, '$$.tokens.output') AS output, json_extract(m.data, '$$.tokens.reasoning') AS reasoning,
+      json_extract(m.data, '$$.tokens.cache.read') AS cache_read,
+      json_extract(m.data, '$$.tokens.cache.write') AS cache_write
+    FROM message m LEFT JOIN session s ON s.id = m.session_id
+    WHERE json_valid(m.data) AND json_extract(m.data, '$$.role') = 'assistant'
+      AND json_extract(m.data, '$$.time.completed') IS NOT NULL
+      AND json_extract(m.data, '$$.tokens.input') + json_extract(m.data, '$$.tokens.output') > 0
+      AND m.id NOT IN (SELECT assistant_message_id FROM model_usage WHERE assistant_message_id IS NOT NULL);
+    """
+
+/// Reads the replies since the last look, and the older ones once.
+priv fn read_zcode(places: Places, mut cursors: Map<str, CursorRow>, out: std.sync.Channel<Found>) -> Look
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    let path = zcode_db(places)
+    let look = read_rows(.ZCode, path, mut cursors, { from => zcode_query(from) }, out)
+    if look.left > 0 || look.missing != "" { return look }
+    let older = "$path, older replies"
+    if !cursors.contains(older) {
+        let rows = match move ask_database(path, OLDER_ZCODE, "ZCode") {
+            .Ok(rows) => move rows
+            .Err(text) => return Look { missing: text }
+        }
+        let (usages, strange) = usages_in(.ZCode, rows)
+        let done = CursorRow { path: older.clone(), offset: 1, strange: strange.len().to_i64() }
+        hand_over(.ZCode, usages, CursorRow { path: older.clone() }, done, out)
+        cursors.insert(older.clone(), done)
+    }
+    Look { missing: row_gaps(.ZCode, match cursors.get_view(older) { .Some(c) => c.strange, .None => 0 }) }
+}

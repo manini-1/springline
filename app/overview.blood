@@ -246,7 +246,7 @@ priv fn limit_view(s: State, plan: headroom.NowPlan, i: u64) -> LimitView {
         room_tip: tip_of(s, limit, limit.headroom(counts_left))
         aloud_all: "$name: $amount. ${if both == "" { exactly } else { both }}"
         part: if limit.pool != "" && (i == 0 || plan.limits[i - 1].pool != limit.pool) {
-            "${headroom.pool_text(limit.pool)} models"
+            if limit.pool == "tools" { pool.clone() } else { "${headroom.pool_text(limit.pool)} models" }
         } else {
             ""
         }
@@ -286,7 +286,7 @@ priv fn read_when(s: State, plan: headroom.NowPlan) -> str {
     if plan.was_asked() { return "Asked $ago" }
     match plan.id {
         .Claude => "From your last Claude Code reply, $ago"
-        .Codex | .OpenCode | .Antigravity | .Devin => "From its status line, $ago"
+        .Codex | .OpenCode | .Antigravity | .Devin | .ZCode => "From its status line, $ago"
     }
 }
 
@@ -295,7 +295,7 @@ priv fn read_when(s: State, plan: headroom.NowPlan) -> str {
 priv fn is_stale(s: State, plan: headroom.NowPlan) -> bool {
     let age = s.at - (plan.read_at ?? s.at)
     let wait: i64 = match plan.id {
-        .Claude => 25 * headroom.MINUTE
+        .Claude | .ZCode => 25 * headroom.MINUTE
         .Codex | .OpenCode => 10 * headroom.MINUTE
         .Antigravity | .Devin => headroom.DAY
     }
@@ -316,6 +316,11 @@ priv fn why_no_limits(s: State, id: headroom.Agent) -> str {
             .None => "No limits read yet."
         }
         .Codex => "Asking Codex for its limits."
-        .Devin => "Devin only shows its limits itself: type /usage in it."
+        .ZCode => if s.source(.ZCode) is .Some(source) && source.has_key {
+            "Asking Z.ai for your limits."
+        } else {
+            "Tokens are counted. Limits need your Z.ai key, which you can save in Sources."
+        }
+        .Devin => "Devin only shows its limits itself."
     }
 }

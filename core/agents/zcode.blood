@@ -1,0 +1,41 @@
+namespace headroom
+
+/// ZCode's input holds the cached tokens too, so they come out here. Its output already holds the reasoning.
+pub fn zcode_usage(row: TokenRow) -> Usage fails { Strange } {
+    let usage = row_usage(row, .ZCode)?
+    let cached = usage.cache_read + usage.cache_write
+    if cached > usage.fresh || usage.reasoning > usage.output { fail Strange {} }
+    usage.fresh -= cached
+    usage
+}
+
+/// What Z.ai's usage address says about the limits of a GLM Coding Plan. Nothing documents that answer. What its
+/// parts mean is only known from Z.ai's own plugin, which calls `TOKENS_LIMIT` the use of five hours and `TIME_LIMIT`
+/// the use of the tools in a month. With more than one of the first nobody can say which is which, so then there are
+/// no limits here at all. Neither has a reset time that is known.
+pub fn parse_zai_limits(body: [u8], now: i64) -> Status fails { std.json.Bad } {
+    let out = Status {}
+    let data = std.json.Cursor.new(body).opt_field("data")? ?? return out
+    let items = data.opt_field("limits")? ?? return out
+    let (words, tools): (Vec<f64>, Vec<f64>) = ([], [])
+    while items.next_elem()? is .Some(item) {
+        let used = item.opt_f64("percentage")? ?? continue
+        match item.str_or("type", "")? { "TOKENS_LIMIT" => words.push(used), "TIME_LIMIT" => tools.push(used), _ => {} }
+    }
+    if words.len() != 1 || tools.len() > 1 { return out }
+    out.add(Reading {
+        source: .ZCode, kind: kind_of_minutes(FIVE_HOURS), minutes: .Some(FIVE_HOURS), used: words[0], at: now, origin: .Asked
+    })
+    for used in tools {
+        out.add(Reading { source: .ZCode, kind: "monthly", pool: "tools", used, at: now, origin: .Asked })
+    }
+    out
+}
+
+/// Whether Z.ai turned the key down. It can say so inside an answer that is otherwise fine, by one of the codes that
+/// its documentation has for that.
+pub fn zai_refuses(body: [u8]) -> bool {
+    let code = try { std.json.Cursor.new(body).opt_f64("code")? ?? 0.0 } catch { _ => 0.0 }
+    for refusal in [401.0f64, 1000.0, 1001.0, 1003.0, 1005.0] { if code == refusal { return true } }
+    false
+}

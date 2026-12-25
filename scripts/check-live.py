@@ -13,7 +13,7 @@ except ImportError:
 from footprint import megabytes
 from made_up import *
 
-AGENTS = ("claude", "codex", "go", "agy", "devin")
+AGENTS = ("claude", "codex", "go", "agy", "devin", "zcode")
 
 
 def beside(work):
@@ -52,6 +52,7 @@ def main():
             [("m1", NOW - 900, {"input": 300, "output": 40, "reasoning": 10, "cache": {"read": 700, "write": 0}})],
         )
         devin(home, [("d1", NOW - 90_000, 70, 8, 500), ("d2", NOW - 600, 30, 2, None)])
+        zcode(home, [("z1", NOW - 500, 530, 40, 400, 30)], older=[("z0", NOW - 80 * 86_400, 9, 1, 9), ("z2", NOW - 10 * 86_400, 77, 20, 50)])
         # The desktop app's folder and the command line tool's. One call is in both, as in a fork.
         app, cli = (home / ".gemini" / n / "conversations" for n in ("antigravity", "antigravity-cli"))
         conversation(app / "a1.db", [("g1", NOW - 5000, 100, 20, 900), ("g2", NOW - 4000, 200, 30, 800)])
@@ -96,6 +97,22 @@ def devins_database(srv, home, want):
     db.commit()
     until(lambda: not error(), 15)
     check("until it's gone", (error(), srv.totals()), ("", want))
+    db.close()
+
+
+def zcodes_database(srv, home, want):
+    """ZCode's own database: the same reply never counts twice, whichever of its two tables names it."""
+    folder = home / ".zcode/cli/db"
+    check("nothing is left beside ZCode's database", [p.name for p in folder.iterdir()], ["db.sqlite"])
+    db = zcode(home, [("z3", NOW - 40, 10, 2, 4, 1), ("z4", NOW - 30, 99, 9, 0, 0, "running")], wal=True)
+    want["zcode"] = (132, 31, 62, 1054)
+    until(lambda: srv.totals() == want, 15)
+    check("a new reply in ZCode's database, without the one that isn't finished", srv.totals(), want)
+    db.execute("UPDATE model_usage SET status = 'completed' WHERE id = 'u-z4'")
+    db.commit()
+    want["zcode"] = (231, 31, 71, 1054)
+    until(lambda: srv.totals() == want, 15)
+    check("and that one once it is", srv.totals(), want)
     db.close()
 
 
@@ -391,6 +408,7 @@ def run(srv, home, log, last):
     want = {
         "claude": (20, 40, 10, 200), "codex": (100, 0, 50, 900), "go": (300, 0, 50, 700),
         "agy": (600, 0, 90, 2400), "devin": (100, 0, 10, 500),
+        "zcode": (127, 30, 60, 1050),
     }
     check("no agent is without made-up files here", [s["id"] for s in sources if s["id"] not in want], [])
     until(lambda: srv.totals() == want)
@@ -416,10 +434,13 @@ def run(srv, home, log, last):
     check("and the next one after it", srv.totals(), want)
     db.close()
     devins_database(srv, home, want)
-    check("Limits leaves out an agent that has none", sorted(p["id"] for p in srv.ask("GET", "/v1/now")[1]["plans"]), ["agy", "claude", "codex", "go"])
+    zcodes_database(srv, home, want)
+    plans = {p["id"]: p for p in srv.ask("GET", "/v1/now")[1]["plans"]}
+    check("Limits leaves out an agent that has none", sorted(plans), ["agy", "claude", "codex", "go", "zcode"])
+    check("and knows who still wants a key", [i for i in sorted(plans) if plans[i]["needs_key"]], ["go", "zcode"])
     check(
         "tokens by project", sorted(srv.totals("project")),
-        ["billing-api", "garden", "lighthouse", "mobile-app", "storefront"],
+        ["billing-api", "garden", "lighthouse", "mobile-app", "observatory", "storefront"],
     )
     antigravity(srv, home, want)
     whole_history(srv, home, log, want)
@@ -569,7 +590,7 @@ def whole_history(srv, home, log, want):
     ancient.write_text(claude_line("req_0", NOW - 390 * 86400, out=7))
     for p in (*kept.iterdir(), ancient):
         os.utime(p, (old, old))
-    all_ = {**want, "codex": (100 + 400 + 500 + 500, 0, 50 + 125, 900 + 2100), "claude": (40, 80, 22, 400)}
+    all_ = {**want, "codex": (100 + 400 + 500 + 500, 0, 50 + 125, 900 + 2100), "claude": (40, 80, 22, 400), "zcode": (231, 31, 72, 1063)}
     until(lambda: srv.totals(every=True) == all_, 15)
     check("files of any age count, and a fork's copies count once", srv.totals(every=True), all_)
     check("the last 30 days stay as they were", srv.totals(), want)

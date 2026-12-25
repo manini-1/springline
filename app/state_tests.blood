@@ -156,9 +156,9 @@ test "a message goes away after a few seconds" {
     assert !s.end_toast()
 }
 
-test "the chart has five colours, and the rest is Other" {
+test "the chart has six colours, and the rest is Other" {
     let s = State { by: .Project }
-    let names = ["a", "b", "c", "d", "e", "f", "g"]
+    let names = ["a", "b", "c", "d", "e", "f", "g", "h"]
     s.hear(.Usage {
         range: .Last7, by: .Project
         usage: headroom.UsageReply {
@@ -168,9 +168,9 @@ test "the chart has five colours, and the rest is Other" {
         }
     })
     let usage = s.usage ?? { assert false; return }
-    assert usage.groups.len() == 6
-    assert usage.groups[5].key == "Other"
-    assert s.group_colours == ["a", "b", "c", "d", "e"]
+    assert usage.groups.len() == 7
+    assert usage.groups[6].key == "Other"
+    assert s.group_colours == ["a", "b", "c", "d", "e", "f"]
 }
 
 test "Refresh asks once until the server says it's done" {

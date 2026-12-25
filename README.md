@@ -59,17 +59,19 @@ Blood is pinned in `workspace.blood`. Its language still changes, so move the pi
 
 ## What leaves this Mac
 
-Headroom sends one request of its own, and only if you save an OpenCode Go key: `curl` asks OpenCode
-for that plan's limits. For the others it asks the agent's own program, which uses its own login and
-contacts its maker:
+Headroom sends a request of its own only where you save a key for it, which it keeps in Keychain. macOS's own
+`curl` then asks. For the others it asks the agent's own program, which uses its own login and contacts its maker:
 
 | Agent | How its limits are asked | When |
 | --- | --- | --- |
 | Codex | `codex app-server`, which asks OpenAI | every 2 minutes |
 | Claude Code | a `get_usage` request to `claude`, which asks Anthropic. No prompt is sent | every 10 minutes |
 | Antigravity | `agy usage --json`, which asks Google | only when you press Refresh |
+| OpenCode Go | with your Go key at opencode.ai | every 2 minutes |
+| ZCode | with the key of your GLM Coding Plan at api.z.ai, or at open.bigmodel.cn if that refuses it | every 10 minutes |
 
 Headroom never reads an agent's login. `get_usage` is experimental, so it can stop working.
+So can ZCode's limits: Z.ai's own usage plugin asks that address, but Z.ai doesn't document it.
 
 Tokens are counted from the agents' own files on this Mac. Antigravity's are SQLite files in a form
 that nobody documents. `core/agents/antigravity_files.blood` says what is known about it, and a file that doesn't fit
@@ -81,6 +83,8 @@ seconds instead.
 
 Devin's tokens come from the database of its command line tool, in a form that isn't documented either. Its cloud
 agents leave no counts on this Mac, and its limits only show in Devin itself, so Headroom has neither.
+ZCode's come from its database too, which nobody documents. A reply counts from its table of requests, or for
+the time before it had one, from the message.
 
 Codex's files changed their form in late 2026. The older ones give a reply's tokens and
 the thread's total, and a fork repeats its parent's, so `core/agents/codex.blood` tells replies apart by
@@ -88,8 +92,8 @@ those figures.
 
 ## Names and icons
 
-Claude, Codex, OpenCode, Antigravity and Devin belong to their makers, who have nothing to do with Headroom. Their icons
-aren't in this repository: macOS gives them from the apps on your Mac. Without the app you see a letter.
+Claude, Codex, OpenCode, Antigravity, Devin and ZCode belong to their makers, who have nothing to do with Headroom.
+Their icons aren't in this repository: macOS gives them from the apps on your Mac. Without the app you see a letter.
 
 Headroom's own icon is `app/icon/Headroom.icon`, for light, dark, clear and tinted. Icon Composer opens it. After
 a change run `scripts/icon.sh`, which needs Xcode, and commit what it writes.

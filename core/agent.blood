@@ -11,6 +11,7 @@ pub enum Agent {
     @std.Json(rename: "go") OpenCode
     @std.Json(rename: "agy") Antigravity
     Devin
+    ZCode
 }
 
 /// The key that an agent's maker wants before it tells the limits.
@@ -65,6 +66,11 @@ pub fn Agent.facts(a: Agent) -> AgentFacts {
         .Devin => AgentFacts {
             id: "devin", name: "Devin", plan: "Devin", app: "com.exafunction.windsurf", colour: 4
             in_menu_bar: .None, waits_for_refresh: false, status_line: .None
+        }
+        .ZCode => AgentFacts {
+            id: "zcode", name: "ZCode", plan: "ZCode", app: "dev.zcode.app", colour: 5
+            in_menu_bar: .Some("ZCode, 5-hour"), waits_for_refresh: false, status_line: .None
+            key: .Some(AgentKey { name: "Z.ai key", service: "headroom.zai" })
         }
     }
 }

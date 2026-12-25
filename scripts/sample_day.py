@@ -27,7 +27,7 @@ NAMES = {
     "project": ["storefront", "mobile-app", "billing-api", "scripts"],
 }
 # The agents that are only there with `every`: how often each replies, and how much.
-MORE = {"devin": (0.35, 0.9)}
+MORE = {"devin": (0.35, 0.9), "zcode": (0.4, 0.8)}
 # How many tokens of each kind a reply of size 1 has.
 KINDS = {"fresh": 62_000, "output": 31_000, "cache_write": 88_000, "cache_read": 1_350_000}
 
@@ -96,6 +96,10 @@ def plans(pose, clock):
     if pose.get("long"):
         go["name"], go["plan"] = "OpenCode Go for Teams", "Business plan with extra usage"
         agy["plan"] = "Google AI Ultra for Business"
+    if pose.get("every"):
+        all_plans.append(plan("zcode", "ZCode", "", now - 300, [
+            ("five_hour", at(23, 11, 50), at(23, 16, 50), 34, ""), ("monthly", at(1), at(1, 0, 0, 1, 2027), 9, "tools"),
+        ]))
     if pose.get("asking"):
         agy["limits"], agy["error"] = [], "agy isn't signed in. Run agy in a terminal to sign in"
     for p in all_plans:
@@ -290,6 +294,7 @@ def sources(pose, clock):
         source("go", "OpenCode Go", 120, (16, 9, 0, 0)),
         source("agy", "Antigravity", 540, (16, 9, 0, 5), limits="none", sealed=26),
         source("devin", "Devin", 900, (16, 9, 0, 6), limits="none", here=bool(pose.get("every"))),
+        source("zcode", "ZCode", 300, (16, 7, 0, 7), here=bool(pose.get("every"))),
     ]
 
 

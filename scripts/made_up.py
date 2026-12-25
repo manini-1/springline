@@ -195,6 +195,40 @@ def devin(home, replies, wal=False):
     db.close()
 
 
+def zcode(home, replies, older=(), wal=False):
+    """ZCode's database, with one request for each (reply, time, input with its cache, output, cache read, cache write).
+    `older` are replies from before it kept its table of requests, as (id, time, input, output, cache read)."""
+    (home / ".zcode/cli/db").mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(home / ".zcode/cli/db/db.sqlite")
+    db.execute("PRAGMA journal_mode = WAL")
+    db.execute("CREATE TABLE IF NOT EXISTS session (id TEXT PRIMARY KEY, directory TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, data TEXT)")
+    counts = ("input_tokens", "output_tokens", "reasoning_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+    db.execute(f"CREATE TABLE IF NOT EXISTS model_usage (id TEXT PRIMARY KEY, session_id TEXT, assistant_message_id TEXT, model_id TEXT, status TEXT, started_at INTEGER, {' INTEGER, '.join(counts)} INTEGER)")
+    db.execute("INSERT OR IGNORE INTO session VALUES ('sess_1', '/Users/ada/work/observatory')")
+
+    def message(rid, t, whole, out, read, write=0):
+        data = {"role": "assistant", "modelID": "glm-6", "time": {"created": t * 1000, "completed": t * 1000 + 9}, "tokens": {
+            "input": whole, "output": out, "reasoning": 0, "cache": {"read": read, "write": write}}}
+        db.execute("INSERT INTO message VALUES (?,'sess_1',?,?)", (rid, t * 1000, json.dumps(data)))
+
+    for rid, t, whole, out, read, write, *status in replies:
+        message(rid, t, whole, out, read, write)
+        db.execute(
+            "INSERT INTO model_usage VALUES (?,'sess_1',?,'glm-6',?,?,?,?,1,?,?)",
+            ("u-" + rid, rid, *(status or ["completed"]), t * 1000, whole, out, read, write),
+        )
+    # A request that broke off, and one of ZCode's own, which no message belongs to.
+    db.execute("INSERT OR IGNORE INTO model_usage VALUES ('u-x','sess_1',NULL,'glm-6','error',?,NULL,NULL,NULL,NULL,NULL)", (NOW * 1000,))
+    db.execute("INSERT OR IGNORE INTO model_usage VALUES ('u-title','sess_1',NULL,'glm-6','completed',?,600,0,0,600,0)", ((NOW - 400) * 1000,))
+    for reply in older:
+        message(*reply)
+    db.commit()
+    if wal:
+        return db
+    db.close()
+
+
 class Server:
     def __init__(self, home, port):
         self.home, self.port = home, port

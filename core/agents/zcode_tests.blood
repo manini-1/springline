@@ -1,0 +1,49 @@
+namespace headroom
+
+priv fn zcode_row() -> TokenRow {
+    TokenRow {
+        place: T * 1_000, saved: T, id: .Some("m-1"), session: "s-1", at: .Some(T), model: "glm-6"
+        dir: "/Users/ada/work/storefront", input: .Some(500), output: .Some(40), reasoning: .Some(25)
+        cache_read: .Some(400), cache_write: .Some(30)
+    }
+}
+
+test "ZCode's cached tokens come out of its input, and its reasoning stays in its output" {
+    let u = zcode_usage(zcode_row())?
+    assert u.id == "zcode:m-1" && u.source == .ZCode && u.project == "storefront"
+    assert (u.fresh, u.cache_write, u.cache_read) == (70, 30, 400)
+    assert (u.output, u.reasoning) == (40, 25)
+}
+
+test "a ZCode reply with more in its parts than in the whole is told" {
+    for bad in [
+        TokenRow { cache_read: .Some(471), ..zcode_row() }, TokenRow { reasoning: .Some(41), ..zcode_row() }
+        TokenRow { input: .None, ..zcode_row() }, TokenRow { cache_write: .Some(std.i64.MAX), ..zcode_row() }
+    ] { assert try { let _ = zcode_usage(bad)?; false } catch { Strange {} => true } }
+}
+
+test "Z.ai's limits are the ones that its own plugin names, and what isn't known is left out" {
+    let r = parse_zai_limits(
+        r#"{"code":200,"success":true,"data":{"level":"x","limits":[
+            {"type":"TIME_LIMIT","percentage":7,"currentValue":70,"usage":1000,"usageDetails":[]},
+            {"type":"SOMETHING_NEW","percentage":88}, {"type":"TOKENS_LIMIT","percentage":42.5}, {"type":"TOKENS_LIMIT"}
+        ]}}"#, T
+    )?.readings
+    assert [x.window_id() for x in r] == ["zcode/five_hour", "zcode/tools/monthly"]
+    assert (r[0].used, r[1].used) == (42.5, 7.0)
+    assert r[0].resets_at is .None && r[1].minutes is .None
+}
+
+test "two limits that Z.ai gives the same name are no limits, because nobody can tell them apart" {
+    for body in [
+        r#"{"data":{"limits":[{"type":"TOKENS_LIMIT","percentage":4},{"type":"TOKENS_LIMIT","percentage":60}]}}"#
+        r#"{"data":{"limits":[{"type":"TIME_LIMIT","percentage":4}]}}"#, r#"{"data":{"limits":[]}}"#, r#"{"data":{}}"#, "{}"
+    ] { assert parse_zai_limits(body, T)?.is_empty() }
+}
+
+test "Z.ai can turn a key down inside an answer that is otherwise fine" {
+    assert zai_refuses(r#"{"code":401,"msg":"no","success":false}"#) && zai_refuses(r#"{"code":1003}"#)
+    for body in [r#"{"code":200,"data":{}}"#, r#"{"code":500}"#, r#"{"code":"x"}"#, "{}", "no JSON", ""] {
+        assert !zai_refuses(body)
+    }
+}

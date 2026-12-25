@@ -16,6 +16,7 @@ pub fn pool_text(pool: str) -> str {
         "" => ""
         "gemini" => "Gemini"
         "3p" => "Claude and GPT"
+        "tools" => "Web tools"
         _ => pool.clone()
     }
 }
@@ -39,8 +40,8 @@ pub fn plan_text(source: Agent, plan: str) -> str {
             "enterprise" => "ChatGPT Enterprise"
             _ => "ChatGPT $plan"
         }
-        // OpenCode names none, Antigravity gives it in words already, and Devin's isn't known.
-        .OpenCode | .Antigravity | .Devin => plan.clone()
+        // OpenCode names none, Antigravity gives it in words already, and the others' isn't known.
+        .OpenCode | .Antigravity | .Devin | .ZCode => plan.clone()
     }
 }
 
@@ -313,6 +314,8 @@ priv fn Now.say_unread(now: Now) -> (str, str) {
 priv fn Now.unread(now: Now) -> str {
     let names: Vec<str> = []
     for plan in now.plans {
+        // Without its key there is nothing to wait for.
+        if plan.needs_key { continue }
         let known = false
         for limit in plan.limits { if !(limit.state is .Unknown) { known = true; break } }
         if !known { names.push(plan.name.clone()) }

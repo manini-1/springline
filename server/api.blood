@@ -99,6 +99,7 @@ priv fn answer(
             reply.asking = wishes.asking && wishes.unsaved_since.is_none()
             reply.counting = wishes.counting && wishes.unsaved_since.is_none()
             reply.counted_at = wishes.counted_at
+            for i in 0..reply.plans.len() { reply.plans[i].needs_key = needs_key(wishes, reply.plans[i].id) }
             if wishes.unsaved_since is .Some(since) { reply.notice = unsaved_text(since, now) }
             http.Response.json(200, reply)
         }
@@ -198,7 +199,7 @@ priv fn status_answer(req: http.Request, now: i64) -> http.Response
             .Claude => headroom.parse_claude_status(req.body_bytes(), now)?
             .Antigravity => headroom.parse_antigravity_status(req.body_bytes(), now)?
             // These have no status line that says anything about limits.
-            .Codex | .OpenCode | .Devin => return http.Response.status_json(404)
+            .Codex | .OpenCode | .Devin | .ZCode => return http.Response.status_json(404)
         }
     } catch { _ => return bad_json() }
     if !Store.enabled(source)? { return http.Response.no_content() }

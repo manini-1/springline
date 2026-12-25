@@ -33,6 +33,7 @@ priv fn is_installed(places: Places, source: headroom.Agent) -> bool needs { std
         .OpenCode => (std.sys.Fs.exists(opencode_db(places)) ?? false)
         .Antigravity => agy_dirs(places).len() > 0
         .Devin => (std.sys.Fs.exists(devin_db(places)) ?? false)
+        .ZCode => (std.sys.Fs.exists(zcode_db(places)) ?? false)
     }
 }
 

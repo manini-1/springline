@@ -10,7 +10,8 @@ priv fn source_about(id: headroom.Agent) -> str {
         .Claude => "The server asks Claude Code for your limits every 10 minutes. No prompt is sent, so asking costs nothing. Claude Code uses its own login. Token counts come from its session files on this Mac. The lines below are optional: they bring both in sooner while you work."
         .Codex => "The server starts Codex's own local server every 2 minutes and asks for the limits, which Codex gets from OpenAI with its own login. Token counts come from its session files on this Mac, and sooner with the lines below."
         .OpenCode => "Limits come from OpenCode's usage address with your Go key, kept in Keychain. Tokens are read from OpenCode's database on this Mac, without changing it."
-        .Devin => "Tokens are read from the database that Devin's command line tool keeps on this Mac, without changing it. Its cloud agents leave no counts here, so theirs are missing. Devin only shows its limits itself, when you type /usage in it."
+        .ZCode => "Tokens are read from ZCode's database on this Mac, without changing it. Limits come from Z.ai with the key of your GLM Coding Plan, kept in Keychain. Headroom asks the address that Z.ai's own usage plugin asks, at api.z.ai or, if that refuses the key, at open.bigmodel.cn. Z.ai doesn't document it, so it can stop working."
+        .Devin => "Tokens are read from the database that Devin's command line tool keeps on this Mac, without changing it. Its cloud agents leave no counts here, so theirs are missing. Devin only shows its limits itself."
         .Antigravity => "Token counts come from the conversations that the desktop app and the command line tool, agy, keep on this Mac. For the limits, Refresh in the toolbar of Limits runs agy once. With the lines below, agy also hands them over while you use it."
     }
 }
@@ -24,7 +25,7 @@ priv fn source_state(s: State, source: headroom.SourceInfo) -> str {
     let ago = headroom.ago_text(std.num.max(s.at - at, 0))
     match source.id {
         .Claude | .Antigravity => "Last update $ago"
-        .OpenCode => (if source.has_key { "Asked $ago" } else { "Last counted reply $ago" })
+        .OpenCode | .ZCode => (if source.has_key { "Asked $ago" } else { "Last counted reply $ago" })
         .Codex => "Asked $ago"
         .Devin => "Last counted reply $ago"
     }
@@ -34,7 +35,11 @@ priv fn source_state(s: State, source: headroom.SourceInfo) -> str {
 priv fn source_past(s: State, source: headroom.SourceInfo) -> str {
     let out: Vec<str> = []
     if source.left > 0 {
-        out.push(if source.id == .OpenCode {
+        let in_a_database = match source.id {
+            .OpenCode | .Devin | .ZCode => true
+            .Claude | .Codex | .Antigravity => false
+        }
+        out.push(if in_a_database {
             "Older replies are still being read."
         } else if source.left == 1 {
             "1 older file is still to be read."

@@ -5,7 +5,8 @@ namespace headroom.server
 /// asked too often when it gives no answer, so each time without one doubles its rest.
 priv fn rests(agent: headroom.Agent) -> (i64, i64) {
     match agent {
-        .Claude => (10 * headroom.MINUTE, headroom.HOUR)
+        // Z.ai's address isn't documented, so it isn't asked often either.
+        .Claude | .ZCode => (10 * headroom.MINUTE, headroom.HOUR)
         .Codex | .OpenCode | .Devin => (2 * headroom.MINUTE, 2 * headroom.MINUTE)
         .Antigravity => (headroom.MINUTE, headroom.MINUTE)
     }
@@ -39,6 +40,7 @@ priv fn ask_agent(agent: headroom.Agent, places: Places, wishes: Wanted, now: i6
         .Codex => ask_codex(places, now)?
         .OpenCode => ask_go(places, wishes.keys.lookup(agent) ?? fail Silent { text: "OpenCode Go needs a key" }, now)?
         .Antigravity => ask_agy(places, now)?
+        .ZCode => ask_zai(places, wishes.keys.lookup(agent) ?? fail Silent { text: "Z.ai needs a key" }, now)?
         // Never asked, see `can_ask`.
         .Devin => fail Silent { text: "Devin only shows its limits itself" }
     }
@@ -141,6 +143,12 @@ priv fn look_through(
             if !is_installed(places, .Devin) { return Look {} }
             look_if_changed(agent, move database_mark(path), mut progress, { mut p =>
                 read_rows(.Devin, path, mut p.cursors, { after => devin_query(after) }, out)
+            })
+        }
+        .ZCode => {
+            if !is_installed(places, .ZCode) { return Look {} }
+            look_if_changed(agent, move database_mark(zcode_db(places)), mut progress, { mut p =>
+                read_zcode(places, mut p.cursors, out)
             })
         }
     }

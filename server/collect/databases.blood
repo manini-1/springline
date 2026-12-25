@@ -89,6 +89,7 @@ priv fn usages_in(agent: headroom.Agent, rows: Vec<headroom.TokenRow>) -> (Vec<h
         let usage = try {
             match agent {
                 .Devin => headroom.devin_usage(r)?
+                .ZCode => headroom.zcode_usage(r)?
                 // These keep their replies in another way, and never come here.
                 .Claude | .Codex | .OpenCode | .Antigravity => fail headroom.Strange {}
             }

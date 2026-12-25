@@ -119,7 +119,7 @@ priv fn take_lines(
             .Claude => claude_line(line)
             .Codex => codex_line(mut codex, line)
             // These keep their replies in databases, and never come here.
-            .OpenCode | .Antigravity | .Devin => .Other
+            .OpenCode | .Antigravity | .Devin | .ZCode => .Other
         }
         match move told {
             .Reply { usage } => usages.push(usage)

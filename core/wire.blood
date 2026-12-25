@@ -29,6 +29,8 @@ pub struct NowPlan {
     pub origin: str = ""
     pub read_at: Option<i64> = .None
     pub error: str = ""
+    /// Its maker wants a key first, and none is saved.
+    pub needs_key: bool = false
     pub limits: Vec<NowLimit> = []
 }
 

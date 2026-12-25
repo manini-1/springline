@@ -1,16 +1,22 @@
 namespace headroom.server
 
+/// Something that listens on this Mac and gives one answer to the first who asks.
+priv fn stand_in(port: u64, answer: str) -> std.sys.IoChild needs { std.sys.Host } fails { std.sys.IoError } {
+    let cmd = std.sys.command("/usr/bin/nc")
+    cmd.args = ["-l", "127.0.0.1", "$port"]
+    cmd.timeout_ns = 10 * SECOND
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+    let _ = try child.write_all(answer)
+    child.close_stdin()
+    child
+}
+
 /// Lets curl ask a stand-in on this Mac, which gives one answer. Gives what came back, and what was asked.
 priv fn asked_of_stand_in(answer: str, sign: str) -> ((str, str), str) needs { std.sys.Host } {
     let dir = std.test.TempDir.new() catch { _ => { assert false; return (("", ""), "") } }
     let places = Places { home: "/Users/ada", path: "/usr/bin", dir: dir.path().clone() }
     let port = 20_000 + (std.sys.Clock.now() / 1_000) % 20_000
-    let cmd = std.sys.command("/usr/bin/nc")
-    cmd.args = ["-l", "127.0.0.1", "$port"]
-    cmd.timeout_ns = 10 * SECOND
-    let stand_in = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch { _ => { assert false; return (("", ""), "") } }
-    let _ = try stand_in.write_all(answer)
-    stand_in.close_stdin()
+    let listener = stand_in(port, answer) catch { _ => { assert false; return (("", ""), "") } }
     let told = ("", "")
     // It takes a moment until it listens.
     for _ in 0..20u64 {
@@ -18,7 +24,7 @@ priv fn asked_of_stand_in(answer: str, sign: str) -> ((str, str), str) needs { s
         told = ask_with_key(places, "http://127.0.0.1:$port/limit", sign, "It", "=http") catch { _ => break }
         if told.0 != "000" { break }
     }
-    let heard = std.sys.IoChild.close(move stand_in) catch { _ => { assert false; return (told, "") } }
+    let heard = std.sys.IoChild.close(move listener) catch { _ => { assert false; return (told, "") } }
     std.test.TempDir.close_quiet(move dir)
     (told, heard.stdout)
 }

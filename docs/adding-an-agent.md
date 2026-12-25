@@ -39,6 +39,13 @@ entry, and the compiler or a test tells you what is still missing.
 
 An agent without limits gets no `in_menu_bar`. Limits then leaves it out, and Sources says that they aren't available.
 
+Some limits only come with a key that someone saves. The entry then names it in `key`, and the agent stays unasked
+until there is one. `ask_with_key` in `server/collect/with_key.blood` makes the request and keeps the key out of logs
+and `ps`: use nothing else. Say in Sources whose address it is and whether its maker documents it, and never look for
+the key in the agent's own files. Test the answers against a stand-in, as in `zcode_tests.blood`.
+
+A limit is only shown when its meaning is certain. With an item that nobody can explain, say that the form is new.
+
 You don't have to touch the database, the menu bar choices, the switches or the chart. They go by the entry.
 
 ## What there is no room for yet

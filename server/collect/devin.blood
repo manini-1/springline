@@ -1,5 +1,5 @@
-/// Devin's tokens, from the database that its command line tool keeps on this Mac. Its limits are only in its own
-/// `/usage`. What its cloud agents use isn't on this Mac at all.
+/// Devin's tokens, from the database that its command line tool keeps on this Mac. It tells other programs nothing
+/// about its limits. What its cloud agents use isn't on this Mac at all.
 namespace headroom.server
 
 priv fn devin_db(p: Places) -> str { "${p.home}/.local/share/devin/cli/sessions.db" }

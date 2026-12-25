@@ -10,7 +10,7 @@ test "an agent's text is the same everywhere, and stays as older data has it" {
         texts = "$texts${a.id()} "
     }
     // These are in people's data files. Only add to the end.
-    assert texts == "claude codex go agy devin "
+    assert texts == "claude codex go agy devin zcode "
     assert Agent.from_id("grok") is .None
 }
 
