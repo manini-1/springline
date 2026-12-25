@@ -57,7 +57,7 @@ priv fn pass_on_limits(
 
 /// Asks the agents for their limits, until the server stops.
 priv fn watch_limits(
-    places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, out: std.sync.Channel<Found>
+    places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, bells: Bells, out: std.sync.Channel<Found>
 ) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
     let turns: Map<headroom.Agent, Turn> = Map.new()
     let presses: u64 = 0
@@ -81,17 +81,14 @@ priv fn watch_limits(
             turns.insert(agent, next_turn(agent, turn, answered, pressed, now))
         }
         if pressed { let _ = out.send(.Asked) }
-        std.tasks.sleep(WISHES_EVERY) catch { _ => return }
+        let _ = bells.limits.recv() catch { _ => return }
     }
 }
 
-/// How often the two loops look at what is wanted, so that a press or a switch works at once.
-priv const WISHES_EVERY: std.time.Duration = std.time.millis(500)
-
 /// In seconds, for when Headroom counts by itself: how often the agents' files are looked at, and how often every
 /// single one of them is. In between it's only the recent ones, see `find_logs`. The second is a little under a
-/// minute, because a look can be late.
-priv const FILES_EVERY: i64 = 10
+/// minute, because a look can be late, and so is the first: with a ring every five seconds it comes to ten.
+priv const FILES_EVERY: i64 = 9
 priv const EVERYTHING_EVERY: i64 = 50
 
 /// What is remembered about the agents' files from one look to the next.
@@ -154,7 +151,7 @@ priv fn is_time_to_look(looked_at: Option<i64>, by_itself: bool, now: i64) -> bo
 /// Reads replies from the agents' own files, until the server stops. Each agent gets a short turn,
 /// so that one with gigabytes of history never keeps the others waiting.
 priv fn watch_files(
-    places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, known: Vec<CursorRow>,
+    places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, bells: Bells, known: Vec<CursorRow>,
     out: std.sync.Channel<Found>
 ) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
     let progress = read_from(known)
@@ -191,6 +188,6 @@ priv fn watch_files(
             let _ = out.send(.Counted { at: now, wished })
             wished = false
         }
-        std.tasks.sleep(WISHES_EVERY) catch { _ => return }
+        let _ = bells.files.recv() catch { _ => return }
     }
 }

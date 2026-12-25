@@ -41,7 +41,8 @@ priv fn query_number(req: http.Request, key: str, or: i64) -> i64 fails { Refuse
 }
 
 priv layer Api(
-    tokens: view AccessTokens, places: view Places, wanted: view std.sync.Shared<std.sync.Mutex<Wanted>>
+    tokens: view AccessTokens, places: view Places, wanted: view std.sync.Shared<std.sync.Mutex<Wanted>>,
+    bells: view Bells
 ): http.Exchange
     needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
@@ -71,6 +72,8 @@ priv layer Api(
             let _ = http.SseHub.subscribe(meta.conn_id, "live")
             return .Sse { head: http.ResponseHead.sse(), config: http.SseConfig { heartbeat_ms: 20_000 } }
         }
+        // Whatever else isn't a question can change what is wanted.
+        defer { if !adds && !(req.method() is .Get) { Bells.ring(bells) } }
         .Reply(answer(route, req, tokens, places, wanted) catch {
             Refused { why } => http.Response.error_json(400, "question", why)
             e => {

@@ -1,14 +1,14 @@
-/// The running server: its two threads, its port and what it does four times a second.
+/// The running server: its two threads, its port and what it does twice a second.
 namespace headroom.server
 
-priv const TICK_MS: u64 = 250
+priv const TICK_MS: u64 = 500
 
 /// How long the data file may be locked by another program before a read or a write gives up. The
 /// window's questions wait behind it, and after five seconds they take the server for gone.
 priv const LOCK_WAIT_MS: u64 = 250
 
 /// How long saving may go on before the window's questions get their turn again.
-priv const SAVE_FOR: u64 = 60_000_000
+priv const SAVE_FOR: u64 = 120_000_000
 
 /// In seconds: how often alerts are looked for, and old readings cleared.
 priv const ALERTS_EVERY: i64 = 25
@@ -17,12 +17,14 @@ priv const PRUNE_EVERY: i64 = headroom.DAY
 /// Takes in what the collector found, then looks for alerts about twice a minute.
 priv layer Ticks(
     found: view std.sync.Channel<Found>, held: view std.sync.Shared<std.sync.Mutex<Waiting>>,
-    wanted: view std.sync.Shared<std.sync.Mutex<Wanted>>
+    wanted: view std.sync.Shared<std.sync.Mutex<Wanted>>, bells: view Bells
 ): http.Ticker needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Stdio } {
+    let rung_at: std.cell.Cell<Option<i64>> = std.cell.Cell.new(Option<i64>.None)
     let alerted_at: std.cell.Cell<Option<i64>> = std.cell.Cell.new(Option<i64>.None)
     let pruned_at: std.cell.Cell<Option<i64>> = std.cell.Cell.new(Option<i64>.None)
     fn on_tick(_now_ms: u64) -> http.TickAction {
         let now = headroom.client.seconds_now()
+        if has_passed(RING_EVERY, rung_at.get(), now) { rung_at.set(.Some(now)); Bells.ring(bells) }
         // Saving can't happen inside the lock, so what waits is taken out and put back.
         let waiting = Waiting {}
         std.sync.Shared.with_mutex(held, { mut h => std.mem.swap(mut h, mut waiting) })
@@ -104,17 +106,19 @@ priv fn answer_until_stopped(
     found: std.sync.Channel<Found>, held: std.sync.Shared<std.sync.Mutex<Waiting>>
 ) needs { sql.Db, sql.sqlite.Sqlite, http.SseHub, std.sys.Host, std.tasks.Tasks } fails { Stop } {
     let known = prepare(wanted)?
+    let bells = Bells.new()
+    defer Bells.release(move bells)
     std.sys.Stdio.eprintln("headroom: listening on 127.0.0.1:${tokens.port}")
     scope {
-        let limits = fork { watch_limits(places, wanted, found) }
-        let history = fork { watch_files(places, wanted, known, found) }
+        let limits = fork { watch_limits(places, wanted, bells, found) }
+        let history = fork { watch_files(places, wanted, bells, known, found) }
         defer {
             found.close()
             std.tasks.Task.cancel(move limits)
             std.tasks.Task.cancel(move history)
         }
         provide {
-            Api(tokens, places, wanted), Ticks(found, held, wanted), http.WorkerLane.None, http.PipeLane.None
+            Api(tokens, places, wanted, bells), Ticks(found, held, wanted, bells), http.WorkerLane.None, http.PipeLane.None
         } {
             http.serve_exchange_on(listener, http.ServeOptions {
                 tick_ms: .Some(TICK_MS), config: http.Config { max_body: 16 * 1024 * 1024 }

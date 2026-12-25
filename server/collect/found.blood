@@ -53,6 +53,29 @@ priv struct Wanted {
 /// Has the agents' files looked through at once.
 pub fn Wanted.look_now(mut w: Wanted) { w.refreshes += 1; w.counting = true }
 
+/// Wakes the two loops that collect: at once when someone wants something, and otherwise every `RING_EVERY`. They
+/// sleep in between, because each time they wake costs battery.
+priv struct Bells { limits: std.sync.Channel<bool>, files: std.sync.Channel<bool> }
+
+/// One ring waits for a loop that is busy. More would only make it look again for nothing.
+pub fn Bells.new() -> Bells {
+    Bells { limits: std.sync.Channel.new<bool>(1), files: std.sync.Channel.new<bool>(1) }
+}
+
+pub fn Bells.ring(b: Bells) {
+    let _ = b.limits.try_send(true)
+    let _ = b.files.try_send(true)
+}
+
+pub fn Bells.release(move b: Bells) {
+    let Bells { limits, files } = move b
+    std.sync.Channel.release(move limits)
+    std.sync.Channel.release(move files)
+}
+
+/// In seconds.
+priv const RING_EVERY: i64 = 5
+
 /// A copy of what is wanted right now.
 priv fn current_wishes(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> Wanted {
     std.sync.Shared.with_mutex(wanted, { mut w => w.clone() })
