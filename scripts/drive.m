@@ -391,17 +391,20 @@ static int ink(const uint8_t *points, size_t row, NSRect part) {
     return drawn;
 }
 
-// Films the main window for this many milliseconds, with the parts that Blood doesn't draw. Only a picture that
+// Films the main window for this many milliseconds, with the parts that Blood doesn't draw. While the window is
+// closed there is none, so this waits for it. Only a picture that
 // differs from the one before is kept, named by its time. FOLDER/ink.txt has a line for every one that could be
 // seen: the time, how much is drawn where the headline is, and how much on the page below it.
 static void watch(NSString *folder, int ms) {
     FromArray shot = (FromArray)dlsym(RTLD_DEFAULT, "CGWindowListCreateImageFromArray");
-    NSWindow *w = window(NO);
-    CGWindowID main = (CGWindowID)w.windowNumber;
+    __block NSWindow *w = window(NO);
     CFTimeInterval start = CACurrentMediaTime();
     dispatch_async(dispatch_queue_create("watch", DISPATCH_QUEUE_SERIAL), ^{
         NSData *before = nil;
         for (int now = 0; now < ms; now = (int)((CACurrentMediaTime() - start) * 1000)) @autoreleasepool {
+            if (!w) dispatch_sync(dispatch_get_main_queue(), ^{ w = window(NO); });
+            CGWindowID main = (CGWindowID)w.windowNumber;
+            if (!w || !main) { usleep(2000); continue; }
             const void *one[] = {(void *)(uintptr_t)main};
             CFArrayRef list = CFArrayCreate(NULL, one, 1, NULL);
             BOOL shows = w.visible && w.alphaValue == 1;

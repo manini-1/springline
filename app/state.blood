@@ -77,6 +77,9 @@ pub struct State {
     pub copied: Option<headroom.Agent> = .None
 
     pub shown: bool = true
+    /// The window has its toolbar and sidebar and can come up. A closed one is gone, because even unseen it would
+    /// hold more memory than all the rest of the app. Each opening makes a new one.
+    pub is_dressed: bool = false
     /// Since when macOS says that nobody can see the open window: it is covered, in the Dock or on another Space.
     pub covered_at: Option<i64> = .None
     /// The window shows again after that, so what is new is there at once instead of moving into place.

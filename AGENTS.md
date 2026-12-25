@@ -7,6 +7,8 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - `HEADROOM_HOME` and `HEADROOM_PORT` keep a test away from the real data. Always set both.
 - Never put a real answer from an agent into `fixtures/` as it is. Keep its form, and make up every name, id, count and time.
 - `http.ClientFetch` waits for a whole answer. Only `http.Client.Reactor` can follow the server's stream.
+- Closing the window ends it, and opening makes a new one, because a hidden one would hold 60 MB. What belongs to it,
+  such as its uploaded icons, is made again too. `State` keeps everything else.
 - A second window, even a hidden one, makes Blood wake 60 times a second. Declare the popover only while it is open.
 - A message from `sh.every` or `sh.fd` makes Blood draw every window, also a hidden one. So `run` in `app/main.blood`
   keeps the time itself, and draws the main window only while `State.is_seen`.

@@ -8,6 +8,7 @@
 static const CGFloat SIDE_WIDTH = 200;
 
 static __weak NSWindow *g_window;
+static BOOL g_veiled;
 static NSSplitViewController *g_split;
 static HeadroomSidebar *g_sidebar;
 static HeadroomToolbar *g_toolbar;
@@ -19,10 +20,11 @@ static HeadroomToolbar *g_toolbar;
 - (void)changed:(NSNotification *)note { headroom_wake(); }
 @end
 
+static HeadroomWatcher *g_watcher;
+
 static void watch(NSNotificationCenter *center, NSNotificationName name, id object) {
-    static HeadroomWatcher *watcher;
-    if (!watcher) watcher = [HeadroomWatcher new];
-    [center addObserver:watcher selector:@selector(changed:) name:name object:object];
+    if (!g_watcher) g_watcher = [HeadroomWatcher new];
+    [center addObserver:g_watcher selector:@selector(changed:) name:name object:object];
 }
 
 BOOL HeadroomSidebarIsHidden(void) { return g_split.splitViewItems.firstObject.collapsed; }
@@ -57,7 +59,7 @@ static void add_split(NSWindow *w, NSView *drawing) {
     });
 }
 
-static void watch_all(NSWindow *w) {
+static void watch_window(NSWindow *w) {
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     watch(center, NSSplitViewDidResizeSubviewsNotification, g_split.splitView);
     watch(center, NSWindowDidBecomeKeyNotification, w);
@@ -65,7 +67,10 @@ static void watch_all(NSWindow *w) {
     watch(center, NSWindowDidChangeOcclusionStateNotification, w);
     watch(center, NSWindowDidEnterFullScreenNotification, w);
     watch(center, NSWindowDidExitFullScreenNotification, w);
-    watch(center, NSSystemColorsDidChangeNotification, nil);
+}
+
+static void watch_system(void) {
+    watch(NSNotificationCenter.defaultCenter, NSSystemColorsDidChangeNotification, nil);
     NSNotificationCenter *workspace = NSWorkspace.sharedWorkspace.notificationCenter;
     watch(workspace, NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification, nil);
 }
@@ -88,14 +93,15 @@ static void watch_clicks(void) {
     }];
 }
 
-static void add_context_menu(NSView *drawing) {
+static void add_context_menu(void) {
     NSEventMask clicks = NSEventMaskRightMouseDown | NSEventMaskLeftMouseDown;
     [NSEvent addLocalMonitorForEventsMatchingMask:clicks handler:^NSEvent *(NSEvent *e) {
         BOOL second = e.type == NSEventTypeRightMouseDown || (e.modifierFlags & NSEventModifierFlagControl);
         if (!second || e.window != g_window || e.locationInWindow.y > NSMaxY(g_window.contentLayoutRect)) return e;
         NSMenu *m = HeadroomMenus.shared.context;
         if (!m.numberOfItems) return e;
-        [NSMenu popUpContextMenu:m withEvent:e forView:drawing];
+        NSView *drawing = HeadroomDrawing(g_window);
+        if (drawing) [NSMenu popUpContextMenu:m withEvent:e forView:drawing];
         return nil;
     }];
 }
@@ -117,19 +123,32 @@ static void update_window(void) {
     [g_sidebar update];
 }
 
-void headroom_dress(void) {
-    if (!NSThread.isMainThread || !NSApp) return;
+// What the app needs once, whichever window is open.
+static void start_once(void) {
+    static BOOL started;
+    if (started) return;
+    started = YES;
+    watch_system();
+    add_context_menu();
+    watch_clicks();
+    HeadroomBeforePanel(^(NSWindow *panel) { take_panel(panel); });
+}
+
+uint32_t headroom_dress(void) {
+    if (!NSThread.isMainThread || !NSApp) return 0;
     @autoreleasepool {
         [HeadroomMenus.shared fill];
-        if (g_window) return;
+        start_once();
+        if (g_window) return 1;
         NSWindow *w = nil;
         for (NSWindow *x in NSApp.windows) if (![x isKindOfClass:NSPanel.class] && [x.title isEqual:@"Headroom"]) w = x;
         NSView *drawing = w ? HeadroomDrawing(w) : nil;
-        if (!w || !drawing) return;
+        if (!w || !drawing) return 0;
         g_window = w;
+        if (g_veiled) w.alphaValue = 0;
         for (NSView *v in w.contentView.subviews.copy) if (v != drawing) v.hidden = YES;
         add_split(w, drawing);
-        watch_all(w);
+        watch_window(w);
         g_toolbar = [HeadroomToolbar new];
         [g_toolbar addTo:w split:g_split.splitView];
         w.titleVisibility = NSWindowTitleVisible;
@@ -140,9 +159,23 @@ void headroom_dress(void) {
         if (![w setFrameUsingName:@"Headroom Main"]) [w center];
         [w setFrameAutosaveName:@"Headroom Main"];
         update_window();
-        add_context_menu(drawing);
-        watch_clicks();
-        HeadroomBeforePanel(^(NSWindow *panel) { take_panel(panel); });
+        return 1;
+    }
+}
+
+void headroom_undress(void) {
+    @autoreleasepool {
+        // The next window takes the name over, and with it the place.
+        [g_window setFrameAutosaveName:@""];
+        g_window.toolbar = nil;
+        [g_split.view removeFromSuperview];
+        NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+        if (g_split) [center removeObserver:g_watcher name:nil object:g_split.splitView];
+        if (g_window) [center removeObserver:g_watcher name:nil object:g_window];
+        g_window = nil;
+        g_split = nil;
+        g_sidebar = nil;
+        g_toolbar = nil;
     }
 }
 
@@ -183,6 +216,7 @@ void headroom_settle(void) {
 void headroom_veil(uint32_t on) {
     static int turn;
     int mine = ++turn;
+    g_veiled = on;
     if (on) { g_window.alphaValue = 0; return; }
     // The new picture is drawn, but it takes a few refreshes of the display until it is also what shows.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{

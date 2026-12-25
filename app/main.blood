@@ -16,14 +16,22 @@ priv const TOOLTIP_AFTER: std.time.Duration = std.time.millis(600)
 /// way makes Blood draw every window again, also the ones that nobody can see.
 priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>) {
     let theme: ui.tokens.Theme = if s.system.dark { .Dark } else { .Light }
-    let kind: ui.app.WindowKind = .Standard {
-        initial_size: ui.app.Size { w: 1_060.0, h: 740.0 }, min: .Some(ui.app.Size { w: 800.0, h: 560.0 })
-        toolbar: .Unified { sidebar_w: 200.0 }, visible: s.shown
+    if s.shown {
+        let kind: ui.app.WindowKind = .Standard {
+            initial_size: ui.app.Size { w: 1_060.0, h: 740.0 }, min: .Some(ui.app.Size { w: 800.0, h: 560.0 })
+            toolbar: .Unified { sidebar_w: 200.0 }, visible: s.is_dressed
+        }
+        // What changed while nobody could see it doesn't move into place. It is just there.
+        let motion: ui.MotionPref = if s.catches_up {
+            .Instant
+        } else if s.system.still {
+            .Reduced
+        } else {
+            .Full
+        }
+        sh.window_with(.Main, "Headroom", ui.app.WindowSpec { kind, theme, motion })
+        sh.on_close(.Hide)
     }
-    // What changed while nobody could see it doesn't move into place. It is just there.
-    let motion: ui.MotionPref = if s.catches_up { .Instant } else if s.system.still { .Reduced } else { .Full }
-    sh.window_with(.Main, "Headroom", ui.app.WindowSpec { kind, theme, motion })
-    sh.on_close(.Hide)
     // Only while it is open: a second window, even a hidden one, costs time on every turn.
     if !(s.panel is .Closed) {
         let size = panel_size(s, s.overview())
@@ -73,8 +81,16 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         { id, s, mut v => if id == Win.Main { draw_window(mut v, s) } else { draw_panel(mut v, s) } }
         { mut s, move msg, mut cmds => State.on(mut s, move msg, mut cmds) }
     ) {
-        Mac.dress()
-        Mac.settle()
+        let was_dressed = s.is_dressed
+        if s.shown {
+            s.is_dressed = Mac.dress() == 1
+            Mac.settle()
+        } else if was_dressed && !runner.is_open(.Main) {
+            Mac.undress()
+            s.is_dressed = false
+            s.window_icons = Map.new()
+            told_apps = Map.new()
+        }
         Mac.sweep()
         s.catches_up = false
         let (was_old, had_panel) = (is_old, !(s.panel is .Closed))
@@ -135,7 +151,8 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
             runner.invalidate(.Main)
         }
         runner.set_idle_wait_ms(if s.toast.is_some() { 1_000 } else { (10 - at % 10).to_u64() * 1_000 })
-        if draws || turns_up_or_goes || (changed && (had_panel || !(s.panel is .Closed))) {
+        let steps_on = turns_up_or_goes || s.is_dressed != was_dressed
+        if draws || steps_on || (changed && (had_panel || !(s.panel is .Closed))) {
             runner.wake_now()
         } else if s.panel is .Shown {
             // With a second window Blood goes round 60 times a second, even when nothing moves.

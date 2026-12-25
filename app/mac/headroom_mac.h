@@ -46,8 +46,11 @@ int32_t headroom_item(const uint8_t *json, uint64_t len);
 // Called on every turn. Frees what Blood and macOS have left over since the last call.
 void headroom_sweep(void);
 
-// Dresses the main window: toolbar, sidebar material, menus, remembered place. Cheap to call again.
-void headroom_dress(void);
+// Dresses the main window: toolbar, sidebar material, menus, remembered place. Cheap to call again. Returns 1
+// once there is a window and it is dressed.
+uint32_t headroom_dress(void);
+// The window is about to go. Lets go of all that belongs to it.
+void headroom_undress(void);
 // Called on every turn. Once they stop for a second, nothing moves, and the window gives memory back.
 void headroom_settle(void);
 
@@ -68,8 +71,7 @@ void headroom_show(const uint8_t *json, uint64_t len);
 uint64_t headroom_action(uint8_t *out, uint64_t cap);
 void headroom_open_settings(void);
 void headroom_dock(uint32_t shown);
-// 1 before the window comes up: it stays unseen, because it still has its last picture from before it closed.
-// 0 once it has a new one.
+// 1 before the window comes up: it stays unseen, because it has no picture yet. 0 once it has one.
 void headroom_veil(uint32_t on);
 
 // Returns 0 when the app isn't packaged, which macOS requires for notifications.
