@@ -8,7 +8,7 @@ priv fn asked_glm(answer: str) -> (Result<headroom.Status, str>, str) needs { st
     let port = 41_000 + (std.sys.Clock.now() / 1_000) % 10_000
     let site = stand_in(port, "HTTP/1.1 200 OK\r\nContent-Length: ${answer.len()}\r\n\r\n$answer")?
     // It takes a moment until it listens, and asking to find out would use up its one answer.
-    std.sys.Clock.sleep(std.time.millis(400))
+    std.sys.Clock.sleep(std.time.millis(800))
     let saved = headroom.SavedKey { key: KEY.clone(), site: "z.ai" }
     let told: Result<headroom.Status, str> = try {
         .Ok(ask_glm(places, "http://127.0.0.1:$port/limit", saved, 1_000, "=http")?)

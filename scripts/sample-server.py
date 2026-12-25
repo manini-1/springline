@@ -41,7 +41,7 @@ def usage(query):
     days = 0
     if start:
         days = (datetime.date.today() - datetime.date.fromtimestamp(start)).days + 1
-    day = sample_day({**POSE, "days": days, "by": query["by"][0], "only": query.get("agent", [None])[0]}, time.time())["usage"]
+    day = sample_day({**POSE, "days": days, "by": query["by"][0], "agent": query.get("agent", [None])[0]}, time.time())["usage"]
     for _ in range(POSE.get("more", 0)):
         day["cells"][0][-1]["output"] += 400_000
         day["groups"][0]["sum"]["output"] += 400_000

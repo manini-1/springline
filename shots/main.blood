@@ -32,6 +32,8 @@ struct Pose {
     look: str = "classic"
     /// How much of the window the settings take, which aren't drawn here.
     side: f32 = 0.0
+    /// The id of the agent whose own page shows.
+    agent: str = ""
 }
 
 priv fn pose(p: Pose) -> headroom.app.State {
@@ -64,7 +66,12 @@ priv fn pose(p: Pose) -> headroom.app.State {
             ) ?? ""
         })
     }
-    if p.usage is .Some(usage) { s.hear(.Usage { range, by: p.by, usage: usage.clone() }) }
+    let only = headroom.Agent.from_id(p.agent)
+    if only is .Some(id) {
+        s.on_agent = true
+        s.agent_page = headroom.app.AgentPage { id, counts: headroom.app.Counts { range, by: p.by } }
+    }
+    if p.usage is .Some(usage) { s.hear(.Usage { range, by: p.by, only, usage: usage.clone() }) }
     s
 }
 

@@ -16,13 +16,13 @@ A pose says what shots/main.blood should draw. These keys change the day itself:
     every    every agent is on this Mac, not only the first four
     wrong    the id of an agent that gave no answer
     off      the id of an agent that isn't read
-    only     the id of an agent whose tokens these are, for its own page, which `agent` shows
+    agent    the id of an agent whose own page shows, with only its tokens
     case     one of the unusual days below, such as "old"
 """
 import datetime, json, math, os, sys, time
 
 # These only change the day. The rest of a pose is passed on to the picture.
-DAY_ONLY = ("first", "out", "asking", "reading", "long", "case", "amounts", "every", "wrong", "off", "only")
+DAY_ONLY = ("first", "out", "asking", "reading", "long", "case", "amounts", "every", "wrong", "off")
 
 NAMES = {
     "agent": ["claude", "codex", "go", "agy"],
@@ -248,11 +248,11 @@ def usage(pose, clock):
     days, by = pose["days"], pose["by"]
     names = list(NAMES[by])
     told = list(replies(clock))
-    if pose.get("every") and by == "agent" or pose.get("only"):
+    if pose.get("every") and by == "agent" or pose.get("agent"):
         names += {"agent": MORE, "project": [""]}.get(by, [])
         told += more_replies(clock)
-    if pose.get("only"):
-        agent = [*NAMES["agent"], *MORE].index(pose["only"])
+    if pose.get("agent"):
+        agent = [*NAMES["agent"], *MORE].index(pose["agent"])
         told = [reply for reply in told if reply[2]["agent"] == agent]
     if pose.get("long") and by == "project":
         names[0] = "customer-storefront-checkout-experiments-2026"
@@ -262,7 +262,7 @@ def usage(pose, clock):
     if days == 0:
         bucket, count = "week", 54
         starts = [clock.time(21 - 7 * (count - 1 - i)) for i in range(count)]
-        used = weeks(count, len(names) if not pose.get("only") else 3)
+        used = weeks(count, len(names) if not pose.get("agent") else 3)
     elif days == 1:
         bucket, count = "hour", 15
         starts = [clock.time(23, i) for i in range(count)]
@@ -281,7 +281,7 @@ def usage(pose, clock):
             cells[group][column][kind] += n
             sums[group][kind] += n
     whole = lambda tokens: {kind: rounded(n) for kind, n in tokens.items()}
-    if pose.get("only"):
+    if pose.get("agent"):
         # The server names only what there is.
         there = [i for i, sum in enumerate(sums) if any(sum.values())]
         names, sums, cells = ([part[i] for i in there] for part in (names, sums, cells))
@@ -306,7 +306,7 @@ def sources(pose, clock):
         source("claude", "Claude", 240, (16, 9, 0, 6)),
         source("codex", "Codex", 40, (16, 9, 0, 2)),
         source("go", "OpenCode Go", 120, (16, 9, 0, 0)),
-        source("agy", "Antigravity", 540, (16, 9, 0, 5), limits="none", sealed=26),
+        source("agy", "Antigravity", 540, (16, 9, 0, 5), limits="none" if pose.get("asking") else "official", sealed=26),
         source("devin", "Devin", 900, (16, 9, 0, 6), limits="none", here=bool(pose.get("every"))),
         source("zcode", "ZCode", 300, (16, 7, 0, 7), here=bool(pose.get("every"))),
     ]

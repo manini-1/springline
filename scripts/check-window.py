@@ -256,15 +256,11 @@ def walk(log):
     check("and its view shows the chart again", shows("Tokens over time"), drive("tree"))
 
     drive("menu Agents")
-    row = until(lambda: re.search(r'AXButton "(Claude Code, .*?)" =', drive("tree settings")))
-    drive(f"press {row[1]}" if row else "tree")
     # The letter that stands in for a missing icon is a picture too, so VoiceOver doesn't read it.
     drive("wish no-apps", "key-window", "wait 0.5")
     tree = drive("tree settings")
     check("an agent's name is read without its icon", 'AXButton "Claude Code, ' in tree and "AXImage" not in tree, tree)
     drive("wish no-apps off", "behind")
-    check("an opened agent asks for its lines", asked("GET /v1/connect/claude"), log.read_text()[-400:])
-    check("and shows them", until(lambda: "~/.agent/settings.json" in drive("tree settings")), drive("tree settings"))
     drive("use Codex on")
     check(
         "a switch reaches the server", asked('PATCH /v1/sources/codex {"enabled":false,"key":null,"site":null}'),
@@ -382,6 +378,10 @@ def is_beside():
     return wide == 344 and left + wide == window
 
 
+def left_of_window():
+    return int(re.search(r"visible 1 \d+x\d+ at (-?\d+)", drive("windows"))[1])
+
+
 def settings_beside():
     """Every way to open the settings and to put them away, and where they leave the page and the keyboard."""
     states = lambda: drive("states")
@@ -419,6 +419,9 @@ def settings_beside():
     whole = page()
     drive("menu Settings…", "wait 0.8")
     check("in a narrow window the settings lie over the page", is_beside() and page() == whole, (beside(), whole, page()))
+    segments = lambda: re.findall(r'AXRadioButton "(Limits|Tokens)" =\S* ?\((-?\d+),-?\d+ (\d+)x', drive("tree all"))
+    ends = until(lambda: len(found := segments()) == 2 and max(int(x) + int(wide) for _, x, wide in found))
+    check("and the tabs stay over what is left of it", ends and ends <= beside()[1] + left_of_window(), (segments(), beside()))
     last_row = lambda: int(re.search(r"Restart if something looks stuck \(-?\d+,(-?\d+)", drive("tree settings"))[1])
     low = int(re.search(r" visible 1 720x\d+ at -?\d+,(-?\d+)", drive("windows"))[1])
     drive("scroll 600 300 -3000", "wait 0.5")
@@ -431,7 +434,7 @@ def page_controls(log):
     tree = drive("tree")
     check("the page says which period and view hold", '"7 Days" = selected' in tree and '"Show as Table" = selected' in tree, tree)
     high, left, low = map(int, re.search(r"visible 1 \d+x(\d+) at (-?\d+),(-?\d+)", drive("windows")).groups())
-    found = re.search(r'AXButton "By Agent\. Group tokens by agent, model or project" = \((-?\d+),(-?\d+) (\d+)x(\d+)\)', tree)
+    found = re.search(r'AXButton "By Agent\. Choose what tokens are grouped by" = \((-?\d+),(-?\d+) (\d+)x(\d+)\)', tree)
     check("the table's first heading is a menu", found, tree)
     if found:
         x, y, wide, tall = map(int, found.groups())
@@ -502,6 +505,75 @@ def settings(log):
     choose("Classic")
     alerts_while_closed()
     settings_beside()
+
+
+def picture():
+    """The window's pixels below the toolbar."""
+    with tempfile.TemporaryDirectory(prefix="headroom-shot-") as d:
+        file, plain = f"{d}/a.png", f"{d}/a.bmp"
+        drive(f"shot {file}")
+        subprocess.run(["sips", "-s", "format", "bmp", file, "--out", plain], capture_output=True)
+        data = pathlib.Path(plain).read_bytes()
+        # A BMP goes from its lowest row up.
+        return data[len(data) // 10: len(data) * 8 // 10]
+
+
+def is_like(a, b):
+    """All but a few pixels are the same. A few seconds more can change a word."""
+    step = 97
+    pairs = list(zip(a[::step], b[::step]))
+    return len(a) == len(b) and sum(abs(x - y) > 24 for x, y in pairs) < len(pairs) * 0.01
+
+
+def agent_page(log):
+    """The page of one agent: every way to it and back."""
+    until(lambda: "Codex, 5-hour" in drive("tree"))
+    sent = lambda part: until(lambda: part in log.read_text())
+    title = lambda name: until(lambda: f'"{name}" visible 1' in drive("windows"))
+    there = lambda words: until(lambda: words in drive("tree"))
+    origin = "Where these numbers come from"
+    drive("size 1060 740", "key-window", "move 900 60", "scroll 400 500 -150", "wait 0.8")
+    before = picture()
+    seen = filmed(1300, "press Codex")
+    check("an agent's name on the page opens its own", title("Codex") and there(origin), drive("tree"))
+    check("nothing is empty on the way", len(seen) > 30 and min(page for *_, page in seen) > 300, seen)
+    check("its tokens are asked for alone", sent("by=project&bucket=day&agent=codex"), log.read_text()[-400:])
+    check("and the lines for its settings", sent("GET /v1/connect/codex"), log.read_text()[-400:])
+    check("and shown", there("~/.agent/settings.json"), drive("tree"))
+    check("there is a way back in the toolbar", '"Back"' in drive("tree all"), drive("tree all"))
+    drive("wait 1")
+    frames = int(drive("frames"))
+    drive("wait 2")
+    still = int(drive("frames")) - frames
+    check("and then the window is still", still <= 2, still)
+    for back in ("key [ 33 cmd", "key esc 53", "menu Back", "use Back"):
+        drive("press Codex", "wait 0.7", back, "wait 0.7")
+        check(f"'{back}' leads back", title("Limits") and origin not in drive("tree"), drive("windows"))
+    drive("wait 0.5")
+    check("to where the page was", is_like(before, picture()))
+
+    drive("menu Tokens", "wait 0.6", "menu Agents", "wait 0.6", "use Devin, Last reply 15 min ago")
+    check("a row of the settings opens the agent's page beside them", title("Devin") and is_beside(), drive("windows"))
+    check("one that names no projects shows its models", there("Open models"), drive("tree"))
+    check("and one without limits has no part for them", "Used So Far" not in drive("tree"), drive("tree"))
+    drive("use Refresh")
+    check("Refresh counts its tokens and asks nobody for limits", sent("POST /v1/refresh/tokens") and
+          "POST /v1/refresh\n" not in log.read_text(), log.read_text()[-400:])
+    # Blood presses only what can be seen.
+    drive("use Done", "wait 0.6", "scroll 500 500 -3000", "wait 0.4", "press Devin on")
+    check("its switch reaches the server", sent('PATCH /v1/sources/devin {"enabled":false'), log.read_text()[-400:])
+    check("and the page says so", there("Devin is off."), drive("tree"))
+    drive("menu Limits")
+    check("a tab leads to its overview", title("Limits"), drive("windows"))
+
+    check("the status says who needs a look", "Claude Code needs a look" in drive("status"), drive("status"))
+    drive("use Claude Code needs a look")
+    check("and leads to that agent", title("Claude Code") and there("It didn't answer within 20 seconds."), drive("tree"))
+    drive("close", "wait 0.8", "front", "wait 1")
+    check("a window that opens again shows the overview", title("Limits"), drive("windows"))
+    drive("wish still", "press Codex", "wait 0.1")
+    check("with Reduce Motion the page is there at once", title("Codex") and there(origin), drive("tree"))
+    drive("wish still off", "menu Limits", "behind")
 
 
 # A limit of the made-up day that isn't picked at first, and what the look tells once it is.
@@ -746,6 +818,7 @@ PART = {
     "panel": lambda: on_a_test_copy(all_of_panel),
     "settings": lambda: on_a_test_copy(settings),
     "walk": lambda: on_a_test_copy(walk),
+    "agent": lambda: on_a_test_copy(agent_page, pose={"every": True, "wrong": "claude"}),
     **{look.lower(): lambda look=look: on_a_test_copy(in_look(look)) for look in (*PICKS, "Classic")},
     "memory": lambda: on_a_test_copy(memory),
     "icon": on_icon,
@@ -756,7 +829,7 @@ PART = {
 
 
 # macOS lets only one item of the menu bar be open. So the parts that open one take turns, and these go beside them.
-ASIDE = ("settings", "starts", "quits")
+ASIDE = ("settings", "agent", "starts", "quits")
 
 
 def all_parts(names):

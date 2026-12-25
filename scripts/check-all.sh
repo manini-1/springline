@@ -66,10 +66,11 @@ P
 pictures() {
     shots/shoot.sh "$PWD/build/next/parts/shots" "$out/pictures" || return 1
     (cd "$out/pictures" && shasum -a 256 *.png) >"$out/pictures.sha256"
-    if [ "${1:-}" = --accept ]; then cp "$out/pictures.sha256" shots/pictures.sha256; fi
-    diff shots/pictures.sha256 "$out/pictures.sha256" >"$out/changed.txt" && return 0
+    # Emptied each time, so that nobody looks at an older run's.
     rm -rf build/next/changed && mkdir -p build/next/changed
+    diff shots/pictures.sha256 "$out/pictures.sha256" >"$out/changed.txt" && return 0
     for f in $(sed -n 's/^> [0-9a-f]*  //p' "$out/changed.txt"); do cp "$out/pictures/$f" build/next/changed/; done
+    if [ "${1:-}" = --accept ]; then cp "$out/pictures.sha256" shots/pictures.sha256; return 0; fi
     echo "These pictures aren't the same as before. See build/next/changed/, and run"
     echo "check-all.sh --accept when they are right. A new macOS can change them all."
     ls build/next/changed; return 1

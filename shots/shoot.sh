@@ -90,6 +90,19 @@ all+=$'\n''beside-tokens {"screen":"tokens","side":344}'
 all+=$'\n''least-tokens {"screen":"tokens","every":true,"side":344} 864 740'
 all+=$'\n''least-table {"screen":"tokens","every":true,"table":true,"side":344} 864 740'
 all+=$'\n''six-tokens {"screen":"tokens","every":true,"table":true} 720 740'
+# The page of each agent, all of it.
+for id in claude codex go agy devin zcode; do
+  by=project; [ $id = devin ] && by=model
+  all+=$'\n'"agent-$id {\"agent\":\"$id\",\"by\":\"$by\",\"every\":true} 1060 1500"
+done
+for look in air instrument companion; do
+  all+=$'\n'"agent-$look {\"look\":\"$look\",\"agent\":\"codex\",\"by\":\"project\"}"
+done
+all+=$'\n''agent-dark {"agent":"codex","by":"model","dark":true} 1060 1500'
+all+=$'\n''agent-least {"agent":"agy","by":"project","every":true,"side":344} 864 1700'
+all+=$'\n''agent-smallest {"agent":"codex","by":"project"} 720 740'
+all+=$'\n''agent-off {"agent":"zcode","by":"project","every":true,"off":"zcode"} 1060 1200'
+all+=$'\n''agent-wrong {"agent":"claude","by":"project","wrong":"claude"} 1060 1500'
 all+=$'\n''left {"amounts":"left","open":"codex..five_hour"}'$'\n''pop-left {"amounts":"left","pop":true}'
 while read -r name pose w h; do
   [ $# -gt 0 ] && [[ " $* " != *" $name "* ]] && continue
