@@ -95,7 +95,7 @@ fn serve(site: headroom.client.Site) needs { std.sys.Host, std.tasks.Tasks } fai
 priv fn answer_until_stopped(
     listener: std.os.Fd, tokens: AccessTokens, places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>,
     found: std.sync.Channel<Found>, held: std.sync.Shared<std.sync.Mutex<Waiting>>
-) needs { sql.Db, http.SseHub, std.sys.Host, std.tasks.Tasks } fails { Stop } {
+) needs { sql.Db, sql.sqlite.Sqlite, http.SseHub, std.sys.Host, std.tasks.Tasks } fails { Stop } {
     let known = prepare(wanted)?
     std.sys.Stdio.eprintln("headroom: listening on 127.0.0.1:${tokens.port}")
     scope {
@@ -130,9 +130,14 @@ priv fn listen_failed(port: u16, why: std.sys.IoKind) -> str {
     }
 }
 
+/// How much of the data file is kept in memory, in KiB. Blood's own choice came to 20 MB after the first look at a
+/// long history, and no answer was faster for it: macOS keeps the file in its own cache anyway.
+priv const CACHE_KIB: i64 = 1_024
+
 priv fn prepare(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> Vec<CursorRow>
-    needs { sql.Db } fails { Stop } {
+    needs { sql.Db, sql.sqlite.Sqlite } fails { Stop } {
     try {
+        sql.sqlite.Sqlite.pragma_exec("cache_size = -$CACHE_KIB")?
         let _ = sql.migrate(Store.migrations())?
         Store.set_aside()?
         read_switches(wanted)?
