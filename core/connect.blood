@@ -1,12 +1,12 @@
 namespace headroom
 
-/// The file that an agent's own settings are in. OpenCode needs no change to be read.
+/// The file that an agent's own settings are in. OpenCode and Devin need no change to be read.
 pub fn settings_file(source: Agent) -> Option<str> {
     match source {
         .Claude => .Some("~/.claude/settings.json")
         .Codex => .Some("~/.codex/config.toml")
         .Antigravity => .Some("~/.gemini/antigravity-cli/settings.json")
-        .OpenCode => .None
+        .OpenCode | .Devin => .None
     }
 }
 
@@ -83,6 +83,6 @@ pub fn connect_text(source: Agent, command: str, ingest: str, port: i64) -> Opti
             }
 
             """)
-        .OpenCode => .None
+        .OpenCode | .Devin => .None
     }
 }

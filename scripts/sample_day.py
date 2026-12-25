@@ -13,18 +13,21 @@ A pose says what shots/main.blood should draw. These keys change the day itself:
     first    the app opens for the first time
     reading  the agents' files aren't read to the end yet
     long     names that are longer than usual
+    every    every agent is on this Mac, not only the first four
     case     one of the unusual days below, such as "old"
 """
 import datetime, json, math, os, sys, time
 
 # These only change the day. The rest of a pose is passed on to the picture.
-DAY_ONLY = ("first", "out", "asking", "reading", "long", "case", "amounts")
+DAY_ONLY = ("first", "out", "asking", "reading", "long", "case", "amounts", "every")
 
 NAMES = {
     "agent": ["claude", "codex", "go", "agy"],
     "model": ["Claude Opus", "GPT", "Open models", "Gemini", "Claude Sonnet"],
     "project": ["storefront", "mobile-app", "billing-api", "scripts"],
 }
+# The agents that are only there with `every`: how often each replies, and how much.
+MORE = {"devin": (0.35, 0.9)}
 # How many tokens of each kind a reply of size 1 has.
 KINDS = {"fresh": 62_000, "output": 31_000, "cache_write": 88_000, "cache_read": 1_350_000}
 
@@ -209,20 +212,35 @@ def replies(clock):
                 yield ago, hour, places, {kind: size * n for kind, n in KINDS.items()}
 
 
+def more_replies(clock):
+    """The same for the agents in MORE, with dice of their own, so that the others' tokens stay as they are."""
+    dice = Dice(11)
+    for ago in range(29, -1, -1):
+        for hour in range(9, 15 if ago == 0 else 22):
+            for agent, (often, size) in enumerate(MORE.values(), len(NAMES["agent"])):
+                if dice.roll() < often * 0.6:
+                    size *= 0.35 + dice.roll() * 1.3
+                    yield ago, hour, {"agent": agent}, {kind: size * n for kind, n in KINDS.items()}
+
+
 def weeks(count, groups):
     """The tokens of the whole history, as (week, which name, tokens by kind)."""
     dice = Dice(1_026_369_827)
     for week in range(count):
         for i in range(groups):
             # Not every name was there from the start.
-            if week >= [26, 7, 0, 23, 12][i]:
-                size = (0.3 + dice.roll()) * [30, 24, 12, 8, 10][i]
+            if week >= [26, 7, 0, 23, 12, 30][i]:
+                size = (0.3 + dice.roll()) * [30, 24, 12, 8, 10, 14][i]
                 yield week, i, {kind: size * n for kind, n in KINDS.items()}
 
 
 def usage(pose, clock):
     days, by = pose["days"], pose["by"]
     names = list(NAMES[by])
+    told = list(replies(clock))
+    if pose.get("every") and by == "agent":
+        names += MORE
+        told += more_replies(clock)
     if pose.get("long") and by == "project":
         names[0] = "customer-storefront-checkout-experiments-2026"
     if pose.get("long") and by == "model":
@@ -235,12 +253,12 @@ def usage(pose, clock):
     elif days == 1:
         bucket, count = "hour", 15
         starts = [clock.time(23, i) for i in range(count)]
-        used = ((hour, places[by], sum) for ago, hour, places, sum in replies(clock) if ago == 0)
+        used = ((hour, places[by], sum) for ago, hour, places, sum in told if ago == 0)
     else:
         bucket, count = "day", days
         starts = [clock.time(23 - (count - 1 - i)) for i in range(count)]
         used = (
-            (count - 1 - ago, places[by], sum) for ago, _, places, sum in replies(clock) if ago < count
+            (count - 1 - ago, places[by], sum) for ago, _, places, sum in told if ago < count
         )
 
     cells = [[dict.fromkeys(KINDS, 0) for _ in starts] for _ in names]
@@ -258,11 +276,11 @@ def usage(pose, clock):
 
 
 def sources(pose, clock):
-    def source(id, name, ago, first_day, limits="official", sealed=0):
+    def source(id, name, ago, first_day, limits="official", sealed=0, here=True):
         return {
-            "id": id, "name": name, "enabled": True, "found": True, "last_seen": clock.now - ago,
-            "last_limits": None, "last_tokens": None, "limits": limits, "tokens": "local", "error": "",
-            "first": clock.window(*first_day), "left": 412 if pose.get("reading") else 0,
+            "id": id, "name": name, "enabled": here, "found": here, "last_seen": clock.now - ago if here else None,
+            "last_limits": None, "last_tokens": None, "limits": limits, "tokens": "local" if here else "none", "error": "",
+            "first": clock.window(*first_day) if here else None, "left": 412 if here and pose.get("reading") else 0,
             "sealed": sealed, "has_key": False,
         }
 
@@ -271,6 +289,7 @@ def sources(pose, clock):
         source("codex", "Codex", 40, (16, 9, 0, 2)),
         source("go", "OpenCode Go", 120, (16, 9, 0, 0)),
         source("agy", "Antigravity", 540, (16, 9, 0, 5), limits="none", sealed=26),
+        source("devin", "Devin", 900, (16, 9, 0, 6), limits="none", here=bool(pose.get("every"))),
     ]
 
 

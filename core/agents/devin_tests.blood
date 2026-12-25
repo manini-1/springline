@@ -1,0 +1,23 @@
+namespace headroom
+
+priv fn devin_row() -> TokenRow {
+    TokenRow {
+        place: 7, saved: T, id: .Some("req-1"), session: "quiet-harbor", at: .Some(T - 5), model: "swe-9"
+        dir: "/Users/ada/work/storefront", input: .Some(30), output: .Some(12), cache_read: .Some(400)
+    }
+}
+
+test "a Devin reply counts what it says, and a cache count that is left out is none" {
+    let u = devin_usage(devin_row())?
+    assert u.id == "devin:req-1" && u.source == .Devin && u.at == T - 5 && u.project == "storefront"
+    assert (u.fresh, u.cache_write, u.output, u.cache_read) == (30, 0, 12, 400)
+}
+
+test "a Devin reply without an id, a time or a count, or with one that can't be right, is told" {
+    for bad in [
+        TokenRow { id: .None, ..devin_row() }, TokenRow { id: .Some(""), ..devin_row() }
+        TokenRow { at: .None, ..devin_row() }, TokenRow { at: .Some(T * 1_000), ..devin_row() }
+        TokenRow { input: .None, ..devin_row() }, TokenRow { output: .None, ..devin_row() }
+        TokenRow { cache_read: .Some(-1), ..devin_row() }, TokenRow { input: .Some(std.i64.MAX), ..devin_row() }
+    ] { assert try { let _ = devin_usage(bad)?; false } catch { Strange {} => true } }
+}

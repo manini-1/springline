@@ -34,6 +34,7 @@ priv fn pebble_colours(agent: headroom.Agent, strong: bool) -> (ui.Color, ui.Col
         .Codex => (0x7fb1ff, 0x061f4d)
         .OpenCode => (0x5fd3bc, 0x04352c)
         .Antigravity => (0xf7c95c, 0x3d2900)
+        .Devin => (0xbfa3f5, 0x260d52)
     }
     (rgb_color(pale), rgb_color(if strong { 0x000000 } else { deep }))
 }

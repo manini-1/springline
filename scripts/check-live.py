@@ -13,6 +13,8 @@ except ImportError:
 from footprint import megabytes
 from made_up import *
 
+AGENTS = ("claude", "codex", "go", "agy", "devin")
+
 
 def beside(work):
     """Runs a part of the checks beside the rest. One that breaks off has failed: a thread tells nobody."""
@@ -49,6 +51,7 @@ def main():
             home,
             [("m1", NOW - 900, {"input": 300, "output": 40, "reasoning": 10, "cache": {"read": 700, "write": 0}})],
         )
+        devin(home, [("d1", NOW - 90_000, 70, 8, 500), ("d2", NOW - 600, 30, 2, None)])
         # The desktop app's folder and the command line tool's. One call is in both, as in a fork.
         app, cli = (home / ".gemini" / n / "conversations" for n in ("antigravity", "antigravity-cli"))
         conversation(app / "a1.db", [("g1", NOW - 5000, 100, 20, 900), ("g2", NOW - 4000, 200, 30, 800)])
@@ -66,6 +69,34 @@ def main():
     for other in others:
         other.join()
     return result()
+
+
+def devins_database(srv, home, want):
+    """Devin's own database: only new rows are read, a reply that grows is read again, and nothing is left beside it."""
+    folder = home / ".local/share/devin/cli"
+    check("nothing is left beside Devin's database", [p.name for p in folder.iterdir()], ["sessions.db"])
+    db = devin(home, [("d3", NOW - 60, 5, 1, 40)], wal=True)
+    want["devin"] = (105, 0, 11, 540)
+    until(lambda: srv.totals() == want, 15)
+    check("a new reply in Devin's database, while Devin has it open", srv.totals(), want)
+    db.execute("""UPDATE message_nodes SET chat_message = json_set(chat_message, '$.metadata.metrics.output_tokens', 9)
+                  WHERE json_extract(chat_message, '$.metadata.request_id') = 'd3'""")
+    db.commit()
+    want["devin"] = (105, 0, 19, 540)
+    until(lambda: srv.totals() == want, 15)
+    check("a reply that Devin finishes later", srv.totals(), want)
+    db.execute("""INSERT INTO message_nodes (session_id, chat_message, created_at)
+                  SELECT session_id, json_remove(chat_message, '$.metadata.metrics.input_tokens'), created_at
+                  FROM message_nodes WHERE json_extract(chat_message, '$.metadata.request_id') = 'd3' LIMIT 1""")
+    db.commit()
+    error = lambda: next(s["error"] for s in srv.ask("GET", "/v1/sources")[1] if s["id"] == "devin")
+    until(error, 15)
+    check("one that can't be read is told", error(), "One Devin reply couldn't be read, so its tokens are missing.")
+    db.execute("DELETE FROM message_nodes WHERE json_type(chat_message, '$.metadata.metrics.output_tokens') = 'integer' AND json_type(chat_message, '$.metadata.metrics.input_tokens') IS NULL")
+    db.commit()
+    until(lambda: not error(), 15)
+    check("until it's gone", (error(), srv.totals()), ("", want))
+    db.close()
 
 
 def absurd_questions():
@@ -331,7 +362,7 @@ def run(srv, home, log, last):
     sources = srv.ask("GET", "/v1/sources")[1]
     check(
         "every agent is found", [(s["id"], s["found"], s["enabled"]) for s in sources],
-        [(i, True, False) for i in ("claude", "codex", "go", "agy")],
+        [(i, True, False) for i in AGENTS],
     )
 
     check("tokens aren't counted by themselves at first", srv.ask("GET", "/v1/settings")[1]["counts_by_itself"], False)
@@ -353,13 +384,13 @@ def run(srv, home, log, last):
     stream.settimeout(5)
     check("the stream opens", b"text/event-stream" in stream.recv(4096), True)
 
-    for i in ("claude", "codex", "go", "agy"):
+    for i in AGENTS:
         srv.ask("PATCH", f"/v1/sources/{i}", {"enabled": True})
     check("the stream tells of a change", b"event: changed" in stream.recv(4096), True)
 
     want = {
         "claude": (20, 40, 10, 200), "codex": (100, 0, 50, 900), "go": (300, 0, 50, 700),
-        "agy": (600, 0, 90, 2400),
+        "agy": (600, 0, 90, 2400), "devin": (100, 0, 10, 500),
     }
     check("no agent is without made-up files here", [s["id"] for s in sources if s["id"] not in want], [])
     until(lambda: srv.totals() == want)
@@ -384,9 +415,11 @@ def run(srv, home, log, last):
     until(lambda: srv.totals() == want, 15)
     check("and the next one after it", srv.totals(), want)
     db.close()
+    devins_database(srv, home, want)
+    check("Limits leaves out an agent that has none", sorted(p["id"] for p in srv.ask("GET", "/v1/now")[1]["plans"]), ["agy", "claude", "codex", "go"])
     check(
         "tokens by project", sorted(srv.totals("project")),
-        ["billing-api", "garden", "mobile-app", "storefront"],
+        ["billing-api", "garden", "lighthouse", "mobile-app", "storefront"],
     )
     antigravity(srv, home, want)
     whole_history(srv, home, log, want)

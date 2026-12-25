@@ -23,7 +23,9 @@ priv struct Chrome {
 /// What the menu bar can show: the text that is saved, and the words in Settings.
 priv fn tray_choices() -> Vec<Vec<str>> {
     let out: Vec<Vec<str>> = [[headroom.TIGHTEST.clone(), "The tightest limit"]]
-    for agent in headroom.Agent.values() { out.push([agent.id(), agent.facts().in_menu_bar]) }
+    for agent in headroom.Agent.values() {
+        if agent.facts().in_menu_bar is .Some(words) { out.push([agent.id(), words.clone()]) }
+    }
     out
 }
 

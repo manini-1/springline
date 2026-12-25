@@ -69,6 +69,7 @@ test "every choice in Settings shows the agent it names" {
     let used = 10.0
     let titles: Vec<str> = [""]
     for agent in headroom.Agent.values() {
+        if !agent.has_limits() { continue }
         let pool = if agent == .Antigravity { "gemini" } else { "" }
         let limit = headroom.NowLimit { pool, ..limit_of(used, .Fine) }
         plans.push(headroom.NowPlan { id: agent, name: agent.name(), limits: [move limit] })

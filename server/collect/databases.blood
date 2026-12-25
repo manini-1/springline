@@ -1,0 +1,110 @@
+/// Reading replies from an agent's own SQLite database: new rows only, and without leaving anything beside it.
+namespace headroom.server
+
+/// Changes whenever the agent writes to its database. New rows wait in the `-wal` file first.
+priv fn database_mark(path: str) -> str needs { std.sys.Fs } {
+    let wal = file_mark("$path-wal").0
+    // An empty `-wal` says nothing, and comes and goes.
+    "${file_mark(path).0}/${if wal.starts_with("0:") { "" } else { wal }}"
+}
+
+/// Asks macOS's own sqlite3, in read-only mode. Even reading makes SQLite put files of its own beside a database
+/// that no program has open, and only `immutable` keeps it from that. It is for a file at rest, so an answer counts
+/// only if nothing was written meanwhile. `whose` is for the reason when there is none.
+priv fn ask_database(path: str, query: str, whose: str) -> Result<Vec<headroom.TokenRow>, str>
+    needs { std.sys.Fs, std.sys.Process } {
+    for _ in 0..3u64 {
+        let before = database_mark(path)
+        let at_rest = before.ends_with("/")
+        let cmd = std.sys.command("/usr/bin/sqlite3")
+        cmd.args = [
+            "-readonly", "-json", "-cmd", ".timeout 3000"
+            "file:$path?mode=ro${if at_rest { "&immutable=1" } else { "" }}", query.clone()
+        ]
+        cmd.timeout_ns = 60 * SECOND
+        let out = std.sys.Process.run_status(cmd) catch { _ => break }
+        if at_rest && database_mark(path) != before { continue }
+        if out.stderr.contains("no such table") || out.stderr.contains("no such column") {
+            return .Err("This $whose version keeps its data in another form")
+        }
+        if !(out.status is .Code(0)) { continue }
+        if out.stdout.trim() == "" { return .Ok([]) }
+        return try {
+            Result<Vec<headroom.TokenRow>, str>.Ok(std.json.decode<Vec<headroom.TokenRow>>(out.stdout)?)
+        } catch {
+            _ => .Err("$whose's database gave rows of an unknown shape")
+        }
+    }
+    .Err("$whose's database couldn't be read")
+}
+
+/// A count in a query. One that isn't a whole number comes as NULL, because a single row of another type would make
+/// the whole answer unreadable.
+priv fn whole(value: str, name: str) -> str { "iif(typeof($value) = 'integer', $value, NULL) AS $name" }
+
+/// More rows than this are read in parts, so that the server never holds many at once.
+priv const PART_OF_TABLE: u64 = 1000
+
+/// Reads the rows since the last look, as far as its turn goes. `query` gives those from a place on, in order.
+priv fn read_rows(
+    agent: headroom.Agent, path: str, mut cursors: Map<str, CursorRow>, query: |i64| -> str,
+    out: std.sync.Channel<Found>
+) -> Look needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    let until = std.sys.Clock.now() + TURN
+    let settled = headroom.client.seconds_now() - STILL_CHANGING
+    let from = (cursors.lookup(path) ?? CursorRow { path: path.clone() }).offset
+    // Rows that can't be read and are looked at again. They only count for good after that.
+    let again: i64 = 0
+    loop {
+        let before = cursors.lookup(path) ?? CursorRow { path: path.clone() }
+        let rows = match move ask_database(path, query(from), agent.name()) {
+            .Ok(rows) => move rows
+            .Err(text) => return Look { missing: text }
+        }
+        let (usages, strange) = usages_in(agent, rows)
+        let after = settled_position(before, rows, strange, settled)
+        again += strange.filter({ place => place > after.offset }).len().to_i64()
+        if !rows.is_empty() { hand_over(agent, usages, before, after, out) }
+        cursors.insert(path.clone(), after.clone())
+        if rows.len() < PART_OF_TABLE || rows[rows.len() - 1].place <= from { break }
+        from = rows[rows.len() - 1].place
+        // It stops only where the next turn goes on, or it would read the same rows for ever.
+        if after.offset == from && (std.sys.Clock.now() >= until || out.is_closed()) {
+            return Look { left: 1, missing: row_gaps(agent, after.strange) }
+        }
+    }
+    let gone = match cursors.get_view(path) { .Some(c) => c.strange, .None => 0 }
+    Look { missing: row_gaps(agent, gone + again) }
+}
+
+priv fn row_gaps(agent: headroom.Agent, n: i64) -> str {
+    trouble(n.to_u64(), "${agent.name()} reply", "${agent.name()} replies")
+}
+
+/// The replies in some rows, with the places of those that can't be read.
+priv fn usages_in(agent: headroom.Agent, rows: Vec<headroom.TokenRow>) -> (Vec<headroom.Usage>, Vec<i64>) {
+    let out: Vec<headroom.Usage> = []
+    let strange: Vec<i64> = []
+    for r in rows {
+        let usage = try {
+            match agent {
+                .Devin => headroom.devin_usage(r)?
+                // These keep their replies in another way, and never come here.
+                .Claude | .Codex | .OpenCode | .Antigravity => fail headroom.Strange {}
+            }
+        } catch { headroom.Strange {} => { strange.push(r.place); continue } }
+        out.push(usage)
+    }
+    (out, strange)
+}
+
+/// The place up to which no row changes any more, and how many before it can't be read. What was written after
+/// `settled` is read again.
+priv fn settled_position(
+    before: CursorRow, rows: Vec<headroom.TokenRow>, strange: Vec<i64>, settled: i64
+) -> CursorRow {
+    let offset = before.offset
+    for r in rows { if r.saved > settled { break }; offset = std.num.max(offset, r.place) }
+    let gone = strange.filter({ place => place > before.offset && place <= offset }).len().to_i64()
+    CursorRow { path: before.path.clone(), offset, strange: before.strange + gone }
+}

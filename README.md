@@ -77,13 +77,18 @@ shows as an error in Sources. Its oldest conversations, in `.pb` files, are encr
 
 The first run reads every file there is, and after that only what is new in them. That happens when
 Headroom starts and when you press Refresh on the Tokens page. In Settings you can have it look every 10
-seconds instead. Codex's files changed their form in late 2026. The older ones give a reply's tokens and
+seconds instead.
+
+Devin's tokens come from the database of its command line tool, in a form that isn't documented either. Its cloud
+agents leave no counts on this Mac, and its limits only show in Devin itself, so Headroom has neither.
+
+Codex's files changed their form in late 2026. The older ones give a reply's tokens and
 the thread's total, and a fork repeats its parent's, so `core/agents/codex.blood` tells replies apart by
 those figures.
 
 ## Names and icons
 
-Claude, Codex, OpenCode and Antigravity belong to their makers, who have nothing to do with Headroom. Their icons
+Claude, Codex, OpenCode, Antigravity and Devin belong to their makers, who have nothing to do with Headroom. Their icons
 aren't in this repository: macOS gives them from the apps on your Mac. Without the app you see a letter.
 
 Headroom's own icon is `app/icon/Headroom.icon`, for light, dark, clear and tinted. Icon Composer opens it. After

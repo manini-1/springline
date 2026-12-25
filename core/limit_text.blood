@@ -39,8 +39,8 @@ pub fn plan_text(source: Agent, plan: str) -> str {
             "enterprise" => "ChatGPT Enterprise"
             _ => "ChatGPT $plan"
         }
-        // OpenCode names none, and Antigravity gives it in words already.
-        .OpenCode | .Antigravity => plan.clone()
+        // OpenCode names none, Antigravity gives it in words already, and Devin's isn't known.
+        .OpenCode | .Antigravity | .Devin => plan.clone()
     }
 }
 

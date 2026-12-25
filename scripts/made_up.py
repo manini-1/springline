@@ -170,6 +170,31 @@ def conversation(path, calls, wal=False):
     db.close()
 
 
+def devin(home, replies, wal=False):
+    """Devin's database, with one reply for each (request, time, input, output, cache read). A cache count of `None` is
+    left out, as Devin does. Like the real one it holds a request more than once, and rows that are no replies."""
+    (home / ".local/share/devin/cli").mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(home / ".local/share/devin/cli/sessions.db")
+    db.execute("PRAGMA journal_mode = WAL")
+    db.execute("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, working_directory TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS message_nodes (row_id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, chat_message TEXT, created_at INTEGER)")
+    db.execute("INSERT OR IGNORE INTO sessions VALUES ('quiet-harbor', '/Users/ada/work/lighthouse')")
+    add = lambda t, message: db.execute("INSERT INTO message_nodes (session_id, chat_message, created_at) VALUES ('quiet-harbor',?,?)", (json.dumps(message), t))
+    for rid, t, fresh, out, read in replies:
+        add(t, {"role": "user", "content": "SECRET PROMPT TEXT", "metadata": {"metrics": None}})
+        reply = {"role": "assistant", "content": "SECRET PROMPT TEXT", "metadata": {
+            "request_id": rid, "created_at": iso(t), "generation_model": "swe-9", "finish_reason": "stop",
+            "metrics": {"input_tokens": fresh, "output_tokens": out, "cache_read_tokens": read, "cache_creation_tokens": None}}}
+        add(t, reply)
+        add(t + 1, reply)
+    # One that broke off before there was anything to count.
+    add(NOW, {"role": "assistant", "metadata": {"request_id": "x", "created_at": iso(NOW), "finish_reason": None, "metrics": {"input_tokens": None, "output_tokens": 0}}})
+    db.commit()
+    if wal:
+        return db
+    db.close()
+
+
 class Server:
     def __init__(self, home, port):
         self.home, self.port = home, port

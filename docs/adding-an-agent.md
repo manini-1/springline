@@ -21,7 +21,10 @@ entry, and the compiler or a test tells you what is still missing.
    and is the same each time the reply is read, or it would be counted twice.
 2. **Fetch its data.** `server/collect/` gets a file that knows where the agent's files are and how its program is
    asked. Copy the one that is most like it: `codex.blood` for log files with one JSON value on each line,
-   `antigravity.blood` for databases.
+   `devin.blood` for a database, which `databases.blood` reads without leaving anything beside it.
+   Look at how often the same reply is stored, whether the input includes the cache, whether the output includes
+   reasoning, and what a reply that broke off looks like. Then count a private copy of your own data with a few lines
+   of Python: both have to come to exactly the same.
 3. **Give it an entry.** In `core/agent.blood` it goes to the end of `Agent` and into `Agent.facts`: its id, names,
    app, colour and how it can be asked. The id stands in people's data files, so choose it for good.
 4. **Run `blood check`** and answer each question. The compiler names every place where agents really differ: how it
@@ -33,6 +36,8 @@ entry, and the compiler or a test tells you what is still missing.
 7. **Look at it.** Draw the pictures with `shots/shoot.sh` and go through all four looks, the panel and the smallest
    window. Then run `scripts/check-all.sh`.
 8. **Tell people.** The table in the README says what leaves the Mac, and it names whose trademark the icon is.
+
+An agent without limits gets no `in_menu_bar`. Limits then leaves it out, and Sources says that they aren't available.
 
 You don't have to touch the database, the menu bar choices, the switches or the chart. They go by the entry.
 

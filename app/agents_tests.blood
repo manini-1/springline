@@ -6,7 +6,7 @@ priv fn lacks(agent: headroom.Agent) -> Vec<str> {
     let who = if own.name == "" { "The agent ${own.id}" } else { own.name.clone() }
     for (what, text) in [
         ("id", own.id.clone()), ("name", own.name.clone()), ("name for its plan", own.plan.clone())
-        ("app to take its icon from", own.app.clone()), ("words for the menu bar choice", own.in_menu_bar.clone())
+        ("app to take its icon from", own.app.clone()), ("words for the menu bar choice", (own.in_menu_bar ?? "none").clone())
         ("text in Sources", source_about(agent)), ("text on the welcome page", welcome_text(agent))
     ] { if text == "" { out.push("$who has no $what.") } }
     let written = std.json.encode(agent)
@@ -21,7 +21,7 @@ priv fn lacks(agent: headroom.Agent) -> Vec<str> {
         let its = other.facts()
         for (what, same) in [
             ("id", its.id == own.id), ("name", its.name == own.name), ("app", its.app == own.app)
-            ("colour", its.colour == own.colour), ("menu bar choice", its.in_menu_bar == own.in_menu_bar)
+            ("colour", its.colour == own.colour), ("menu bar choice", own.in_menu_bar.is_some() && its.in_menu_bar == own.in_menu_bar)
             ("pebble", pebble_colours(other, false).0 == pebble_colours(agent, false).0)
             ("status line", own.status_line.is_some() && its.status_line == own.status_line)
         ] { if same { out.push("$who has the same $what as ${its.name}.") } }

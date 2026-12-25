@@ -112,6 +112,13 @@ pub struct Overview {
 
 priv const STOPPED: str = "The server isn't running. These are the last numbers it saved."
 
+/// For someone whose agents only have tokens.
+priv const NO_LIMITS: (str, str) = ("No limits to show.", "What's turned on in Sources only has tokens to count.")
+
+priv fn only_tokens(s: State, now: headroom.Now) -> bool {
+    now.plans.is_empty() && s.sources.any({ source => source.enabled })
+}
+
 /// The limits as they are now. `plans` and their limits lie in the same order as in `State.now`.
 pub fn State.overview(s: State) -> Overview {
     let .Some(now) = s.now else {
@@ -121,7 +128,7 @@ pub fn State.overview(s: State) -> Overview {
             head, under: "They appear here as soon as the server has them.", glance, glance_brief
         }
     }
-    let (head, under) = now.say(s.zone, s.says_left(), true)
+    let (head, under) = if only_tokens(s, now) { NO_LIMITS } else { now.say(s.zone, s.says_left(), true) }
     let (glance, glance_brief) = glances(s, now)
     Overview {
         head, under, glance, glance_brief, cheer: cheer(s, now), warm: warm(s, now)
@@ -140,6 +147,7 @@ priv fn hero(now: headroom.Now) -> Option<u64> {
 priv fn glances(s: State, now: headroom.Now) -> (str, str) {
     if s.is_first_start() { return ("Nothing is being read yet.", "Nothing is being read yet.") }
     if !s.is_up() { return (STOPPED.clone(), STOPPED.clone()) }
+    if only_tokens(s, now) { return (NO_LIMITS.0.clone(), NO_LIMITS.0.clone()) }
     let (head, _) = now.say(s.zone, true, true)
     (head, now.say_briefly(s.zone, true))
 }
@@ -278,7 +286,7 @@ priv fn read_when(s: State, plan: headroom.NowPlan) -> str {
     if plan.was_asked() { return "Asked $ago" }
     match plan.id {
         .Claude => "From your last Claude Code reply, $ago"
-        .Codex | .OpenCode | .Antigravity => "From its status line, $ago"
+        .Codex | .OpenCode | .Antigravity | .Devin => "From its status line, $ago"
     }
 }
 
@@ -289,7 +297,7 @@ priv fn is_stale(s: State, plan: headroom.NowPlan) -> bool {
     let wait: i64 = match plan.id {
         .Claude => 25 * headroom.MINUTE
         .Codex | .OpenCode => 10 * headroom.MINUTE
-        .Antigravity => headroom.DAY
+        .Antigravity | .Devin => headroom.DAY
     }
     !s.is_up() || age > (if plan.was_asked() { wait } else { headroom.DAY })
 }
@@ -308,5 +316,6 @@ priv fn why_no_limits(s: State, id: headroom.Agent) -> str {
             .None => "No limits read yet."
         }
         .Codex => "Asking Codex for its limits."
+        .Devin => "Devin only shows its limits itself: type /usage in it."
     }
 }

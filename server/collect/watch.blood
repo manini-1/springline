@@ -6,7 +6,7 @@ namespace headroom.server
 priv fn rests(agent: headroom.Agent) -> (i64, i64) {
     match agent {
         .Claude => (10 * headroom.MINUTE, headroom.HOUR)
-        .Codex | .OpenCode => (2 * headroom.MINUTE, 2 * headroom.MINUTE)
+        .Codex | .OpenCode | .Devin => (2 * headroom.MINUTE, 2 * headroom.MINUTE)
         .Antigravity => (headroom.MINUTE, headroom.MINUTE)
     }
 }
@@ -39,6 +39,8 @@ priv fn ask_agent(agent: headroom.Agent, places: Places, wishes: Wanted, now: i6
         .Codex => ask_codex(places, now)?
         .OpenCode => ask_go(places, wishes.go_key ?? fail Silent { text: "OpenCode Go needs a key" }, now)?
         .Antigravity => ask_agy(places, now)?
+        // Never asked, see `can_ask`.
+        .Devin => fail Silent { text: "Devin only shows its limits itself" }
     }
 }
 
@@ -96,11 +98,11 @@ priv struct Progress {
     /// How far each file has been read, by its path.
     cursors: Map<str, CursorRow>
     /// The folders as they were found, by their path, and since when. Without them a look is a full one, and so it
-    /// is for OpenCode without what is below.
+    /// is for a database without what is below.
     folders: Map<str, Folder>
     folders_since: Option<i64>
-    /// What OpenCode's database looked like when all of it had been read, and what came of that.
-    opencode: Option<(str, Look)>
+    /// What each agent's database looked like when all of it had been read, and what came of that.
+    databases: Map<headroom.Agent, (str, Look)>
     claude: Gaps
     codex: Gaps
     agy: AgyNotes
@@ -112,7 +114,7 @@ priv fn read_from(known: Vec<CursorRow>) -> Progress {
     let cursors: Map<str, CursorRow> = Map.new()
     for c in known { cursors.insert(c.path.clone(), c.clone()) }
     Progress {
-        cursors, folders: Map.new(), folders_since: .None, opencode: .None
+        cursors, folders: Map.new(), folders_since: .None, databases: Map.new()
         claude: Gaps.none(), codex: Gaps.none(), told: Map.new()
         agy: AgyNotes { strange: Map.new(), sealed: 0, models: Map.new() }
     }
@@ -129,17 +131,32 @@ priv fn look_through(
         .Codex => read_new(
             .Codex, codex_dirs(places), mut progress.folders, mut progress.cursors, mut progress.codex, out
         )
-        .OpenCode => {
-            // Reading it starts a program, so that waits until the database has changed.
-            let mark = opencode_mark(places)
-            if progress.opencode is .Some((known, look)) { if known == mark { return look.clone() } }
-            let look = read_new_opencode(places, mut progress.cursors, out)
-            let is_done = look.left == 0 && look.missing == ""
-            progress.opencode = if is_done { .Some((mark, look.clone())) } else { .None }
-            look
-        }
+        .OpenCode => look_if_changed(agent, move opencode_mark(places), mut progress, { mut p =>
+            read_new_opencode(places, mut p.cursors, out)
+        })
         .Antigravity => read_agy(places, mut progress.cursors, mut progress.agy, out)
+        .Devin => {
+            let path = devin_db(places)
+            if !is_installed(places, .Devin) { return Look {} }
+            look_if_changed(agent, move database_mark(path), mut progress, { mut p =>
+                read_rows(.Devin, path, mut p.cursors, { after => devin_query(after) }, out)
+            })
+        }
     }
+}
+
+/// Reading a database starts a program, so that waits until the database has changed.
+priv fn look_if_changed(
+    agent: headroom.Agent, move mark: str, mut progress: Progress, read: |mut Progress| -> Look
+) -> Look {
+    if progress.databases.lookup(agent) is .Some((known, look)) { if known == mark { return look } }
+    let look = read(mut progress)
+    if look.left == 0 && look.missing == "" {
+        progress.databases.insert(agent, (mark, look.clone()))
+    } else {
+        let _ = progress.databases.remove(agent)
+    }
+    look
 }
 
 /// Whether the files should be looked at now: when that was wished or isn't finished, and otherwise only while
@@ -174,7 +191,7 @@ priv fn watch_files(
             if has_passed(EVERYTHING_EVERY, progress.folders_since, now) {
                 progress.folders_since = .Some(now)
                 progress.folders = Map.new()
-                progress.opencode = .None
+                progress.databases = Map.new()
             }
             for agent in wishes.on {
                 let look = look_through(agent, places, mut progress, out)

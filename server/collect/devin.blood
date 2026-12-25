@@ -1,0 +1,34 @@
+/// Devin's tokens, from the database that its command line tool keeps on this Mac. Its limits are only in its own
+/// `/usage`. What its cloud agents use isn't on this Mac at all.
+namespace headroom.server
+
+priv fn devin_db(p: Places) -> str { "${p.home}/.local/share/devin/cli/sessions.db" }
+
+/// A request that ended before it had a reply: nothing was written, and Devin knows neither its input nor its end.
+priv const BROKE_OFF: str = """
+    (json_extract(n.chat_message, '$$.metadata.finish_reason') IS NULL
+      AND json_extract(n.chat_message, '$$.metadata.metrics.input_tokens') IS NULL
+      AND coalesce(json_extract(n.chat_message, '$$.metadata.metrics.output_tokens'), 0) = 0)
+    """
+
+/// The finished replies after a row. A row's number only ever grows, so nothing before it has to be read again,
+/// however large the database is.
+priv fn devin_query(after: i64) -> str {
+    let counts: Vec<str> = []
+    for (name, key) in [
+        ("input", "input_tokens"), ("output", "output_tokens"), ("cache_read", "cache_read_tokens")
+        ("cache_write", "cache_creation_tokens")
+    ] { counts.push(whole("json_extract(n.chat_message, '$$.metadata.metrics.$key')", name)) }
+    """
+    SELECT n.row_id AS place, n.created_at AS saved, json_extract(n.chat_message, '$$.metadata.request_id') AS id,
+      n.session_id AS session,
+      CAST(strftime('%s', json_extract(n.chat_message, '$$.metadata.created_at')) AS INTEGER) AS at,
+      coalesce(json_extract(n.chat_message, '$$.metadata.generation_model'), '') AS model,
+      coalesce(s.working_directory, '') AS dir, ${std.text.join(counts, ", ")}
+    FROM message_nodes n LEFT JOIN sessions s ON s.id = n.session_id
+    WHERE n.row_id > $after AND json_valid(n.chat_message)
+      AND json_extract(n.chat_message, '$$.role') = 'assistant'
+      AND json_type(n.chat_message, '$$.metadata.metrics') = 'object' AND NOT $BROKE_OFF
+    ORDER BY n.row_id LIMIT $PART_OF_TABLE;
+    """
+}

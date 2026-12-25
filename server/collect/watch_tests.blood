@@ -41,6 +41,11 @@ test "only a press asks Antigravity, and never twice within a minute" {
     assert is_due(.Antigravity, turn, true, T + 60)
 }
 
+test "an agent that can't tell its limits is never asked" {
+    let wishes = Wanted { on: headroom.Agent.values(), go_key: .Some("k") }
+    for agent in headroom.Agent.values() { assert can_ask(wishes, agent) == (agent != .Devin) }
+}
+
 test "OpenCode is only asked with a key" {
     let wishes = Wanted { on: [.OpenCode, .Codex] }
     assert can_ask(wishes, .Codex)

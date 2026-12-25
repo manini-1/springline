@@ -197,8 +197,8 @@ priv fn status_answer(req: http.Request, now: i64) -> http.Response
         match source {
             .Claude => headroom.parse_claude_status(req.body_bytes(), now)?
             .Antigravity => headroom.parse_antigravity_status(req.body_bytes(), now)?
-            // These two have no status line that says anything about limits.
-            .Codex | .OpenCode => return http.Response.status_json(404)
+            // These have no status line that says anything about limits.
+            .Codex | .OpenCode | .Devin => return http.Response.status_json(404)
         }
     } catch { _ => return bad_json() }
     if !Store.enabled(source)? { return http.Response.no_content() }

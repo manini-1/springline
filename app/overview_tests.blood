@@ -282,3 +282,10 @@ test "a used-up limit has been dry since now" {
     assert limit.dry == 0.5
     assert limit.when == "Back in 2 hr 30 min" && limit.exactly == "Back at 2:30 AM"
 }
+
+test "someone whose agents only have tokens isn't told that nothing is on" {
+    let s = State { settings: headroom.Settings { setup: true }, now: .Some(headroom.Now { at: 1, setup: true }) }
+    assert s.overview().head == "No sources are on."
+    s.sources = [a_source(.Devin)]
+    assert s.overview().head == "No limits to show."
+}

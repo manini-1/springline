@@ -1,0 +1,35 @@
+namespace headroom.server
+
+priv fn token_row(place: i64, saved: i64) -> headroom.TokenRow {
+    headroom.TokenRow {
+        place, saved, id: .Some("r$place"), session: "s", at: .Some(saved), input: .Some(1), output: .Some(1)
+    }
+}
+
+test "rows that may still change are read again, and the ones before them never" {
+    let before = CursorRow { path: "db", offset: 5 }
+    let rows: Vec<headroom.TokenRow> = [token_row(6, T - 90), token_row(7, T - 80), token_row(8, T + 10), token_row(9, T - 70)]
+    // Row 9 comes after one that may change, so it waits with it.
+    assert settled_position(before, rows, [], T).offset == 7
+    assert settled_position(before, [], [], T).offset == 5
+}
+
+test "a row that can't be read counts for good once it isn't read again" {
+    let before = CursorRow { path: "db", offset: 5, strange: 2 }
+    let rows: Vec<headroom.TokenRow> = [token_row(6, T - 90), token_row(7, T - 80), token_row(8, T + 10)]
+    assert settled_position(before, rows, [6, 8], T).strange == 3
+}
+
+test "a database that is written to has another mark, and an empty file beside it says nothing" {
+    provide { std.sys.Host } {
+        let dir = std.test.TempDir.new()?
+        defer std.test.TempDir.close_quiet(move dir)
+        let path = "${dir.path()}/a.db"
+        std.sys.write_text(path, "one")?
+        let first = database_mark(path)
+        std.sys.write_text("$path-wal", "")?
+        assert database_mark(path) == first && first.ends_with("/")
+        std.sys.write_text("$path-wal", "row")?
+        assert database_mark(path) != first && !database_mark(path).ends_with("/")
+    }
+}

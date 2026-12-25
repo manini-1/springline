@@ -118,8 +118,8 @@ priv fn take_lines(
         let told: Line = match source {
             .Claude => claude_line(line)
             .Codex => codex_line(mut codex, line)
-            // These two keep their replies in databases, and never come here.
-            .OpenCode | .Antigravity => .Other
+            // These keep their replies in databases, and never come here.
+            .OpenCode | .Antigravity | .Devin => .Other
         }
         match move told {
             .Reply { usage } => usages.push(usage)

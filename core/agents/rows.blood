@@ -1,0 +1,33 @@
+namespace headroom
+
+/// One finished reply as the server asks an agent's SQLite database for it. Devin and ZCode both have such rows;
+/// what their counts mean differs, see `devin_usage` and `zcode_usage`. Message text is never selected.
+@derive(std.Json)
+pub struct TokenRow {
+    /// Where the row stands in its table, which is how the reading goes on.
+    pub place: i64
+    /// When it was written, in seconds. A row may still change for a while after that.
+    pub saved: i64
+    pub id: Option<str> = .None
+    pub session: str = ""
+    pub at: Option<i64> = .None
+    pub model: str = ""
+    pub dir: str = ""
+    pub input: Option<i64> = .None
+    pub output: Option<i64> = .None
+    pub reasoning: Option<i64> = .None
+    pub cache_read: Option<i64> = .None
+    pub cache_write: Option<i64> = .None
+}
+
+/// What both agents' rows have in common. A row without an id, a time or one of its two main counts fails.
+priv fn row_usage(r: TokenRow, source: Agent) -> Usage fails { Strange } {
+    let id = r.id ?? fail Strange {}
+    if id == "" { fail Strange {} }
+    Usage {
+        id: "${source.id()}:$id", source, at: moment(r.at ?? fail Strange {})?, session: r.session.clone()
+        model: r.model.clone(), project: folder_name(r.dir), fresh: given(r.input)?
+        cache_read: count(r.cache_read ?? 0)?, cache_write: count(r.cache_write ?? 0)?
+        output: given(r.output)?, reasoning: count(r.reasoning ?? 0)?
+    }
+}

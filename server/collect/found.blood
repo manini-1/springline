@@ -81,9 +81,9 @@ priv fn current_wishes(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> Wante
     std.sync.Shared.with_mutex(wanted, { mut w => w.clone() })
 }
 
-/// Whether an agent can be asked for its limits. OpenCode's maker wants a key.
+/// Whether an agent can be asked for its limits. OpenCode's maker wants a key, and Devin has no way to ask.
 priv fn can_ask(wishes: Wanted, agent: headroom.Agent) -> bool {
-    wishes.on.contains(agent) && (agent != .OpenCode || wishes.go_key.is_some())
+    wishes.on.contains(agent) && agent.has_limits() && (agent != .OpenCode || wishes.go_key.is_some())
 }
 
 /// Whether `seconds` have passed since `last`, or it never happened. Also when the clock was set back, or whatever

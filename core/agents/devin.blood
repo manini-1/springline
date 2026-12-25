@@ -1,0 +1,6 @@
+namespace headroom
+
+/// Devin keeps the cached tokens out of `input_tokens`, and leaves a cache count out when there is none. It doesn't
+/// say how much of a reply was reasoning. The same request can be in its database many times over, always with the
+/// same id and the same counts.
+pub fn devin_usage(row: TokenRow) -> Usage fails { Strange } { row_usage(row, .Devin)? }

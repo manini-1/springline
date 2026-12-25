@@ -10,6 +10,7 @@ pub enum Agent {
     /// OpenCode, together with its Go plan.
     @std.Json(rename: "go") OpenCode
     @std.Json(rename: "agy") Antigravity
+    Devin
 }
 
 /// What the rest of Headroom needs to know about an agent. Everything that lists the agents goes by this.
@@ -23,8 +24,8 @@ pub struct AgentFacts {
     pub app: str
     /// Its place in the chart's colours, see `Palette.tint`. No two agents share one.
     pub colour: u64
-    /// What Settings calls it under "Menu bar shows".
-    pub in_menu_bar: str
+    /// What Settings calls it under "Menu bar shows". Nothing when Headroom can't know its limits.
+    pub in_menu_bar: Option<str>
     /// Only a press of Refresh asks it for its limits, never the server by itself.
     pub waits_for_refresh: bool
     /// Its word in `headroom statusline --from`, when its status line can hand over limits.
@@ -35,23 +36,31 @@ pub fn Agent.facts(a: Agent) -> AgentFacts {
     match a {
         .Claude => AgentFacts {
             id: "claude", name: "Claude Code", plan: "Claude", app: "com.anthropic.claudefordesktop", colour: 1
-            in_menu_bar: "Claude, 5-hour", waits_for_refresh: false, status_line: .Some("claude")
+            in_menu_bar: .Some("Claude, 5-hour"), waits_for_refresh: false, status_line: .Some("claude")
         }
         // Codex is part of ChatGPT's app.
         .Codex => AgentFacts {
             id: "codex", name: "Codex", plan: "Codex", app: "com.openai.codex", colour: 0
-            in_menu_bar: "Codex, first limit", waits_for_refresh: false, status_line: .None
+            in_menu_bar: .Some("Codex, first limit"), waits_for_refresh: false, status_line: .None
         }
         .OpenCode => AgentFacts {
             id: "go", name: "OpenCode", plan: "OpenCode", app: "ai.opencode.desktop", colour: 2
-            in_menu_bar: "OpenCode Go, 5-hour", waits_for_refresh: false, status_line: .None
+            in_menu_bar: .Some("OpenCode Go, 5-hour"), waits_for_refresh: false, status_line: .None
         }
         .Antigravity => AgentFacts {
             id: "agy", name: "Antigravity", plan: "Antigravity", app: "com.google.antigravity", colour: 3
-            in_menu_bar: "Antigravity, Gemini 5-hour", waits_for_refresh: true, status_line: .Some("antigravity")
+            in_menu_bar: .Some("Antigravity, Gemini 5-hour"), waits_for_refresh: true, status_line: .Some("antigravity")
+        }
+        // Its app was called Windsurf before.
+        .Devin => AgentFacts {
+            id: "devin", name: "Devin", plan: "Devin", app: "com.exafunction.windsurf", colour: 4
+            in_menu_bar: .None, waits_for_refresh: false, status_line: .None
         }
     }
 }
+
+/// Whether Headroom can know its limits. Without them it only counts tokens, and Limits leaves the agent out.
+pub fn Agent.has_limits(a: Agent) -> bool { a.facts().in_menu_bar.is_some() }
 
 pub fn Agent.id(a: Agent) -> str { a.facts().id }
 pub fn Agent.name(a: Agent) -> str { a.facts().name }

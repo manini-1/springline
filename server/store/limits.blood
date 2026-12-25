@@ -96,7 +96,7 @@ priv fn window_rank(w: WindowRow) -> i64 {
     pool + (w.minutes ?? 44_640)
 }
 
-/// What is known about every plan. The curves are only for a window that draws them.
+/// What is known about every plan that can have limits. The curves are only for a window that draws them.
 pub fn Store.now(at: i64, curves: bool = true) -> headroom.Now needs { sql.Db } fails { sql.Error } {
     let rows = sql"""
         SELECT id, source_id, kind, pool, minutes, used, resets_at, read_at, origin FROM limit_window
@@ -105,7 +105,7 @@ pub fn Store.now(at: i64, curves: bool = true) -> headroom.Now needs { sql.Db } 
     let out = headroom.Now { at, setup: Store.settings()?.setup }
     if Store.settings_damaged()? { out.notice = DAMAGED.clone() }
     for source in Store.sources()? {
-        if !source.enabled { continue }
+        if !source.enabled || !source.agent()?.has_limits() { continue }
         let plan = headroom.NowPlan {
             id: source.agent()?, name: source.name.clone(), error: source.error.clone()
             plan: headroom.plan_text(source.agent()?, source.plan)
