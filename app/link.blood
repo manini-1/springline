@@ -81,6 +81,8 @@ priv fn follow_server(site: headroom.client.Site, news: std.sync.Channel<News>, 
         // The window can close while the server is still starting.
         if news.is_closed() { return }
         if read_stream(site, news) { connected = true }
+        // Quitting ended the server. The app waits for this thread, so no rest now.
+        if news.is_closed() { return }
         let now = std.sys.Clock.now()
         let may_start = match tried_at { .Some(at) => connected && now - at > START_REST, .None => true }
         let reason: Option<str> = .None
