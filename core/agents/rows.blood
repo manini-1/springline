@@ -4,8 +4,10 @@ namespace headroom
 /// what their counts mean differs, see `devin_usage` and `zcode_usage`. Message text is never selected.
 @derive(std.Json)
 pub struct TokenRow {
-    /// Where the row stands in its table, which is how the reading goes on.
+    /// Where the row stands among the others, which is how the reading goes on.
     pub place: i64
+    /// Its number in the table, which tells rows at the same place apart.
+    pub row: i64 = 0
     /// When it was written, in seconds. A row may still change for a while after that.
     pub saved: i64
     pub id: Option<str> = .None

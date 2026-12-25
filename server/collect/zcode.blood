@@ -33,53 +33,91 @@ priv fn ask_glm(places: Places, url: str, saved: headroom.SavedKey, now: i64, pr
     told
 }
 
-/// The finished replies from a time on. The one reply that a request led to lends its id, so that it's the same in the
-/// older table below.
-priv fn zcode_query(from: i64) -> str {
+/// No request takes longer than a day, in milliseconds. An end that says so can't be right.
+priv const LONGEST: i64 = 86_400_000
+
+/// The finished replies that ended from a time on, in milliseconds. One that takes long ends after others that began
+/// later. Only the start has an index, so that is what narrows it down. The one reply that a request led to lends its id, so
+/// that it's the same in the older table below.
+priv fn zcode_query(from: i64, row: i64) -> str {
     """
-    SELECT u.started_at AS place, u.started_at / 1000 AS saved, u.started_at / 1000 AS at,
-      coalesce(u.assistant_message_id, u.id) AS id, u.session_id AS session, u.model_id AS model,
-      coalesce(s.directory, '') AS dir, ${whole("u.input_tokens", "input")}, ${whole("u.output_tokens", "output")},
-      ${whole("u.reasoning_tokens", "reasoning")}, ${whole("u.cache_read_input_tokens", "cache_read")},
-      ${whole("u.cache_creation_input_tokens", "cache_write")}
-    FROM model_usage u LEFT JOIN session s ON s.id = u.session_id
-    WHERE u.status = 'completed' AND u.started_at >= $from
-    ORDER BY u.started_at LIMIT $PART_OF_TABLE;
+    SELECT *, place / 1000 AS saved FROM (
+      SELECT CASE
+          WHEN typeof(u.completed_at) = 'integer' AND u.completed_at BETWEEN u.started_at AND u.started_at + $LONGEST
+            THEN max(u.completed_at, 1)
+          WHEN typeof(u.started_at) = 'integer' THEN max(u.started_at, 1) ELSE 1 END AS place, u.rowid AS row,
+        ${whole("u.started_at / 1000", "at")},
+        ${words("coalesce(u.assistant_message_id, u.id)", "id")}, ${words("u.session_id", "session")},
+        ${words("u.model_id", "model")}, ${words("s.directory", "dir")}, ${whole("u.input_tokens", "input")},
+        ${whole("u.output_tokens", "output")}, ${whole("u.reasoning_tokens", "reasoning")},
+        ${whole("u.cache_read_input_tokens", "cache_read")}, ${whole("u.cache_creation_input_tokens", "cache_write")}
+      FROM model_usage u LEFT JOIN session s ON s.id = u.session_id
+      WHERE u.status = 'completed' AND u.started_at >= ${from - LONGEST}
+    ) WHERE (place, row) > ($from, $row) ORDER BY place, row LIMIT $PART_OF_TABLE;
     """
 }
 
-/// Replies from before ZCode kept the table above. They only have their tokens in the message itself. One that the
-/// table names counts there and nowhere else.
-priv const OLDER_ZCODE: str = """
-    SELECT m.time_created AS place, m.time_created / 1000 AS saved, m.time_created / 1000 AS at, m.id AS id,
-      m.session_id AS session, coalesce(json_extract(m.data, '$$.modelID'), '') AS model,
-      coalesce(s.directory, '') AS dir, json_extract(m.data, '$$.tokens.input') AS input,
-      json_extract(m.data, '$$.tokens.output') AS output, json_extract(m.data, '$$.tokens.reasoning') AS reasoning,
-      json_extract(m.data, '$$.tokens.cache.read') AS cache_read,
-      json_extract(m.data, '$$.tokens.cache.write') AS cache_write
-    FROM message m LEFT JOIN session s ON s.id = m.session_id
-    WHERE json_valid(m.data) AND json_extract(m.data, '$$.role') = 'assistant'
-      AND json_extract(m.data, '$$.time.completed') IS NOT NULL
-      AND json_extract(m.data, '$$.tokens.input') + json_extract(m.data, '$$.tokens.output') > 0
-      AND m.id NOT IN (SELECT assistant_message_id FROM model_usage WHERE assistant_message_id IS NOT NULL);
+/// Replies from before ZCode kept the table above, after a row's number. They only have their tokens in the message
+/// itself. One that the table names counts there and nowhere else.
+priv fn older_zcode_query(row: i64) -> str {
+    let counts: Vec<str> = []
+    for (name, key) in [
+        ("input", "input"), ("output", "output"), ("reasoning", "reasoning"), ("cache_read", "cache.read")
+        ("cache_write", "cache.write")
+    ] { counts.push(whole("json_extract(m.data, '$$.tokens.$key')", name)) }
     """
+    SELECT m.row AS place, m.row AS row, 0 AS saved, ${whole("m.time_created / 1000", "at")}, ${words("m.id", "id")},
+      ${words("m.session_id", "session")}, ${words("json_extract(m.data, '$$.modelID')", "model")},
+      ${words("s.directory", "dir")}, ${std.text.join(counts, ", ")}
+    FROM (
+      SELECT rowid AS row, id, session_id, time_created, iif(json_valid(data), data, '{}') AS data
+      FROM message WHERE rowid > $row
+    ) m LEFT JOIN session s ON s.id = m.session_id
+    WHERE json_extract(m.data, '$$.role') = 'assistant' AND json_extract(m.data, '$$.time.completed') IS NOT NULL
+      AND json_extract(m.data, '$$.tokens.input') + json_extract(m.data, '$$.tokens.output') > 0
+      AND m.id NOT IN (SELECT assistant_message_id FROM model_usage WHERE assistant_message_id IS NOT NULL)
+    ORDER BY m.row LIMIT $PART_OF_TABLE;
+    """
+}
 
 /// Reads the replies since the last look, and the older ones once.
 priv fn read_zcode(places: Places, mut cursors: Map<str, CursorRow>, out: std.sync.Channel<Found>) -> Look
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
     let path = zcode_db(places)
-    let look = read_rows(.ZCode, path, mut cursors, { from => zcode_query(from) }, out)
-    if look.left > 0 || look.missing != "" { return look }
+    let read = read_rows(.ZCode, path, mut cursors, { from, row => zcode_query(from, row) }, out)
+    if read.more { return Look { left: 1, missing: row_gaps(.ZCode, read.gaps) } }
+    if read.failed != "" { return Look { missing: read.failed } }
     let older = "$path, older replies"
     if !cursors.contains(older) {
-        let rows = match move ask_database(path, OLDER_ZCODE, "ZCode") {
+        let failed = read_older_zcode(path, older, mut cursors, out)
+        if failed != "" { return Look { missing: failed } }
+    }
+    let gaps = read.gaps + (match cursors.get_view(older) { .Some(c) => c.strange, .None => 0 })
+    Look { missing: row_gaps(.ZCode, gaps) }
+}
+
+/// Only the last part says that it is done, so a stop in between starts over. Gives the reason when it couldn't.
+priv fn read_older_zcode(path: str, older: str, mut cursors: Map<str, CursorRow>, out: std.sync.Channel<Found>) -> str
+    needs { std.sys.Fs, std.sys.Process } {
+    let start = CursorRow { path: older.clone() }
+    let (row, gaps): (i64, i64) = (-1, 0)
+    while !out.is_closed() {
+        let rows: Vec<headroom.TokenRow> = match move ask_database<headroom.TokenRow>(path, older_zcode_query(row), "ZCode") {
             .Ok(rows) => move rows
-            .Err(text) => return Look { missing: text }
+            // Without that table there is nothing to read. Anything else may pass.
+            .Err(text) => if text == another_form("ZCode") { [] } else { return text }
         }
         let (usages, strange) = usages_in(.ZCode, rows)
-        let done = CursorRow { path: older.clone(), offset: 1, strange: strange.len().to_i64() }
-        hand_over(.ZCode, usages, CursorRow { path: older.clone() }, done, out)
+        gaps += strange.len().to_i64()
+        if rows.len() == PART_OF_TABLE {
+            hand_over(.ZCode, usages, start, start, out)
+            row = rows[rows.len() - 1].row
+            continue
+        }
+        let done = CursorRow { path: older.clone(), offset: 1, strange: gaps }
+        hand_over(.ZCode, usages, start, done, out)
         cursors.insert(older.clone(), done)
+        break
     }
-    Look { missing: row_gaps(.ZCode, match cursors.get_view(older) { .Some(c) => c.strange, .None => 0 }) }
+    ""
 }

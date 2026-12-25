@@ -135,7 +135,7 @@ priv fn look_through(
         .Codex => read_new(
             .Codex, codex_dirs(places), mut progress.folders, mut progress.cursors, mut progress.codex, out
         )
-        .OpenCode => look_if_changed(agent, move opencode_mark(places), mut progress, { mut p =>
+        .OpenCode => look_if_changed(agent, move database_mark(opencode_db(places)), mut progress, { mut p =>
             read_new_opencode(places, mut p.cursors, out)
         })
         .Antigravity => read_agy(places, mut progress.cursors, mut progress.agy, out)
@@ -143,7 +143,9 @@ priv fn look_through(
             let path = devin_db(places)
             if !is_installed(places, .Devin) { return Look {} }
             look_if_changed(agent, move database_mark(path), mut progress, { mut p =>
-                read_rows(.Devin, path, mut p.cursors, { after => devin_query(after) }, out)
+                let read = read_rows(.Devin, path, mut p.cursors, { after, _row => devin_query(after) }, out)
+                let missing = if read.failed != "" { read.failed.clone() } else { row_gaps(.Devin, read.gaps) }
+                Look { left: if read.more { 1 } else { 0 }, missing }
             })
         }
         .ZCode => {

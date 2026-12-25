@@ -132,18 +132,39 @@ priv fn take_lines(
     if start == 0 && buf.len() > LINE_MAX { buf.len() } else { start }
 }
 
+/// What the text before a position is known by: how much of it, and its hash. The text itself is someone's
+/// conversation and isn't kept.
+priv fn mark_of(text: [u8]) -> str {
+    let part = text[text.len() - std.num.min(text.len(), 512)..]
+    "${part.len()} ${std.hash.xxh64(part, 0)}"
+}
+
+/// Whether a file still has the text that a reading ended with. If not, another file has taken its place.
+priv fn is_same_text(fd: view std.os.Fd, c: CursorRow) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    if c.mark == "" { return true }
+    let len = std.num.parse_i64(c.mark.split(" ")[0]) ?? return false
+    if len < 0 || len > c.offset { return false }
+    let text = std.bytes.Bytes.new()
+    while text.len().to_i64() < len {
+        let at = c.offset - len + text.len().to_i64()
+        if std.sys.Fs.read_at(fd, at.to_u64(), len.to_u64() - text.len(), mut text)? == 0 { return false }
+    }
+    mark_of(text.view_of()) == c.mark
+}
+
 /// Reads the new whole lines of one file and hands over the replies in it. It stops at `until`, on
 /// the steady clock, once it has got somewhere.
 priv fn read_log(
     source: headroom.Agent, log: Log, from: CursorRow, until: u64, out: std.sync.Channel<Found>
 ) -> CursorRow needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
-    let cur = CursorRow {
-        path: log.path.clone(), offset: from.offset, note: from.note.clone(), strange: from.strange
-    }
-    if log.len < cur.offset { cur = CursorRow { path: log.path.clone() } }
-    let codex = headroom.CodexFile.resume(cur.note)
     let fd = std.sys.Fs.open(log.path, std.sys.OpenHow.Read)?
     defer std.sys.Fs.close_quiet(move fd)
+    let cur = from.clone()
+    if log.len < cur.offset || !is_same_text(fd, cur)? { cur = CursorRow { path: log.path.clone() } }
+    cur.seen = log.modified
+    // Only its time is new.
+    if cur.offset == log.len { hand_over(source, [], from, cur, out) }
+    let codex = headroom.CodexFile.resume(cur.note)
     let buf = std.bytes.Bytes.new()
     while cur.offset + buf.len().to_i64() < log.len {
         let had = buf.len()
@@ -154,6 +175,7 @@ priv fn read_log(
         let done = take_lines(source, mut codex, buf.view_of(), had, mut usages, mut cur.strange)
         cur.offset += done.to_i64()
         cur.note = codex.note()
+        if done > 0 { cur.mark = mark_of(buf.view_of()[0..done]) }
         buf.consume(done)
         if !usages.is_empty() || cur.offset >= log.len { hand_over(source, usages, before, cur, out) }
         if done > 0 && std.sys.Clock.now() >= until { break }
@@ -222,8 +244,12 @@ priv fn read_new_files(
     for folder in dirs { find_logs(folder, 5, now, mut known, mut logs, mut gaps) }
     let fresh: Vec<Log> = []
     for log in logs {
-        let done = match cursors.lookup(log.path) { .Some(cursor) => cursor.offset, .None => -1 }
-        if done != log.len && gaps.damaged.lookup(log.path) != .Some(log.len) { fresh.push(log.clone()) }
+        let is_done = match cursors.get_view(log.path) {
+            // One that was written to and has its old length may be another file by now.
+            .Some(c) => c.offset == log.len && (c.mark == "" || c.seen == log.modified)
+            .None => false
+        }
+        if !is_done && gaps.damaged.lookup(log.path) != .Some(log.len) { fresh.push(log.clone()) }
     }
     for path in [path.clone() for path in gaps.damaged.keys_view()] {
         if !logs.any({ l => l.path == path }) { let _ = gaps.damaged.remove(path) }

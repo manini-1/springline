@@ -22,6 +22,7 @@ priv fn given(n: Option<i64>) -> i64 fails { Strange } { count(n ?? fail Strange
 /// reasoning than output, and OpenCode's `output` is then below zero: the reasoning is what is known
 /// to have been written. Every finished reply has all five counts, so one that lacks any fails.
 pub fn OpenCodeRow.usage(r: OpenCodeRow) -> Usage fails { Strange } {
+    if r.id == "" { fail Strange {} }
     let reasoning = given(r.reasoning)?
     let output = r.output ?? fail Strange {}
     if output < 0 && output >= -reasoning { output = 0 }

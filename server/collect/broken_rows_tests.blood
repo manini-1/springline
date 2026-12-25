@@ -1,0 +1,169 @@
+namespace headroom.server
+
+/// What several looks through a made-up database gave.
+priv struct Gathered { ids: Vec<str>, cursors: Vec<CursorRow>, missing: str }
+
+/// Makes a database with these statements where an agent keeps its own, and reads it to its end. `known` is where
+/// an earlier reading got.
+priv fn gathered(agent: headroom.Agent, statements: str, known: Vec<CursorRow> = []) -> Gathered needs { std.sys.Host }
+    fails { std.sys.IoError } {
+    let dir = std.test.TempDir.new()?
+    defer std.test.TempDir.close_quiet(move dir)
+    let places = Places { home: dir.path().clone(), path: "/usr/bin", dir: dir.path().clone() }
+    let path = match agent { .Devin => devin_db(places), .ZCode => zcode_db(places), _ => opencode_db(places) }
+    std.sys.Fs.make_dir_all(path[0..path.len() - headroom.folder_name(path).len()])?
+    let cmd = std.sys.command("/usr/bin/sqlite3")
+    cmd.args = [path.clone(), statements.clone()]
+    let made = std.sys.Process.run_status(cmd)?
+    assert made.stderr == ""
+    // The home of each test is another one, so a position goes by the end of its path.
+    let progress = read_from([CursorRow { path: c.path.replace("~", places.home), ..c.clone() } for c in known])
+    let queue = std.sync.Channel.new<Found>(400)
+    defer std.sync.Channel.release(move queue)
+    let look = Look { left: 1 }
+    for _ in 0..20u64 { if look.left > 0 { look = look_through(agent, places, mut progress, queue) } }
+    std.sync.Channel.close(queue)
+    let (ids, seen): (Vec<str>, Set<str>) = ([], Set.new())
+    loop {
+        let found = std.sync.Channel.recv(queue) catch { _ => break }
+        if found is .Replies { usages, .. } {
+            for u in usages { if seen.insert(u.id.clone()) { ids.push(u.id.clone()) } }
+        }
+    }
+    ids.sort()
+    let cursors = [CursorRow { path: c.path.replace(places.home, "~"), ..c.clone() } for c in progress.cursors.values_view()]
+    Gathered { ids, cursors, missing: look.missing.clone() }
+}
+
+priv const ZCODE_TABLES: str = """
+    CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT);
+    CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, data TEXT);
+    CREATE TABLE model_usage (id TEXT PRIMARY KEY, session_id TEXT, assistant_message_id TEXT, model_id TEXT, status TEXT,
+      started_at INTEGER, completed_at INTEGER, input_tokens, output_tokens, reasoning_tokens, cache_read_input_tokens,
+      cache_creation_input_tokens);
+    INSERT INTO session VALUES ('s', '/Users/ada/work/observatory');
+
+    """
+
+/// A finished request with these times, in seconds.
+priv fn request(id: str, started: i64, completed: i64) -> str {
+    "INSERT INTO model_usage VALUES ('$id', 's', NULL, 'glm-6', 'completed', ${started * 1000}, ${completed * 1000}, 5, 1, 0, 0, 0);"
+}
+
+test "a broken row of ZCode's costs that row, and nothing before or after it" {
+    provide { std.sys.Host } {
+        let g = gathered(.ZCode, """
+            $ZCODE_TABLES ${request("first", T - 9_000, T - 8_990)} ${request("last", T - 8_000, T - 7_990)}
+            INSERT INTO model_usage VALUES
+              ('no-names', NULL, NULL, NULL, 'completed', ${T - 8_900}000, ${T - 8_890}000, 5, 1, 0, 0, 0),
+              ('odd-names', x'ff00', NULL, 7.5, 'completed', ${T - 8_900}000, ${T - 8_890}000, 5, 1, 0, 0, 0),
+              ('no-end', 's', NULL, 'glm-6', 'completed', ${T - 8_900}000, NULL, 5, 1, 0, 0, 0),
+              ('ended-early', 's', NULL, 'glm-6', 'completed', ${T - 8_900}000, -1, 5, 1, 0, 0, 0),
+              ('ends-never', 's', NULL, 'glm-6', 'completed', ${T - 8_900}000, 9223372036854775807, 5, 1, 0, 0, 0),
+              ('no-time', 's', NULL, 'glm-6', 'completed', 'soon', NULL, 5, 1, 0, 0, 0),
+              ('words', 's', NULL, 'glm-6', 'completed', ${T - 8_900}000, ${T - 8_890}000, 'many', 1, 0, 0, 0),
+              ('broken', 's', NULL, 'glm-6', 'completed', ${T - 8_900}000, ${T - 8_890}000, 5.5, 1, 0, 0, 0),
+              ('far-off', 's', NULL, 'glm-6', 'completed', 9223372036854775807, 9223372036854775807, 5, 1, 0, 0, 0);
+            """)?
+        assert g.ids == ["zcode:ended-early", "zcode:ends-never", "zcode:first", "zcode:last", "zcode:no-end", "zcode:no-names", "zcode:odd-names"]
+        assert g.missing.starts_with("4 ZCode replies couldn't be read")
+        // A time that can't be right doesn't move the position past everything.
+        for c in g.cursors { assert c.offset < T * 1000 }
+    }
+}
+
+test "thousands of requests that ended in the same moment are all read" {
+    provide { std.sys.Host } {
+        let now = headroom.client.seconds_now()
+        for at in [T - 90_000, now - 60] {
+            let g = gathered(.ZCode, """
+                $ZCODE_TABLES WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2500)
+                INSERT INTO model_usage SELECT 'r' || i, 's', NULL, 'glm-6', 'completed', ${at}000, ${at}000, 5, 1, 0, 0, 0 FROM n;
+                """)?
+            assert g.ids.len() == 2_500
+        }
+    }
+}
+
+test "a request that took hours is read when it ends, although the reading had passed its start" {
+    provide { std.sys.Host } {
+        let quick = request("quick", T - 30_000, T - 29_990)
+        let first = gathered(.ZCode, "$ZCODE_TABLES $quick")?
+        let second = gathered(.ZCode, "$ZCODE_TABLES $quick ${request("slow", T - 40_000, T - 20_000)}", first.cursors)?
+        assert second.ids.contains("zcode:slow")
+    }
+}
+
+priv fn older(id: str, data: str) -> str { "INSERT INTO message VALUES ('$id', 's', ${T - 99_000}000, '$data');" }
+
+test "older ZCode replies are read although a new one is broken, and one broken row there costs one" {
+    provide { std.sys.Host } {
+        let whole = "{\"role\": \"assistant\", \"time\": {\"completed\": 1}, \"tokens\": {\"input\": 5, \"output\": 2}}"
+        let g = gathered(.ZCode, """
+            $ZCODE_TABLES ${older("a", whole)} ${older("b", "not json")} ${older("c", whole.replace("5,", "\"5\","))}
+            INSERT INTO model_usage VALUES ('x', 's', NULL, 'glm-6', 'completed', ${T - 9_000}000, ${T - 9_000}000, 'many', 1, 0, 0, 0);
+            """)?
+        assert g.ids == ["zcode:a"]
+        assert g.missing.starts_with("2 ZCode replies couldn't be read")
+        // A ZCode that never had the older table misses nothing.
+        let g = gathered(.ZCode, "$ZCODE_TABLES DROP TABLE message; ${request("new", T - 9_000, T - 8_990)}")?
+        assert g.ids == ["zcode:new"] && g.missing == ""
+    }
+}
+
+priv fn devin_reply(id: str) -> str {
+    """
+    {"role": "assistant", "metadata": {"request_id": $id, "created_at": "2026-12-01T10:00:00Z", "generation_model": 7,
+      "metrics": {"input_tokens": 5, "output_tokens": 1}}}
+    """
+}
+
+test "a broken row of Devin's costs that row" {
+    provide { std.sys.Host } {
+        let g = gathered(.Devin, """
+            CREATE TABLE sessions (id TEXT PRIMARY KEY, working_directory TEXT);
+            CREATE TABLE message_nodes (row_id INTEGER PRIMARY KEY, session_id TEXT, chat_message TEXT, created_at INTEGER);
+            INSERT INTO sessions VALUES ('s', x'ff');
+            INSERT INTO message_nodes VALUES
+              (1, 's', '${devin_reply("\"one\"")}', ${T - 9_000}), (2, NULL, '${devin_reply("\"two\"")}', NULL),
+              (3, 's', '${devin_reply("null")}', ${T - 9_000}), (4, 's', 'not json', ${T - 9_000}),
+              (5, 's', '${devin_reply("\"five\"")}', 'soon'), (6, 's', '${devin_reply("\"six\"")}', 9223372036854775807),
+              (7, 's', '${devin_reply("\"seven\"")}', ${T - 9_000});
+            """)?
+        assert g.ids == ["devin:five", "devin:one", "devin:seven", "devin:six", "devin:two"]
+        assert g.missing.starts_with("One Devin reply couldn't be read")
+        // The odd times keep nothing from being done with.
+        assert g.cursors[0].offset == 7
+    }
+}
+
+test "a broken row of OpenCode's costs that row" {
+    provide { std.sys.Host } {
+        let data = "{\"time\": {\"completed\": 1}, \"model\": {\"id\": 7}, \"tokens\": {\"input\": 5, \"output\": 1, \"reasoning\": 0, \"cache\": {\"read\": 0, \"write\": 0}}}"
+        let tables = """
+            CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT);
+            CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT);
+            INSERT INTO session_message VALUES
+              ('a', 's', 'assistant', ${T - 9_000}000, '$data'), ('b', NULL, 'assistant', ${T - 8_900}000, '$data'),
+              ('c', 's', 'assistant', ${T - 8_800}000, 'not json'), ('d', 's', 'assistant', 'soon', '$data'),
+              ('e', 's', 'assistant', ${T - 8_700}000, '$data');
+            """
+        let g = gathered(.OpenCode, tables)?
+        assert g.ids == ["go:a", "go:b", "go:e"]
+        assert g.missing.starts_with("One OpenCode reply couldn't be read")
+        assert gathered(.OpenCode, tables, g.cursors)?.missing == g.missing
+    }
+}
+
+// Without its `-shm` file, which goes when the last program closes the database, SQLite can't open one that has a
+// `-wal` by its nature, except as one at rest.
+test "OpenCode's database is read also while OpenCode is closed, and nothing is left beside it" {
+    provide { std.sys.Host } {
+        let g = gathered(.OpenCode, """
+            PRAGMA journal_mode = WAL;
+            CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT);
+            CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT);
+            """)?
+        assert g.missing == ""
+    }
+}

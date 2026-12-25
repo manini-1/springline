@@ -157,3 +157,48 @@ test "strange lines are told of for as long as their file is there" {
         assert gap_text(s.gaps, cursors, [s.dir.clone()], "Codex") == ""
     }
 }
+
+/// A line of Claude Code's with one reply. Those with ids of one length are as long as each other.
+priv fn claude_reply(id: str) -> str {
+    let usage = "\"usage\":{\"input_tokens\":1,\"output_tokens\":1,\"cache_read_input_tokens\":0,\"cache_creation_input_tokens\":0}"
+    "{\"type\":\"assistant\",\"requestId\":\"$id\",\"timestamp\":\"2026-12-01T10:00:00Z\",\"sessionId\":\"s\",\"message\":{\"id\":\"$id\",\"model\":\"m\",$usage}}\n"
+}
+
+/// What a look at one file finds, by the ids' last letters. The file last changed at `at`.
+priv fn read_one(mut s: Shelf, mut cursors: Map<str, CursorRow>, text: str, at: i64) -> str needs { std.sys.Host }
+    fails { std.sys.IoError } {
+    let path = "${s.dir}/one.jsonl"
+    std.sys.write_text(path, text)?
+    let time = std.sys.FileTime.At { value: std.time.Timestamp { ns: at * 1_000_000_000 } }
+    std.sys.Fs.set_times(path, time, time)?
+    let queue = std.sync.Channel.new<Found>(20)
+    defer std.sync.Channel.release(move queue)
+    s.known = Map.new()
+    let _ = read_new_files(.Claude, [s.dir.clone()], mut s.known, mut cursors, mut s.gaps, queue)
+    std.sync.Channel.close(queue)
+    let out = ""
+    loop {
+        let found = std.sync.Channel.recv(queue) catch { _ => break }
+        if found is .Replies { usages, .. } { for u in usages { out.push(u.id[u.id.len() - 1..]) } }
+    }
+    out
+}
+
+test "a file that another one has replaced is read from its start, whatever its length" {
+    provide { std.sys.Host } {
+        let dir = std.test.TempDir.new()?
+        defer std.test.TempDir.close_quiet(move dir)
+        let s = Shelf { dir: dir.path().clone(), known: Map.new(), gaps: Gaps.none() }
+        let cursors: Map<str, CursorRow> = Map.new()
+        let (a, b, c) = (claude_reply("a"), claude_reply("b"), claude_reply("c"))
+        assert read_one(mut s, mut cursors, "$a$b", T)? == "ab"
+        // It only grew, or was only touched.
+        assert read_one(mut s, mut cursors, "$a$b$c", T + 1)? == "c"
+        assert read_one(mut s, mut cursors, "$a$b$c", T + 2)? == ""
+        assert cursors.values_view().all({ it => it.seen == T + 2 })
+        // As long as before, longer, and shorter.
+        assert read_one(mut s, mut cursors, "$a$c$b", T + 3)? == "acb"
+        assert read_one(mut s, mut cursors, "$c$b$a$a", T + 4)? == "cbaa"
+        assert read_one(mut s, mut cursors, b, T + 5)? == "b"
+    }
+}

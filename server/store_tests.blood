@@ -390,7 +390,7 @@ test "a data file from the first version keeps its replies and settings, and lea
             """.exec()?
         Store.put_settings(headroom.Settings { level: 65, setup: true })?
 
-        assert sql.migrate(Store.migrations())? == 3
+        assert sql.migrate(Store.migrations())? == 4
         Store.set_aside()?
         let u = Store.usage(T - 86_400, T + 1, .Agent, .Day, headroom.Zone.fixed(0))?
         assert u.groups.len() == 1
@@ -402,7 +402,7 @@ test "a data file from the first version keeps its replies and settings, and lea
         let cursors = Store.cursors()?
         assert cursors.len() == 1
         assert cursors[0].offset == 700
-        assert cursors[0].strange == 0
+        assert cursors[0].strange == 0 && cursors[0].mark == ""
         assert sql.migrate(Store.migrations())? == 0
     }
 }

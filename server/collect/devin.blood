@@ -19,15 +19,18 @@ priv fn devin_query(after: i64) -> str {
         ("input", "input_tokens"), ("output", "output_tokens"), ("cache_read", "cache_read_tokens")
         ("cache_write", "cache_creation_tokens")
     ] { counts.push(whole("json_extract(n.chat_message, '$$.metadata.metrics.$key')", name)) }
+    // A row whose time can't be right is one that doesn't change any more, or none after it would ever be done with.
     """
-    SELECT n.row_id AS place, n.created_at AS saved, json_extract(n.chat_message, '$$.metadata.request_id') AS id,
-      n.session_id AS session,
+    SELECT n.row_id AS place, iif(typeof(n.saved) = 'integer' AND n.saved < unixepoch() + 86400, n.saved, 0) AS saved,
+      ${words("json_extract(n.chat_message, '$$.metadata.request_id')", "id")}, ${words("n.session_id", "session")},
       CAST(strftime('%s', json_extract(n.chat_message, '$$.metadata.created_at')) AS INTEGER) AS at,
-      coalesce(json_extract(n.chat_message, '$$.metadata.generation_model'), '') AS model,
-      coalesce(s.working_directory, '') AS dir, ${std.text.join(counts, ", ")}
-    FROM message_nodes n LEFT JOIN sessions s ON s.id = n.session_id
-    WHERE n.row_id > $after AND json_valid(n.chat_message)
-      AND json_extract(n.chat_message, '$$.role') = 'assistant'
+      ${words("json_extract(n.chat_message, '$$.metadata.generation_model')", "model")},
+      ${words("s.working_directory", "dir")}, ${std.text.join(counts, ", ")}
+    FROM (
+      SELECT row_id, session_id, created_at AS saved, iif(json_valid(chat_message), chat_message, '{}') AS chat_message
+      FROM message_nodes WHERE row_id > $after
+    ) n LEFT JOIN sessions s ON s.id = n.session_id
+    WHERE json_extract(n.chat_message, '$$.role') = 'assistant'
       AND json_type(n.chat_message, '$$.metadata.metrics') = 'object' AND NOT $BROKE_OFF
     ORDER BY n.row_id LIMIT $PART_OF_TABLE;
     """

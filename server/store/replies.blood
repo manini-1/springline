@@ -31,17 +31,28 @@ pub fn Store.put_session(session: str, project: str) needs { sql.Db } fails { sq
     let _ = sql"UPDATE usage_event SET project = $project WHERE session = $session AND project = ''".exec()?
 }
 
+/// How far a file or a table has been read.
 @derive(sql.Row)
-priv struct CursorRow { pub path: str, pub offset: i64 = 0, pub note: str = "", pub strange: i64 = 0 }
+priv struct CursorRow {
+    pub path: str
+    pub offset: i64 = 0
+    /// What an agent's reader has to know when it goes on.
+    pub note: str = ""
+    /// How many lines or rows before the position can't be read.
+    pub strange: i64 = 0
+    /// What the text before the position is known by, see `mark_of`, and the file's updated time back then.
+    pub mark: str = ""
+    pub seen: i64 = 0
+}
 
 pub fn Store.cursors() -> Vec<CursorRow> needs { sql.Db } fails { sql.Error } {
-    sql"SELECT path, offset, note, strange FROM file_cursor".query_as<CursorRow>()?
+    sql"SELECT path, offset, note, strange, mark, seen FROM file_cursor".query_as<CursorRow>()?
 }
 
 pub fn Store.put_cursor(c: CursorRow) needs { sql.Db } fails { sql.Error } {
     let _ = sql"""
-        INSERT OR REPLACE INTO file_cursor (path, offset, note, strange)
-        VALUES (${c.path}, ${c.offset}, ${c.note}, ${c.strange})
+        INSERT OR REPLACE INTO file_cursor (path, offset, note, strange, mark, seen)
+        VALUES (${c.path}, ${c.offset}, ${c.note}, ${c.strange}, ${c.mark}, ${c.seen})
         """.exec()?
 }
 

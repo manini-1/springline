@@ -11,7 +11,7 @@ priv fn database_mark(path: str) -> str needs { std.sys.Fs } {
 /// Asks macOS's own sqlite3, in read-only mode. Even reading makes SQLite put files of its own beside a database
 /// that no program has open, and only `immutable` keeps it from that. It is for a file at rest, so an answer counts
 /// only if nothing was written meanwhile. `whose` is for the reason when there is none.
-priv fn ask_database(path: str, query: str, whose: str) -> Result<Vec<headroom.TokenRow>, str>
+priv fn ask_database<Row: std.Json>(path: str, query: str, whose: str) -> Result<Vec<Row>, str>
     needs { std.sys.Fs, std.sys.Process } {
     for _ in 0..3u64 {
         let before = database_mark(path)
@@ -25,12 +25,12 @@ priv fn ask_database(path: str, query: str, whose: str) -> Result<Vec<headroom.T
         let out = std.sys.Process.run_status(cmd) catch { _ => break }
         if at_rest && database_mark(path) != before { continue }
         if out.stderr.contains("no such table") || out.stderr.contains("no such column") {
-            return .Err("This $whose version keeps its data in another form")
+            return .Err(another_form(whose))
         }
         if !(out.status is .Code(0)) { continue }
         if out.stdout.trim() == "" { return .Ok([]) }
         return try {
-            Result<Vec<headroom.TokenRow>, str>.Ok(std.json.decode<Vec<headroom.TokenRow>>(out.stdout)?)
+            Result<Vec<Row>, str>.Ok(std.json.decode<Vec<Row>>(out.stdout)?)
         } catch {
             _ => .Err("$whose's database gave rows of an unknown shape")
         }
@@ -38,43 +38,60 @@ priv fn ask_database(path: str, query: str, whose: str) -> Result<Vec<headroom.T
     .Err("$whose's database couldn't be read")
 }
 
+priv fn another_form(whose: str) -> str { "This $whose version keeps its data in another form" }
+
 /// A count in a query. One that isn't a whole number comes as NULL, because a single row of another type would make
-/// the whole answer unreadable.
+/// the whole answer unreadable. SQLite lets any column hold anything.
 priv fn whole(value: str, name: str) -> str { "iif(typeof($value) = 'integer', $value, NULL) AS $name" }
+
+/// A name or an id in a query, for the same reason. Empty when it is no text.
+priv fn words(value: str, name: str) -> str { "iif(typeof($value) = 'text', $value, '') AS $name" }
 
 /// More rows than this are read in parts, so that the server never holds many at once.
 priv const PART_OF_TABLE: u64 = 1000
 
-/// Reads the rows since the last look, as far as its turn goes. `query` gives those from a place on, in order.
+/// What reading some rows came to.
+priv struct RowsRead {
+    /// Whether its turn ended before the rows did.
+    more: bool = false
+    /// How many rows can't be read.
+    gaps: i64 = 0
+    /// Why the database gave nothing, in words. Empty when it did.
+    failed: str = ""
+}
+
+/// Reads the rows since the last look, as far as its turn goes. `query` gives those after a place and a row's number,
+/// in order. Many rows can share a place, so within a look the reading goes on by both. Between looks only the place
+/// is kept, and what is there is read again.
 priv fn read_rows(
-    agent: headroom.Agent, path: str, mut cursors: Map<str, CursorRow>, query: |i64| -> str,
+    agent: headroom.Agent, path: str, mut cursors: Map<str, CursorRow>, query: |i64, i64| -> str,
     out: std.sync.Channel<Found>
-) -> Look needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+) -> RowsRead needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
     let until = std.sys.Clock.now() + TURN
     let settled = headroom.client.seconds_now() - STILL_CHANGING
-    let from = (cursors.lookup(path) ?? CursorRow { path: path.clone() }).offset
+    let start = (cursors.lookup(path) ?? CursorRow { path: path.clone() }).offset
+    let (from, row): (i64, i64) = (start, -1)
     // Rows that can't be read and are looked at again. They only count for good after that.
     let again: i64 = 0
     loop {
         let before = cursors.lookup(path) ?? CursorRow { path: path.clone() }
-        let rows = match move ask_database(path, query(from), agent.name()) {
+        let rows = match move ask_database<headroom.TokenRow>(path, query(from, row), agent.name()) {
             .Ok(rows) => move rows
-            .Err(text) => return Look { missing: text }
+            .Err(text) => return RowsRead { failed: text, gaps: before.strange + again }
         }
         let (usages, strange) = usages_in(agent, rows)
         let after = settled_position(before, rows, strange, settled)
         again += strange.filter({ place => place > after.offset }).len().to_i64()
         if !rows.is_empty() { hand_over(agent, usages, before, after, out) }
         cursors.insert(path.clone(), after.clone())
-        if rows.len() < PART_OF_TABLE || rows[rows.len() - 1].place <= from { break }
+        if rows.len() < PART_OF_TABLE { return RowsRead { gaps: after.strange + again } }
         from = rows[rows.len() - 1].place
-        // It stops only where the next turn goes on, or it would read the same rows for ever.
-        if after.offset == from && (std.sys.Clock.now() >= until || out.is_closed()) {
-            return Look { left: 1, missing: row_gaps(agent, after.strange) }
-        }
+        row = rows[rows.len() - 1].row
+        // It stops only where the next turn goes on, or it would read the same rows for ever. The server's end
+        // doesn't wait for that.
+        let is_over = std.sys.Clock.now() >= until && after.offset == from && from > start
+        if is_over || out.is_closed() { return RowsRead { more: true, gaps: after.strange + again } }
     }
-    let gone = match cursors.get_view(path) { .Some(c) => c.strange, .None => 0 }
-    Look { missing: row_gaps(agent, gone + again) }
 }
 
 priv fn row_gaps(agent: headroom.Agent, n: i64) -> str {

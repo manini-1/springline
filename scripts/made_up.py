@@ -116,8 +116,7 @@ def opencode(home, replies, wal=False):
     With `wal` it stays open, and the replies are only in the file beside it."""
     (home / ".local/share/opencode").mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(home / ".local/share/opencode/opencode.db")
-    if wal:
-        db.execute("PRAGMA journal_mode = WAL")
+    db.execute("PRAGMA journal_mode = WAL")
     db.execute("CREATE TABLE IF NOT EXISTS session_v2 (id TEXT PRIMARY KEY, directory TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)")
     db.execute("INSERT OR IGNORE INTO session_v2 VALUES ('o1', '/Users/ada/work/billing-api')")
@@ -204,7 +203,7 @@ def zcode(home, replies, older=(), wal=False):
     db.execute("CREATE TABLE IF NOT EXISTS session (id TEXT PRIMARY KEY, directory TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, data TEXT)")
     counts = ("input_tokens", "output_tokens", "reasoning_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
-    db.execute(f"CREATE TABLE IF NOT EXISTS model_usage (id TEXT PRIMARY KEY, session_id TEXT, assistant_message_id TEXT, model_id TEXT, status TEXT, started_at INTEGER, {' INTEGER, '.join(counts)} INTEGER)")
+    db.execute(f"CREATE TABLE IF NOT EXISTS model_usage (id TEXT PRIMARY KEY, session_id TEXT, assistant_message_id TEXT, model_id TEXT, status TEXT, started_at INTEGER, completed_at INTEGER, {' INTEGER, '.join(counts)} INTEGER)")
     db.execute("INSERT OR IGNORE INTO session VALUES ('sess_1', '/Users/ada/work/observatory')")
 
     def message(rid, t, whole, out, read, write=0):
@@ -215,12 +214,12 @@ def zcode(home, replies, older=(), wal=False):
     for rid, t, whole, out, read, write, *status in replies:
         message(rid, t, whole, out, read, write)
         db.execute(
-            "INSERT INTO model_usage VALUES (?,'sess_1',?,'glm-6',?,?,?,?,1,?,?)",
-            ("u-" + rid, rid, *(status or ["completed"]), t * 1000, whole, out, read, write),
+            "INSERT INTO model_usage VALUES (?,'sess_1',?,'glm-6',?,?,?,?,?,1,?,?)",
+            ("u-" + rid, rid, *(status or ["completed"]), t * 1000, None if status == ["running"] else t * 1000 + 9, whole, out, read, write),
         )
     # A request that broke off, and one of ZCode's own, which no message belongs to.
-    db.execute("INSERT OR IGNORE INTO model_usage VALUES ('u-x','sess_1',NULL,'glm-6','error',?,NULL,NULL,NULL,NULL,NULL)", (NOW * 1000,))
-    db.execute("INSERT OR IGNORE INTO model_usage VALUES ('u-title','sess_1',NULL,'glm-6','completed',?,600,0,0,600,0)", ((NOW - 400) * 1000,))
+    db.execute("INSERT OR IGNORE INTO model_usage VALUES ('u-x','sess_1',NULL,'glm-6','error',?,?,NULL,NULL,NULL,NULL,NULL)", (NOW * 1000, NOW * 1000))
+    db.execute("INSERT OR IGNORE INTO model_usage VALUES ('u-title','sess_1',NULL,'glm-6','completed',?,?,600,0,0,600,0)", ((NOW - 400) * 1000, (NOW - 398) * 1000))
     for reply in older:
         message(*reply)
     db.commit()

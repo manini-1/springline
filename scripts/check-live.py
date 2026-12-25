@@ -108,7 +108,7 @@ def zcodes_database(srv, home, want):
     want["zcode"] = (132, 31, 62, 1054)
     until(lambda: srv.totals() == want, 15)
     check("a new reply in ZCode's database, without the one that isn't finished", srv.totals(), want)
-    db.execute("UPDATE model_usage SET status = 'completed' WHERE id = 'u-z4'")
+    db.execute("UPDATE model_usage SET status = 'completed', completed_at = ? WHERE id = 'u-z4'", (NOW * 1000,))
     db.commit()
     want["zcode"] = (231, 31, 71, 1054)
     until(lambda: srv.totals() == want, 15)
