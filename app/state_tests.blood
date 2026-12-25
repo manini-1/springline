@@ -93,7 +93,7 @@ test "an answer to an older question is dropped" {
             from: 0, to: 1, by: .Agent, bucket: .Day, buckets: [], groups: [], cells: []
         }
     })
-    assert s.usage is .None
+    assert s.counts.usage is .None
 }
 
 test "the first run turns on only what was picked" {
@@ -157,7 +157,7 @@ test "a message goes away after a few seconds" {
 }
 
 test "the chart has six colours, and the rest is Other" {
-    let s = State { by: .Project }
+    let s = State { counts: Counts { by: .Project } }
     let names = ["a", "b", "c", "d", "e", "f", "g", "h"]
     s.hear(.Usage {
         range: .Last7, by: .Project
@@ -167,10 +167,10 @@ test "the chart has six colours, and the rest is Other" {
             cells: [[headroom.Tokens { output: 5 }] for _ in names]
         }
     })
-    let usage = s.usage ?? { assert false; return }
+    let usage = s.counts.usage ?? { assert false; return }
     assert usage.groups.len() == 7
     assert usage.groups[6].key == "Other"
-    assert s.group_colours == ["a", "b", "c", "d", "e", "f"]
+    assert s.counts.group_colours == ["a", "b", "c", "d", "e", "f"]
 }
 
 test "Refresh asks once until the server says it's done" {
@@ -195,11 +195,11 @@ test "All asks for everything, and an answer for some days is dropped" {
     s.hear(.Usage {
         range: .Last30, by: .Agent, usage: headroom.UsageReply { from: 0, to: 1, by: .Agent, bucket: .Day }
     })
-    assert s.usage is .None
+    assert s.counts.usage is .None
     s.hear(.Usage {
         range: .All, by: .Agent, usage: headroom.UsageReply { from: 0, to: 1, by: .Agent, bucket: .Week }
     })
-    assert s.usage is .Some(_)
+    assert s.counts.usage is .Some(_)
 }
 
 test "after a refused question the choice goes back to the figures that are on screen" {
@@ -212,13 +212,13 @@ test "after a refused question the choice goes back to the figures that are on s
     told(mut s, .By { by: .Project })
     told(mut s, .Days { range: .Today })
     // Until the answer comes, everything beside the figures says what they are.
-    assert s.grouped_by() == .Agent && s.icon_agent("codex") == .Some(.Codex)
+    assert s.counts.grouped_by() == .Agent && s.counts.icon_agent("codex") == .Some(.Codex)
     assert s.as_text().contains("Codex\t7") && s.status() == "Last 7 days"
     // An older question was refused. The newer one can still work.
     s.hear(.Refused { ask: .Usage { range: .Last7, by: .Project }, why: "busy" })
-    assert s.by == .Project && s.range == .Today
+    assert s.counts.by == .Project && s.counts.range == .Today
     s.hear(.Refused { ask: .Usage { range: .Today, by: .Project }, why: "busy" })
-    assert s.by == .Agent && s.range == .Last7
+    assert s.counts.by == .Agent && s.counts.range == .Last7
     assert s.toast.is_some()
 }
 
@@ -243,7 +243,7 @@ test "what the toolbar, the menus and the settings send is understood" {
     assert s.shown
     told(mut s, s.read("by model") ?? .Tick)
     told(mut s, s.read("mode last") ?? .Tick)
-    assert s.by == .Model
+    assert s.counts.by == .Model
     assert s.shows_time
     told(mut s, s.read("level 70") ?? .Tick)
     assert s.settings.level == 70
@@ -288,14 +288,14 @@ test "a row of the menu bar panel opens that limit in the window" {
 test "the arrow keys start at the newest column and stop at both ends" {
     let s = State {}
     told(mut s, .Step { back: true })
-    assert s.hover is .None
-    s.usage = .Some(headroom.UsageReply { from: 0, to: 3, by: .Agent, bucket: .Day, buckets: [0, 1, 2] })
+    assert s.counts.hover is .None
+    s.counts.usage = .Some(headroom.UsageReply { from: 0, to: 3, by: .Agent, bucket: .Day, buckets: [0, 1, 2] })
     told(mut s, .Step { back: true })
-    assert s.hover == .Some(2)
+    assert s.counts.hover == .Some(2)
     for _ in 0..5u64 { told(mut s, .Step { back: true }) }
-    assert s.hover == .Some(0)
+    assert s.counts.hover == .Some(0)
     for _ in 0..5u64 { told(mut s, .Step { back: false }) }
-    assert s.hover == .Some(2)
+    assert s.counts.hover == .Some(2)
 }
 
 test "what the Mac should do waits in one list, in order" {
@@ -335,8 +335,8 @@ test "the toolbar and the menus are told what the window shows" {
     assert c.light == "up"
     assert c.trays == tray_choices()
     s.screen = .Tokens
-    s.range = .All
-    s.by = .Project
+    s.counts.range = .All
+    s.counts.by = .Project
     s.table = true
     let t = s.chrome()
     assert t.title == "Tokens"
@@ -391,12 +391,12 @@ test "a group that was picked out is let go when the new period doesn't have it"
         from: 0, to: 1, by: .Agent, bucket: .Day, buckets: [0], groups: [headroom.UsageGroup { key: "codex" }]
         cells: [[headroom.Tokens {}]]
     }
-    let s = State { picked: .Some("codex") }
-    s.hear(.Usage { range: s.range, by: s.by, usage: usage.clone() })
-    assert s.picked == .Some("codex")
-    s.picked = .Some("claude")
-    s.hear(.Usage { range: s.range, by: s.by, usage: usage.clone() })
-    assert s.picked == .None
+    let s = State { counts: Counts { picked: .Some("codex") } }
+    s.hear(.Usage { range: s.counts.range, by: s.counts.by, usage: usage.clone() })
+    assert s.counts.picked == .Some("codex")
+    s.counts.picked = .Some("claude")
+    s.hear(.Usage { range: s.counts.range, by: s.counts.by, usage: usage.clone() })
+    assert s.counts.picked == .None
 }
 
 test "the toolbar says what is wrong before it says how old the figures are" {
@@ -456,7 +456,7 @@ test "the tokens are asked for once at the start, and then only while they are o
     s.hear(.Up)
     assert s.asks.any({ a => a is .Usage { .. } })
     let none = headroom.UsageReply { from: 0, to: 1, by: .Agent, bucket: .Day }
-    s.usage = .Some(none)
+    s.counts.usage = .Some(none)
     s.asks = []
     s.hear(.Changed)
     assert s.asks.len() == 3 && !s.asks.any({ a => a is .Usage { .. } })

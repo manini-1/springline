@@ -41,7 +41,7 @@ pub fn draw_window(mut v: ui.View<Msg>, s: State) {
                         if s.is_first_start() { draw_welcome(mut v, s, pal, room) } else {
                             match s.screen {
                                 .Limits => limits_page(mut v, s, pal, room, s.overview())
-                                .Tokens => draw_tokens(mut v, s, pal, room)
+                                .Tokens => draw_tokens(mut v, s, s.counts, pal, room)
                             }
                         }
                     }

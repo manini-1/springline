@@ -40,11 +40,12 @@ priv fn pose(p: Pose) -> headroom.app.State {
         at: p.at, zone: headroom.Zone.fixed(p.offset)
         system: headroom.app.System { dark: p.dark, contrast: p.contrast, side: p.side }
         settings: headroom.Settings { look: p.look.clone(), ..p.settings.clone() }, sources: p.sources.clone(), now: p.now.clone()
-        shows_time: p.last, range
+        shows_time: p.last, cache: p.cache, table: p.table
         open: match p.open { "auto" => .Tightest, "" => .Nothing, _ => .Limit { id: p.open.clone() } }
-        by: p.by, cache: p.cache, table: p.table
-        picked: if p.only == "" { .None } else { .Some(p.only.clone()) }
-        hover: if p.hover < 0 { .None } else { .Some(p.hover.to_u64()) }
+        counts: headroom.app.Counts {
+            range, by: p.by, picked: if p.only == "" { .None } else { .Some(p.only.clone()) }
+            hover: if p.hover < 0 { .None } else { .Some(p.hover.to_u64()) }
+        }
         toast: if p.toast == "" {
             .None
         } else {

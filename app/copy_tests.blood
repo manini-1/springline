@@ -11,7 +11,7 @@ priv fn two_days() -> State {
         groups: [headroom.UsageGroup { key: "claude", sum: small }, headroom.UsageGroup { key: "codex", sum: large }]
         cells: [[small, none], [none, large]]
     }
-    State { screen: .Tokens, zone: headroom.Zone.fixed(0), usage: .Some(move usage) }
+    State { screen: .Tokens, zone: headroom.Zone.fixed(0), counts: Counts { usage: .Some(move usage) } }
 }
 
 test "with the chart, Copy takes the totals, the largest first" {

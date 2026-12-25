@@ -61,7 +61,9 @@ priv fn draw_scale(mut v: ui.View<Msg>, pal: Palette, columns: Columns) {
 /// How much of its height a column has by now. New tokens let it grow from where it was. Another period or another
 /// grouping has columns of its own, which are there at once. It goes in whole points, so that a few tokens more
 /// don't make the window draw.
-priv fn grown(mut v: ui.View<Msg>, usage: headroom.UsageReply, columns: Columns, column: u64, cache: bool) -> f32 {
+priv fn grown(
+    mut v: ui.View<Msg>, usage: headroom.UsageReply, columns: Columns, column: u64, cache: bool
+) -> f32 {
     let height = std.f32.round(CHART_LOW - chart_y(bucket_total(usage, column, cache), columns.top))
     let name = "column-${usage.by}-${usage.bucket}-${columns.n}-${usage.buckets[column]}"
     v.spring(name, height, FILLING) / std.num.max(height, 1.0)
@@ -69,7 +71,8 @@ priv fn grown(mut v: ui.View<Msg>, usage: headroom.UsageReply, columns: Columns,
 
 /// One column: a piece for each group, with a gap between them and the last one round at the top.
 priv fn draw_column(
-    mut v: ui.View<Msg>, s: State, pal: Palette, usage: headroom.UsageReply, columns: Columns, column: u64
+    mut v: ui.View<Msg>, s: State, c: Counts, pal: Palette, usage: headroom.UsageReply, columns: Columns,
+    column: u64
 ) {
     let x = columns.mid(column) - columns.wide / 2.0
     let part = grown(mut v, usage, columns, column, s.cache)
@@ -86,10 +89,10 @@ priv fn draw_column(
         sum += tokens
         let upper = CHART_LOW - (CHART_LOW - chart_y(sum, columns.top)) * part
         let height = std.num.max(lower - upper - gap, 1.0)
-        let other = s.is_faint(usage.groups[group].key)
-        let beside = match s.hover { .Some(hovered) => hovered != column, .None => false }
+        let other = c.is_faint(usage.groups[group].key)
+        let beside = match c.hover { .Some(hovered) => hovered != column, .None => false }
         let fade = if other { 0.78 } else if beside { 0.45 } else { 0.0 }
-        let fill = ui.Color.mix_srgb(s.tint(pal, usage.groups[group].key), pal.card, fade)
+        let fill = ui.Color.mix_srgb(c.tint(pal, usage.groups[group].key), pal.card, fade)
         let round = if last == .Some(group) {
             std.num.min(4.0, std.num.min(height, columns.wide) / 2.0)
         } else {
@@ -124,18 +127,20 @@ priv fn draw_dates(
     }
 }
 
-priv fn token_chart(mut v: ui.View<Msg>, s: State, pal: Palette, usage: headroom.UsageReply, width: f32) {
+priv fn token_chart(
+    mut v: ui.View<Msg>, s: State, c: Counts, pal: Palette, usage: headroom.UsageReply, width: f32
+) {
     if usage.buckets.is_empty() { return }
     let columns = Columns.of(usage, s.cache, width)
-    let on: Option<u64> = match s.hover {
+    let on: Option<u64> = match c.hover {
         .Some(column) => if column < columns.n { .Some(column) } else { .None }
         .None => .None
     }
     v.stack("bars", ui.Box { w: .Fixed(width), h: .Fixed(CHART_H) }) { mut v =>
         draw_scale(mut v, pal, columns)
-        for column in 0..columns.n { draw_column(mut v, s, pal, usage, columns, column) }
+        for column in 0..columns.n { draw_column(mut v, s, c, pal, usage, columns, column) }
         draw_dates(mut v, s, pal, usage, columns, width)
-        if on is .Some(column) { column_tip(mut v, s, pal, usage, column, columns.mid(column), width) }
+        if on is .Some(column) { column_tip(mut v, s, c, pal, usage, column, columns.mid(column), width) }
     }
     // The arrow keys move through the columns, and VoiceOver reads the one they are on.
     v.describe(0, match on {
@@ -146,9 +151,9 @@ priv fn token_chart(mut v: ui.View<Msg>, s: State, pal: Palette, usage: headroom
         match e.kind {
             .Move => {
                 let at = columns.at(e.x)
-                if at == s.hover { .Pass } else { .Send(.Hover { column: at }) }
+                if at == c.hover { .Pass } else { .Send(.Hover { column: at }) }
             }
-            .Leave | .Blur => if s.hover is .None { .Pass } else { .Send(.Hover { column: .None }) }
+            .Leave | .Blur => if c.hover is .None { .Pass } else { .Send(.Hover { column: .None }) }
             .Down { .. } => .Take
             .Key { key, .. } => if key == ui.KeyIn.Left {
                 .Send(.Step { back: true })
@@ -177,7 +182,8 @@ priv fn column_in_words(s: State, usage: headroom.UsageReply, column: u64) -> st
 }
 
 priv fn column_tip(
-    mut v: ui.View<Msg>, s: State, pal: Palette, usage: headroom.UsageReply, column: u64, mid: f32, width: f32
+    mut v: ui.View<Msg>, s: State, c: Counts, pal: Palette, usage: headroom.UsageReply, column: u64,
+    mid: f32, width: f32
 ) {
     let wide: f32 = if usage.bucket == .Week { 224.0 } else { 196.0 }
     let x = if mid + 30.0 + wide > width { mid - wide - 14.0 } else { mid + 18.0 }
@@ -207,7 +213,7 @@ priv fn column_tip(
                 let tokens = usage.cells[group][column].total(s.cache)
                 if tokens <= 0 { continue }
                 v.row_ix(group, ui.Box { gap: 7.0, align: .Center }) { mut v =>
-                    colour_dot(mut v, s.tint(pal, usage.groups[group].key))
+                    colour_dot(mut v, c.tint(pal, usage.groups[group].key))
                     paragraph(mut v, "n", group_name(usage.by, usage.groups[group].key), SMALL, SANS, pal.ink)
                     label(mut v, "q", headroom.num_text(tokens), SMALL, SEMIBOLD, pal.ink)
                 }

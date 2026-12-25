@@ -46,7 +46,7 @@ priv fn State.freshness(s: State) -> str {
             "Updated ${headroom.ago_text(std.num.max(s.at - at, 0))}"
         }
         .Tokens => {
-            let period = match if s.usage.is_some() { s.usage_range } else { s.range } {
+            let period = match if s.counts.usage.is_some() { s.counts.usage_range } else { s.counts.range } {
                 .Today => "Today"
                 .Last7 => "Last 7 days"
                 .Last30 => "Last 30 days"
@@ -94,7 +94,7 @@ pub fn State.chrome(s: State) -> Chrome {
         asking: match s.now { .Some(now) => now.asking, .None => false }
         counting: match s.now { .Some(now) => now.counting, .None => false }
         mode: if !has_two_ways(s.look()) { "" } else if s.shows_time { "last" } else { "used" }
-        by: s.by.id()
+        by: s.counts.by.id()
         view: if s.table { "table" } else { "chart" }, cache: if s.cache { "1" } else { "0" }
         appearance: match s.settings.appearance { .Auto => "auto", .Light => "light", .Dark => "dark" }
         amounts: match s.settings.amounts { .Auto => "auto", .Used => "used", .Left => "left" }

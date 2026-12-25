@@ -16,7 +16,7 @@ pub fn State.as_text(s: State) -> str {
         }
     }
     if s.screen is .Tokens {
-        let usage = s.usage ?? return ""
+        let usage = s.counts.usage ?? return ""
         let order = largest_first(usage, s.cache)
         if s.table {
             let names: Vec<str> = [bucket_word(usage.bucket)]

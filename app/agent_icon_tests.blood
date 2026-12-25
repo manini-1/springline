@@ -1,13 +1,13 @@
 namespace headroom.app
 
 test "the letter lies on the colour that the agent has in the chart" {
-    let s = State { range: .Last7, by: .Agent }
+    let s = State {}
     let usage = headroom.UsageReply {
         from: 0, to: 0, by: .Agent, bucket: .Day, buckets: [], groups: [], cells: []
     }
     s.hear(.Usage { range: .Last7, by: .Agent, usage })
     let pal = s.palette()
-    for agent in headroom.Agent.values() { assert pal.agent_tint(agent) == s.tint(pal, agent.id()) }
+    for agent in headroom.Agent.values() { assert pal.agent_tint(agent) == s.counts.tint(pal, agent.id()) }
 }
 
 test "each agent keeps its own colour in the chart" {
@@ -21,10 +21,10 @@ test "each agent keeps its own colour in the chart" {
 }
 
 test "only agents have icons, not a model or a project of the same name" {
-    assert State { by: .Agent }.icon_agent("codex") == .Some(.Codex)
-    assert State { by: .Agent }.icon_agent("Other") == .None
-    assert State { by: .Project }.icon_agent("codex") == .None
-    assert State { by: .Model }.icon_agent("codex") == .None
+    assert Counts { by: .Agent }.icon_agent("codex") == .Some(.Codex)
+    assert Counts { by: .Agent }.icon_agent("Other") == .None
+    assert Counts { by: .Project }.icon_agent("codex") == .None
+    assert Counts { by: .Model }.icon_agent("codex") == .None
 }
 
 test "an icon is never drawn larger than its picture, nor at much less than half of it" {

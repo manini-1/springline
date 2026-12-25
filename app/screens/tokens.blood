@@ -23,7 +23,7 @@ priv const TOTALS_LEAST: [f32; 6] = [0.0, 94.0, 100.0, 66.0, 100.0, 56.0]
 priv const TOTALS_TIGHT: [f32; 6] = [0.0, 74.0, 82.0, 52.0, 78.0, 46.0]
 
 /// How far back the numbers go, whether older ones are still being read, and what couldn't be.
-priv fn history_note(s: State, usage: headroom.UsageReply) -> str {
+priv fn history_note(s: State, c: Counts, usage: headroom.UsageReply) -> str {
     let out: Vec<str> = []
     let left: i64 = 0
     for source in s.sources { if source.enabled { left += source.left } }
@@ -31,7 +31,7 @@ priv fn history_note(s: State, usage: headroom.UsageReply) -> str {
         if source.enabled && source.token_error != "" { out.push(source.token_error.clone()) }
     }
     if left > 0 { out.push("Still reading older files, so these numbers will grow.") }
-    if s.usage_range == .All {
+    if c.usage_range == .All {
         let from: Vec<str> = []
         for id in headroom.Agent.values() {
             let source = s.source(id) ?? continue
@@ -46,9 +46,9 @@ priv fn history_note(s: State, usage: headroom.UsageReply) -> str {
     std.text.join(out, " ")
 }
 
-priv fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
+priv fn draw_tokens(mut v: ui.View<Msg>, s: State, c: Counts, pal: Palette, room: Room) {
     server_banner(mut v, s, pal)
-    let .Some(usage) = s.usage else {
+    let .Some(usage) = c.usage else {
         let words = if s.is_up() { "Counting…" } else { "Your tokens show here once the server runs again." }
         paragraph(mut v, "wait", words, BODY, SANS, pal.mute)
         return
@@ -65,9 +65,9 @@ priv fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
         } else {
             "No tokens in this period so far. Refresh counts the ones since the last time."
         }
-        v.row("choose", ui.Box { justify: .End, pad: ui.Insets.xy(12.0, 0.0) }) { mut v => periods(mut v, s, pal) }
+        v.row("choose", ui.Box { justify: .End, pad: ui.Insets.xy(12.0, 0.0) }) { mut v => periods(mut v, s, c, pal) }
         v.spacer("s1", .Fill, .Fixed(18.0))
-        paragraph(mut v, "none", "$words ${history_note(s, usage)}".trim(), BODY, SANS, pal.mute)
+        paragraph(mut v, "none", "$words ${history_note(s, c, usage)}".trim(), BODY, SANS, pal.mute)
         return
     }
     let input = sum.fresh + sum.cache_write + sum.cache_read
@@ -81,16 +81,16 @@ priv fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     for (_, under) in figures { taken += v.measure_text(under, ui.Font.sized(SMALL, SANS)) + FIGURE_GAP }
     let is_wide = room.w >= taken
     if !is_wide {
-        v.row("choose", ui.Box { justify: .End }) { mut v => periods(mut v, s, pal) }
+        v.row("choose", ui.Box { justify: .End }) { mut v => periods(mut v, s, c, pal) }
         v.spacer("s1", .Fill, .Fixed(12.0))
     }
     v.row("top", ui.Box { pad: ui.Insets { left: 12.0, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
         v.row("fig", ui.Box { gap: FIGURE_GAP }) { mut v =>
             for i in 0..figures.len() { figure(mut v, pal, i, figures[i].0, figures[i].1) }
         }
-        if is_wide { periods(mut v, s, pal) }
+        if is_wide { periods(mut v, s, c, pal) }
     }
-    let since = history_note(s, usage)
+    let since = history_note(s, c, usage)
     if since != "" {
         v.spacer("s6", .Fill, .Fixed(10.0))
         v.col("since", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
@@ -103,35 +103,35 @@ priv fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
         v.row("ways", ui.Box { justify: .End, pad: ui.Insets { left: 0.0, top: 8.0, right: 10.0, bottom: 2.0 } }) { mut v =>
             ways(mut v, s, pal)
         }
-        token_table(mut v, s, pal, usage, order, room.w - 4.0)
+        token_table(mut v, s, c, pal, usage, order, room.w - 4.0)
         v.end(move box)
         v.spacer("s4", .Fill, .Fixed(20.0))
-        totals_table(mut v, s, pal, usage, order, all, room.w - 4.0)
+        totals_table(mut v, s, c, pal, usage, order, all, room.w - 4.0)
         cache_switch(mut v, s, pal)
         return
     }
     let box = card(mut v, pal, "chart", ui.Insets { left: 12.0, top: 12.0, right: 12.0, bottom: 10.0 })
     v.row("top", ui.Box { gap: 12.0 }) { mut v =>
-        legend(mut v, s, pal, usage, order, room.w - 24.0 - 12.0 - 76.0)
+        legend(mut v, s, c, pal, usage, order, room.w - 24.0 - 12.0 - 76.0)
         ways(mut v, s, pal)
     }
     v.spacer("s3", .Fill, .Fixed(10.0))
-    token_chart(mut v, s, pal, usage, room.w - 24.0)
+    token_chart(mut v, s, c, pal, usage, room.w - 24.0)
     v.end(move box)
     v.spacer("s4", .Fill, .Fixed(20.0))
-    totals_table(mut v, s, pal, usage, order, all, room.w - 4.0)
+    totals_table(mut v, s, c, pal, usage, order, all, room.w - 4.0)
     cache_switch(mut v, s, pal)
 }
 
 /// What the chart's colours stand for. It goes on in a new line where the next name doesn't fit into `w`.
 priv fn legend(
-    mut v: ui.View<Msg>, s: State, pal: Palette, usage: headroom.UsageReply, order: Vec<u64>, w: f32
+    mut v: ui.View<Msg>, s: State, c: Counts, pal: Palette, usage: headroom.UsageReply, order: Vec<u64>, w: f32
 ) {
     let lines: Vec<Vec<u64>> = [[]]
     let used: f32 = 0.0
     for group in order {
         let key = usage.groups[group].key
-        let sign: f32 = if s.icon_agent(key) is .Some(agent) && s.apps.contains(agent) { 20.0 } else { 0.0 }
+        let sign: f32 = if c.icon_agent(key) is .Some(agent) && s.apps.contains(agent) { 20.0 } else { 0.0 }
         let long = 15.0 + sign + v.measure_text(group_name(usage.by, key), ui.Font.sized(SMALL, SANS)) + 16.0
         if used > 0.0 && used + long > w + 16.0 { lines.push([]); used = 0.0 }
         lines[lines.len() - 1].push(group)
@@ -143,9 +143,9 @@ priv fn legend(
                 for group in lines[i] {
                     v.row_ix(group, ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
                         let key = usage.groups[group].key
-                        colour_dot(mut v, s.tint(pal, key))
+                        colour_dot(mut v, c.tint(pal, key))
                         // A letter on the same colour would only say it twice.
-                        if s.icon_agent(key) is .Some(agent) && s.apps.contains(agent) {
+                        if c.icon_agent(key) is .Some(agent) && s.apps.contains(agent) {
                             agent_icon(mut v, s, pal, agent, 14.0)
                         }
                         label(mut v, "n", group_name(usage.by, key), SMALL, SANS, pal.ink)
@@ -162,9 +162,9 @@ priv const FIGURE_GAP: f32 = 36.0
 priv const PERIODS: [str; 4] = ["Today", "7 Days", "30 Days", "All"]
 priv const RANGES: [Range; 4] = [.Today, .Last7, .Last30, .All]
 
-priv fn periods(mut v: ui.View<Msg>, s: State, pal: Palette) {
+priv fn periods(mut v: ui.View<Msg>, s: State, c: Counts, pal: Palette) {
     let at: u64 = 0
-    for i in 0..RANGES.len() { if RANGES[i] == s.range { at = i } }
+    for i in 0..RANGES.len() { if RANGES[i] == c.range { at = i } }
     segments(mut v, pal, "period", PERIODS, at, []) { i => .Days { range: RANGES[i] } }
 }
 

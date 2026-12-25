@@ -14,11 +14,11 @@ priv fn colour_dot(mut v: ui.View<Msg>, ink: ui.Color) {
 }
 
 /// What stands for a group beside its name: an agent's icon, or else the group's colour in the chart.
-priv fn group_mark(mut v: ui.View<Msg>, s: State, pal: Palette, key: str) {
-    if s.icon_agent(key) is .Some(agent) {
+priv fn group_mark(mut v: ui.View<Msg>, s: State, c: Counts, pal: Palette, key: str) {
+    if c.icon_agent(key) is .Some(agent) {
         agent_icon(mut v, s, pal, agent, 16.0)
     } else {
-        colour_dot(mut v, s.tint(pal, key))
+        colour_dot(mut v, c.tint(pal, key))
     }
 }
 
@@ -44,7 +44,8 @@ priv fn heads_fit(mut v: ui.View<Msg>, s: State, usage: headroom.UsageReply, ord
 }
 
 priv fn token_table(
-    mut v: ui.View<Msg>, s: State, pal: Palette, usage: headroom.UsageReply, order: Vec<u64>, width: f32
+    mut v: ui.View<Msg>, s: State, c: Counts, pal: Palette, usage: headroom.UsageReply, order: Vec<u64>,
+    width: f32
 ) {
     let cell_w = std.num.min((width - 110.0) / (order.len() + 1).to_f32(), 130.0)
     let name_w = width - cell_w * (order.len() + 1).to_f32()
@@ -61,7 +62,7 @@ priv fn token_table(
                     right_label(mut v, "t", name, cell_w - 10.0, SMALL, MEDIUM, pal.mute)
                 } else {
                     v.row("mark", ui.Box { w: .Fixed(cell_w - 10.0), justify: .End }) { mut v =>
-                        group_mark(mut v, s, pal, usage.groups[group].key)
+                        group_mark(mut v, s, c, pal, usage.groups[group].key)
                         v.describe(0, name)
                     }
                 }
@@ -102,7 +103,8 @@ priv fn totals_width(cell: u64, width: f32) -> f32 {
 }
 
 priv fn totals_table(
-    mut v: ui.View<Msg>, s: State, pal: Palette, usage: headroom.UsageReply, order: Vec<u64>, all: i64, width: f32
+    mut v: ui.View<Msg>, s: State, c: Counts, pal: Palette, usage: headroom.UsageReply, order: Vec<u64>,
+    all: i64, width: f32
 ) {
     let box = card(mut v, pal, "totals", ui.Insets { left: 2.0, top: 2.0, right: 2.0, bottom: 4.0 })
     let heads: [str; 6] = [
@@ -132,21 +134,21 @@ priv fn totals_table(
             headroom.num_text(sum.output), headroom.num_text(sum.cache_read)
             if share == 0 { "<1%" } else { "$share%" }
         ]
-        let dim = v.style(ui.Style { opacity: if s.is_faint(group.key) { 0.45 } else { 1.0 } })
+        let dim = v.style(ui.Style { opacity: if c.is_faint(group.key) { 0.45 } else { 1.0 } })
         v.col_at("r", at, ui.Box { style: dim }) { mut v =>
             v.col("line", ui.Box { pad: ui.Insets.xy(10.0, 0.0) }) { mut v => divider(mut v, pal, "l") }
             v.row("r", ui.Box { h: .Fixed(32.0), align: .Center }) { mut v =>
                 let st = v.style(pal.ringed(ui.Style {
                     pad: ui.Insets.xy(10.0, 0.0), radius: 6.0
-                    bg: .Some(if s.picked == .Some(group.key.clone()) { pal.soft } else { ui.Color.clear() })
+                    bg: .Some(if c.picked == .Some(group.key.clone()) { pal.soft } else { ui.Color.clear() })
                     pressed_bg: .Some(pal.touch)
                 }))
                 v.row("k", ui.Box {
                     style: st, w: .Fixed(totals_width(0, width)), h: .Fixed(26.0), gap: 8.0, align: .Center
                 }) { mut v =>
                     v.on_click(.PickGroup { key: group.key.clone() })
-                    v.describe(if s.picked == .Some(group.key.clone()) { ui.SELECTED } else { 0 }, "")
-                    group_mark(mut v, s, pal, group.key)
+                    v.describe(if c.picked == .Some(group.key.clone()) { ui.SELECTED } else { 0 }, "")
+                    group_mark(mut v, s, c, pal, group.key)
                     paragraph(mut v, "n", group_name(usage.by, group.key), BODY, SANS, pal.ink)
                 }
                 for cell in 1..6u64 {

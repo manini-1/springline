@@ -1,0 +1,88 @@
+/// The tokens that a page shows, and how someone wants to see them.
+namespace headroom.app
+
+pub struct Counts {
+    pub range: Range = .Last7
+    pub by: headroom.GroupBy = .Agent
+    /// The one group that someone picked out in the chart.
+    pub picked: Option<str> = .None
+    /// The column under the pointer, or the one that the arrow keys are on.
+    pub hover: Option<u64> = .None
+    pub usage: Option<headroom.UsageReply> = .None
+    /// The period that those figures are for. Another one may be asked for already.
+    pub usage_range: Range = .Last7
+    /// Which chart colour each group has. A group keeps its colour while it is on screen.
+    pub group_colours: Vec<str> = []
+}
+
+/// How the figures on screen are grouped, which can still be another way than the one just picked.
+pub fn Counts.grouped_by(c: Counts) -> headroom.GroupBy {
+    match c.usage { .Some(usage) => usage.by, .None => c.by }
+}
+
+/// Another group is picked out, so this one steps back.
+pub fn Counts.is_faint(c: Counts, group: str) -> bool {
+    match c.picked { .Some(key) => key != group, .None => false }
+}
+
+pub fn Counts.tint(c: Counts, pal: Palette, key: str) -> ui.Color {
+    for i in 0..c.group_colours.len() { if c.group_colours[i] == key { return pal.tint(i) } }
+    pal.gone
+}
+
+/// The agent whose icon stands for a group. Models and projects have none.
+pub fn Counts.icon_agent(c: Counts, key: str) -> Option<headroom.Agent> {
+    if c.grouped_by() == .Agent { headroom.Agent.from_id(key) } else { .None }
+}
+
+/// Gives each group a colour. An agent has one of its own. The others keep what they already have.
+priv fn Counts.paint(mut c: Counts, usage: headroom.UsageReply) {
+    if c.by == .Agent {
+        // Each agent has a colour of its own, whatever else is in the chart.
+        let agents = headroom.Agent.values()
+        agents.sort_by { a, b => a.facts().colour.cmp(b.facts().colour) }
+        c.group_colours = [a.id() for a in agents]
+        return
+    }
+    let next: Vec<str> = ["" for _ in 0..CHART_COLOURS]
+    for g in usage.groups {
+        for i in 0..CHART_COLOURS {
+            if i < c.group_colours.len() && c.group_colours[i] == g.key { next[i] = g.key.clone() }
+        }
+    }
+    for g in usage.groups {
+        if g.key == "Other" || next.contains(g.key) { continue }
+        for i in 0..CHART_COLOURS { if next[i] == "" { next[i] = g.key.clone(); break } }
+    }
+    c.group_colours = move next
+}
+
+/// Takes the server's answer, unless something else has been asked for by now.
+pub fn Counts.take(mut c: Counts, range: Range, by: headroom.GroupBy, cache: bool, move usage: headroom.UsageReply) {
+    if range != c.range || by != c.by { return }
+    let top = (move usage).top(CHART_COLOURS, cache)
+    c.paint(top)
+    // Another period may not have the group that was picked out, and nothing else would stand out.
+    if c.picked is .Some(key) && !top.groups.any({ g => g.key == key }) { c.picked = .None }
+    c.usage = .Some(move top)
+    c.usage_range = range
+}
+
+/// Goes back to what the figures on screen are, after a refusal. Says whether that was still asked for: someone may
+/// have picked something else by now, and that is on its way.
+pub fn Counts.give_up(mut c: Counts, range: Range, by: headroom.GroupBy) -> bool {
+    if range != c.range || by != c.by { return false }
+    if c.usage is .Some(usage) { c.range = c.usage_range; c.by = usage.by }
+    true
+}
+
+/// The arrow keys: the next column, or the one before.
+pub fn Counts.step(mut c: Counts, back: bool) {
+    let columns = match c.usage { .Some(usage) => usage.buckets.len(), .None => 0 }
+    if columns == 0 { return }
+    let newest = columns - 1
+    c.hover = .Some(match c.hover {
+        .None => newest
+        .Some(at) => std.num.min(if back { std.num.max(at, 1) - 1 } else { at + 1 }, newest)
+    })
+}
