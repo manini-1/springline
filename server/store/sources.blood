@@ -84,9 +84,10 @@ pub fn Store.touch_tokens(source: headroom.Agent, first: i64, last: i64)
 }
 
 /// The time of the oldest reply of all.
-pub fn Store.first_reply() -> Option<i64> needs { sql.Db } fails { sql.Error } {
+pub fn Store.first_reply(only: Option<headroom.Agent> = .None) -> Option<i64> needs { sql.Db } fails { sql.Error } {
     let first: Option<i64> = .None
     for s in Store.sources()? {
+        if only.is_some() && headroom.Agent.from_id(s.id) != only { continue }
         if s.first_tokens is .Some(at) { first = .Some(std.num.min(first ?? at, at)) }
     }
     first

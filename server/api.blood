@@ -143,8 +143,12 @@ priv fn usage_answer(req: http.Request, now: i64) -> http.Response
     // Kept near the present, so that no sum below can overflow, which would end the server.
     let to = std.num.clamp(query_number(req, "to", now + 1)?, 0, now + headroom.DAY)
     let zone = headroom.client.local_zone(now)
+    let only: Option<headroom.Agent> = match query_text(req, "agent") {
+        .Some(id) => .Some(headroom.Agent.from_id(id) ?? fail Refused { why: "there is no agent named $id" })
+        .None => .None
+    }
     // From 0 means everything there is.
-    if from <= 0 { from = zone.day_start(zone.day(std.num.min(Store.first_reply()? ?? to - 1, to - 1))) }
+    if from <= 0 { from = zone.day_start(zone.day(std.num.min(Store.first_reply(only)? ?? to - 1, to - 1))) }
     if from >= to { fail Refused { why: "from must be before to" } }
     let by = headroom.GroupBy.from_id(query_text(req, "by") ?? "agent") ?? fail Refused {
         why: "by is agent, model or project"
@@ -159,7 +163,7 @@ priv fn usage_answer(req: http.Request, now: i64) -> http.Response
     if bucket == .Hour && to - from > 40 * headroom.DAY {
         fail Refused { why: "Hours go back 40 days at most" }
     }
-    http.Response.json(200, Store.usage(from, to, by, bucket, zone)?)
+    http.Response.json(200, Store.usage(from, to, by, bucket, zone, only)?)
 }
 
 priv fn change_settings(req: http.Request, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> http.Response

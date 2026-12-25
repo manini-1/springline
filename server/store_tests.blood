@@ -51,6 +51,25 @@ test "one reply seen twice is counted once and gains its project" {
     }
 }
 
+test "one agent's tokens and its first reply can be asked for alone" {
+    provide {
+        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+            migrations: Store.migrations()
+        })
+    } {
+        Store.put_reply(reply("claude:req_1", T - 100, "storefront"))?
+        Store.touch_tokens(.Claude, T - 100, T - 100)?
+        Store.put_reply(headroom.Usage { source: .Codex, ..reply("codex:1", T, "billing-api") })?
+        Store.touch_tokens(.Codex, T, T)?
+        let zone = headroom.Zone.fixed(0)
+        assert Store.usage(T - 86_400, T + 1, .Project, .Day, zone)?.groups.len() == 2
+        let u = Store.usage(T - 86_400, T + 1, .Project, .Day, zone, .Some(.Codex))?
+        assert u.groups.len() == 1 && u.groups[0].key == "billing-api"
+        assert Store.first_reply()? == .Some(T - 100) && Store.first_reply(.Some(.Codex))? == .Some(T)
+        assert Store.first_reply(.Some(.Devin))? is .None
+    }
+}
+
 test "a session's folder reaches replies stored before it was known" {
     provide {
         std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {

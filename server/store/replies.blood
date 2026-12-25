@@ -64,16 +64,19 @@ priv const SLOT: i64 = 900
 
 pub fn Store.usage(
     from: i64, to: i64, by: headroom.GroupBy, bucket: headroom.Period, zone: headroom.Zone
+    only: Option<headroom.Agent> = .None
 ) -> headroom.UsageReply needs { sql.Db } fails { sql.Error } {
     let col = match by {
         .Model => sql.frag("model")
         .Project => sql.frag("project")
         .Agent => sql.frag("source_id")
     }
+    let who = match only { .Some(agent) => agent.id(), .None => "" }
     let rows = sql"""
         SELECT at / $SLOT AS b, $col AS k, sum(input_fresh) AS fresh, sum(cache_write) AS cache_write,
           sum(output) AS output, sum(cache_read) AS cache_read
-        FROM usage_event WHERE at >= $from AND at < $to GROUP BY 1, 2 ORDER BY 1
+        FROM usage_event WHERE at >= $from AND at < $to AND ($who = '' OR source_id = $who)
+        GROUP BY 1, 2 ORDER BY 1
         """.query_as<SumRow>()?
     let out = headroom.UsageReply { from, to, by, bucket }
     if bucket == .Hour {
