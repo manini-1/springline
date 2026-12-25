@@ -167,6 +167,7 @@ priv fn State.open_agent(mut s: State, id: headroom.Agent) {
     s.agent_page.counts.range = range
     s.agent_page.counts.picked = .None
     s.on_agent = true
+    s.hide_tooltip()
     s.copied = .None
     // Over the page they would hide what was asked for.
     if s.settings_open && s.system.side == 0.0 { s.settings_open = false }
@@ -219,6 +220,7 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Back => {
             if !s.on_agent { return }
             s.on_agent = false
+            s.hide_tooltip()
             // They may have changed since.
             if s.screen is .Tokens { s.want_usage() }
         }

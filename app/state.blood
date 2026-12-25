@@ -172,6 +172,12 @@ pub fn State.follow_pointer(mut s: State) {
     s.rested = false
 }
 
+/// Takes a tooltip away when another page comes, or it would stand over both for a moment.
+pub fn State.hide_tooltip(mut s: State) {
+    s.rests += 1
+    s.rested = false
+}
+
 /// The pointer is on a row whose tooltip doesn't show yet.
 pub fn State.awaits_rest(s: State) -> bool { !s.resting.is_none() && !s.rested }
 

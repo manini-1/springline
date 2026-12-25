@@ -116,7 +116,7 @@ priv fn token_part(
         v.end(move box)
         v.spacer("s4", .Fill, .Fixed(20.0))
         totals_table(mut v, s, c, pal, usage, order, all, room.w - 4.0)
-        cache_switch(mut v, s, pal)
+        cache_switch(mut v, s, pal, order.len() > 1)
         return
     }
     let box = card(mut v, pal, "chart", ui.Insets { left: 12.0, top: 12.0, right: 12.0, bottom: 10.0 })
@@ -129,7 +129,7 @@ priv fn token_part(
     v.end(move box)
     v.spacer("s4", .Fill, .Fixed(20.0))
     totals_table(mut v, s, c, pal, usage, order, all, room.w - 4.0)
-    cache_switch(mut v, s, pal)
+    cache_switch(mut v, s, pal, order.len() > 1)
 }
 
 /// What the chart's colours stand for. It goes on in a new line where the next name doesn't fit into `w`.
@@ -190,7 +190,7 @@ priv fn ways(mut v: ui.View<Msg>, s: State, pal: Palette) {
 }
 
 /// What to count, below the numbers it changes.
-priv fn cache_switch(mut v: ui.View<Msg>, s: State, pal: Palette) {
+priv fn cache_switch(mut v: ui.View<Msg>, s: State, pal: Palette, can_pick: bool) {
     v.spacer("s5", .Fill, .Fixed(20.0))
     let box = card(mut v, pal, "cache", ui.Insets.xy(12.0, 0.0))
     v.row("r", ui.Box { h: .Fixed(38.0), align: .Center }) { mut v =>
@@ -199,6 +199,7 @@ priv fn cache_switch(mut v: ui.View<Msg>, s: State, pal: Palette) {
         toggle(mut v, pal, "s", "Count cache reads", s.cache, .Cache)
     }
     v.end(move box)
+    if !s.table && !can_pick { return }
     v.spacer("s8", .Fill, .Fixed(8.0))
     v.col("foot", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
         paragraph(

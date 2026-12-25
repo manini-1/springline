@@ -116,11 +116,16 @@ priv fn agent_link(
     let st = v.style(pal.ringed(ui.Style {
         bg: .Some(ui.Color.clear()), hover_bg: .Some(pal.touch), pressed_bg: .Some(pal.press), radius: 5.0
     }))
-    let pad = ui.Insets.xy(LINK_AIR, LINK_TALL)
+    let text = v.measure_text(name, ui.Font.sized(size, face))
+    let is_marked = text + LINK_MARK <= room
+    // The air at its right is the first to go, or a name that just fits would break into two lines.
+    let spare = room - text - if is_marked { LINK_MARK } else { 0.0 }
+    let right = std.num.clamp(spare, 0.0, LINK_AIR)
+    let pad = ui.Insets { left: LINK_AIR, top: LINK_TALL, right, bottom: LINK_TALL }
     v.row("page", ui.Box { style: st, w: .Hug, gap: 4.0, align: .Center, pad }) { mut v =>
         v.on_click(.OpenAgent { id })
         label(mut v, "n", name, size, face, ink)
-        if v.measure_text(name, ui.Font.sized(size, face)) + LINK_MARK <= room {
+        if is_marked {
             symbol(mut v, "c", "chevron.right", 8.0, 8.0, 10.0, ink.with_alpha(0.5), 2)
         }
     }
@@ -352,6 +357,7 @@ priv fn tooltip(mut v: ui.View<Msg>, pal: Palette, text: str, mid: f32, least: f
 }
 
 /// The sentence at the top of a page, in lines of about the same length, so that no word is left alone in the last one.
+/// It breaks after a comma where that comes to nearly the same.
 priv fn title_text(mut v: ui.View<Msg>, words: str, size: f32, face: u8, ink: ui.Color, w: f32) {
     let tall = paragraph_height(mut v, words, size, face, w)
     let st = v.style(font(size, face, ink))
@@ -360,6 +366,12 @@ priv fn title_text(mut v: ui.View<Msg>, words: str, size: f32, face: u8, ink: ui
     for _ in 0..7u64 {
         let middle = (narrow + wide) / 2.0
         if paragraph_height(mut v, words, size, face, middle) > tall { narrow = middle } else { wide = middle }
+    }
+    let halves = words.split(", ")
+    if halves.len() == 2 {
+        let first = v.measure_text("${halves[0]},", ui.Font.sized(size, face))
+        let longer = std.num.max(first, v.measure_text(halves[1], ui.Font.sized(size, face)))
+        if longer <= 1.15 * wide { wide = std.num.min(longer, w) }
     }
     v.text_box("title", words, .Fixed(std.num.min(std.f32.round(wide) + 2.0, w)), .Hug, st)
 }

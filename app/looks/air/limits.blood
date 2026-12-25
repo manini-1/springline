@@ -218,7 +218,8 @@ priv fn plan_on_ground(
         let name = fit_text(mut v, plan.name, size, SEMIBOLD, w - 8.0 - right)
         agent_link(mut v, pal, plan.id, name, size, SEMIBOLD, pal.ink, w - 8.0 - right)
         // Also when it is empty, so that the rows of all plans line up.
-        v.col("p", ui.Box { h: .Fixed(14.0), pad: ui.Insets.xy(LINK_AIR, 0.0) }) { mut v =>
+        let inside = ui.Insets { left: LINK_AIR, top: 0.0, right: std.num.min(right, LINK_AIR), bottom: 0.0 }
+        v.col("p", ui.Box { h: .Fixed(14.0), pad: inside }) { mut v =>
             label(mut v, "t", fit_text(mut v, plan.plan, SMALL, SANS, w - 8.0 - right), SMALL, SANS, pal.mute)
         }
     }

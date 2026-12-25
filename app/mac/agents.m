@@ -76,9 +76,9 @@ static const CGFloat INSET = 12, ICON = 26, TALL = 48;
     return self;
 }
 
-- (void)show:(id)sender { HeadroomDoWith(HeadroomOpenAgent, self.told[@"id"]); }
+- (void)show:(id)sender { HeadroomDoWith(HeadroomOpenAgent, self.told[@"id"] ?: @""); }
 - (void)flip:(NSSwitch *)s {
-    HeadroomDoWith(s.state == NSControlStateValueOn ? HeadroomAgentOn : HeadroomAgentOff, self.told[@"id"]);
+    HeadroomDoWith(s.state == NSControlStateValueOn ? HeadroomAgentOn : HeadroomAgentOff, self.told[@"id"] ?: @"");
 }
 
 - (void)show:(NSDictionary<NSString *, id> *)a first:(BOOL)first {

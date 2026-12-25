@@ -93,6 +93,17 @@ test "settings that lie over the page make way for the agent, and those beside i
     }
 }
 
+test "a tooltip doesn't stay while another page comes in" {
+    let s = with_agents()
+    let row = ui.key("row")
+    s.pointed.set(row)
+    s.follow_pointer()
+    told(mut s, .Rested)
+    assert !s.awaits_rest()
+    told(mut s, .OpenAgent { id: .Codex })
+    assert s.awaits_rest()
+}
+
 test "the status leads to the agent that needs a look, or to all of them" {
     let s = with_agents()
     assert s.read("status") is .Some(.Agents)
