@@ -79,10 +79,32 @@ priv fn limit_row(
     }
 }
 
-priv fn meter_legend(mut v: ui.View<Msg>, pal: Palette, shows_time: bool, counts_left: bool) {
-    v.row("key", ui.Box {
-        gap: 16.0, align: .Center, pad: ui.Insets { left: 12.0, top: 0.0, right: 12.0, bottom: 16.0 }
-    }) { mut v =>
+/// With less room than this the two ways get a line of their own.
+priv const LEGEND_W: f32 = 580.0
+
+/// What the marks on the bars mean, if there are any, and the two ways to show the bars.
+priv fn meter_legend(mut v: ui.View<Msg>, s: State, pal: Palette, is_marked: bool, w: f32) {
+    let pad = ui.Insets { left: 12.0, top: 0.0, right: 0.0, bottom: 14.0 }
+    let is_wide = w >= LEGEND_W
+    if !is_wide {
+        v.row("ways", ui.Box { justify: .End, pad: ui.Insets { bottom: 10.0, ..pad } }) { mut v => two_ways(mut v, s, pal) }
+    }
+    if !is_wide && !is_marked { return }
+    v.row("key", ui.Box { gap: 16.0, align: .Center, pad }) { mut v =>
+        if is_marked { meter_marks(mut v, pal, s.shows_time, s.counts_left()) }
+        if is_wide { v.space(); two_ways(mut v, s, pal) }
+    }
+}
+
+priv fn two_ways(mut v: ui.View<Msg>, s: State, pal: Palette) {
+    let first = if s.counts_left() { "Left Now" } else { "Used So Far" }
+    segments(mut v, pal, "way", [first, "Will It Last"], if s.shows_time { 1 } else { 0 }, []) { i =>
+        .ShowTime { on: i == 1 }
+    }
+}
+
+priv fn meter_marks(mut v: ui.View<Msg>, pal: Palette, shows_time: bool, counts_left: bool) {
+    v.row("marks", ui.Box { w: .Hug, gap: 16.0, align: .Center }) { mut v =>
         v.row("a", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
             let mark = v.style(ui.Style { bg: .Some(pal.ink), radius: 1.0 })
             v.rect("t", ui.Box { style: mark, w: .Fixed(2.0), h: .Fixed(12.0) })
@@ -124,9 +146,7 @@ priv fn classic_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, 
     // A limit that is used up, or hasn't started, has no mark for its pace.
     let is_marked = view.has_pace && s.shows_time
     for plan in view.plans { for limit in plan.limits { if limit.even().is_some() { is_marked = true } } }
-    if is_marked {
-        meter_legend(mut v, pal, s.shows_time, s.counts_left())
-    }
+    if !view.plans.is_empty() { meter_legend(mut v, s, pal, is_marked, room.w) }
     let place: u64 = 0
     for p in 0..view.plans.len() {
         let plan = view.plans[p]

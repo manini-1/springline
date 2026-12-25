@@ -1,5 +1,5 @@
 // What Blood calls: the parts of macOS that its window kit doesn't cover. That is the menu bar item,
-// the toolbar, the sidebar's material, the menus, the settings window, the system's colours and
+// the toolbar, the menus, the settings, the system's colours and
 // wishes, notifications, and a way for a background thread to wake the app.
 //
 // All of it belongs to the main thread, except headroom_wake. Each function keeps its own
@@ -36,7 +36,8 @@ enum {
     HEADROOM_KEYS = 32,   // the last press was on the keyboard, not with the pointer
     HEADROOM_COVERED = 64, // no part of the main window can be seen: covered, in the Dock, on another Space
 };
-// What the system wants. `side` is how much of the sidebar shows, `accent` the accent colour as 0xRRGGBB.
+// What the system wants. `side` is how much of the window's right side the settings take from the page, `accent`
+// the accent colour as 0xRRGGBB.
 uint32_t headroom_wishes(float *side, uint32_t *accent);
 
 // The menu bar item, as the JSON of app/menu_bar_item.blood. Returns 0 when it is too early for one.
@@ -44,13 +45,11 @@ int32_t headroom_item(const uint8_t *json, uint64_t len);
 
 // Called once, before there is any window. Returns 1 when the app is to start with only the menu bar icon.
 uint32_t headroom_start(void);
-// Whether the app has its menus. After such a start they come with Blood's first window.
-uint32_t headroom_is_ready(void);
 
 // Called on every turn. Frees what Blood and macOS have left over since the last call.
 void headroom_sweep(void);
 
-// Dresses the main window: toolbar, sidebar material, menus, remembered place. Cheap to call again. Returns 1
+// Dresses the main window: toolbar, menus, settings, remembered place. Cheap to call again. Returns 1
 // once there is a window and it is dressed.
 uint32_t headroom_dress(void);
 // The window is about to go. Lets go of all that belongs to it.
@@ -69,11 +68,16 @@ void headroom_panel_is_drawn(void);
 // Sends it back into the menu bar. The icon leaves from this left, top and side.
 void headroom_close_panel(float left, float top, float side);
 
-// Everything the toolbar, the menus and the settings window show, as JSON.
+// Everything the toolbar, the menus and the settings show, as JSON.
 void headroom_show(const uint8_t *json, uint64_t len);
-// The next thing someone did in them, such as `days 7`. Returns its length, or 0 when there is none.
+// The next thing someone did in them, such as `by model`. Returns its length, or 0 when there is none.
 uint64_t headroom_action(uint8_t *out, uint64_t cap);
-void headroom_open_settings(void);
+// Brings the main window in front of other apps, if there is one yet.
+void headroom_to_front(void);
+// Scrolls the open settings to the agents.
+void headroom_show_agents(void);
+// Opens the menu that groups the tokens, with its upper left corner there in the window, from its upper left.
+void headroom_group_menu(float x, float y);
 void headroom_dock(uint32_t shown);
 // 1 before the window comes up: it stays unseen, because it has no picture yet. 0 once it has one.
 void headroom_veil(uint32_t on);

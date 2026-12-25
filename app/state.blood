@@ -13,8 +13,9 @@ pub struct System {
     pub active: bool = true
     /// The keyboard was used last, not the pointer. Only then does a ring show what has the focus.
     pub keys: bool = false
-    /// How much of the sidebar shows. It slides.
-    pub side: f32 = 200.0
+    /// How much of the window's right side the settings take from the page. They slide. Nothing where the window is
+    /// too narrow for both, and they lie over the page.
+    pub side: f32 = 0.0
 }
 
 /// A message at the bottom of the window, and the time it goes away.
@@ -55,7 +56,9 @@ pub struct State {
     /// Which chart colour each group has. A group keeps its colour while it is on screen.
     pub group_colours: Vec<str> = []
 
-    /// The source whose details are open.
+    /// The settings show, beside the page or over it.
+    pub settings_open: bool = false
+    /// The agent whose details are open in them.
     pub open_source: Option<headroom.Agent> = .None
     /// The agents without a tick on the first start's page.
     pub unticked: Set<headroom.Agent> = Set.new()
@@ -80,10 +83,7 @@ pub struct State {
     pub shown: bool = true
     /// The app started with only the menu bar icon, and doesn't know yet whether it has been set up.
     pub starts_small: bool = false
-    /// The settings window needs the app's menus, which come with Blood's first window. After such a start there has
-    /// been none, so an unseen one is opened for a moment.
-    pub wants_menus: bool = false
-    /// The window has its toolbar and sidebar and can come up. A closed one is gone, because even unseen it would
+    /// The window has its toolbar and can come up. A closed one is gone, because even unseen it would
     /// hold more memory than all the rest of the app. Each opening makes a new one.
     pub is_dressed: bool = false
     /// Since when macOS says that nobody can see the open window: it is covered, in the Dock or on another Space.

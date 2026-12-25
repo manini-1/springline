@@ -1,7 +1,7 @@
 /// The Mac app: a window, a menu bar item and its popover, on top of the server.
 namespace headroom.app
 
-@derive(Copy, Eq) priv enum Win { Main, Panel, Unseen }
+@derive(Copy, Eq) priv enum Win { Main, Panel }
 
 fn fonts() -> ui.app.FontSet {
     let set = ui.app.FontSet.new()
@@ -19,7 +19,7 @@ priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>) {
     if s.shown {
         let kind: ui.app.WindowKind = .Standard {
             initial_size: ui.app.Size { w: 1_060.0, h: 740.0 }, min: .Some(ui.app.Size { w: 800.0, h: 560.0 })
-            toolbar: .Unified { sidebar_w: 200.0 }, visible: s.is_dressed
+            toolbar: .Unified {}, visible: s.is_dressed
         }
         // What changed while nobody could see it doesn't move into place. It is just there.
         let motion: ui.MotionPref = if s.catches_up {
@@ -31,10 +31,6 @@ priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>) {
         }
         sh.window_with(.Main, "Headroom", ui.app.WindowSpec { kind, theme, motion })
         sh.on_close(.Hide)
-    }
-    if s.wants_menus {
-        let kind: ui.app.WindowKind = .Standard { initial_size: ui.app.Size { w: 100.0, h: 100.0 }, visible: false }
-        sh.window_with(.Unseen, "Headroom's menus", ui.app.WindowSpec { kind, theme })
     }
     // Only while it is open: a second window, even a hidden one, costs time on every turn.
     if !(s.panel is .Closed) {
@@ -85,7 +81,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         mut s
         { s, mut sh => declare(s, mut sh) }
         { id, s, mut v =>
-            match id { .Main => draw_window(mut v, s), .Panel => draw_panel(mut v, s), .Unseen => {} }
+            match id { .Main => draw_window(mut v, s), .Panel => draw_panel(mut v, s) }
         }
         { mut s, move msg, mut cmds => State.on(mut s, move msg, mut cmds) }
     ) {
@@ -125,7 +121,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         }
         if s.end_toast() { changed = true }
         s.follow_pointer()
-        if tick || s.errands.contains(.OpenSettings) {
+        if tick || s.errands.contains(.ToFront) {
             let muted = Mac.muted() == 1
             if muted != s.muted { s.muted = muted; changed = true }
         }
@@ -160,7 +156,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
             runner.invalidate(.Main)
         }
         runner.set_idle_wait_ms(if s.toast.is_some() { 1_000 } else { (10 - at % 10).to_u64() * 1_000 })
-        let steps_on = turns_up_or_goes || s.is_dressed != was_dressed || s.wants_menus
+        let steps_on = turns_up_or_goes || s.is_dressed != was_dressed
         if draws || steps_on || (changed && (had_panel || !(s.panel is .Closed))) {
             runner.wake_now()
         } else if s.panel is .Shown {

@@ -1,0 +1,148 @@
+/// What the settings say about each agent: whether it is read, where its numbers come from, and its key. The rows
+/// are the system's own, see `mac/agents.m`.
+namespace headroom.app
+
+/// OpenCode has two parts here: the program that writes tokens and the plan that has limits.
+priv fn source_title(id: headroom.Agent) -> str {
+    if id == .OpenCode { "OpenCode and Go" } else { id.name() }
+}
+
+priv fn source_about(id: headroom.Agent) -> str {
+    match id {
+        .Claude => "The server asks Claude Code for your limits every 10 minutes. No prompt is sent, so asking costs nothing. Claude Code uses its own login. Token counts come from its session files on this Mac. The lines below are optional: they bring both in sooner while you work."
+        .Codex => "The server starts Codex's own local server every 2 minutes and asks for the limits, which Codex gets from OpenAI with its own login. Token counts come from its session files on this Mac, and sooner with the lines below."
+        .OpenCode => "Limits come from OpenCode's usage address with your Go key, kept in Keychain. Tokens are read from OpenCode's database on this Mac, without changing it."
+        .ZCode => "Tokens are read from ZCode's database on this Mac, without changing it. Limits come from the site of your GLM Coding Plan, z.ai or bigmodel.cn, with your key from there, kept in Keychain. Headroom asks the address that Z.ai's own usage plugin asks. It isn't documented, so it can stop working."
+        .Devin => "Tokens are read from the database that Devin's command line tool keeps on this Mac, without changing it. Its cloud agents leave no counts here, so theirs are missing. Devin only shows its limits itself."
+        .Antigravity => "Token counts come from the conversations that the desktop app and the command line tool, agy, keep on this Mac. For the limits, Refresh in the toolbar of Limits runs agy once. With the lines below, agy also hands them over while you use it."
+    }
+}
+
+priv fn source_state(s: State, source: headroom.SourceInfo) -> str {
+    if !source.enabled { return if source.found { "Off" } else { "Not found on this Mac" } }
+    if !s.is_up() { return "Server stopped" }
+    if source.error != "" { return "Needs a look" }
+    if source.left > 0 { return "Reading older files" }
+    let at = source.last_seen ?? return "Nothing yet"
+    let ago = headroom.ago_text(std.num.max(s.at - at, 0))
+    match source.id {
+        .Claude | .Antigravity => "Last update $ago"
+        .OpenCode | .ZCode => (if source.has_key { "Asked $ago" } else { "Last reply $ago" })
+        .Codex => "Asked $ago"
+        .Devin => "Last reply $ago"
+    }
+}
+
+/// How far back a source's tokens go, and what is missing from them.
+priv fn source_past(s: State, source: headroom.SourceInfo) -> str {
+    let out: Vec<str> = []
+    if source.left > 0 {
+        let in_a_database = match source.id {
+            .OpenCode | .Devin | .ZCode => true
+            .Claude | .Codex | .Antigravity => false
+        }
+        out.push(if in_a_database {
+            "Older replies are still being read."
+        } else if source.left == 1 {
+            "1 older file is still to be read."
+        } else {
+            "${source.left} older files are still to be read."
+        })
+    }
+    if source.first is .Some(at) {
+        out.push("The oldest reply found is from ${headroom.full_date_text(s.zone, at)}.")
+    }
+    if source.sealed > 0 {
+        out.push(if source.sealed == 1 {
+            "1 older conversation is encrypted, so its tokens are missing."
+        } else {
+            "${source.sealed} older conversations are encrypted, so their tokens are missing."
+        })
+    }
+    std.text.join(out, " ")
+}
+
+/// What an agent's key is called, after "your".
+priv fn key_name(id: headroom.Agent) -> str {
+    match id.facts().key { .Some(key) => key.name.clone(), .None => "key" }
+}
+
+/// The sites that an agent's key can come from.
+priv fn key_sites(id: headroom.Agent) -> Vec<headroom.KeySite> {
+    match id.facts().key { .Some(key) => key.sites.clone(), .None => [] }
+}
+
+priv const SAVE_KEY: str = "Save Key from Clipboard"
+
+priv fn key_hint(id: headroom.Agent) -> str {
+    let hint = "Copy your ${key_name(id)} first. It goes to Keychain and never shows here."
+    if key_sites(id).len() < 2 { hint } else { "$hint Headroom only ever sends it to the site you pick." }
+}
+
+/// What is known about a key when there is none to save. Nothing when there is.
+priv fn key_state(source: headroom.SourceInfo) -> Option<str> {
+    if source.key_unread { return .Some("Looking for your ${key_name(source.id)} in Keychain.") }
+    if !source.has_key { return .None }
+    let whose = if key_sites(source.id).len() < 2 { "" } else { " from ${source.key_site}" }
+    .Some("Your ${key_name(source.id)}$whose is saved in Keychain.")
+}
+
+/// `app/mac/agents.m` reads these by their names.
+@derive(Eq, Show, std.Json)
+pub struct AgentRow {
+    pub id: str, pub name: str, pub state: str, pub on: bool
+    /// Its app, or else the letter on a colour, as in `MenuBarItem`.
+    pub app: str, pub letter: str, pub colour: Vec<f32>
+    /// What is wrong with it, or nothing.
+    pub error: str
+    /// Its details show. The rest is empty until then.
+    pub open: bool = false
+    pub limits: str = "", pub tokens: str = ""
+    pub about: Vec<str> = []
+    /// Lines that someone can add to one of the agent's own files, and whether they were just copied.
+    pub file: str = "", pub lines: str = "", pub copied: bool = false
+    /// What is known about its key, the button for each site that one can come from, and the words under them.
+    pub key: str = "", pub has_key: bool = false, pub keys: Vec<Vec<str>> = [], pub hint: str = ""
+}
+
+/// Where a number comes from. `can_be` is whether there could be any.
+priv fn basis_word(basis: headroom.Basis, can_be: bool) -> str {
+    match basis {
+        .Official => "Official"
+        .Local => "Local files"
+        .None => if can_be { "Not read yet" } else { "Not available" }
+    }
+}
+
+priv fn State.agent_row(s: State, source: headroom.SourceInfo) -> AgentRow {
+    let id = source.id
+    let row = AgentRow {
+        id: id.id(), name: source_title(id), state: source_state(s, source), on: source.enabled
+        app: s.app_of(id), letter: initial(id), colour: s.colour_of(id)
+        error: if source.enabled { source.error.clone() } else { "" }
+    }
+    if s.open_source != .Some(id) { return row }
+    row.open = true
+    row.limits = basis_word(source.limits, id.has_limits())
+    row.tokens = basis_word(source.tokens, true)
+    row.about = [words.clone() for words in [source_about(id), source_past(s, source)] if words != ""]
+    for lines in s.lines {
+        if lines.id == id { row.file = lines.file.clone(); row.lines = lines.text.trim_end().clone() }
+    }
+    row.copied = s.copied == .Some(id)
+    if id.facts().key.is_none() { return row }
+    row.has_key = source.has_key
+    if key_state(source) is .Some(state) { row.key = state; return row }
+    let sites = key_sites(id)
+    for site in sites {
+        row.keys.push([site.id.clone(), if sites.len() < 2 { SAVE_KEY.clone() } else { "Save Key from ${site.id}" }])
+    }
+    row.hint = key_hint(id)
+    row
+}
+
+/// Nothing before the first start is done: its own page asks the same.
+pub fn State.agent_rows(s: State) -> Vec<AgentRow> {
+    if !s.settings_open || s.is_first_start() { return [] }
+    [s.agent_row(source) for source in s.sources]
+}

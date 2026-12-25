@@ -1,18 +1,21 @@
 /// What the app tells the parts of the window that are the system's own, and what they answer.
 namespace headroom.app
 
-/// What the toolbar, the menus and the settings window need to know.
+/// What the toolbar, the menus and the settings need to know.
 @derive(std.Json)
 priv struct Chrome {
-    pub title: str, pub subtitle: str, pub screen: str
+    pub title: str, pub screen: str, pub settings_open: bool
     pub first: bool, pub up: bool, pub asking: bool, pub counting: bool, pub muted: bool
-    /// Named like the commands that change them, so that `days 7` is ticked while `days` is 7. The mode is
+    /// Named like the commands that change them, so that `by model` is ticked while `by` is model. The mode is
     /// empty when the look has only one.
-    pub mode: str, pub days: str, pub by: str, pub view: str, pub cache: str, pub appearance: str
+    pub mode: str, pub by: str, pub view: str, pub cache: str, pub appearance: str
     pub amounts: str
     /// The limits show what is left, which one of the two modes is then called after.
     pub counts_left: bool
-    pub status: str, pub light: str, pub server: str, pub address: str, pub file: str
+    /// Beside the window's buttons: how old the figures are, or what is wrong. The light is up, look, starting or down.
+    pub status: str, pub light: str,
+    pub agents: Vec<AgentRow>
+    pub server: str, pub address: str, pub file: str
     pub settings: headroom.Settings
     pub trays: Vec<Vec<str>>
     /// The looks to choose from and the chosen one, and for their small pictures each plan's colour, as red,
@@ -29,14 +32,12 @@ priv fn tray_choices() -> Vec<Vec<str>> {
     out
 }
 
-/// The small line under the title.
-pub fn State.subtitle(s: State) -> str {
-    if s.is_first_start() { return "" }
-    if !s.is_up() { return "Server stopped" }
+/// How old the figures on the page are.
+priv fn State.freshness(s: State) -> str {
     match s.screen {
         .Limits => {
             let now = s.now ?? return ""
-            if now.asking { return "Asking every source…" }
+            if now.asking { return "Asking every agent…" }
             let latest: Option<i64> = .None
             for plan in now.plans {
                 if plan.read_at is .Some(at) { latest = .Some(std.num.max(latest ?? at, at)) }
@@ -58,8 +59,27 @@ pub fn State.subtitle(s: State) -> str {
             let at = now.counted_at ?? return period
             "Updated ${headroom.ago_text(std.num.max(s.at - at, 0))}"
         }
-        .Sources => "Where each number comes from"
     }
+}
+
+/// The agents that are on and have an error.
+priv fn State.troubled(s: State) -> Vec<headroom.Agent> {
+    [source.id for source in s.sources if source.enabled && source.error != ""]
+}
+
+/// The quiet words at the window's upper left. What is wrong goes before how old the figures are.
+pub fn State.status(s: State) -> str {
+    match s.server {
+        .Starting => return "Server starting"
+        .Down { since, .. } => return "Stopped since ${headroom.time_text(s.zone, since)}"
+        .Up => {}
+    }
+    let troubled = s.troubled()
+    if troubled.len() == 1 { return "${troubled[0].name()} needs a look" }
+    if troubled.len() > 1 { return "${troubled.len()} agents need a look" }
+    let words = s.freshness()
+    if words != "" { return words }
+    match s.count_on() { 0 => "No agents are on", 1 => "1 agent on", n => "$n agents on" }
 }
 
 pub fn State.chrome(s: State) -> Chrome {
@@ -67,29 +87,24 @@ pub fn State.chrome(s: State) -> Chrome {
         title: if s.is_first_start() {
             "Welcome"
         } else {
-            match s.screen { .Limits => "Limits", .Tokens => "Tokens", .Sources => "Sources" }
+            match s.screen { .Limits => "Limits", .Tokens => "Tokens" }
         }
-        subtitle: State.subtitle(s), first: s.is_first_start(), up: s.is_up(), muted: s.muted
-        screen: match s.screen { .Limits => "limits", .Tokens => "tokens", .Sources => "sources" }
+        settings_open: s.settings_open, first: s.is_first_start(), up: s.is_up(), muted: s.muted
+        screen: match s.screen { .Limits => "limits", .Tokens => "tokens" }
         asking: match s.now { .Some(now) => now.asking, .None => false }
         counting: match s.now { .Some(now) => now.counting, .None => false }
         mode: if !has_two_ways(s.look()) { "" } else if s.shows_time { "last" } else { "used" }
-        days: "${s.range.days() ?? 0}", by: s.by.id()
+        by: s.by.id()
         view: if s.table { "table" } else { "chart" }, cache: if s.cache { "1" } else { "0" }
         appearance: match s.settings.appearance { .Auto => "auto", .Light => "light", .Dark => "dark" }
         amounts: match s.settings.amounts { .Auto => "auto", .Used => "used", .Left => "left" }
         counts_left: s.counts_left()
-        status: match s.server {
-            .Up => if s.is_first_start() {
-                "Waiting for a source"
-            } else {
-                let count = s.count_on()
-                match count { 0 => "No sources are on", 1 => "1 source on", _ => "$count sources on" }
-            }
-            .Starting => "Server starting"
-            .Down { since, .. } => "Stopped since ${headroom.time_text(s.zone, since)}"
+        status: s.status(), agents: s.agent_rows()
+        light: match s.server {
+            .Up => if s.troubled().is_empty() { "up" } else { "look" }
+            .Starting => "starting"
+            .Down { .. } => "down"
         }
-        light: match s.server { .Up => "up", .Starting => "starting", .Down { .. } => "down" }
         server: match s.server {
             .Up => "Running on this Mac"
             .Starting => "Starting"
@@ -112,30 +127,27 @@ priv fn State.glimpse(s: State) -> Vec<Vec<f32>> {
     rows
 }
 
-/// What someone did in the toolbar, the menus or the settings window, which are the system's own.
+/// What someone did in the toolbar, the menus or the settings, which are the system's own.
 /// `mac/commands.h` lists the same lines, and `scripts/check-bridge.py` compares the two.
 /// These say where a thing should go, not that it should flip, so a late one does no harm.
 pub fn State.read(s: State, line: str) -> Option<Msg> {
     match line {
         "screen limits" => .Some(.Go { screen: .Limits })
         "screen tokens" => .Some(.Go { screen: .Tokens })
-        "screen sources" => .Some(.Go { screen: .Sources })
         "mode used" => .Some(.ShowTime { on: false })
         "mode last" => .Some(.ShowTime { on: true })
-        "days 1" => .Some(.Days { range: .Today })
-        "days 7" => .Some(.Days { range: .Last7 })
-        "days 30" => .Some(.Days { range: .Last30 })
-        "days 0" => .Some(.Days { range: .All })
         "by agent" => .Some(.By { by: .Agent })
         "by model" => .Some(.By { by: .Model })
         "by project" => .Some(.By { by: .Project })
-        "view chart" => if s.table { .Some(.Table) } else { .None }
-        "view table" => if s.table { .None } else { .Some(.Table) }
+        "view chart" => .Some(.ShowTable { on: false })
+        "view table" => .Some(.ShowTable { on: true })
         "cache" => .Some(.Cache)
         "refresh" => .Some(.Refresh)
         "refresh-tokens" => .Some(.RefreshTokens)
         "copy" => .Some(.CopyAll)
-        "settings" => .Some(.Settings)
+        "settings open" => .Some(.Settings { open: true })
+        "settings close" => .Some(.Settings { open: false })
+        "settings agents" => .Some(.Agents)
         "amounts auto" => .Some(.Amounts { to: .Auto })
         "amounts used" => .Some(.Amounts { to: .Used })
         "amounts left" => .Some(.Amounts { to: .Left })
@@ -164,6 +176,25 @@ priv fn State.read_value(s: State, line: str) -> Option<Msg> {
         }
         "tray" => if tray_choices().any({ c => c[0] == value }) { .Some(.Tray { tray: value.clone() }) } else { .None }
         "look" => .Some(.Look { to: headroom.Look.named(value) })
+        _ => s.read_agent(parts.before, value)
+    }
+}
+
+/// The commands about one agent, whose id is their value. A key's also has the site it is from.
+priv fn State.read_agent(s: State, what: str, value: str) -> Option<Msg> {
+    let words = value.split(" ")
+    let id = headroom.Agent.from_id(words[0]) ?? return .None
+    match what {
+        "unfold" => if s.open_source == .Some(id) { .None } else { .Some(.OpenSource { id }) }
+        "fold" => if s.open_source == .Some(id) { .Some(.OpenSource { id }) } else { .None }
+        "agent-on" => .Some(.Switch { id, on: true })
+        "agent-off" => .Some(.Switch { id, on: false })
+        "copy-lines" => .Some(.Copy { id })
+        "drop-key" => .Some(.DropKey { id })
+        "paste-key" => {
+            let site = if words.len() > 1 { words[1].clone() } else { "" }
+            if key_sites(id).any({ k => k.id == site }) { .Some(.PasteKey { id, site }) } else { .None }
+        }
         _ => .None
     }
 }

@@ -114,7 +114,7 @@ test "the headline promises nothing that no forecast says" {
     let keyless = NowPlan { id: .ZCode, name: "ZCode", needs_key: true }
     assert say([low.clone(), keyless.clone()]).1 == "That assumes you keep today's pace."
     assert say([low.clone(), fine.clone(), keyless.clone()]).1.ends_with(" Your other plan lasts until it resets.")
-    assert say([keyless.clone()]) == ("No limits yet.", "Save your key in Sources to see them.")
+    assert say([keyless.clone()]) == ("No limits yet.", "Save your key in Settings to see them.")
 }
 
 test "the short headline leaves out how long before the reset" {
@@ -123,7 +123,7 @@ test "the short headline leaves out how long before the reset" {
     assert n.say_briefly(zone()).starts_with("Antigravity (Claude and GPT) runs out ")
     assert !n.say_briefly(zone()).contains("before")
     let none = Now { at: T }
-    assert none.say_briefly(zone()) == "No sources are on."
+    assert none.say_briefly(zone()) == "No agents are on."
 }
 
 test "how far away a moment is, with as much precision as helps" {

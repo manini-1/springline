@@ -7,12 +7,12 @@ priv fn lacks(agent: headroom.Agent) -> Vec<str> {
     for (what, text) in [
         ("id", own.id.clone()), ("name", own.name.clone()), ("name for its plan", own.plan.clone())
         ("app to take its icon from", own.app.clone()), ("words for the menu bar choice", (own.in_menu_bar ?? "none").clone())
-        ("text in Sources", source_about(agent)), ("text on the welcome page", welcome_text(agent))
+        ("text in Settings", source_about(agent)), ("text on the welcome page", welcome_text(agent))
     ] { if text == "" { out.push("$who has no $what.") } }
     let written = std.json.encode(agent)
     if written != "\"${own.id}\"" { out.push("$who is written as $written in JSON, but its id is ${own.id}.") }
     if own.status_line.is_some() && headroom.connect_text(agent, "c", "t", 1) is .None {
-        out.push("$who has a status line, but Sources shows no lines to add for it.")
+        out.push("$who has a status line, but Settings shows no lines to add for it.")
     }
     if own.key is .Some(key) {
         if key.name == "" || key.sites.is_empty() { out.push("$who wants a key without a name or a site.") }

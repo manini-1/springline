@@ -104,7 +104,7 @@ priv fn which_limit(limit: headroom.NowLimit) -> str {
     if pool == "" { kind } else { "$pool $kind" }
 }
 
-priv fn State.app_of(s: State, agent: headroom.Agent) -> str {
+pub fn State.app_of(s: State, agent: headroom.Agent) -> str {
     match s.apps.lookup(agent) { .Some(app) => app.clone(), .None => "" }
 }
 

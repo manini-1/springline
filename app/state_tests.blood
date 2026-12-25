@@ -55,7 +55,7 @@ test "a source that wasn't switched shows its true state again" {
     assert !s.sources[0].enabled
     s.hear(.Refused { ask: .Switch { id: .Codex, on: false }, why: "the server isn't running" })
     assert s.sources[0].enabled
-    assert said(s) == "That source is still on: the server isn't running"
+    assert said(s) == "That agent is still on: the server isn't running"
 }
 
 test "a Refresh that failed can be pressed again" {
@@ -203,7 +203,7 @@ test "All asks for everything, and an answer for some days is dropped" {
 }
 
 test "after a refused question the choice goes back to the figures that are on screen" {
-    let s = State { screen: .Tokens }
+    let s = State { screen: .Tokens, server: .Up }
     let usage = headroom.UsageReply {
         from: 0, to: 1, by: .Agent, bucket: .Day, buckets: [0], groups: [headroom.UsageGroup { key: "codex", sum: headroom.Tokens { fresh: 7 } }]
         cells: [[headroom.Tokens { fresh: 7 }]]
@@ -213,7 +213,7 @@ test "after a refused question the choice goes back to the figures that are on s
     told(mut s, .Days { range: .Today })
     // Until the answer comes, everything beside the figures says what they are.
     assert s.grouped_by() == .Agent && s.icon_agent("codex") == .Some(.Codex)
-    assert s.as_text().contains("Codex\t7") && s.chrome().subtitle == "Last 7 days"
+    assert s.as_text().contains("Codex\t7") && s.status() == "Last 7 days"
     // An older question was refused. The newer one can still work.
     s.hear(.Refused { ask: .Usage { range: .Last7, by: .Project }, why: "busy" })
     assert s.by == .Project && s.range == .Today
@@ -224,34 +224,30 @@ test "after a refused question the choice goes back to the figures that are on s
 
 test "what the toolbar shows as chosen is named like the command that chooses it" {
     let s = State {}
-    for line in ["screen tokens", "mode last", "days 30", "by project", "view table", "appearance dark", "amounts left"] {
+    for line in ["screen tokens", "mode last", "by project", "view table", "appearance dark", "amounts left"] {
         told(mut s, s.read(line) ?? .Tick)
     }
     let c = s.chrome()
     assert c.screen == "tokens"
     assert c.mode == "last"
-    assert c.days == "30"
     assert c.by == "project"
     assert c.view == "table"
     assert c.appearance == "dark"
     assert c.amounts == "left" && c.counts_left
 }
 
-test "what the toolbar and the menus send is understood" {
+test "what the toolbar, the menus and the settings send is understood" {
     let s = State { screen: .Limits, shown: false }
     told(mut s, s.read("screen tokens") ?? .Tick)
     assert s.screen is .Tokens
     assert s.shown
-    told(mut s, s.read("days 0") ?? .Tick)
     told(mut s, s.read("by model") ?? .Tick)
     told(mut s, s.read("mode last") ?? .Tick)
-    assert s.range == .All
     assert s.by == .Model
     assert s.shows_time
     told(mut s, s.read("level 70") ?? .Tick)
     assert s.settings.level == 70
-    assert s.read("days many") is .None
-    assert s.read("days 5") is .None
+    assert s.read("screen sources") is .None
     assert s.read("level") is .None
     assert s.read("") is .None
     assert s.read("nonsense 1") is .None
@@ -264,8 +260,8 @@ test "a control that says where a switch stands never flips it twice" {
     assert s.settings.alert_near
     assert s.read("near 1") is .None
     told(mut s, s.read("view table") ?? .Tick)
+    told(mut s, s.read("view table") ?? .Tick)
     assert s.table
-    assert s.read("view table") is .None
 }
 
 test "only the keyboard brings a ring" {
@@ -335,7 +331,7 @@ test "the toolbar and the menus are told what the window shows" {
     assert c.screen == "limits"
     assert c.title == "Limits"
     assert c.mode == "used"
-    assert c.status == "1 source on"
+    assert c.status == "1 agent on"
     assert c.light == "up"
     assert c.trays == tray_choices()
     s.screen = .Tokens
@@ -344,12 +340,11 @@ test "the toolbar and the menus are told what the window shows" {
     s.table = true
     let t = s.chrome()
     assert t.title == "Tokens"
-    assert t.subtitle == "All of the history"
-    assert t.days == "0"
+    assert t.status == "All of the history"
     assert t.by == "project"
     assert t.view == "table"
     s.server = .Down { since: 0, why: .None }
-    assert s.chrome().subtitle == "Server stopped"
+    assert s.chrome().status.starts_with("Stopped since ")
     assert s.chrome().light == "down"
     // Every line that the app hands out is one that it understands.
     for choice in tray_choices() { assert s.read("tray ${choice[0]}") is .Some(_) }
@@ -404,9 +399,56 @@ test "a group that was picked out is let go when the new period doesn't have it"
     assert s.picked == .None
 }
 
-test "the sidebar says so when every source is off" {
+test "the toolbar says what is wrong before it says how old the figures are" {
     let s = State { server: .Up }
-    assert s.chrome().status == "No sources are on"
+    assert s.status() == "No agents are on"
+    s.sources = [a_source(.Claude), a_source(.OpenCode)]
+    assert s.status() == "2 agents on" && s.chrome().light == "up"
+    s.sources[0].error = "It gave no answer."
+    assert s.status() == "Claude Code needs a look" && s.chrome().light == "look"
+    s.sources[1].error = "The key was refused."
+    assert s.status() == "2 agents need a look"
+    // Nobody waits for one that is off.
+    s.sources[0].enabled = false
+    s.sources[1].enabled = false
+    assert s.status() == "No agents are on" && s.chrome().light == "up"
+}
+
+test "the settings open with the window, and are away when it opens the next time" {
+    let s = State { shown: false, panel_open: true }
+    told(mut s, s.read("settings open") ?? .Tick)
+    assert s.shown && !s.panel_open && s.settings_open && s.errands.contains(.ToFront)
+    // It says where they should go, so a second one doesn't put them away.
+    told(mut s, s.read("settings open") ?? .Tick)
+    assert s.settings_open
+    told(mut s, s.read("settings close") ?? .Tick)
+    assert !s.settings_open && s.shown
+    told(mut s, s.read("settings agents") ?? .Tick)
+    assert s.settings_open && s.errands.contains(.ShowAgents)
+    told(mut s, .Hide)
+    told(mut s, .Show)
+    assert s.shown && !s.settings_open
+}
+
+test "the settings are told about the agents only while they show, and the details only of the opened one" {
+    let s = State { sources: [a_source(.Claude), a_source(.ZCode)] }
+    assert s.agent_rows().is_empty()
+    s.settings_open = true
+    assert s.agent_rows().all({ row => !row.open && row.about.is_empty() })
+    told(mut s, s.read("unfold zcode") ?? .Tick)
+    assert s.read("unfold zcode") is .None && s.read("fold claude") is .None
+    let row = s.agent_rows()[1].clone()
+    assert row.open && row.tokens == "Local files" && row.keys.len() == key_sites(.ZCode).len() && row.hint != ""
+    for key in row.keys { assert s.read("paste-key zcode ${key[0]}") is .Some(.PasteKey { .. }) }
+    assert s.read("paste-key zcode example.com") is .None && s.read("paste-key claude z.ai") is .None
+    s.sources[1].has_key = true
+    assert s.agent_rows()[1].keys.is_empty() && s.agent_rows()[1].key != ""
+    told(mut s, s.read("fold zcode") ?? .Tick)
+    assert s.open_source is .None
+    told(mut s, s.read("agent-off claude") ?? .Tick)
+    assert !s.agent_rows()[0].on
+    s.settings.setup = false
+    assert s.agent_rows().is_empty()
 }
 
 test "the tokens are asked for once at the start, and then only while they are on screen" {
@@ -448,17 +490,17 @@ test "the figures wait to arrive until someone can see the window" {
 test "refreshing the tokens asks once until the server says it's done, and never for the limits" {
     let s = State { server: .Up, screen: .Tokens, at: 20_000 }
     s.hear(.Now { now: headroom.Now { at: 1, counted_at: .Some(20_000 - 3 * headroom.HOUR) } })
-    assert State.subtitle(s) == "Updated 3 hours ago"
+    assert s.status() == "Updated 3 hours ago"
     told(mut s, .RefreshTokens)
     told(mut s, .RefreshTokens)
     assert s.asks.len() == 1 && s.asks[0] is .RefreshTokens
-    assert State.subtitle(s) == "Counting new tokens…"
+    assert s.status() == "Counting new tokens…"
     s.hear(.Now { now: headroom.Now { at: 1, counted_at: .Some(20_000) } })
-    assert State.subtitle(s) == "Updated just now"
+    assert s.status() == "Updated just now"
     told(mut s, .RefreshTokens)
     s.hear(.Refused { ask: .RefreshTokens, why: "the server isn't running" })
     assert said(s) == "The tokens weren't counted: the server isn't running"
-    assert State.subtitle(s) == "Updated just now"
+    assert s.status() == "Updated just now"
     s.settings.counts_by_itself = true
-    assert State.subtitle(s) == "Last 7 days"
+    assert s.status() == "Last 7 days"
 }

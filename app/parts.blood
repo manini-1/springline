@@ -146,6 +146,106 @@ priv fn toggle(mut v: ui.View<Msg>, pal: Palette, key: str, words: str, on: bool
     }
 }
 
+/// How high a row of choices and a pull-down button are.
+priv const CHOICE_H: f32 = 26.0
+
+/// How wide each of a row's choices is.
+priv fn segment_widths(mut v: ui.View<Msg>, labels: [str]) -> Vec<f32> {
+    [std.f32.ceil(v.measure_text(l, ui.Font.sized(BODY, SEMIBOLD))) + 24.0 for l in labels]
+}
+
+/// How wide `segments` is with these labels.
+priv fn segments_width(mut v: ui.View<Msg>, labels: [str]) -> f32 {
+    let sum: f32 = 4.0
+    for w in segment_widths(mut v, labels) { sum += w }
+    sum
+}
+
+/// A row of choices of which one holds, as macOS has it in its windows. The light plate slides to a new choice.
+/// With `signs` it shows those of the system's symbols, and the labels are only read out.
+priv fn segments(
+    mut v: ui.View<Msg>, pal: Palette, key: str, labels: [str], choice: u64, signs: [str], pick: |u64| -> Msg
+) {
+    let widths: Vec<f32> = if signs.is_empty() { segment_widths(mut v, labels) } else { [36.0 for _ in signs] }
+    let (whole, to): (f32, f32) = (4.0, 0.0)
+    for i in 0..widths.len() {
+        if i < choice { to += widths[i] }
+        whole += widths[i]
+    }
+    let x = v.spring("$key-x", to, ui.motion.SNAP)
+    let w = v.spring("$key-w", widths[choice], ui.motion.SNAP)
+    let groove = v.style(ui.Style { bg: .Some(pal.soft), radius: 7.0, border_w: 1.0, border: .Some(pal.edge) })
+    v.stack(key, ui.Box { style: groove, w: .Fixed(whole), h: .Fixed(CHOICE_H) }) { mut v =>
+        v.row("way", ui.Box { h: .Fill, pad: ui.Insets { left: 2.0 + x, top: 2.0, right: 0.0, bottom: 2.0 } }) { mut v =>
+            let plate = v.style(pal.shadow(
+                ui.Style { bg: .Some(pal.plate), radius: 5.5, border_w: 1.0, border: .Some(pal.edge) }, 0.5, 2.0, 0.16, 0.3
+            ))
+            v.rect("plate", ui.Box { style: plate, w: .Fixed(w), h: .Fill })
+        }
+        v.decorative()
+        v.row("items", ui.Box { pad: ui.Insets.all(2.0), h: .Fill }) { mut v =>
+            for i in 0..labels.len() {
+                v.stack_ix(i, ui.Box { w: .Fixed(widths[i]), h: .Fill }) { mut v =>
+                    let on = i == choice
+                    let st = v.style(pal.ringed(ui.Style {
+                        font: ui.Font.aligned(BODY, if on { SEMIBOLD } else { SANS }, .Center), radius: 5.5
+                        pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }
+                        bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.clear())
+                        pressed_bg: .Some(if on { ui.Color.clear() } else { pal.press })
+                        color: .Some(if signs.is_empty() { pal.ink } else { ui.Color.clear() })
+                        hover_color: .Some(if signs.is_empty() { pal.ink } else { ui.Color.clear() })
+                        pressed_color: .Some(if signs.is_empty() { pal.ink } else { ui.Color.clear() })
+                        clip_children: true
+                    }))
+                    v.button_box("hit", labels[i], .Fixed(widths[i]), .Fill, st, pick(i))
+                    v.describe(if on { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+                    if !signs.is_empty() {
+                        v.row("sign", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                            symbol(mut v, "i", signs[i], 13.0, 18.0, 16.0, pal.ink)
+                        }
+                        v.decorative()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A button that opens one of the system's menus under itself. `open` gets the button's place in the window, or
+/// nothing where only VoiceOver pressed it.
+priv fn pull_down(mut v: ui.View<Msg>, pal: Palette, key: str, words: str, aloud: str, open: |ui.Rect| -> Msg) {
+    let wide = std.f32.ceil(v.measure_text(words, ui.Font.sized(SMALL, MEDIUM))) + 32.0
+    v.stack(key, ui.Box { w: .Fixed(wide), h: .Fixed(22.0) }) { mut v =>
+        let st = v.style(pal.ringed(ui.Style {
+            bg: .Some(pal.soft), hover_bg: .Some(pal.soft), pressed_bg: .Some(pal.press), radius: 6.0
+            font: ui.Font.sized(4.0, SANS), color: .Some(ui.Color.clear()), hover_color: .Some(ui.Color.clear())
+            pressed_color: .Some(ui.Color.clear()), clip_children: true
+        }))
+        v.button_box("hit", "$words. $aloud", .Fixed(wide), .Fill, st, open(ui.Rect.zero()))
+        opens_menu(mut v, open)
+        v.row("words", ui.Box { h: .Fill, gap: 5.0, pad: ui.Insets.xy(9.0, 0.0), align: .Center }) { mut v =>
+            label(mut v, "t", words, SMALL, MEDIUM, pal.ink)
+            symbol(mut v, "i", "chevron.down", 8.0, 9.0, 9.0, pal.ink, 2)
+        }
+        v.decorative()
+    }
+}
+
+/// A menu opens on the press, not on the release.
+priv fn opens_menu(mut v: ui.View<Msg>, open: |ui.Rect| -> Msg) {
+    v.on_input { move e =>
+        match e.kind {
+            .Down { button, .. } => if button == .Left { .Send(open(e.rect)) } else { .Pass }
+            .Key { key, .. } => if key == ui.KeyIn.Enter || key == ui.KeyIn.Space || key == ui.KeyIn.Down {
+                .Send(open(e.rect))
+            } else {
+                .Pass
+            }
+            _ => .Pass
+        }
+    }
+}
+
 /// How tall `paragraph` makes `s` when its lines are `w` wide. The lines break between words, where a
 /// line's words no longer fit.
 priv fn paragraph_height(mut v: ui.View<Msg>, s: str, size: f32, face: u8, w: f32) -> f32 {

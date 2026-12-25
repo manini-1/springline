@@ -122,7 +122,7 @@ priv fn State.undo(mut s: State, ask: Ask, why: str) {
         .Save { .. } => { s.settings = s.saved.clone(); s.say("That setting wasn't saved: $why") }
         .Switch { id, on } => {
             for i in 0..s.sources.len() { if s.sources[i].id == id { s.sources[i].enabled = !on } }
-            s.say("That source is still ${if on { "off" } else { "on" }}: $why")
+            s.say("That agent is still ${if on { "off" } else { "on" }}: $why")
         }
         .Key { .. } => s.say("The key wasn't changed: $why")
         .Refresh => {
@@ -144,6 +144,14 @@ priv fn State.undo(mut s: State, ask: Ask, why: str) {
     }
 }
 
+/// They are a part of the window, so it opens with them.
+priv fn State.open_settings(mut s: State) {
+    s.settings_open = true
+    s.panel_open = false
+    s.shown = true
+    s.errands.push(.ToFront)
+}
+
 pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
         .Go { screen } => {
@@ -158,7 +166,7 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Days { range } => { s.range = range; s.want_usage() }
         .By { by } => { s.by = by; s.picked = .None; s.want_usage() }
         .Cache => { s.cache = !s.cache; s.want_usage() }
-        .Table => s.table = !s.table
+        .ShowTable { on } => s.table = on
         .Refresh => {
             // Shown at once. The server's next answer says how it really is.
             if s.now is .Some(now) { if now.asking { return } } else { return }
@@ -221,7 +229,8 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Look { to } => { s.settings.look = to.name(); s.save() }
         .Start => { s.server = .Starting; s.asks.push(.Start) }
         .Restart => { s.server = .Starting; s.asks.push(.Restart) }
-        .Hide => s.shown = false
+        // The settings aren't there again when the window next opens.
+        .Hide => { s.shown = false; s.settings_open = false }
         .Show => { s.shown = true; s.panel_open = false; if !s.is_first_start() { s.screen = .Limits } }
         .ShowLimit { id } => {
             s.shown = true
@@ -234,7 +243,9 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Tick => {}
         .PanelClosed => s.panel_open = false
         .AllowAlerts => s.errands.push(.OpenAlertSettings)
-        .Settings => { s.panel_open = false; s.errands.push(.OpenSettings) }
+        .Settings { open } => { if open { s.open_settings() } else { s.settings_open = false } }
+        .Agents => { s.open_settings(); s.errands.push(.ShowAgents) }
+        .GroupMenu { under } => s.errands.push(.GroupMenu { under })
         .CopyAll => {
             let text = s.as_text()
             if text != "" { s.errands.push(.Copy { text }); s.say("Copied") }

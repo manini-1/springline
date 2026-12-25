@@ -113,7 +113,7 @@ pub struct Overview {
 priv const STOPPED: str = "The server isn't running. These are the last numbers it saved."
 
 /// For someone whose agents only have tokens.
-priv const NO_LIMITS: (str, str) = ("No limits to show.", "What's turned on in Sources only has tokens to count.")
+priv const NO_LIMITS: (str, str) = ("No limits to show.", "What's turned on in Settings only has tokens to count.")
 
 priv fn only_tokens(s: State, now: headroom.Now) -> bool {
     now.plans.is_empty() && s.sources.any({ source => source.enabled })
@@ -317,7 +317,7 @@ priv fn why_no_limits(s: State, id: headroom.Agent) -> str {
             .Some(go) => if go.has_key {
                 "Asking OpenCode for your Go limits."
             } else {
-                "Tokens are counted. Limits need your OpenCode Go key, which you can save in Sources."
+                "Tokens are counted. Limits need your OpenCode Go key, which you can save in Settings."
             }
             .None => "No limits read yet."
         }
@@ -325,7 +325,7 @@ priv fn why_no_limits(s: State, id: headroom.Agent) -> str {
         .ZCode => if s.source(.ZCode) is .Some(source) && source.has_key {
             "Asking for your limits."
         } else {
-            "Tokens are counted. Limits need your GLM key, which you can save in Sources."
+            "Tokens are counted. Limits need your GLM key, which you can save in Settings."
         }
         .Devin => "Devin only shows its limits itself."
     }

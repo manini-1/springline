@@ -231,7 +231,7 @@ pub fn Now.name(now: Now, spot: Spot) -> str {
 /// The headline and the line under it. A figure in it is about what is left, or else about what is used. The time
 /// is by the clock, or how far `away` it is.
 pub fn Now.say(now: Now, zone: Zone, of_left: bool = true, away: bool = false) -> (str, str) {
-    if now.plans.is_empty() { return ("No sources are on.", "Turn one on in Sources to see its limits.") }
+    if now.plans.is_empty() { return ("No agents are on.", "Turn one on in Settings to see its limits.") }
     let tightest = now.tightest() ?? return now.say_unread()
     let limit = now.at_spot(tightest)
     let name = now.name(tightest)
@@ -312,7 +312,7 @@ priv fn Now.say_unread(now: Now) -> (str, str) {
             )
         }
     }
-    if now.plans.all({ plan => plan.needs_key }) { return ("No limits yet.", "Save your key in Sources to see them.") }
+    if now.plans.all({ plan => plan.needs_key }) { return ("No limits yet.", "Save your key in Settings to see them.") }
     (
         "No limits have been read yet.",
         "They appear after an agent's next reply, or when the server next asks."

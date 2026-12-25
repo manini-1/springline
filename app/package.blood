@@ -16,8 +16,8 @@ Package {
         common: Link { include_dirs: ["mac"] }
         macos: Link {
             c_sources: [
-                "mac/apps.m", "mac/blood_views.m", "mac/menu_bar.m", "mac/menus.m", "mac/notifications.m"
-                "mac/look_pictures.m", "mac/settings.m", "mac/shown.m", "mac/sidebar.m", "mac/stage.m"
+                "mac/agents.m", "mac/apps.m", "mac/blood_views.m", "mac/menu_bar.m", "mac/menus.m", "mac/notifications.m"
+                "mac/look_pictures.m", "mac/settings.m", "mac/shown.m", "mac/stage.m"
                 "mac/start.m", "mac/toolbar.m", "mac/window.m"
             ]
             c_flags: ["-std=c23", "-fobjc-arc", "-Wall", "-Wextra", "-Wnullable-to-nonnull-conversion", "-Wno-unused-parameter"]

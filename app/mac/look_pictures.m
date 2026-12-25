@@ -1,7 +1,9 @@
 // The looks to choose from in Settings, each as a small picture of itself with today's limits in it.
 #import "shared.h"
 
+// As drawn below, and how much larger it shows.
 static const NSSize PICTURE = {76, 50};
+static const CGFloat LARGER = 1.75;
 static const CGFloat RING = 4, NAME = 18;
 
 // A plan's colour, how full its picture is for the limit to worry about first, and whether that has little left.
@@ -142,15 +144,15 @@ static void draw_companion(NSRect r, const Plan *plans, NSUInteger n, BOOL dark)
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
 - (NSString *)name { return _name; }
 - (NSSize)intrinsicContentSize {
-    return NSMakeSize(PICTURE.width + 2 * RING, PICTURE.height + 2 * RING + NAME);
+    return NSMakeSize(PICTURE.width * LARGER + 2 * RING, PICTURE.height * LARGER + 2 * RING + NAME);
 }
 - (NSRect)picture {
     NSRect b = self.bounds;
-    double y = self.flipped ? RING : NSHeight(b) - RING - PICTURE.height;
-    return NSMakeRect(NSMidX(b) - PICTURE.width / 2, y, PICTURE.width, PICTURE.height);
+    double wide = PICTURE.width * LARGER, high = PICTURE.height * LARGER;
+    return NSMakeRect(NSMidX(b) - wide / 2, NSHeight(b) - RING - high, wide, high);
 }
 - (NSRect)focusRingMaskBounds { return NSInsetRect(self.picture, -RING, -RING); }
-- (void)drawFocusRingMask { [rounded(self.focusRingMaskBounds, 10) fill]; }
+- (void)drawFocusRingMask { [rounded(self.focusRingMaskBounds, 13) fill]; }
 - (BOOL)isFlipped { return NO; }
 
 - (void)drawRect:(NSRect)dirty {
@@ -176,7 +178,15 @@ static void draw_companion(NSRect r, const Plan *plans, NSUInteger n, BOOL dark)
         @[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqual:NSAppearanceNameDarkAqua];
     NSRect r = self.picture;
     [NSGraphicsContext saveGraphicsState];
-    [rounded(r, 6) addClip];
+    [rounded(r, 9) addClip];
+    // As one picture, or the clip leaves hairlines where two shapes meet.
+    CGContextRef into = NSGraphicsContext.currentContext.CGContext;
+    CGContextBeginTransparencyLayer(into, NULL);
+    NSAffineTransform *larger = [NSAffineTransform transform];
+    [larger translateXBy:NSMinX(r) yBy:NSMinY(r)];
+    [larger scaleBy:LARGER];
+    [larger concat];
+    r = (NSRect){NSZeroPoint, PICTURE};
     if ([_name isEqual:@"air"]) draw_air(r, plans, n, dark);
     else if ([_name isEqual:@"instrument"]) draw_instrument(r, plans, n, first, dark);
     else if ([_name isEqual:@"companion"]) draw_companion(r, plans, n, dark);
@@ -185,8 +195,10 @@ static void draw_companion(NSRect r, const Plan *plans, NSUInteger n, BOOL dark)
         [[NSColor.blackColor colorWithAlphaComponent:dark ? 0.35 : 0.18] setFill];
         NSRectFillUsingOperation(r, NSCompositingOperationSourceOver);
     }
+    CGContextEndTransparencyLayer(into);
     [NSGraphicsContext restoreGraphicsState];
-    NSBezierPath *edge = rounded(on ? NSInsetRect(r, -2.5, -2.5) : NSInsetRect(r, -0.25, -0.25), on ? 8.5 : 6);
+    r = self.picture;
+    NSBezierPath *edge = rounded(on ? NSInsetRect(r, -2.5, -2.5) : NSInsetRect(r, -0.25, -0.25), on ? 11.5 : 9);
     edge.lineWidth = on ? 3 : 0.5;
     [(on ? NSColor.controlAccentColor : NSColor.separatorColor) setStroke];
     [edge stroke];

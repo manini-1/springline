@@ -25,7 +25,7 @@ priv fn a_source(id: headroom.Agent) -> headroom.SourceInfo {
     headroom.SourceInfo { id, name: id.name(), enabled: true, limits: .None, tokens: .Local }
 }
 
-/// Two plans of two limits each, and all the sources.
+/// Two plans of two limits each, and all the agents.
 priv fn still_state() -> State {
     State {
         at: 9_000, open: .Nothing, server: .Up, settings: headroom.Settings { setup: true }
@@ -64,8 +64,8 @@ pub fn Stage.send(mut t: Stage, move msg: Msg) {
 
 /// The place of a node on the page, by the keys on the way to it.
 pub fn Stage.at(t: Stage, path: str) -> ui.Rect {
-    let page = match t.s.screen { .Limits => "limits", .Tokens => "tokens", .Sources => "sources" }
-    let id = ui.key("root").child("win").child("page-0").child(page).child("all").child("view")
+    let page = match t.s.screen { .Limits => "limits", .Tokens => "tokens" }
+    let id = ui.key("root").child("page-0").child(page).child("all").child("view")
     for part in path.split("/") {
         id = match part { "0" => id.child("limit").index(0), "1" => id.child("limit").index(1), _ => id.child(part) }
     }
@@ -107,7 +107,7 @@ pub fn Stage.follow(mut t: Stage, row: Row, move msg: Msg) -> u64 {
 
 test "every screen can be drawn in a window that is far too narrow" {
     for width in [120.0f32, 300.0, 420.0] {
-        for screen in [Screen.Limits, .Sources] {
+        for screen in [Screen.Limits, .Tokens] {
             let s = still_state()
             s.screen = screen
             let stage = Stage.open(move s, width)
@@ -127,15 +127,13 @@ test "a limit opens and shuts in small steps, and pushes the other plans along" 
     assert t.follow(last, .Open { id: "codex..weekly" }) > 10
 }
 
-test "every source opens and shuts in small steps, the last one too" {
+test "the page makes room for the settings and nothing of it goes under them" {
     let t = Stage.open(still_state())
-    t.s.screen = .Sources
+    let whole = t.at("claude")
+    t.s.system.side = 344.0
     t.send(.Tick)
-    for id in headroom.Agent.values() {
-        let row = Row { drawer: "list/${id.id()}/open", card: "list", after: "foot" }
-        assert t.follow(row, .OpenSource { id }) > 10
-        assert t.follow(row, .OpenSource { id }) > 10
-    }
+    let beside = t.at("claude")
+    assert beside.w == PAGE_W - 344.0 - 40.0 && beside.x < whole.x
 }
 
 test "a second press midway turns the row around where it is" {

@@ -1,5 +1,23 @@
-// The settings window. All of it is AppKit: every control in it is one of the system's own.
+// The settings: a panel at the right side of the main window, over the view that Blood draws in. Every control in it is
+// one of the system's own. Blood sends such a view its clicks, and its keys while it has the keyboard.
 #import "shared.h"
+#import <QuartzCore/QuartzCore.h>
+
+static const CGFloat WIDE = 344, MARGIN = 14, INSET = 12;
+// What a page needs beside it. With less, the panel lies over the page.
+static const CGFloat PAGE = 520;
+static const CGFloat TOOLBAR = 52;
+static const CFTimeInterval SLIDE = 0.4;
+
+// A colour for light and one for dark windows, as 0xRRGGBB.
+static NSColor *either(uint32_t light, uint32_t dark) {
+    return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *look) {
+        BOOL is_dark = [[look bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]]
+            isEqual:NSAppearanceNameDarkAqua];
+        uint32_t c = is_dark ? dark : light;
+        return [NSColor colorWithSRGBRed:(c >> 16) / 255.0 green:(c >> 8 & 255) / 255.0 blue:(c & 255) / 255.0 alpha:1];
+    }];
+}
 
 // The flat box that System Settings puts its rows in.
 @interface HeadroomGroup : NSView
@@ -7,7 +25,7 @@
 @implementation HeadroomGroup
 - (BOOL)isFlipped { return YES; }
 - (void)drawRect:(NSRect)dirty {
-    [NSColor.quaternarySystemFillColor setFill];
+    [either(0xffffff, 0x363638) setFill];
     NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:12 yRadius:12];
     [p fill];
     if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast) {
@@ -17,117 +35,151 @@
 }
 @end
 
-// Starts at its upper edge when it is too long for the screen.
+// Starts at its upper edge when it is too long for the window.
 @interface HeadroomPage : NSStackView
 @end
 @implementation HeadroomPage
 - (BOOL)isFlipped { return YES; }
 @end
 
-@interface HeadroomSettings : NSObject
-@property NSWindow *window;
+@interface HeadroomSettings : NSView
 @property HeadroomPage *page;
+@property NSScrollView *scroll;
+@property HeadroomAgents *agents;
+@property NSArray<NSView *> *agentsSection;
 @property NSSwitch *icon, *dry, *near, *back, *count;
 @property NSSlider *level;
 @property NSTextField *percent, *status, *address, *file;
 @property NSPopUpButton *tray;
-@property NSSegmentedControl *appearance, *amounts;
+@property NSSegmentedControl *colours, *amounts;
 @property NSArray<HeadroomLookTile *> *looks;
 @property NSButton *restart;
 // The row that says that macOS holds the alerts back. Hidden while it doesn't.
 @property NSView *muted;
+// Whether it is open or on its way to that, and how far it has come: 0 is outside of the window.
+@property BOOL open;
+@property double part;
 @end
 
 // In the order of the segments.
 static const HeadroomCommand APPEARANCES[] = {HeadroomAutoLook, HeadroomLightLook, HeadroomDarkLook};
 static const HeadroomCommand AMOUNTS[] = {HeadroomAutoAmounts, HeadroomUsedAmounts, HeadroomLeftAmounts};
 
-static NSTextField *label(NSString *text) {
+NSTextField *HeadroomLabel(NSString *text) {
     NSTextField *l = [NSTextField labelWithString:text];
     l.font = [NSFont systemFontOfSize:NSFont.systemFontSize];
     return l;
 }
 
-static void add(NSView *to, NSArray<NSView *> *views) {
+NSTextField *HeadroomParagraph(NSString *text, CGFloat size, CGFloat width) {
+    NSTextField *l = [NSTextField wrappingLabelWithString:text];
+    l.font = [NSFont systemFontOfSize:size];
+    l.selectable = NO;
+    l.preferredMaxLayoutWidth = width;
+    return l;
+}
+
+NSStackView *HeadroomColumn(NSArray<NSView *> *views, CGFloat spacing) {
+    NSStackView *s = [NSStackView stackViewWithViews:views];
+    s.orientation = NSUserInterfaceLayoutOrientationVertical;
+    s.alignment = NSLayoutAttributeLeading;
+    s.spacing = spacing;
+    return s;
+}
+
+void HeadroomAdd(NSView *to, NSArray<NSView *> *views) {
     for (NSView *v in views) {
         v.translatesAutoresizingMaskIntoConstraints = NO;
         [to addSubview:v];
     }
 }
 
-// One line of a group: words on the left, a control on the right, and a thin line below unless it's the last.
-// The note is smaller and goes below the words.
-static NSView *noted_row(NSString *text, NSString *note, NSView *control, BOOL last) {
+static void name(NSView *control, NSString *text) {
+    control.accessibilityLabel = text;
+    if ([control isKindOfClass:NSControl.class]) ((NSControl *)control).cell.accessibilityLabel = text;
+}
+
+// One line of a group, with a thin line above unless it's the first.
+static NSView *framed(NSView *content, BOOL first) {
     NSView *row = [NSView new];
-    NSView *words = label(text);
-    if (note) {
-        NSTextField *small = [NSTextField wrappingLabelWithString:note];
-        small.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
-        small.textColor = NSColor.secondaryLabelColor;
-        small.selectable = NO;
-        small.preferredMaxLayoutWidth = 390;
-        NSStackView *both = [NSStackView stackViewWithViews:@[words, small]];
-        both.orientation = NSUserInterfaceLayoutOrientationVertical;
-        both.alignment = NSLayoutAttributeLeading;
-        both.spacing = 2;
-        words = both;
-    }
-    [words setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
-                                    forOrientation:NSLayoutConstraintOrientationHorizontal];
-    if ([control isKindOfClass:NSControl.class]) {
-        control.accessibilityLabel = text;
-        ((NSControl *)control).cell.accessibilityLabel = text;
-    }
-    add(row, @[words, control]);
+    HeadroomAdd(row, @[content]);
     [NSLayoutConstraint activateConstraints:@[
-        [row.heightAnchor constraintGreaterThanOrEqualToConstant:38],
-        [row.heightAnchor constraintGreaterThanOrEqualToAnchor:control.heightAnchor constant:16],
-        [row.heightAnchor constraintGreaterThanOrEqualToAnchor:words.heightAnchor constant:16],
-        [words.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:10],
-        [words.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
-        [control.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-10],
-        [control.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
-        [control.leadingAnchor constraintGreaterThanOrEqualToAnchor:words.trailingAnchor constant:12],
+        [row.heightAnchor constraintGreaterThanOrEqualToConstant:40],
+        [content.topAnchor constraintGreaterThanOrEqualToAnchor:row.topAnchor constant:9],
+        [content.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+        [content.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:INSET],
+        [content.widthAnchor constraintEqualToConstant:HEADROOM_ROW],
+        [row.widthAnchor constraintEqualToConstant:HEADROOM_ROW + 2 * INSET],
     ]];
-    if (last) return row;
+    if (first) return row;
     NSBox *line = [NSBox new];
     line.boxType = NSBoxSeparator;
-    add(row, @[line]);
+    HeadroomAdd(row, @[line]);
     [NSLayoutConstraint activateConstraints:@[
-        [line.leadingAnchor constraintEqualToAnchor:words.leadingAnchor],
-        [line.trailingAnchor constraintEqualToAnchor:control.trailingAnchor],
-        [line.bottomAnchor constraintEqualToAnchor:row.bottomAnchor],
+        [line.leadingAnchor constraintEqualToAnchor:content.leadingAnchor],
+        [line.trailingAnchor constraintEqualToAnchor:content.trailingAnchor],
+        [line.topAnchor constraintEqualToAnchor:row.topAnchor],
         [line.heightAnchor constraintEqualToConstant:1],
     ]];
     return row;
 }
 
-static NSView *row(NSString *text, NSView *control, BOOL last) { return noted_row(text, nil, control, last); }
+// Words at the left, which break where they must, and a control at the right. The note is smaller and goes below both.
+static NSView *noted_row(NSString *text, NSString *note, NSView *control, BOOL first) {
+    name(control, text);
+    CGFloat left = HEADROOM_ROW - ceil(control.fittingSize.width) - INSET;
+    NSTextField *words = HeadroomParagraph(text, NSFont.systemFontSize, left);
+    [words setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationVertical];
+    NSView *both = [NSView new];
+    HeadroomAdd(both, @[words, control]);
+    [NSLayoutConstraint activateConstraints:@[
+        [both.widthAnchor constraintEqualToConstant:HEADROOM_ROW],
+        [both.heightAnchor constraintGreaterThanOrEqualToAnchor:control.heightAnchor],
+        [both.heightAnchor constraintGreaterThanOrEqualToAnchor:words.heightAnchor],
+        [words.leadingAnchor constraintEqualToAnchor:both.leadingAnchor],
+        [words.widthAnchor constraintLessThanOrEqualToConstant:left],
+        [words.centerYAnchor constraintEqualToAnchor:both.centerYAnchor],
+        [control.trailingAnchor constraintEqualToAnchor:both.trailingAnchor],
+        [control.centerYAnchor constraintEqualToAnchor:both.centerYAnchor],
+    ]];
+    if (!note) return framed(both, first);
+    NSTextField *small = HeadroomParagraph(note, NSFont.smallSystemFontSize, HEADROOM_ROW);
+    small.textColor = NSColor.secondaryLabelColor;
+    control.accessibilityHelp = note;
+    return framed(HeadroomColumn(@[both, small], 4), first);
+}
+
+static NSView *row(NSString *text, NSView *control, BOOL first) { return noted_row(text, nil, control, first); }
+
+// For a control that needs the whole width: it goes under its words.
+static NSView *tall_row(NSString *text, NSView *control, BOOL first) {
+    name(control, text);
+    [control.widthAnchor constraintLessThanOrEqualToConstant:HEADROOM_ROW].active = YES;
+    NSTextField *words = HeadroomParagraph(text, NSFont.systemFontSize, HEADROOM_ROW);
+    return framed(HeadroomColumn(@[words, control], 6), first);
+}
 
 static NSView *group(NSArray<NSView *> *rows) {
     HeadroomGroup *g = [HeadroomGroup new];
-    NSStackView *s = [NSStackView stackViewWithViews:rows];
-    s.orientation = NSUserInterfaceLayoutOrientationVertical;
-    s.spacing = 0;
-    add(g, @[s]);
+    NSStackView *s = HeadroomColumn(rows, 0);
+    HeadroomAdd(g, @[s]);
     [NSLayoutConstraint activateConstraints:@[
         [s.leadingAnchor constraintEqualToAnchor:g.leadingAnchor],
         [s.trailingAnchor constraintEqualToAnchor:g.trailingAnchor],
         [s.topAnchor constraintEqualToAnchor:g.topAnchor],
         [s.bottomAnchor constraintEqualToAnchor:g.bottomAnchor],
     ]];
-    for (NSView *r in rows) [r.widthAnchor constraintEqualToAnchor:s.widthAnchor].active = YES;
     return g;
 }
 
 // A value that can be selected and copied.
 static NSTextField *value(void) {
-    NSTextField *f = label(@"");
+    NSTextField *f = HeadroomLabel(@"");
     f.textColor = NSColor.secondaryLabelColor;
+    f.alignment = NSTextAlignmentRight;
     f.selectable = YES;
     f.lineBreakMode = NSLineBreakByTruncatingMiddle;
-    [f setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow - 1
-                                forOrientation:NSLayoutConstraintOrientationHorizontal];
+    [f.widthAnchor constraintEqualToConstant:200].active = YES;
     return f;
 }
 
@@ -164,18 +216,27 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
     return b;
 }
 
-- (NSView *)general {
+- (NSView *)generalGroup {
     self.icon = [NSSwitch new];
     self.icon.controlSize = NSControlSizeMini;
     self.icon.target = self;
     self.icon.action = @selector(start:);
-    self.icon.accessibilityHelp = ICON_NOTE;
-    return group(@[noted_row(@"Start with only the menu bar icon", ICON_NOTE, self.icon, YES)]);
+    self.count = [self toggle:HeadroomCount];
+    self.status = value();
+    self.address = value();
+    self.file = value();
+    self.restart = [self button:@"Restart" does:HeadroomRestart];
+    return group(@[
+        noted_row(@"Start with only the menu bar icon", ICON_NOTE, self.icon, YES),
+        noted_row(@"Count new tokens automatically", COUNT_NOTE, self.count, NO),
+        row(@"Server", self.status, NO), row(@"Address", self.address, NO), row(@"Data file", self.file, NO),
+        row(@"Restart if something looks stuck", self.restart, NO),
+    ]);
 }
 
-- (NSView *)alerts {
+- (NSView *)alertsGroup {
     NSButton *open = [self button:@"Open System Settings…" does:HeadroomAlertSettings];
-    self.muted = row(@"macOS isn’t letting Headroom show alerts yet.", open, NO);
+    self.muted = tall_row(@"macOS isn’t letting Headroom show alerts yet.", open, YES);
     self.dry = [self toggle:HeadroomAlertDry];
     self.near = [self toggle:HeadroomAlertNear];
     self.back = [self toggle:HeadroomAlertBack];
@@ -184,44 +245,37 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
     self.level.numberOfTickMarks = 10;
     self.level.allowsTickMarkValuesOnly = YES;
     self.level.accessibilityLabel = self.level.cell.accessibilityLabel = @"Level";
-    self.percent = label(@"80% used");
+    self.percent = HeadroomLabel(@"80% used");
     self.percent.font = [NSFont monospacedDigitSystemFontOfSize:NSFont.systemFontSize weight:NSFontWeightRegular];
     self.percent.alignment = NSTextAlignmentRight;
-    [self.level.widthAnchor constraintEqualToConstant:170].active = YES;
+    [self.level.widthAnchor constraintEqualToConstant:160].active = YES;
     [self.percent.widthAnchor constraintEqualToConstant:66].active = YES;
     return group(@[
         self.muted,
-        row(@"When a limit will run out before it resets", self.dry, NO),
+        row(@"When a limit will run out before it resets", self.dry, YES),
         row(@"When a limit passes a set level", self.near, NO),
         row(@"Level", [NSStackView stackViewWithViews:@[self.level, self.percent]], NO),
-        row(@"When a used-up limit opens again", self.back, YES),
+        row(@"When a used-up limit opens again", self.back, NO),
     ]);
 }
 
-- (NSView *)display {
+- (NSView *)displayGroup {
     self.tray = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
     self.tray.target = self;
     self.tray.action = @selector(pick:);
-    self.appearance = [NSSegmentedControl segmentedControlWithLabels:@[@"Auto", @"Light", @"Dark"]
+    self.colours = [NSSegmentedControl segmentedControlWithLabels:@[@"Auto", @"Light", @"Dark"]
                                                         trackingMode:NSSegmentSwitchTrackingSelectOne
                                                               target:self action:@selector(appear:)];
     self.amounts = [NSSegmentedControl segmentedControlWithLabels:@[@"Auto", @"Used", @"Left"]
                                                      trackingMode:NSSegmentSwitchTrackingSelectOne
                                                            target:self action:@selector(count:)];
-    self.amounts.accessibilityHelp = AMOUNTS_NOTE;
     return group(@[
-        self.pictures, row(@"Appearance", self.appearance, NO),
-        noted_row(@"Limits show", AMOUNTS_NOTE, self.amounts, NO), row(@"Menu bar shows", self.tray, YES),
+        self.pictures, row(@"Appearance", self.colours, NO),
+        noted_row(@"Limits show", AMOUNTS_NOTE, self.amounts, NO), tall_row(@"Menu bar shows", self.tray, NO),
     ]);
 }
 
-- (NSView *)tokens {
-    self.count = [self toggle:HeadroomCount];
-    self.count.accessibilityHelp = COUNT_NOTE;
-    return group(@[noted_row(@"Count new tokens automatically", COUNT_NOTE, self.count, YES)]);
-}
-
-// The looks, side by side. They are radio buttons, so the arrow keys and VoiceOver know what to do.
+// The looks, two in a row. They are radio buttons, so the arrow keys and VoiceOver know what to do.
 - (NSView *)pictures {
     NSMutableArray<HeadroomLookTile *> *tiles = [NSMutableArray new];
     for (NSString *name in HeadroomValue(@"looks")) {
@@ -231,101 +285,103 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
         [tiles addObject:tile];
     }
     self.looks = tiles;
-    NSStackView *all = [NSStackView stackViewWithViews:tiles];
-    all.spacing = 6;
+    NSMutableArray<NSView *> *pairs = [NSMutableArray new];
+    for (NSUInteger i = 0; i < tiles.count; i += 2) {
+        NSStackView *pair = [NSStackView stackViewWithViews:[tiles subarrayWithRange:NSMakeRange(i, MIN(2, tiles.count - i))]];
+        pair.spacing = HEADROOM_ROW - 2 * tiles[0].intrinsicContentSize.width;
+        [pairs addObject:pair];
+    }
+    NSStackView *all = HeadroomColumn(pairs, 8);
     all.accessibilityElement = YES;
     all.accessibilityRole = NSAccessibilityRadioGroupRole;
     all.accessibilityLabel = @"Look";
-    return row(@"Look", all, NO);
+    return framed(all, YES);
 }
 
-- (NSView *)server {
-    self.status = value();
-    self.address = value();
-    self.file = value();
-    self.restart = [self button:@"Restart" does:HeadroomRestart];
-    return group(@[
-        row(@"Status", self.status, NO), row(@"Address", self.address, NO), row(@"Data file", self.file, NO),
-        row(@"Restart if something looks stuck", self.restart, YES),
-    ]);
-}
-
-static void add_section(NSStackView *all, NSString *title, NSView *group) {
-    NSTextField *h = label(title);
+// A title and its group. Answers both, so that they can be hidden.
+- (NSArray<NSView *> *)section:(NSString *)title with:(NSView *)group {
+    NSTextField *h = HeadroomLabel(title);
     h.font = [NSFont systemFontOfSize:NSFont.systemFontSize weight:NSFontWeightBold];
     NSStackView *indent = [NSStackView stackViewWithViews:@[h]];
-    indent.edgeInsets = NSEdgeInsetsMake(0, 10, 0, 0);
-    [all addArrangedSubview:indent];
-    [all addArrangedSubview:group];
-    [group.widthAnchor constraintEqualToConstant:480].active = YES;
-    [group.trailingAnchor constraintEqualToAnchor:all.trailingAnchor constant:-20].active = YES;
-    [all setCustomSpacing:18 afterView:group];
-}
-
-// As large as what is in it, or as the screen allows. Then it scrolls.
-- (NSRect)fitting {
-    NSSize size = self.page.fittingSize;
-    NSRect frame = [self.window frameRectForContentRect:(NSRect){NSZeroPoint, size}];
-    NSScreen *screen = self.window.screen ?: NSScreen.mainScreen;
-    if (screen) frame.size.height = MIN(NSHeight(frame), NSHeight(screen.visibleFrame));
-    frame.origin = NSMakePoint(NSMinX(self.window.frame), NSMaxY(self.window.frame) - NSHeight(frame));
-    return frame;
+    indent.edgeInsets = NSEdgeInsetsMake(0, INSET, 0, 0);
+    [self.page addArrangedSubview:indent];
+    [self.page addArrangedSubview:group];
+    [self.page setCustomSpacing:20 afterView:group];
+    return @[indent, group];
 }
 
 - (void)build {
-    HeadroomPage *all = [HeadroomPage new];
-    all.orientation = NSUserInterfaceLayoutOrientationVertical;
-    all.alignment = NSLayoutAttributeLeading;
-    all.edgeInsets = NSEdgeInsetsMake(14, 20, 20, 20);
-    all.spacing = 8;
-    add_section(all, @"General", self.general);
-    add_section(all, @"Alerts", self.alerts);
-    add_section(all, @"Display", self.display);
-    add_section(all, @"Tokens", self.tokens);
-    add_section(all, @"Server", self.server);
+    NSBox *back = [NSBox new];
+    back.boxType = NSBoxCustom;
+    back.borderWidth = 0;
+    back.cornerRadius = 0;
+    back.fillColor = either(0xf3f3f5, 0x29292b);
+    NSBox *edge = [NSBox new];
+    edge.boxType = NSBoxSeparator;
+    NSTextField *title = HeadroomLabel(@"Settings");
+    title.font = [NSFont systemFontOfSize:17 weight:NSFontWeightSemibold];
+    NSButton *done = [self button:@"Done" does:HeadroomCloseSettings];
+    done.bezelColor = NSColor.controlAccentColor;
+
+    self.page = [HeadroomPage new];
+    self.page.orientation = NSUserInterfaceLayoutOrientationVertical;
+    self.page.alignment = NSLayoutAttributeLeading;
+    self.page.edgeInsets = NSEdgeInsetsMake(6, MARGIN, 20, MARGIN);
+    self.page.spacing = 8;
+    self.page.translatesAutoresizingMaskIntoConstraints = NO;
+    [self section:@"Display" with:self.displayGroup];
+    self.agents = [HeadroomAgents new];
+    self.agentsSection = [self section:@"Agents" with:group(@[self.agents])];
+    [self section:@"Alerts" with:self.alertsGroup];
+    [self section:@"General" with:self.generalGroup];
     self.muted.hidden = !HeadroomYes(@"muted");
 
-    NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 520, 600)
-                                              styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
-                                                backing:NSBackingStoreBuffered defer:YES];
-    w.title = @"Headroom Settings";
-    w.releasedWhenClosed = NO;
-    w.restorable = NO;
-    self.window = w;
-    self.page = all;
-    NSScrollView *scroll = [NSScrollView new];
-    scroll.drawsBackground = NO;
-    scroll.hasVerticalScroller = YES;
-    scroll.scrollerStyle = NSScrollerStyleOverlay;
-    scroll.verticalScrollElasticity = NSScrollElasticityNone;
-    scroll.documentView = all;
-    all.translatesAutoresizingMaskIntoConstraints = NO;
-    [all.topAnchor constraintEqualToAnchor:scroll.contentView.topAnchor].active = YES;
-    [all.leadingAnchor constraintEqualToAnchor:scroll.contentView.leadingAnchor].active = YES;
-    w.contentView = scroll;
-    w.tabbingMode = NSWindowTabbingModeDisallowed;
-    w.collectionBehavior = NSWindowCollectionBehaviorFullScreenAuxiliary;
-    [w setFrame:self.fitting display:NO];
-    if (![w setFrameUsingName:@"Headroom Settings"]) [w center];
-    [w setFrameAutosaveName:@"Headroom Settings"];
-    // The remembered place can come with the height of a time when the muted row was the other way.
-    [w setFrame:self.fitting display:NO];
+    self.scroll = [NSScrollView new];
+    self.scroll.drawsBackground = NO;
+    self.scroll.hasVerticalScroller = YES;
+    self.scroll.scrollerStyle = NSScrollerStyleOverlay;
+    self.scroll.automaticallyAdjustsContentInsets = NO;
+    self.scroll.documentView = self.page;
+    HeadroomAdd(self, @[back, self.scroll, title, done, edge]);
+    [NSLayoutConstraint activateConstraints:@[
+        [back.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+        [back.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
+        [back.topAnchor constraintEqualToAnchor:self.topAnchor],
+        [back.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
+        [edge.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+        [edge.widthAnchor constraintEqualToConstant:1],
+        [edge.topAnchor constraintEqualToAnchor:self.topAnchor],
+        [edge.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
+        [title.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:MARGIN + INSET],
+        [title.topAnchor constraintEqualToAnchor:self.topAnchor constant:TOOLBAR + 10],
+        [done.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-MARGIN],
+        [done.centerYAnchor constraintEqualToAnchor:title.centerYAnchor],
+        [self.scroll.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+        [self.scroll.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
+        [self.scroll.topAnchor constraintEqualToAnchor:title.bottomAnchor constant:12],
+        [self.scroll.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
+        [self.page.topAnchor constraintEqualToAnchor:self.scroll.contentView.topAnchor],
+        [self.page.leadingAnchor constraintEqualToAnchor:self.scroll.contentView.leadingAnchor],
+        [self.page.widthAnchor constraintEqualToConstant:WIDE],
+    ]];
+    self.accessibilityElement = YES;
+    self.accessibilityRole = NSAccessibilityGroupRole;
+    self.accessibilityLabel = @"Settings";
 }
 
-// A switch slides only where someone can see it. In a window that is about to open it is just there.
-static void set(NSSwitch *s, id on) {
+// A switch slides only where someone can see it. In settings that are about to open it is just there.
+- (void)set:(NSSwitch *)s to:(id)on {
     NSControlStateValue state = [on boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
-    if (s.state != state) (s.window.visible ? s.animator : s).state = state;
+    if (s.state != state) (self.part > 0 ? s.animator : s).state = state;
 }
 
 - (void)update {
-    if (!self.window || !HeadroomIsTold()) return;
     NSDictionary *settings = HeadroomValue(@"settings");
-    set(self.icon, @(HeadroomStartsWithIcon()));
-    set(self.dry, settings[@"alert_dry"]);
-    set(self.near, settings[@"alert_near"]);
-    set(self.back, settings[@"alert_back"]);
-    set(self.count, settings[@"counts_by_itself"]);
+    [self set:self.icon to:@(HeadroomStartsWithIcon())];
+    [self set:self.dry to:settings[@"alert_dry"]];
+    [self set:self.near to:settings[@"alert_near"]];
+    [self set:self.back to:settings[@"alert_back"]];
+    [self set:self.count to:settings[@"counts_by_itself"]];
     NSInteger level = [settings[@"level"] integerValue];
     if (self.level.integerValue != level) self.level.integerValue = level;
     self.level.enabled = [settings[@"alert_near"] boolValue];
@@ -339,7 +395,7 @@ static void set(NSSwitch *s, id on) {
         if ([i.representedObject isEqual:settings[@"tray"]] && self.tray.selectedItem != i) [self.tray selectItem:i];
     }
     for (NSInteger i = 0; i < 3; i++) {
-        if (HeadroomHolds(APPEARANCES[i])) self.appearance.selectedSegment = i;
+        if (HeadroomHolds(APPEARANCES[i])) self.colours.selectedSegment = i;
         if (HeadroomHolds(AMOUNTS[i])) self.amounts.selectedSegment = i;
     }
     for (HeadroomLookTile *tile in self.looks) {
@@ -350,39 +406,122 @@ static void set(NSSwitch *s, id on) {
     self.address.stringValue = HeadroomText(@"address");
     self.file.stringValue = HeadroomText(@"file");
     self.restart.title = HeadroomYes(@"up") ? @"Restart" : @"Start";
-    BOOL muted = HeadroomYes(@"muted");
-    if (self.muted.hidden != muted) return;
-    // The window grows or shrinks by the row, and its upper edge stays where it is.
-    self.muted.hidden = !muted;
-    [self.window setFrame:self.fitting display:YES];
+    self.muted.hidden = !HeadroomYes(@"muted");
+    // The first start's own page asks the same.
+    for (NSView *v in self.agentsSection) v.hidden = HeadroomYes(@"first");
+    [self.agents update];
 }
+
+// Escape reaches this from any control in it that has no use for it.
+- (BOOL)acceptsFirstResponder { return YES; }
+- (void)keyDown:(NSEvent *)e {
+    if (e.keyCode == 53) HeadroomDo(HeadroomCloseSettings);
+    else [super keyDown:e];
+}
+// A click beside the controls isn't one on the page under them.
+- (void)mouseDown:(NSEvent *)e {}
+
+- (BOOL)liesOver { return NSWidth(self.superview.bounds) - WIDE < PAGE; }
+
+- (void)place {
+    NSRect all = self.superview.bounds;
+    self.frame = NSMakeRect(NSMaxX(all) - round(WIDE * self.part), 0, WIDE, NSHeight(all));
+    self.layer.shadowOpacity = self.liesOver ? 0.25 : 0;
+}
+- (void)resizeWithOldSuperviewSize:(NSSize)old { [self place]; }
 @end
 
 static HeadroomSettings *g_settings;
+static CADisplayLink *g_link;
 
-// Kept, the window would hold 4 MB although it is seldom open. While it closes, macOS is still busy with it.
-static id let_go_when_closed(void) {
-    return [NSNotificationCenter.defaultCenter addObserverForName:NSWindowWillCloseNotification object:nil queue:nil
-                                                       usingBlock:^(NSNotification *n) {
-        if (n.object != g_settings.window) return;
-        dispatch_async(dispatch_get_main_queue(), ^{ if (!g_settings.window.visible) g_settings = nil; });
-    }];
+void HeadroomDropSettings(void) {
+    [g_link invalidate];
+    g_link = nil;
+    [g_settings removeFromSuperview];
+    g_settings = nil;
 }
 
-void HeadroomUpdateSettings(void) { [g_settings update]; }
-BOOL HeadroomSettingsShow(void) { return g_settings.window.visible; }
+// Slides the panel. The page goes by its edge, see `headroom_wishes`, and needs a turn of the app for each step.
+@interface HeadroomSlide : NSObject
+@property double from;
+@property CFTimeInterval began;
+@end
+@implementation HeadroomSlide
+- (void)step:(CADisplayLink *)link {
+    if (!self.began) self.began = link.timestamp;
+    double to = g_settings.open ? 1 : 0;
+    double t = MIN(1, (link.targetTimestamp - self.began) / SLIDE);
+    g_settings.part = to + (self.from - to) * pow(1 - t, 4);
+    if (t >= 1) {
+        g_settings.part = to;
+        [link invalidate];
+        g_link = nil;
+    }
+    [g_settings place];
+    // Kept, they would hold some MB although they are seldom open.
+    if (t >= 1 && !to) HeadroomDropSettings();
+    headroom_wake();
+}
+@end
 
-void headroom_open_settings(void) {
-    @autoreleasepool {
-        if (!g_settings) {
-            g_settings = [HeadroomSettings new];
-            [g_settings build];
-            static id closing;
-            if (!closing) closing = let_go_when_closed();
-        }
+static void slide(NSWindow *w) {
+    [g_link invalidate];
+    g_link = nil;
+    if (!w.visible || w.alphaValue < 1 || NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
+        g_settings.part = g_settings.open ? 1 : 0;
+        [g_settings place];
+        if (!g_settings.open) HeadroomDropSettings();
+        headroom_wake();
+        return;
+    }
+    HeadroomSlide *way = [HeadroomSlide new];
+    way.from = g_settings.part;
+    g_link = [g_settings displayLinkWithTarget:way selector:@selector(step:)];
+    [g_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+}
+
+CGFloat HeadroomSettingsSide(void) { return !g_settings || g_settings.liesOver ? 0 : round(WIDE * g_settings.part); }
+
+void HeadroomUpdateSettings(NSWindow *w) {
+    BOOL open = HeadroomYes(@"settings_open");
+    NSView *drawing = HeadroomDrawing(w);
+    if ((!g_settings && !open) || !drawing) return;
+    if (!g_settings) {
+        g_settings = [HeadroomSettings new];
+        g_settings.wantsLayer = YES;
+        g_settings.shadow = [NSShadow new];
+        g_settings.layer.shadowRadius = 20;
+        [w.contentView addSubview:g_settings positioned:NSWindowAbove relativeTo:drawing];
+        [g_settings build];
+        [g_settings place];
         [g_settings update];
-        // The app may have no Dock icon while its main window is closed.
-        [NSApp activateIgnoringOtherApps:YES];
-        [g_settings.window makeKeyAndOrderFront:nil];
+        [g_settings layoutSubtreeIfNeeded];
+    } else if (open) {
+        [g_settings update];
+    }
+    if (g_settings.open == open) return;
+    g_settings.open = open;
+    // The keys go to the settings while they are open, so that Tab goes through them and Escape closes them.
+    NSResponder *has = w.firstResponder;
+    if (open) [w makeFirstResponder:g_settings];
+    else if ([has isKindOfClass:NSView.class] && [(NSView *)has isDescendantOf:g_settings]) [w makeFirstResponder:drawing];
+    slide(w);
+}
+
+void headroom_show_agents(void) {
+    @autoreleasepool {
+        if (!g_settings) return;
+        [g_settings layoutSubtreeIfNeeded];
+        NSView *title = g_settings.agentsSection[0];
+        NSClipView *clip = g_settings.scroll.contentView;
+        CGFloat most = MAX(0, NSHeight(g_settings.page.frame) - NSHeight(clip.bounds));
+        NSPoint to = NSMakePoint(0, MIN(most, MAX(0, NSMinY(title.frame) - 6)));
+        BOOL still = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion || g_settings.part < 1;
+        [NSAnimationContext beginGrouping];
+        NSAnimationContext.currentContext.duration = still ? 0 : 0.3;
+        if (still) [clip setBoundsOrigin:to];
+        else [clip.animator setBoundsOrigin:to];
+        [NSAnimationContext endGrouping];
+        [g_settings.scroll reflectScrolledClipView:clip];
     }
 }

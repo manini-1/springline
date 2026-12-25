@@ -106,12 +106,14 @@ priv fn totals_table(
 ) {
     let box = card(mut v, pal, "totals", ui.Insets { left: 2.0, top: 2.0, right: 2.0, bottom: 4.0 })
     let heads: [str; 6] = [
-        match usage.by { .Agent => "Agent", .Model => "Model", .Project => "Project" }, "Fresh input",
+        match usage.by { .Agent => "By Agent", .Model => "By Model", .Project => "By Project" }, "Fresh input",
         "Cache writes", "Output", "Cache reads", "Share"
     ]
-    v.row("h", ui.Box { h: .Fixed(28.0), align: .Center }) { mut v =>
-        v.row("k", ui.Box { w: .Fixed(totals_width(0, width)), pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
-            label(mut v, "t", heads[0], SMALL, MEDIUM, pal.mute)
+    v.row("h", ui.Box { h: .Fixed(34.0), align: .Center }) { mut v =>
+        v.row("k", ui.Box { w: .Fixed(totals_width(0, width)), pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
+            pull_down(mut v, pal, "by", heads[0], "Group tokens by agent, model or project") { under =>
+                .GroupMenu { under }
+            }
         }
         for cell in 1..6u64 {
             v.row_ix(cell, ui.Box { w: .Fixed(totals_width(cell, width)) }) { mut v =>

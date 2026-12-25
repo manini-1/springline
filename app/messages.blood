@@ -1,7 +1,7 @@
 /// Everything that can happen to the window, and everything it can ask for.
 namespace headroom.app
 
-@derive(Copy, Eq) priv enum Screen { Limits, Tokens, Sources }
+@derive(Copy, Eq) priv enum Screen { Limits, Tokens }
 
 /// How far back the Tokens screen looks.
 @derive(Copy, Eq) pub enum Range { Today, Last7, Last30, All }
@@ -16,7 +16,12 @@ pub fn Range.days(r: Range) -> Option<i64> {
 
 /// Something that only the Mac itself can do. `main` carries it out.
 @derive(Eq) priv enum Errand {
-    OpenSettings
+    /// Brings the window in front of other apps.
+    ToFront
+    /// Scrolls the settings to the agents.
+    ShowAgents
+    /// The menu that groups the tokens, under the button at this place in the window.
+    GroupMenu { under: ui.Rect }
     /// The page of System Settings where macOS keeps alerts back or lets them through.
     OpenAlertSettings
     Copy { text: str }
@@ -70,7 +75,7 @@ pub enum Msg {
     Days { range: Range }
     By { by: headroom.GroupBy }
     Cache
-    Table
+    ShowTable { on: bool }
     /// Asks the agents for their limits. The other one only reads their files on this Mac.
     Refresh
     RefreshTokens
@@ -107,8 +112,11 @@ pub enum Msg {
     Tick
     PanelClosed
     AllowAlerts
-    /// Opens the settings window, which is the system's own.
-    Settings
+    /// Opens the settings beside the page, or puts them away.
+    Settings { open: bool }
+    /// Opens them where the agents are.
+    Agents
+    GroupMenu { under: ui.Rect }
     /// Puts what is on screen on the clipboard, as text.
     CopyAll
 }

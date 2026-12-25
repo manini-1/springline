@@ -1,6 +1,6 @@
 // The one file that knows how Blood builds its windows. Blood doesn't promise any of this: the class
 // names come from looking at version 0.0.21. When a name changes, the app still runs, but without the
-// system's toolbar and sidebar, and a line in the log says why.
+// system's toolbar and settings, and a line in the log says why.
 #import "shared.h"
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
@@ -45,23 +45,4 @@ void HeadroomBeforePanel(void (^ready)(NSWindow *)) {
         }
         real(w, show);
     }), "v@:");
-}
-
-static NSView *(*g_hit)(id, SEL, NSPoint);
-static BOOL (^g_through)(NSView *, NSPoint);
-
-static NSView *hit(NSView *self, SEL cmd, NSPoint point) {
-    return g_through(self, point) ? nil : g_hit(self, cmd, point);
-}
-
-// Lets the clicks that `through` picks go through Blood's view to what lies behind it. The view covers
-// the whole window and has no setting for this, so its class gets another `hitTest:`.
-void HeadroomPassClicks(NSView *drawing, BOOL (^through)(NSView *, NSPoint)) {
-    g_through = through;
-    if (g_hit) return;
-    Method m = class_getInstanceMethod(drawing.class, @selector(hitTest:));
-    g_hit = (void *)method_getImplementation(m);
-    if (!class_addMethod(drawing.class, @selector(hitTest:), (IMP)hit, method_getTypeEncoding(m))) {
-        method_setImplementation(m, (IMP)hit);
-    }
 }

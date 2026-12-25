@@ -3,7 +3,7 @@
 ///     headroom-shots STATE.json OUT.png WIDTH HEIGHT          the panel has a size of its own
 ///     headroom-shots STATE.json OUT.png WIDTH HEIGHT PRESS
 ///
-/// With PRESS, a limit's id or a source's, it presses that row and draws every third frame of what
+/// With PRESS, a limit's id, it presses that row and draws every third frame of what
 /// follows into OUT-00.png, OUT-01.png and so on. It says how tall the page is in each frame.
 namespace headroom.shots
 
@@ -25,32 +25,32 @@ struct Pose {
     table: bool = false
     only: str = ""
     hover: i64 = -1
-    expand: str = ""
     down: bool = false
     pop: bool = false
     toast: str = ""
     contrast: bool = false
     look: str = "classic"
+    /// How much of the window the settings take, which aren't drawn here.
+    side: f32 = 0.0
 }
 
 priv fn pose(p: Pose) -> headroom.app.State {
     let range: headroom.app.Range = match p.days { 1 => .Today, 30 => .Last30, 0 => .All, _ => .Last7 }
     let s = headroom.app.State {
         at: p.at, zone: headroom.Zone.fixed(p.offset)
-        system: headroom.app.System { dark: p.dark, contrast: p.contrast }
+        system: headroom.app.System { dark: p.dark, contrast: p.contrast, side: p.side }
         settings: headroom.Settings { look: p.look.clone(), ..p.settings.clone() }, sources: p.sources.clone(), now: p.now.clone()
         shows_time: p.last, range
         open: match p.open { "auto" => .Tightest, "" => .Nothing, _ => .Limit { id: p.open.clone() } }
         by: p.by, cache: p.cache, table: p.table
         picked: if p.only == "" { .None } else { .Some(p.only.clone()) }
         hover: if p.hover < 0 { .None } else { .Some(p.hover.to_u64()) }
-        open_source: headroom.Agent.from_id(p.expand)
         toast: if p.toast == "" {
             .None
         } else {
             .Some(headroom.app.Toast { text: p.toast.clone(), until: p.at + 3 })
         }
-        screen: match p.screen { "tokens" => .Tokens, "sources" => .Sources, _ => .Limits }
+        screen: match p.screen { "tokens" => .Tokens, _ => .Limits }
         panel_has_icon: true
         server: if p.down { .Down { since: p.at - 1_680, why: .None } } else { .Up }
     }
@@ -119,16 +119,11 @@ fn film(p: Pose, out: str, width: f32, height: f32, press: str) -> bool needs { 
     defer win.close()
     headroom.shots.fonts(mut win)
     let scene = ui.Scene.open<headroom.app.Msg>(1024, width, height)
-    let page = if p.screen == "sources" { "sources" } else { "limits" }
-    let whole = ui.key("root").child("win").child("page-0").child(page).child("all").child("view")
+    let whole = ui.key("root").child("page-0").child("limits").child("all").child("view")
     let now: u64 = 1
     for frame in 0..60u64 {
         if frame == 4 {
-            let msg: headroom.app.Msg = match headroom.Agent.from_id(press) {
-                .Some(id) => .OpenSource { id }
-                .None => .Open { id: press.clone() }
-            }
-            ui.dispatch_with(mut scene, mut s, move msg, draw, step)
+            ui.dispatch_with(mut scene, mut s, .Open { id: press.clone() }, draw, step)
         }
         scene.input_with(mut s, .Tick { now_ns: now }, draw, step)
         let kind = scene.step_host_with(s, mut win, draw)

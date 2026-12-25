@@ -36,19 +36,19 @@ same(
     set(re.findall(r"^priv const (\w+): u32 = (\d+)$", native, re.M)),
 )
 
-# What someone can do in the menus, the toolbar, the sidebar and the settings window.
+# What someone can do in the menus, the toolbar and the settings.
 understood = chrome[chrome.index("fn State.read("):]
 same("command", set(listed.values()), set(re.findall(r'^        "([^"]+)" =>', understood, re.M)))
 unused = [name for name in listed if not re.search(rf"\b{name}\b", controls)]
 wrong.extend(f"command {listed[name]!r}: no control does it" for name in unused)
 
-# What those parts show. A command such as `days 7` also asks for the value of `days`.
+# What those parts show. A command such as `by model` also asks for the value of `by`.
 shown = chrome[chrome.index("struct Chrome {"):chrome.index("}", chrome.index("struct Chrome {"))]
 asked = set(re.findall(r'Headroom(?:Value|Text|Yes|Is)\(@"(\w+)"', controls))
 held = {line.split()[0] for line in listed.values() if " " in line} | {"cache"}
 same("shown value", asked | held, set(re.findall(r"pub (\w+):", shown)))
 
-# The saved settings, which the settings window shows. It needn't show all of them.
+# The saved settings, which the settings show. It needn't show all of them.
 wire = (ROOT / "core/wire.blood").read_text()
 kept = wire[wire.index("struct Settings {"):wire.index("\n}", wire.index("struct Settings {"))]
 for key in sorted(set(re.findall(r'settings\[@"(\w+)"\]', controls)) - set(re.findall(r"pub (\w+):", kept))):

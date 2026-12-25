@@ -1,17 +1,14 @@
-// Dresses the windows that Blood opens. Blood draws the whole main window in one view, with a hole
-// where the sidebar is. Behind that goes a real split view, which brings the system's sidebar and
-// tells the toolbar where the title starts.
+// Dresses the windows that Blood opens. Blood draws the whole main window in one view. The toolbar over it and the
+// settings at its right side are the system's own.
 #import "shared.h"
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 
-static const CGFloat SIDE_WIDTH = 200;
-
 static __weak NSWindow *g_window;
 static BOOL g_veiled;
-static NSSplitViewController *g_split;
-static HeadroomSidebar *g_sidebar;
 static HeadroomToolbar *g_toolbar;
+
+NSWindow *HeadroomWindow(void) { return g_window; }
 
 // Something the system changed that Blood should draw again for.
 @interface HeadroomWatcher : NSObject
@@ -27,41 +24,8 @@ static void watch(NSNotificationCenter *center, NSNotificationName name, id obje
     [center addObserver:g_watcher selector:@selector(changed:) name:name object:object];
 }
 
-BOOL HeadroomSidebarIsHidden(void) { return g_split.splitViewItems.firstObject.collapsed; }
-
-void HeadroomToggleSidebar(void) {
-    if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
-        g_split.splitViewItems.firstObject.collapsed = !HeadroomSidebarIsHidden();
-    } else {
-        [g_split toggleSidebar:nil];
-    }
-}
-
-static void add_split(NSWindow *w, NSView *drawing) {
-    g_sidebar = [HeadroomSidebar new];
-    NSSplitViewItem *side = [NSSplitViewItem sidebarWithViewController:g_sidebar];
-    side.minimumThickness = side.maximumThickness = SIDE_WIDTH;
-    side.allowsFullHeightLayout = YES;
-    NSViewController *page = [NSViewController new];
-    page.view = [NSView new];
-    g_split = [NSSplitViewController new];
-    [g_split addSplitViewItem:side];
-    [g_split addSplitViewItem:[NSSplitViewItem splitViewItemWithViewController:page]];
-    g_split.view.frame = w.contentView.bounds;
-    g_split.view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    g_split.splitView.autosaveName = @"Headroom Sidebar";
-    [w.contentView addSubview:g_split.view positioned:NSWindowBelow relativeTo:drawing];
-    // Clicks on the sidebar belong to the list behind Blood's view.
-    HeadroomPassClicks(drawing, ^BOOL(NSView *view, NSPoint point) {
-        if (view.window != g_window || HeadroomSidebarIsHidden()) return NO;
-        NSPoint at = [view.superview convertPoint:point toView:g_split.view];
-        return at.x < NSMaxX([g_sidebar.view convertRect:g_sidebar.view.bounds toView:g_split.view]);
-    });
-}
-
 static void watch_window(NSWindow *w) {
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-    watch(center, NSSplitViewDidResizeSubviewsNotification, g_split.splitView);
     watch(center, NSWindowDidBecomeKeyNotification, w);
     watch(center, NSWindowDidResignKeyNotification, w);
     watch(center, NSWindowDidChangeOcclusionStateNotification, w);
@@ -101,6 +65,8 @@ static void add_context_menu(void) {
         NSMenu *m = HeadroomMenus.shared.context;
         if (!m.numberOfItems) return e;
         NSView *drawing = HeadroomDrawing(g_window);
+        // The settings have no such menu.
+        if ([g_window.contentView hitTest:e.locationInWindow] != drawing) return e;
         if (drawing) [NSMenu popUpContextMenu:m withEvent:e forView:drawing];
         return nil;
     }];
@@ -118,9 +84,8 @@ static void update_window(void) {
     NSWindow *w = g_window;
     if (!w || !HeadroomIsTold()) return;
     if (!HeadroomIs(@"title", w.title)) w.title = HeadroomText(@"title");
-    if (!HeadroomIs(@"subtitle", w.subtitle)) w.subtitle = HeadroomText(@"subtitle");
     [g_toolbar update];
-    [g_sidebar update];
+    HeadroomUpdateSettings(w);
 }
 
 // What the app needs once, whichever window is open.
@@ -147,15 +112,15 @@ uint32_t headroom_dress(void) {
         g_window = w;
         if (g_veiled) w.alphaValue = 0;
         for (NSView *v in w.contentView.subviews.copy) if (v != drawing) v.hidden = YES;
-        add_split(w, drawing);
         watch_window(w);
         g_toolbar = [HeadroomToolbar new];
-        [g_toolbar addTo:w split:g_split.splitView];
-        w.titleVisibility = NSWindowTitleVisible;
+        [g_toolbar addTo:w];
+        // Its name is for the Window menu, Mission Control and VoiceOver. On it, the tabs say the same.
+        w.titleVisibility = NSWindowTitleHidden;
         w.collectionBehavior |= NSWindowCollectionBehaviorFullScreenPrimary;
         w.tabbingMode = NSWindowTabbingModeDisallowed;
-        // With less, the sidebar would leave a page too narrow for its columns.
-        w.contentMinSize = NSMakeSize(SIDE_WIDTH + 520, 400);
+        // With less, the toolbar and the columns of a page would be too narrow.
+        w.contentMinSize = NSMakeSize(720, 400);
         // Its place is remembered below, and the app opens this window itself.
         w.restorable = NO;
         if (![w setFrameUsingName:@"Headroom Main"]) [w center];
@@ -173,18 +138,14 @@ void headroom_undress(void) {
         // The next window takes the name over, and with it the place.
         [g_window setFrameAutosaveName:@""];
         g_window.toolbar = nil;
-        [g_split.view removeFromSuperview];
-        NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-        if (g_split) [center removeObserver:g_watcher name:nil object:g_split.splitView];
-        if (g_window) [center removeObserver:g_watcher name:nil object:g_window];
+        HeadroomDropSettings();
+        if (g_window) [NSNotificationCenter.defaultCenter removeObserver:g_watcher name:nil object:g_window];
         g_window = nil;
-        g_split = nil;
-        g_sidebar = nil;
         g_toolbar = nil;
     }
 }
 
-// "Appearance" is also for what Blood doesn't draw: the settings window, the menus and the small pictures in them.
+// "Appearance" is also for what Blood doesn't draw: the settings, the menus and the small pictures in them.
 static void take_appearance(void) {
     NSAppearanceName name = HeadroomIs(@"appearance", @"dark") ? NSAppearanceNameDarkAqua
         : HeadroomIs(@"appearance", @"light") ? NSAppearanceNameAqua : nil;
@@ -197,7 +158,6 @@ void headroom_show(const uint8_t *json, uint64_t len) {
         if (!HeadroomTake(json, len)) return;
         take_appearance();
         update_window();
-        HeadroomUpdateSettings();
     }
 }
 
@@ -238,13 +198,13 @@ void headroom_veil(uint32_t on) {
     });
 }
 
-// Mid-animation the sidebar slides out to the left, and the page follows its right edge.
-static float side_width(void) {
-    NSSplitView *s = g_split.splitView;
-    if (s.arrangedSubviews.count < 2) return (float)SIDE_WIDTH;
-    NSView *side = s.arrangedSubviews[0];
-    if (HeadroomSidebarIsHidden() && side.hidden) return 0;
-    return (float)MAX(0, MIN(SIDE_WIDTH, NSMaxX([side convertRect:side.bounds toView:s])));
+void headroom_to_front(void) {
+    @autoreleasepool {
+        if (!g_window) return;
+        [NSApp activateIgnoringOtherApps:YES];
+        if (g_window.miniaturized) [g_window deminiaturize:nil];
+        [g_window makeKeyAndOrderFront:nil];
+    }
 }
 
 static uint32_t accent_in(NSAppearance *appearance) {
@@ -271,7 +231,7 @@ uint32_t headroom_wishes(float *side, uint32_t *accent) {
         notice_keys();
         if (g_keys) w |= HEADROOM_KEYS;
         if (g_window && !(g_window.occlusionState & NSWindowOcclusionStateVisible)) w |= HEADROOM_COVERED;
-        *side = side_width();
+        *side = (float)HeadroomSettingsSide();
         *accent = accent_in(now);
         return w;
     }

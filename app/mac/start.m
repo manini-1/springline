@@ -1,6 +1,6 @@
 // Starting with only the menu bar icon. Blood sets the app up when it opens its first window, which loads
 // its drawing part too and doubles the app. So when no window is wanted, the app is set up here, and Blood
-// does its share once the panel, the window or the settings are opened.
+// does its share once the panel or the window is opened.
 #import "shared.h"
 #import <objc/runtime.h>
 
@@ -60,5 +60,3 @@ uint32_t headroom_start(void) {
     }
     return 1;
 }
-
-uint32_t headroom_is_ready(void) { return NSApp.mainMenu != nil; }

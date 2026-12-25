@@ -31,6 +31,8 @@ NSImage *HeadroomSymbol(NSString *name, NSString *_Nullable description);
 
 // menu_bar.m: adds to what headroom_events answers next.
 void HeadroomHappened(uint32_t what);
+// The picture for an agent: its app's icon, or else the letter in `agent`. Nil for neither.
+NSImage *_Nullable HeadroomAgentPicture(NSDictionary<NSString *, id> *agent, CGFloat side);
 // Lets the menu bar show that the item's panel is open, or that it has closed.
 void HeadroomLightItem(BOOL on);
 // Where the item's icon is on the screen, as large as it is to the eye, and a large picture of it.
@@ -59,19 +61,15 @@ void HeadroomTakePanel(NSWindow *panel);
 - (NSMenu *)groups;
 // The menu of the right mouse button on the page.
 - (NSMenu *)context;
+// The settings, or away with them when they are what someone is looking at.
+- (void)settings:(nullable id)sender;
 // An item that does `command`, ticked while that holds.
 - (NSMenuItem *)choice:(NSString *)title does:(HeadroomCommand)command;
 @end
 
 // toolbar.m
 @interface HeadroomToolbar : NSObject <NSToolbarDelegate, NSToolbarItemValidation>
-// `split` is what the toolbar's own line between the sidebar and the page follows.
-- (void)addTo:(NSWindow *)window split:(NSSplitView *)split;
-- (void)update;
-@end
-
-// sidebar.m: a source list of the three screens, with the server's state below it.
-@interface HeadroomSidebar : NSViewController <NSTableViewDataSource, NSTableViewDelegate>
+- (void)addTo:(NSWindow *)window;
 - (void)update;
 @end
 
@@ -86,13 +84,30 @@ void HeadroomHearMac(void);
 
 // window.m
 void HeadroomStartOnce(void);
-BOOL HeadroomSidebarIsHidden(void);
-void HeadroomToggleSidebar(void);
+// The main window, while there is one.
+NSWindow *_Nullable HeadroomWindow(void);
 
-// settings.m
-void HeadroomUpdateSettings(void);
-// Whether the settings window is open.
-BOOL HeadroomSettingsShow(void);
+// settings.m: the settings, at the right side of the main window.
+// Shows them, puts them away or brings them up to date, as the app says.
+void HeadroomUpdateSettings(NSWindow *window);
+// How much of the window's width they take from the page.
+CGFloat HeadroomSettingsSide(void);
+// The window goes, and they with it.
+void HeadroomDropSettings(void);
+
+// The parts that the settings are built from.
+static const CGFloat HEADROOM_ROW = 292; // how wide a row's content is
+NSTextField *HeadroomLabel(NSString *text);
+// Text that breaks into lines `width` wide.
+NSTextField *HeadroomParagraph(NSString *text, CGFloat size, CGFloat width);
+NSStackView *HeadroomColumn(NSArray<NSView *> *views, CGFloat spacing);
+// Puts them into `to`, for constraints to place.
+void HeadroomAdd(NSView *to, NSArray<NSView *> *views);
+
+// agents.m: a row for each agent, which unfolds.
+@interface HeadroomAgents : NSStackView
+- (void)update;
+@end
 
 // notifications.m: takes clicks on notifications from now on.
 void HeadroomHearNotes(void);
@@ -101,6 +116,5 @@ void HeadroomHearNotes(void);
 NSView *_Nullable HeadroomDrawing(NSWindow *window);
 void HeadroomDropSpares(NSWindow *window);
 void HeadroomBeforePanel(void (^ready)(NSWindow *panel));
-void HeadroomPassClicks(NSView *drawing, BOOL (^through)(NSView *view, NSPoint point));
 
 NS_ASSUME_NONNULL_END

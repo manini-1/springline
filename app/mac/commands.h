@@ -1,5 +1,5 @@
-// Every line that the menus, the toolbar, the sidebar and the settings window can send to the app.
-// Each is a constant such as HeadroomDaysAll, so a control can't send a line that isn't here.
+// Every line that the menus, the toolbar and the settings can send to the app.
+// Each is a constant such as HeadroomByModel, so a control can't send a line that isn't here.
 //
 // State.read in app/chrome.blood has to understand exactly these, and scripts/check-bridge.py compares
 // the two. Blood can't read a C header, or there would be only one list.
@@ -9,13 +9,8 @@
 #define HEADROOM_COMMANDS(line)                  \
     line(HeadroomGoLimits, "screen limits")      \
     line(HeadroomGoTokens, "screen tokens")      \
-    line(HeadroomGoSources, "screen sources")    \
     line(HeadroomModeUsed, "mode used")          \
     line(HeadroomModeLast, "mode last")          \
-    line(HeadroomDaysToday, "days 1")            \
-    line(HeadroomDays7, "days 7")                \
-    line(HeadroomDays30, "days 30")              \
-    line(HeadroomDaysAll, "days 0")              \
     line(HeadroomByAgent, "by agent")            \
     line(HeadroomByModel, "by model")            \
     line(HeadroomByProject, "by project")        \
@@ -25,7 +20,9 @@
     line(HeadroomRefresh, "refresh")             \
     line(HeadroomRefreshTokens, "refresh-tokens") \
     line(HeadroomCopy, "copy")                   \
-    line(HeadroomSettingsWindow, "settings")     \
+    line(HeadroomOpenSettings, "settings open")  \
+    line(HeadroomCloseSettings, "settings close") \
+    line(HeadroomOpenAgents, "settings agents")  \
     line(HeadroomAutoAmounts, "amounts auto")    \
     line(HeadroomUsedAmounts, "amounts used")    \
     line(HeadroomLeftAmounts, "amounts left")    \
@@ -41,7 +38,15 @@
     line(HeadroomCount, "count")                 \
     line(HeadroomLevel, "level")                 \
     line(HeadroomTray, "tray")                   \
-    line(HeadroomLook, "look")
+    line(HeadroomLook, "look")                   \
+    /* And these with an agent's id, the key also with the site it is from. */ \
+    line(HeadroomUnfold, "unfold")               \
+    line(HeadroomFold, "fold")                   \
+    line(HeadroomAgentOn, "agent-on")            \
+    line(HeadroomAgentOff, "agent-off")          \
+    line(HeadroomCopyLines, "copy-lines")        \
+    line(HeadroomPasteKey, "paste-key")          \
+    line(HeadroomDropKey, "drop-key")
 
 #define HEADROOM_CONSTANT(name, text) name,
 typedef NS_ENUM(NSInteger, HeadroomCommand) { HEADROOM_COMMANDS(HEADROOM_CONSTANT) };

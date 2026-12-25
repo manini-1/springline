@@ -192,10 +192,10 @@ static HeadroomTarget *g_target;
 }
 - (void)quit:(id)sender { HeadroomHappened(HEADROOM_QUIT); }
 - (void)refresh:(id)sender { HeadroomDo(HeadroomRefresh); }
-- (void)settings:(id)sender { HeadroomDo(HeadroomSettingsWindow); }
+- (void)settings:(id)sender { HeadroomDo(HeadroomOpenSettings); }
 - (BOOL)validateMenuItem:(NSMenuItem *)item { return item.action != @selector(refresh:) || HeadroomCanRefresh(HeadroomRefresh); }
 // Someone opened the app again, in Finder, Spotlight or the Dock. That it became active says less: its start, the
-// panel and the settings window make it active too.
+// panel make it active too.
 - (void)openEvent:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply {
     HeadroomHappened(HEADROOM_OPENED);
     for (NSWindow *w in NSApp.windows) if (w.miniaturized) [w deminiaturize:nil];
@@ -316,7 +316,7 @@ static NSImage *letter_tile(NSString *letter, NSArray<NSNumber *> *rgb, CGFloat 
 }
 
 // The picture for an agent, or nil for none: its app's icon, or else the letter.
-static NSImage *agent_picture(NSDictionary<NSString *, id> *agent, CGFloat side) {
+NSImage *HeadroomAgentPicture(NSDictionary<NSString *, id> *agent, CGFloat side) {
     NSString *app = agent[@"app"], *letter = agent[@"letter"];
     if (app.length) return app_icon(app, side);
     return letter.length ? letter_tile(letter, agent[@"colour"], side) : nil;
@@ -353,7 +353,7 @@ static NSAttributedString *item_title(NSDictionary<NSString *, id> *item) {
         append_sign(text, sign);
     } else if ([other isKindOfClass:NSDictionary.class]) {
         [text appendAttributedString:thin];
-        append_picture(text, agent_picture(other, SMALL_ICON), 3);
+        append_picture(text, HeadroomAgentPicture(other, SMALL_ICON), 3);
         append_sign(text, other[@"sign"]);
     }
     [text addAttribute:NSFontAttributeName value:font range:NSMakeRange(0, text.length)];
@@ -372,7 +372,7 @@ static NSImage *wide_gauge(void) {
 }
 
 static void show_icon(void) {
-    NSImage *icon = agent_picture(g_shown, ICON);
+    NSImage *icon = HeadroomAgentPicture(g_shown, ICON);
     if (icon && g_away) icon = wide_gauge();
     g_item.button.image = icon ?: gauge();
 }
@@ -384,7 +384,7 @@ void HeadroomItemIsAway(BOOL away) {
 }
 
 NSRect HeadroomItemIcon(NSImage **picture) {
-    *picture = agent_picture(g_shown, 128) ?: gauge();
+    *picture = HeadroomAgentPicture(g_shown, 128) ?: gauge();
     NSStatusBarButton *button = g_item.button;
     NSRect at = [button.cell imageRectForBounds:button.bounds];
     at = [button.window convertRectToScreen:[button convertRect:at toView:nil]];
@@ -463,8 +463,8 @@ void headroom_dock(uint32_t shown) {
             HeadroomShowInDock(YES);
             [NSApp activateIgnoringOtherApps:YES];
         } else {
-            // Hiding the app hands the keyboard back, but would take an open settings window along.
-            if (!HeadroomSettingsShow()) [NSApp hide:nil];
+            // This hands the keyboard back.
+            [NSApp hide:nil];
             HeadroomShowInDock(NO);
         }
     }

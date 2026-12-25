@@ -20,7 +20,7 @@ pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
                         if view.is_asking { "Asking every source" } else { "Refresh limits" }, .Refresh
                     )
                 }
-                tool_button(mut v, pal, "set", "gearshape", "Settings", .Settings)
+                tool_button(mut v, pal, "set", "gearshape", "Settings", .Settings { open: true })
             }
         }
     }

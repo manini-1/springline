@@ -1,18 +1,20 @@
-/// The window's frame: the sidebar, and the screen beside it. The material behind the sidebar, the
-/// toolbar and the title are the system's own, from `mac/window.m`.
+/// The window's page. What stands over it and beside it, the toolbar and the settings, is the system's own, from
+/// `mac/window.m`.
 namespace headroom.app
 
 /// The toolbar's height. The page scrolls away under it.
 priv const TOP_BAR: f32 = 52.0
 
-/// The room a screen has, worked out once from the window's width.
-@derive(Copy) priv struct Room { pub pad: f32, pub w: f32, pub h: f32 }
+/// The room a screen has, worked out once from the window's width. `pad` is at its left, and `rest` at its right,
+/// where the settings can stand.
+@derive(Copy) priv struct Room { pub pad: f32, pub w: f32, pub h: f32, pub rest: f32 = 0.0 }
 
 pub fn Room.of(w: f32, h: f32, side: f32) -> Room {
     let inner = std.num.max(w - side, 340.0)
     // On a wide window the page stays readable, in the middle.
     let wide = std.num.min(inner - 40.0, 980.0)
-    Room { pad: (inner - wide) / 2.0, w: wide, h }
+    let pad = (inner - wide) / 2.0
+    Room { pad, w: wide, h, rest: pad + side }
 }
 
 pub fn draw_window(mut v: ui.View<Msg>, s: State) {
@@ -21,73 +23,68 @@ pub fn draw_window(mut v: ui.View<Msg>, s: State) {
     let root = v.style(ui.Style { bg: .Some(pal.paper) })
     let is_limits = !s.is_first_start() && s.screen == .Limits
     v.stack("root", ui.Box { style: root, w: .Fill, h: .Fill }) { mut v =>
-        v.row("win", ui.Box.fill()) { mut v =>
-            // A hole, behind which the system's own sidebar lies.
-            if s.system.side > 0.5 {
-                let hole = v.style(ui.Style { vibrancy: true })
-                v.rect("side", ui.Box { style: hole, w: .Fixed(s.system.side), h: .Fill })
-                v.decorative()
-            }
-            v.stack("page-${s.openings}", ui.Box.fill()) { mut v =>
-                v.scroll(
-                    if s.is_first_start() {
-                        "first"
-                    } else {
-                        match s.screen { .Limits => "limits", .Tokens => "tokens", .Sources => "sources" }
-                    },
-                    ui.Box.fill()
-                ) { mut v =>
-                    v.stack("all", ui.Box { w: .Fill, h: .Hug }) { mut v =>
-                        if is_limits { limits_back(mut v, s, pal, room) }
-                        v.col("view", ui.Box {
-                            pad: ui.Insets { left: room.pad, top: TOP_BAR + 12.0, right: room.pad, bottom: 24.0 }
-                        }) { mut v =>
-                            if s.is_first_start() { draw_welcome(mut v, s, pal, room) } else {
-                                match s.screen {
-                                    .Limits => limits_page(mut v, s, pal, room, s.overview())
-                                    .Tokens => draw_tokens(mut v, s, pal, room)
-                                    .Sources => draw_sources(mut v, s, pal, room)
-                                }
+        v.stack("page-${s.openings}", ui.Box.fill()) { mut v =>
+            v.scroll(
+                if s.is_first_start() {
+                    "first"
+                } else {
+                    match s.screen { .Limits => "limits", .Tokens => "tokens" }
+                },
+                ui.Box.fill()
+            ) { mut v =>
+                v.stack("all", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+                    // It goes on under the settings, so that nothing bare shows while they slide.
+                    if is_limits { limits_back(mut v, s, pal, room) }
+                    v.col("view", ui.Box {
+                        pad: ui.Insets { left: room.pad, top: TOP_BAR + 12.0, right: room.rest, bottom: 24.0 }
+                    }) { mut v =>
+                        if s.is_first_start() { draw_welcome(mut v, s, pal, room) } else {
+                            match s.screen {
+                                .Limits => limits_page(mut v, s, pal, room, s.overview())
+                                .Tokens => draw_tokens(mut v, s, pal, room)
                             }
                         }
                     }
                 }
-                // What scrolls up fades out under the toolbar.
-                let edge = if is_limits { limits_edge(s, pal) } else { pal.paper }
-                let over = v.style(ui.Style { overlay: true, blocks_input: false })
-                v.col("edge", ui.Box { style: over, w: .Fill, h: .Hug }) { mut v =>
-                    let solid = v.style(ui.Style { bg: .Some(edge) })
-                    v.rect("a", ui.Box { style: solid, w: .Fill, h: .Fixed(TOP_BAR - 8.0) })
-                    let fade = v.style(ui.Style {
-                        gradient: .Some(ui.Gradient {
-                            from: edge, to: ui.Color.with_alpha(edge, 0.0), vertical: true
-                        })
+            }
+            // What scrolls up fades out under the toolbar.
+            let edge = if is_limits { limits_edge(s, pal) } else { pal.paper }
+            let over = v.style(ui.Style { blocks_input: false })
+            v.col("edge", ui.Box { style: over, w: .Fill, h: .Hug }) { mut v =>
+                let solid = v.style(ui.Style { bg: .Some(edge) })
+                v.rect("a", ui.Box { style: solid, w: .Fill, h: .Fixed(TOP_BAR - 8.0) })
+                let fade = v.style(ui.Style {
+                    gradient: .Some(ui.Gradient {
+                        from: edge, to: ui.Color.with_alpha(edge, 0.0), vertical: true
                     })
-                    v.rect("b", ui.Box { style: fade, w: .Fill, h: .Fixed(16.0) })
-                }
-                v.decorative()
+                })
+                v.rect("b", ui.Box { style: fade, w: .Fill, h: .Fixed(16.0) })
             }
+            v.decorative()
         }
-        if s.toast is .Some(toast) {
-            let over = v.style(ui.Style {
-                overlay: true, blocks_input: false, fade_enter: true, fade_exit: true
-            })
-            v.col("toast", ui.Box {
-                style: over, w: .Fill, h: .Fill, align: .Center, justify: .End
-                pad: ui.Insets { left: s.system.side, top: 0.0, right: 0.0, bottom: 20.0 }
-            }) { mut v =>
-                let st = v.style(pal.shadow(
-                    ui.Style {
-                        bg: .Some(pal.raise), corners: .Capsule, border_w: 0.5, border: .Some(pal.line)
-                    },
-                    4.0, 18.0, 0.16, 0.5
-                ))
-                v.row("b", ui.Box {
-                    style: st, w: .Hug, h: .Fixed(32.0), pad: ui.Insets.xy(16.0, 0.0), align: .Center
-                }) { mut v =>
-                    label(mut v, "t", toast.text, BODY, SANS, pal.ink)
-                }
-            }
+        if s.toast is .Some(toast) { draw_toast(mut v, pal, toast.text, s.system.side) }
+    }
+    // While the settings have the keyboard they hear of Escape themselves.
+    if s.settings_open { v.key(ui.KeyIn.Escape, ui.Mods {}, .Settings { open: false }) }
+}
+
+/// A message at the bottom, in the middle of the page.
+priv fn draw_toast(mut v: ui.View<Msg>, pal: Palette, text: str, side: f32) {
+    let over = v.style(ui.Style {
+        overlay: true, blocks_input: false, fade_enter: true, fade_exit: true
+    })
+    v.col("toast", ui.Box {
+        style: over, w: .Fill, h: .Fill, align: .Center, justify: .End
+        pad: ui.Insets { left: 0.0, top: 0.0, right: side, bottom: 20.0 }
+    }) { mut v =>
+        let st = v.style(pal.shadow(
+            ui.Style { bg: .Some(pal.raise), corners: .Capsule, border_w: 0.5, border: .Some(pal.line) },
+            4.0, 18.0, 0.16, 0.5
+        ))
+        v.row("b", ui.Box {
+            style: st, w: .Hug, h: .Fixed(32.0), pad: ui.Insets.xy(16.0, 0.0), align: .Center
+        }) { mut v =>
+            label(mut v, "t", text, BODY, SANS, pal.ink)
         }
     }
 }

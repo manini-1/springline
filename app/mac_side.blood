@@ -3,7 +3,7 @@
 namespace headroom.app
 
 /// Takes over what the system wants: its appearance, accent colour, accessibility settings, and how
-/// far the sidebar has slid. Says whether anything changed. Under its veil a window can't be seen either, and
+/// far the settings have slid in. Says whether anything changed. Under its veil a window can't be seen either, and
 /// has to be drawn all the same.
 priv fn obey(mut s: State, is_veiled: bool) -> bool needs { Mac } {
     let system = System {}
@@ -63,7 +63,7 @@ priv fn show_item(s: State, mut told: Option<MenuBarItem>) needs { Mac } {
     if Mac.item(std.json.encode(item)) == 1 { told = .Some(move item) }
 }
 
-/// Takes in what someone did in the toolbar, the menus and the settings window, and what the server
+/// Takes in what someone did in the toolbar, the menus and the settings, and what the server
 /// said. Says whether there was anything.
 priv fn take_in(mut s: State, news: std.sync.Channel<News>) -> bool needs { Mac } {
     let heard = false
@@ -126,10 +126,9 @@ priv fn run_errands(mut s: State, mut runner: ui.app.Runner<Win, Msg>) -> bool n
     let changed = false
     for errand in std.mem.replace(mut s.errands, []) {
         match errand {
-            .OpenSettings => {
-                s.wants_menus = Mac.is_ready() == 0
-                if s.wants_menus { s.errands.push(.OpenSettings) } else { Mac.open_settings() }
-            }
+            .ToFront => Mac.to_front()
+            .ShowAgents => Mac.show_agents()
+            .GroupMenu { under } => Mac.group_menu(under.x, under.y + under.h + 4.0)
             .OpenAlertSettings => Mac.open_notes()
             .Copy { text } => {
                 let _ = runner.with_window(.Main, { mut w => let _ = w.clipboard_write(text) })

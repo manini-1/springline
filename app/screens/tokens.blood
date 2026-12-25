@@ -9,8 +9,8 @@ priv fn group_name(by: headroom.GroupBy, key: str) -> str {
     key.clone()
 }
 
-priv fn figure(mut v: ui.View<Msg>, pal: Palette, key: str, n: str, under: str) {
-    v.col(key, ui.Box { w: .Hug, gap: 1.0 }) { mut v =>
+priv fn figure(mut v: ui.View<Msg>, pal: Palette, at: u64, n: str, under: str) {
+    v.col_ix(at, ui.Box { w: .Hug, gap: 1.0 }) { mut v =>
         label(mut v, "n", n, 26.0, SEMIBOLD, pal.ink)
         label(mut v, "u", under, SMALL, SANS, pal.mute)
     }
@@ -59,26 +59,36 @@ priv fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     let all = sum.total(s.cache)
     if order.is_empty() {
         let words = if s.count_on() == 0 {
-            "No sources are on. Turn one on in Sources to count its tokens."
+            "No agents are on. Turn one on in Settings to count its tokens."
         } else if s.settings.counts_by_itself {
             "No tokens in this period."
         } else {
             "No tokens in this period so far. Refresh counts the ones since the last time."
         }
+        v.row("choose", ui.Box { justify: .End, pad: ui.Insets.xy(12.0, 0.0) }) { mut v => periods(mut v, s, pal) }
+        v.spacer("s1", .Fill, .Fixed(18.0))
         paragraph(mut v, "none", "$words ${history_note(s, usage)}".trim(), BODY, SANS, pal.mute)
         return
     }
     let input = sum.fresh + sum.cache_write + sum.cache_read
-    v.row("fig", ui.Box { gap: 40.0, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
-        figure(
-            mut v, pal, "a", headroom.num_text(all),
-            if s.cache { "Tokens, cache reads included" } else { "New tokens" }
-        )
-        figure(mut v, pal, "b", headroom.num_text(sum.output), "Written by models")
-        figure(
-            mut v, pal, "c", "${if input > 0 { (sum.cache_read * 100 + input / 2) / input } else { 0 }}%",
-            "Of input read from cache"
-        )
+    let figures: [(str, str); 3] = [
+        (headroom.num_text(all), if s.cache { "Tokens, cache reads included" } else { "New tokens" })
+        (headroom.num_text(sum.output), "Written by models")
+        ("${if input > 0 { (sum.cache_read * 100 + input / 2) / input } else { 0 }}%", "Of input read from cache")
+    ]
+    // Beside the figures while there is room for both.
+    let taken = segments_width(mut v, PERIODS) + 12.0
+    for (_, under) in figures { taken += v.measure_text(under, ui.Font.sized(SMALL, SANS)) + FIGURE_GAP }
+    let is_wide = room.w >= taken
+    if !is_wide {
+        v.row("choose", ui.Box { justify: .End }) { mut v => periods(mut v, s, pal) }
+        v.spacer("s1", .Fill, .Fixed(12.0))
+    }
+    v.row("top", ui.Box { pad: ui.Insets { left: 12.0, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        v.row("fig", ui.Box { gap: FIGURE_GAP }) { mut v =>
+            for i in 0..figures.len() { figure(mut v, pal, i, figures[i].0, figures[i].1) }
+        }
+        if is_wide { periods(mut v, s, pal) }
     }
     let since = history_note(s, usage)
     if since != "" {
@@ -90,6 +100,9 @@ priv fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     v.spacer("s2", .Fill, .Fixed(18.0))
     if s.table {
         let box = card(mut v, pal, "table", ui.Insets { left: 2.0, top: 2.0, right: 2.0, bottom: 4.0 })
+        v.row("ways", ui.Box { justify: .End, pad: ui.Insets { left: 0.0, top: 8.0, right: 10.0, bottom: 2.0 } }) { mut v =>
+            ways(mut v, s, pal)
+        }
         token_table(mut v, s, pal, usage, order, room.w - 4.0)
         v.end(move box)
         v.spacer("s4", .Fill, .Fixed(20.0))
@@ -98,18 +111,9 @@ priv fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
         return
     }
     let box = card(mut v, pal, "chart", ui.Insets { left: 12.0, top: 12.0, right: 12.0, bottom: 10.0 })
-    v.row("legend", ui.Box { gap: 16.0, align: .Center }) { mut v =>
-        for group in order {
-            v.row_ix(group, ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
-                let key = usage.groups[group].key
-                colour_dot(mut v, s.tint(pal, key))
-                // A letter on the same colour would only say it twice.
-                if s.icon_agent(key) is .Some(agent) && s.apps.contains(agent) {
-                    agent_icon(mut v, s, pal, agent, 14.0)
-                }
-                label(mut v, "n", group_name(usage.by, usage.groups[group].key), SMALL, SANS, pal.ink)
-            }
-        }
+    v.row("top", ui.Box { gap: 12.0 }) { mut v =>
+        legend(mut v, s, pal, usage, order, room.w - 24.0 - 12.0 - 76.0)
+        ways(mut v, s, pal)
     }
     v.spacer("s3", .Fill, .Fixed(10.0))
     token_chart(mut v, s, pal, usage, room.w - 24.0)
@@ -117,6 +121,58 @@ priv fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     v.spacer("s4", .Fill, .Fixed(20.0))
     totals_table(mut v, s, pal, usage, order, all, room.w - 4.0)
     cache_switch(mut v, s, pal)
+}
+
+/// What the chart's colours stand for. It goes on in a new line where the next name doesn't fit into `w`.
+priv fn legend(
+    mut v: ui.View<Msg>, s: State, pal: Palette, usage: headroom.UsageReply, order: Vec<u64>, w: f32
+) {
+    let lines: Vec<Vec<u64>> = [[]]
+    let used: f32 = 0.0
+    for group in order {
+        let key = usage.groups[group].key
+        let sign: f32 = if s.icon_agent(key) is .Some(agent) && s.apps.contains(agent) { 20.0 } else { 0.0 }
+        let long = 15.0 + sign + v.measure_text(group_name(usage.by, key), ui.Font.sized(SMALL, SANS)) + 16.0
+        if used > 0.0 && used + long > w + 16.0 { lines.push([]); used = 0.0 }
+        lines[lines.len() - 1].push(group)
+        used += long
+    }
+    v.col("legend", ui.Box { w: .Fixed(w), pad: ui.Insets.xy(0.0, 6.0), gap: 6.0 }) { mut v =>
+        for i in 0..lines.len() {
+            v.row_ix(i, ui.Box { gap: 16.0, align: .Center }) { mut v =>
+                for group in lines[i] {
+                    v.row_ix(group, ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                        let key = usage.groups[group].key
+                        colour_dot(mut v, s.tint(pal, key))
+                        // A letter on the same colour would only say it twice.
+                        if s.icon_agent(key) is .Some(agent) && s.apps.contains(agent) {
+                            agent_icon(mut v, s, pal, agent, 14.0)
+                        }
+                        label(mut v, "n", group_name(usage.by, key), SMALL, SANS, pal.ink)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Between two of the three figures, and behind the last one.
+priv const FIGURE_GAP: f32 = 36.0
+
+priv const PERIODS: [str; 4] = ["Today", "7 Days", "30 Days", "All"]
+priv const RANGES: [Range; 4] = [.Today, .Last7, .Last30, .All]
+
+priv fn periods(mut v: ui.View<Msg>, s: State, pal: Palette) {
+    let at: u64 = 0
+    for i in 0..RANGES.len() { if RANGES[i] == s.range { at = i } }
+    segments(mut v, pal, "period", PERIODS, at, []) { i => .Days { range: RANGES[i] } }
+}
+
+priv fn ways(mut v: ui.View<Msg>, s: State, pal: Palette) {
+    segments(
+        mut v, pal, "ways", ["Show as Chart", "Show as Table"], if s.table { 1 } else { 0 }
+        ["chart.bar.xaxis", "tablecells"]
+    ) { i => .ShowTable { on: i == 1 } }
 }
 
 /// What to count, below the numbers it changes.

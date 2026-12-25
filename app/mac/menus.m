@@ -50,8 +50,10 @@
 
 - (void)choose:(NSMenuItem *)item { HeadroomDo(item.tag); }
 - (void)refresh:(id)sender { HeadroomDo(HeadroomRefreshHere()); }
-- (void)settings:(id)sender { HeadroomDo(HeadroomSettingsWindow); }
-- (void)side:(id)sender { HeadroomToggleSidebar(); }
+- (void)settings:(id)sender {
+    BOOL seen = HeadroomYes(@"settings_open") && HeadroomWindow().keyWindow;
+    HeadroomDo(seen ? HeadroomCloseSettings : HeadroomOpenSettings);
+}
 
 - (void)about:(id)sender {
     NSMutableParagraphStyle *middle = [NSMutableParagraphStyle new];
@@ -73,10 +75,10 @@
         if (i.tag == HeadroomModeUsed || i.tag == HeadroomModeLast) i.hidden = HeadroomIs(@"mode", @"");
         if (i.tag == HeadroomModeUsed) i.title = HeadroomAmountsMode();
         if (i.tag == HeadroomModeLast) self.modesEnd.hidden = i.hidden;
-        i.state = HeadroomHolds(i.tag) ? NSControlStateValueOn : NSControlStateValueOff;
+        // Agents is a place in the settings, not a page that shows instead of another.
+        i.state = i.tag != HeadroomOpenAgents && HeadroomHolds(i.tag) ? NSControlStateValueOn : NSControlStateValueOff;
         return !HeadroomYes(@"first");
     }
-    if (i.action == @selector(side:)) i.title = HeadroomSidebarIsHidden() ? @"Show Sidebar" : @"Hide Sidebar";
     if (i.action == @selector(refresh:)) {
         i.title = HeadroomRefreshHere() == HeadroomRefreshTokens ? @"Refresh Tokens" : @"Refresh Limits";
         return HeadroomCanRefresh(HeadroomRefreshHere());
@@ -120,7 +122,7 @@ static void put(NSMenu *menu, NSArray<NSMenuItem *> *items) {
     NSMutableArray<NSMenuItem *> *items = [NSMutableArray new];
     [items addObject:[self page:@"Limits" key:@"1" does:HeadroomGoLimits]];
     [items addObject:[self page:@"Tokens" key:@"2" does:HeadroomGoTokens]];
-    [items addObject:[self page:@"Sources" key:@"3" does:HeadroomGoSources]];
+    [items addObject:[self page:@"Agents" key:@"3" does:HeadroomOpenAgents]];
     [items addObject:NSMenuItem.separatorItem];
     [items addObjectsFromArray:self.modes];
     self.modesEnd = NSMenuItem.separatorItem;
@@ -131,10 +133,6 @@ static void put(NSMenu *menu, NSArray<NSMenuItem *> *items) {
     [items addObject:group];
     [items addObject:NSMenuItem.separatorItem];
     [items addObject:[self item:@"Refresh Limits" action:@selector(refresh:) key:@"r"]];
-    [items addObject:NSMenuItem.separatorItem];
-    NSMenuItem *side = [self item:@"Hide Sidebar" action:@selector(side:) key:@"s"];
-    side.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagControl;
-    [items addObject:side];
     put(view, items);
 }
 
@@ -161,3 +159,21 @@ static void put(NSMenu *menu, NSArray<NSMenuItem *> *items) {
     return m;
 }
 @end
+
+void headroom_group_menu(float x, float y) {
+    @autoreleasepool {
+        NSWindow *w = HeadroomWindow();
+        NSView *drawing = w ? HeadroomDrawing(w) : nil;
+        if (!drawing) return;
+        NSMenu *m = HeadroomMenus.shared.groups;
+        // Without a place it was VoiceOver, whose cursor the pointer usually follows.
+        NSPoint at = [w convertPointFromScreen:NSEvent.mouseLocation];
+        if (x > 0) at = NSMakePoint(x, NSHeight(drawing.bounds) - y);
+        [m popUpMenuPositioningItem:nil atLocation:[drawing convertPoint:at fromView:nil] inView:drawing];
+        // The menu keeps the release of the mouse button to itself, and Blood would wait for it.
+        NSEvent *up = [NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:w.mouseLocationOutsideOfEventStream
+                                    modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+                                     windowNumber:w.windowNumber context:nil eventNumber:0 clickCount:1 pressure:0];
+        [NSApp postEvent:up atStart:NO];
+    }
+}

@@ -49,7 +49,7 @@ test "a plan without limits says what brings them" {
     s.sources = [
         headroom.SourceInfo { id: .OpenCode, name: "OpenCode", enabled: true, limits: .None, tokens: .Local }
     ]
-    assert why_no_limits(s, .OpenCode).contains("save in Sources")
+    assert why_no_limits(s, .OpenCode).contains("save in Settings")
     s.sources[0].has_key = true
     assert why_no_limits(s, .OpenCode) == "Asking OpenCode for your Go limits."
 }
@@ -286,7 +286,7 @@ test "a used-up limit has been dry since now" {
 
 test "someone whose agents only have tokens isn't told that nothing is on" {
     let s = State { settings: headroom.Settings { setup: true }, now: .Some(headroom.Now { at: 1, setup: true }) }
-    assert s.overview().head == "No sources are on."
+    assert s.overview().head == "No agents are on."
     s.sources = [a_source(.Devin)]
     assert s.overview().head == "No limits to show."
 }
