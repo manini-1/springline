@@ -22,6 +22,8 @@ def main():
     asked.start()
     long = threading.Thread(target=a_long_history)
     long.start()
+    slow = threading.Thread(target=a_slow_agent)
+    slow.start()
     with tempfile.TemporaryDirectory() as d:
         home = pathlib.Path(d)
         logs = home / ".claude/projects/-Users-ada-work-storefront"
@@ -54,7 +56,29 @@ def main():
     longer.join()
     asked.join()
     long.join()
+    slow.join()
     return result()
+
+
+def a_slow_agent():
+    """An agent that takes its time doesn't keep the server from ending."""
+    with tempfile.TemporaryDirectory() as d:
+        home = pathlib.Path(d)
+        install_agents(home)
+        asked = home / "asked"
+        (home / "bin/claude").write_text(f"#!/bin/sh\ntouch {asked}\nexec /bin/sleep 15\n")
+        srv = Server(home, free_port())
+        try:
+            srv.ask("PATCH", "/v1/sources/claude", {"enabled": True})
+            check("a slow agent is asked", until(asked.exists), True)
+            began = time.time()
+            srv.ask("POST", "/v1/stop")
+            check("the server ends all the same", srv.proc.wait(20), 0)
+            check("within a second", time.time() - began < 1, True)
+        finally:
+            srv.proc.kill()
+            srv.proc.wait()
+            subprocess.run(["pkill", "-f", d])
 
 
 def a_long_history():

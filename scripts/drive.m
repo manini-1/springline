@@ -4,7 +4,7 @@
 // Reads one command a line from the file HEADROOM_DRIVE (a FIFO) and answers in HEADROOM_DRIVE.out:
 //   windows | app-menu | low HEIGHT | item-menu [CHOICE] (its right button's) | click X Y | down X Y | drag X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
 //   real-click [MS [eager]] (on the item, as macOS 27 tells of it) | control-press (on it)
-//   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | watch FOLDER MS (the window) | icon (where the item's is) | frames | alerts | size W H | tree | press LABEL | close [settings] | front (opened again) | active | quit [MS] |
+//   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | watch FOLDER MS (the window) | icon (where the item's is) | frames | alerts | size W H | tree | press LABEL | close [settings] | front (opened again) | active | quit [MS] | quit-event |
 //   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | subtitle | notes |
 //   other-space | other-app | back [[white|black] pop|settings] | cover [off] | minimise | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still|
 //   no-apps [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
@@ -458,6 +458,9 @@ static void quit(int ms) {
 
 // Lists the menu that opens next, with what can't be chosen in brackets, and closes it. Then does what the item named
 // `choice` does, if there is one.
+static NSString *rest(NSArray<NSString *> *a) {
+    return [[a subarrayWithRange:NSMakeRange(1, a.count - 1)] componentsJoinedByString:@" "];
+}
 static void list_next_menu(NSString *choice) {
     __block id seen = [NSNotificationCenter.defaultCenter
         addObserverForName:NSMenuDidBeginTrackingNotification
@@ -469,15 +472,18 @@ static void list_next_menu(NSString *choice) {
                     for (NSMenuItem *i in m.itemArray)
                         fprintf(g_out, i.enabled ? "%s%s\n" : "%s(%s)\n", i.state ? "* " : "  ",
                                 i.separatorItem ? "-" : i.title.UTF8String);
+                    fflush(g_out);
                     for (NSMenuItem *i in m.itemArray)
                         if ([i.title isEqual:choice])
                             dispatch_async(dispatch_get_main_queue(), ^{
                                 [NSApp sendAction:i.action to:i.target from:i];
                             });
                     [NSNotificationCenter.defaultCenter removeObserver:seen];
+                    // Open for a moment, as when someone reads it, so that it takes the release of the button.
+                    mouse(item().window, NSEventTypeRightMouseUp, 20, 10);
                     [m performSelector:@selector(cancelTrackingWithoutAnimation)
                             withObject:nil
-                            afterDelay:0
+                            afterDelay:0.3
                                inModes:@[NSEventTrackingRunLoopMode]];
                 }];
 }
@@ -579,12 +585,9 @@ static void act(NSArray<NSString *> *a) {
         if ([c isEqual:@"real-click"]) real_click(a.count > 1 ? a[1].intValue : 60, [a.lastObject isEqual:@"eager"]);
     if ([c isEqual:@"control-press"]) press_item(NSEventTypeLeftMouseDown, NSEventModifierFlagControl);
     if ([c isEqual:@"item-menu"]) {
-        list_next_menu(a.count > 1 ? [[a subarrayWithRange:NSMakeRange(1, a.count - 1)] componentsJoinedByString:@" "] : nil);
-        // Taken out again at once: only then does the app see it as the event that is going on.
-        mouse(item().window, NSEventTypeRightMouseDown, 5, 5);
-        [NSApp nextEventMatchingMask:NSEventMaskRightMouseDown untilDate:[NSDate dateWithTimeIntervalSinceNow:1]
-                              inMode:NSDefaultRunLoopMode dequeue:YES];
-        [item() sendAction:item().action to:item().target];
+        list_next_menu(a.count > 1 ? rest(a) : nil);
+        // The whole way that a real one takes. The button comes up over the open menu, which keeps that to itself.
+        mouse(item().window, NSEventTypeRightMouseDown, 20, 10);
     }
     // What macOS tells every app when someone goes to another app or Space, told to this one only.
     NSNotificationCenter *workspace = NSWorkspace.sharedWorkspace.notificationCenter;
@@ -763,6 +766,8 @@ static void act(NSArray<NSString *> *a) {
     if ([c isEqual:@"app-menu"])
         for (NSMenuItem *i in NSApp.mainMenu.itemArray.firstObject.submenu.itemArray)
             fprintf(g_out, "%s\n", i.title.UTF8String);
+    // The Dock's Quit, and logging out.
+    if ([c isEqual:@"quit-event"]) tell(kAEQuitApplication);
     // Someone opens the app although it runs.
     if ([c isEqual:@"front"]) tell(kAEReopenApplication);
     // It came to the front in any other way.

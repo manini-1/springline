@@ -282,11 +282,13 @@ def walk(log):
     looks(log)
 
     drive("menu Refresh Limits")
-    busy = drive("item-menu")
+    # The menu is open for a moment, as when someone reads it.
+    items = lambda: drive("item-menu", "wait 0.5")
+    busy = items()
     check("Refresh asks once", asked("POST /v1/refresh"), log.read_text()[-400:])
     check("the item's own menu can't refresh meanwhile", "(Refresh Limits)" in busy, busy)
-    again = until(lambda: "  Refresh Limits" in drive("item-menu"))
-    check("and can again after it", again, drive("item-menu"))
+    again = until(lambda: "  Refresh Limits" in items())
+    check("and can again after it", again, items())
 
 
 def filmed(ms, *commands):
@@ -532,10 +534,38 @@ def icon_only_settings(log):
     check("Open Headroom opens the window", until(lambda: shown() == ["Limits"]), drive("windows"))
 
 
-def icon_only_quit(log):
-    pid = int((ROOT / "build/parts/app.pid").read_text())
-    drive("wait 0.5", "item-menu Quit Headroom")
-    check("Quit in the icon's own menu ends the app", until(lambda: not runs(pid)))
+ICON_QUIT = "item-menu Quit Headroom"
+# How to quit, after what, and whether the app started with only the icon.
+QUITS = [
+    (ICON_QUIT, [], True),
+    (ICON_QUIT, ["tray", "wait 1"], True),
+    (ICON_QUIT, ["tray", "wait 1", "tray", "wait 1"], True),
+    (ICON_QUIT, ["front", "wait 1", "close", "wait 1"], True),
+    (ICON_QUIT, ["item-menu Settings…", "wait 1"], True),
+    ("quit-event", [], True),
+    (ICON_QUIT, [], False),
+    (ICON_QUIT, ["tray", "wait 1"], False),
+    (ICON_QUIT, ["close", "wait 1"], False),
+    ("quit-event", ["close", "wait 1"], False),
+    ("key q 12 cmd", ["key-window"], False),
+]
+
+
+def quits_in_time(how, steps, icon_only):
+    """The menu keeps the release of the mouse button to itself. An app that waits for it hangs for good."""
+    def work(log):
+        pid = int((ROOT / "build/parts/app.pid").read_text())
+        drive("wait 0.5", *steps)
+        # Not with drive(), which would wait for an app that has gone.
+        (ROOT / "build/parts/drive").write_text(how + "\n")
+        began = time.time()
+        ended = until(lambda: not runs(pid), 5)
+        took = time.time() - began
+        start = "with only the icon" if icon_only else "with the window"
+        after = " after " + ", ".join(s for s in steps if not s.startswith("wait")) if steps else ""
+        check(f"started {start}, '{how}'{after} ends the app within 1.5 seconds", ended and took < 1.5, took)
+
+    on_a_test_copy(work, icon_only=icon_only)
 
 
 def set_up_first(log):
@@ -598,7 +628,8 @@ def main():
     on_a_test_copy(memory)
     on_a_test_copy(icon_only, icon_only=True)
     on_a_test_copy(icon_only_settings, icon_only=True)
-    on_a_test_copy(icon_only_quit, icon_only=True)
+    for case in QUITS:
+        quits_in_time(*case)
     on_a_test_copy(set_up_first, icon_only=True, pose={"first": True})
     quits_while_starting({**os.environ, "APP": str(APP)})
     start_with(False)

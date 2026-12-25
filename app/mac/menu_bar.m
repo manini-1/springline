@@ -65,6 +65,10 @@ static NSTimeInterval g_pressed;  // when the button last went down on the item
 static NSTimeInterval g_released; // when a click on the item last closed the panel
 static BOOL g_closing;            // the button is down for a click that closes the panel
 
+static BOOL for_menu(NSEvent *press) {
+    return press.type == NSEventTypeRightMouseDown || (press.modifierFlags & NSEventModifierFlagControl);
+}
+
 static void pressed(NSEvent *event, BOOL item) {
     if (event.type == NSEventTypeLeftMouseUp) {
         if (g_closing && item) {
@@ -82,8 +86,7 @@ static void pressed(NSEvent *event, BOOL item) {
     g_pressed = event.timestamp;
     // The press that opened the panel can arrive after the news that it is open.
     if (!in_session() || event.timestamp <= g_began) return;
-    BOOL menu = event.type == NSEventTypeRightMouseDown || (event.modifierFlags & NSEventModifierFlagControl);
-    if (menu) close_panel();
+    if (for_menu(event)) close_panel();
     else g_closing = YES;
 }
 
@@ -119,12 +122,11 @@ static HeadroomTarget *g_target;
 
 @implementation HeadroomTarget
 - (void)clicked:(id)sender {
-    if (NSApp.currentEvent.type != NSEventTypeRightMouseDown) {
-        // The menu bar has already told of a click that began a session, and tells of its end.
-        if (!in_session()) HeadroomHappened(HEADROOM_CLICKED);
-        return;
-    }
-    // With the window closed there is no app menu, so quitting is here too.
+    // The menu bar has already told of a click that began a session, and tells of its end.
+    if (!in_session()) HeadroomHappened(HEADROOM_CLICKED);
+}
+// With the window closed there is no app menu, so quitting is here too.
+- (void)openMenu {
     NSMenu *menu = [NSMenu new];
     [menu addItemWithTitle:@"Open Headroom" action:@selector(open:) keyEquivalent:@""].target = self;
     [menu addItemWithTitle:@"Refresh Limits" action:@selector(refresh:) keyEquivalent:@""].target = self;
@@ -132,7 +134,9 @@ static HeadroomTarget *g_target;
     [menu addItem:NSMenuItem.separatorItem];
     [menu addItemWithTitle:@"Quit Headroom" action:@selector(quit:) keyEquivalent:@""].target = self;
     NSStatusBarButton *button = g_item.button;
+    [button highlight:YES];
     [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, button.bounds.size.height + 5) inView:button];
+    [button highlight:NO];
 }
 - (void)open:(id)sender { HeadroomHappened(HEADROOM_OPENED); }
 - (void)outside:(NSNotification *)note { close_panel(); }
@@ -180,9 +184,15 @@ static void prepare(void) {
     }];
     [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown
                                           handler:^NSEvent *(NSEvent *event) {
-        BOOL item = event.window == g_item.button.window, panel = [event.window isKindOfClass:NSPanel.class];
+        // The menu bar keeps several windows for the one item, for more than one screen for example.
+        NSWindow *own = g_item.button.window;
+        BOOL item = own && [event.window isKindOfClass:own.class], panel = [event.window isKindOfClass:NSPanel.class];
         if (!item && !panel) close_panel();
-        return event;
+        if (!item || !for_menu(event)) return event;
+        // The button never hears of this press. It would wait for the release, which the menu keeps to itself, and
+        // the whole app would hang there.
+        [g_target openMenu];
+        return nil;
     }];
 }
 
@@ -352,7 +362,7 @@ int32_t headroom_item(const uint8_t *json, uint64_t len) {
             g_item = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
             g_item.button.target = g_target;
             g_item.button.action = @selector(clicked:);
-            [g_item.button sendActionOn:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown];
+            [g_item.button sendActionOn:NSEventMaskLeftMouseDown];
             g_item.button.imagePosition = NSImageLeading;
             g_item.button.imageHugsTitle = YES;
             if (@available(macOS 27.0, *)) {

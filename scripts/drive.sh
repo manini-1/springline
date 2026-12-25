@@ -36,13 +36,19 @@ if [ "$1" = open ]; then
 fi
 shift
 [ -e $fifo.out ] || { echo "open the app first"; exit 1; }
+# What it said since the last look. A menu lists its items a moment after the command that opens it.
+from=$(wc -l <$fifo.out)
+said() {
+    local new; new=$(tail -n +$((from + 1)) $fifo.out); [ -z "$new" ] && return
+    from=$((from + $(echo "$new" | wc -l))); echo "$new" | grep -v '^\.$'
+}
 for c in "$@"; do
     kill -0 "$(cat build/parts/app.pid)" 2>/dev/null || { echo "the app has ended"; exit 1; }
-    case "$c" in "wait "*) sleep "${c#wait }"; continue;; esac
-    n=$(grep -c '^\.$' $fifo.out); from=$(wc -l <$fifo.out)
+    case "$c" in "wait "*) sleep "${c#wait }"; said; continue;; esac
+    n=$(grep -c '^\.$' $fifo.out)
     echo "$c" >$fifo
     for _ in $(seq 60); do [ "$(grep -c '^\.$' $fifo.out)" -gt "$n" ] && break; sleep 0.05; done
     [ "$(grep -c '^\.$' $fifo.out)" -gt "$n" ] || { echo "no answer to: $c"; exit 1; }
-    tail -n +$((from + 1)) $fifo.out | grep -v '^\.$'
+    said
 done
 exit 0
