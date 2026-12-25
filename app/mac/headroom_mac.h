@@ -43,6 +43,9 @@ uint32_t headroom_wishes(float *side, uint32_t *accent);
 // The menu bar item, as the JSON of app/menu_bar_item.blood. Returns 0 when it is too early for one.
 int32_t headroom_item(const uint8_t *json, uint64_t len);
 
+// Called on every turn. Frees what Blood and macOS have left over since the last call.
+void headroom_sweep(void);
+
 // Dresses the main window: toolbar, sidebar material, menus, remembered place. Cheap to call again.
 void headroom_dress(void);
 // Called on every turn. Once they stop for a second, nothing moves, and the window gives memory back.

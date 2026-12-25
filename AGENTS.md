@@ -23,7 +23,8 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - Anything another program wrote goes through `core/bounds.blood` before arithmetic: overflow ends the program.
 - Lines stay under about 110 characters. Blood has no formatter.
 - See the real window with `scripts/sample-server.py` and `scripts/drive.sh`, never with someone's own numbers. Off-screen shots show no toolbar, sidebar or material.
-- Objective-C that Blood calls needs its own `@autoreleasepool`: its loop has none, so what is left over is never freed.
+- Blood's loop has no autorelease pool. `Mac.sweep` stands in for one, once per turn. Objective-C that Blood calls
+  keeps its own `@autoreleasepool` all the same, so that nothing waits for the turn to end.
 - `scripts/drive.sh` keeps the app behind other windows. Set `HEADROOM_FRONT=1` only when the front itself is under test.
 - `use` and `press` in `scripts/drive.sh` go round the mouse. Test a control with `down`, `up` or `click` too.
 - Words that change go through `renewed` in `app/arrive.blood`, or they are gone for a moment.

@@ -154,6 +154,18 @@ void headroom_show(const uint8_t *json, uint64_t len) {
     }
 }
 
+// Blood's loop has no autorelease pool, so whatever its calls leave over would stay for good: a closed window
+// with all its pictures, for one. This keeps one pool open from turn to turn.
+void *objc_autoreleasePoolPush(void);
+void objc_autoreleasePoolPop(void *pool);
+
+void headroom_sweep(void) {
+    static void *pool;
+    if (!NSThread.isMainThread) return;
+    if (pool) objc_autoreleasePoolPop(pool);
+    pool = objc_autoreleasePoolPush();
+}
+
 void headroom_settle(void) {
     static NSTimer *still;
     if (!NSThread.isMainThread || !g_window) return;

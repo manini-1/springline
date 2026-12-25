@@ -40,6 +40,8 @@ priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>) {
 /// Runs until the app quits.
 fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.Channel<News>)
     needs { ui.WindowHost, Mac, std.sys.Clock } {
+    // Before the first window, or that one would never be freed.
+    Mac.sweep()
     let runner = ui.app.Runner.open<Win, Msg>()
     defer runner.close()
     runner.set_quit_policy(.Explicit)
@@ -73,6 +75,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
     ) {
         Mac.dress()
         Mac.settle()
+        Mac.sweep()
         s.catches_up = false
         let (was_old, had_panel) = (is_old, !(s.panel is .Closed))
         let changed = take_in(mut s, news)

@@ -6,6 +6,7 @@ priv extern service Mac {
     fn item(json: [u8]) -> i32 = "headroom_item"
     fn events(mut x: f32, mut y: f32) -> u32 = "headroom_events"
     fn wishes(mut side: f32, mut accent: u32) -> u32 = "headroom_wishes"
+    fn sweep() = "headroom_sweep"
     fn dress() = "headroom_dress"
     fn settle() = "headroom_settle"
     fn open_panel(at: [f32]) = "headroom_open_panel"
