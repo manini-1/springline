@@ -21,7 +21,8 @@ entry, and the compiler or a test tells you what is still missing.
    and is the same each time the reply is read, or it would be counted twice.
 2. **Fetch its data.** `server/collect/` gets a file that knows where the agent's files are and how its program is
    asked. Copy the one that is most like it: `codex.blood` for log files with one JSON value on each line,
-   `devin.blood` for a database, which `databases.blood` reads without leaving anything beside it.
+   `devin.blood` for a database, which `databases.blood` reads in parts and without leaving anything beside it. Wrap
+   each column in its `whole` or `words`, so that a value of an odd type costs one row and never the rest.
    Look at how often the same reply is stored, whether the input includes the cache, whether the output includes
    reasoning, and what a reply that broke off looks like. Then count a private copy of your own data with a few lines
    of Python: both have to come to exactly the same.
@@ -39,8 +40,9 @@ entry, and the compiler or a test tells you what is still missing.
 
 An agent without limits gets no `in_menu_bar`. Limits then leaves it out, and Sources says that they aren't available.
 
-Some limits only come with a key that someone saves. The entry then names it in `key`, and the agent stays unasked
-until there is one. `ask_with_key` in `server/collect/with_key.blood` makes the request and keeps the key out of logs
+Some limits only come with a key that someone saves. The entry then names it in `key`, with each site that gives out
+such keys, and the agent stays unasked until there is one. A key only ever goes to the site that it was saved for,
+also when that site refuses it. `ask_with_key` in `server/collect/with_key.blood` makes the request and keeps the key out of logs
 and `ps`: use nothing else. Say in Sources whose address it is and whether its maker documents it, and never look for
 the key in the agent's own files. Test the answers against a stand-in, as in `zcode_tests.blood`.
 

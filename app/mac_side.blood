@@ -15,7 +15,6 @@ priv fn obey(mut s: State, is_veiled: bool) -> bool needs { Mac } {
     }
     system.dark = match s.settings.appearance { .Light => false, .Dark => true, .Auto => w & DARK != 0 }
     system.contrast = w & CONTRAST != 0
-    system.solid = w & SOLID != 0
     system.still = w & STILL != 0
     system.active = w & ACTIVE != 0
     system.keys = w & KEYS != 0

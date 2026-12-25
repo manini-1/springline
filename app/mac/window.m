@@ -266,7 +266,6 @@ uint32_t headroom_wishes(float *side, uint32_t *accent) {
         BOOL dark = [[now bestMatchFromAppearancesWithNames:both] isEqualToString:NSAppearanceNameDarkAqua];
         uint32_t w = dark ? HEADROOM_DARK : 0;
         if (ws.accessibilityDisplayShouldIncreaseContrast) w |= HEADROOM_CONTRAST;
-        if (ws.accessibilityDisplayShouldReduceTransparency) w |= HEADROOM_SOLID;
         if (ws.accessibilityDisplayShouldReduceMotion) w |= HEADROOM_STILL;
         if (g_window.isKeyWindow || g_window.isMainWindow) w |= HEADROOM_ACTIVE;
         notice_keys();

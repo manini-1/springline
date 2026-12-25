@@ -8,7 +8,6 @@ pub struct System {
     pub accent: u32 = 0x0088ff
     /// Three settings of Accessibility: more contrast, no see-through material, no motion.
     pub contrast: bool = false
-    pub solid: bool = false
     pub still: bool = false
     /// The window is in front. Behind others, its controls lose their colour.
     pub active: bool = true

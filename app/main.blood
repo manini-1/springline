@@ -129,10 +129,11 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
             let muted = Mac.muted() == 1
             if muted != s.muted { s.muted = muted; changed = true }
         }
-        if obey(mut s, is_veiled) { changed = true }
-
+        // First, because what the system wants can depend on the appearance that someone has just chosen.
         let chrome = std.json.encode(s.chrome())
         if chrome != told_chrome { Mac.show(chrome); told_chrome = chrome }
+        if obey(mut s, is_veiled) { changed = true }
+
         if run_errands(mut s, mut runner) { changed = true }
         if s.apps != told_apps && hand_icons(mut runner, .Main, s.apps, mut s.window_icons) {
             told_apps = s.apps.clone()

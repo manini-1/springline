@@ -277,6 +277,17 @@ static NSStatusBarButton *item(void) {
     return found;
 }
 
+// The item that the menu bar has a session for. Its copies are items of their own, and when someone who works on this
+// Mac goes to another screen, a different copy shows.
+static NSStatusItem *in_session(void) API_AVAILABLE(macos(27.0)) {
+    for (NSWindow *v in NSApp.windows) {
+        if (![NSStringFromClass(v.class) hasPrefix:@"NSStatusBar"]) continue;
+        NSStatusItem *item = [v valueForKey:@"statusItem"];
+        if (item.expandedInterfaceSession) return item;
+    }
+    return nil;
+}
+
 // A click on the menu bar item. From macOS 27 on, the menu bar itself takes a real one and then begins
 // or ends a session, so this asks it for the same.
 static BOOL click_item(NSStatusBarButton *button) {
@@ -284,7 +295,8 @@ static BOOL click_item(NSStatusBarButton *button) {
         NSStatusItem *item = [button.window valueForKey:@"statusItem"];
         SEL ask = NSSelectorFromString(@"_requestExpandedInterfaceSession");
         if (item.expandedInterfaceDelegate && [item respondsToSelector:ask]) {
-            if (item.expandedInterfaceSession) [item.expandedInterfaceSession cancel];
+            NSStatusItem *open = in_session();
+            if (open) [open.expandedInterfaceSession cancel];
             else ((void (*)(id, SEL))objc_msgSend)(item, ask);
             return YES;
         }
@@ -293,17 +305,29 @@ static BOOL click_item(NSStatusBarButton *button) {
     return NO;
 }
 
-// What the app does with every press of the mouse in other apps, the menu bar among them.
+// What the app does with every press of the mouse in other apps, the menu bar among them. It only hears of the
+// presses that a check makes: someone who works on this Mac meanwhile would close the panel with each click.
 static NSMapTable<id, void (^)(NSEvent *)> *g_watching;
 static BOOL g_on_item;
+// The same goes for another app or Space that comes to the front.
+static BOOL g_by_check;
+
+static void only_by_check(NSString *name) {
+    Class c = NSClassFromString(@"HeadroomTarget");
+    SEL sel = NSSelectorFromString(name);
+    void (*real)(id, SEL, NSNotification *) = (void *)class_getMethodImplementation(c, sel);
+    swap(c, name, ^(id me, NSNotification *note) { if (g_by_check) real(me, sel, note); });
+}
 
 static void watched(void) {
+    only_by_check(@"outside:");
+    only_by_check(@"switched:");
     g_watching = [NSMapTable strongToStrongObjectsMapTable];
     Class c = object_getClass(NSEvent.class);
     SEL add = @selector(addGlobalMonitorForEventsMatchingMask:handler:), place = @selector(mouseLocation);
     id (*real)(id, SEL, NSEventMask, id) = (void *)class_getMethodImplementation(c, add);
     swap(c, NSStringFromSelector(add), ^id(id me, NSEventMask mask, void (^heard)(NSEvent *)) {
-        id watch = real(me, add, mask, heard);
+        id watch = real(me, add, mask, ^(NSEvent *event) {});
         [g_watching setObject:^(NSEvent *event) { if (mask & NSEventMaskFromType(event.type)) heard(event); }
                        forKey:watch];
         return watch;
@@ -333,14 +357,14 @@ static void press_item(NSEventType type, NSEventModifierFlags flags) {
 static void ask_for_session(void) API_AVAILABLE(macos(27.0)) {
     NSStatusItem *bar = [item().window valueForKey:@"statusItem"];
     SEL ask = NSSelectorFromString(@"_requestExpandedInterfaceSession");
-    if (!bar.expandedInterfaceSession) ((void (*)(id, SEL))objc_msgSend)(bar, ask);
+    if (!in_session()) ((void (*)(id, SEL))objc_msgSend)(bar, ask);
 }
 
 // A real click on the item, in the order that macOS 27 was seen to have: the app hears the press like any
 // other in another app, and the menu bar then opens a closed panel. On an open one it says nothing. `ms` is
 // how long the button stays down, and `eager` a menu bar that asks for a panel again after such a click.
 static void real_click(int ms, BOOL eager) API_AVAILABLE(macos(27.0)) {
-    BOOL open = [[item().window valueForKey:@"statusItem"] expandedInterfaceSession] != nil;
+    BOOL open = in_session() != nil;
     press_item(NSEventTypeLeftMouseDown, 0);
     if (!open) ask_for_session();
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, ms * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
@@ -352,7 +376,7 @@ static void real_click(int ms, BOOL eager) API_AVAILABLE(macos(27.0)) {
 // Whether the menu bar shows the item as open. With a file, also a picture of the item's own spot in it.
 static void lit(NSWindow *bar, NSString *_Nullable file) {
     BOOL on = NO;
-    if (@available(macOS 27.0, *)) on = [[bar valueForKey:@"statusItem"] expandedInterfaceSession] != nil;
+    if (@available(macOS 27.0, *)) on = in_session() != nil;
     fprintf(g_out, "%s\n", on ? "lit" : "dark");
     if (!file) return;
     NSRect f = bar.frame;
@@ -434,9 +458,9 @@ static void watch(NSString *folder, int ms) {
             size_t wide = CGImageGetWidth(image), high = CGImageGetHeight(image), row = CGImageGetBytesPerRow(image);
             if (shows && wide > 700 && high > 500) {
                 FILE *f = fopen([folder stringByAppendingString:@"/ink.txt"].UTF8String, "a");
-                fprintf(f, "%d %d %d\n", now, ink(seen.bytes, row, NSMakeRect(215, 70, wide - 240, 62)),
+                if (f) fprintf(f, "%d %d %d\n", now, ink(seen.bytes, row, NSMakeRect(215, 70, wide - 240, 62)),
                         ink(seen.bytes, row, NSMakeRect(215, 140, wide - 240, high - 160)));
-                fclose(f);
+                if (f) fclose(f);
             }
             NSBitmapImageRep *rep = [seen isEqual:before] ? nil : [[NSBitmapImageRep alloc] initWithCGImage:image];
             CGImageRelease(image);
@@ -624,6 +648,7 @@ static void act(NSArray<NSString *> *a) {
     }
     // What macOS tells every app when someone goes to another app or Space, told to this one only.
     NSNotificationCenter *workspace = NSWorkspace.sharedWorkspace.notificationCenter;
+    g_by_check = YES;
     if ([c isEqual:@"other-space"])
         [workspace postNotificationName:NSWorkspaceActiveSpaceDidChangeNotification object:nil];
     if ([c isEqual:@"other-app"]) {
@@ -632,6 +657,7 @@ static void act(NSArray<NSString *> *a) {
         [workspace postNotificationName:NSWorkspaceDidActivateApplicationNotification object:nil
                                userInfo:finder ? @{NSWorkspaceApplicationKey: finder} : @{}];
     }
+    g_by_check = NO;
     if ([c isEqual:@"subtitle"]) fprintf(g_out, "%s\n", window(NO).subtitle.UTF8String);
     if ([c isEqual:@"title"]) fprintf(g_out, "%s\n", item().title.UTF8String);
     if ([c isEqual:@"lit"]) lit(item().window, a.count > 1 ? a[1] : nil);

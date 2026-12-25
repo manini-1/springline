@@ -68,7 +68,7 @@ Headroom sends a request of its own only where you save a key for it, which it k
 | Claude Code | a `get_usage` request to `claude`, which asks Anthropic. No prompt is sent | every 10 minutes |
 | Antigravity | `agy usage --json`, which asks Google | only when you press Refresh |
 | OpenCode Go | with your Go key at opencode.ai | every 2 minutes |
-| ZCode | with the key of your GLM Coding Plan at api.z.ai, or at open.bigmodel.cn if that refuses it | every 10 minutes |
+| ZCode | with the key of your GLM Coding Plan, at the site you say it is from: api.z.ai or open.bigmodel.cn | every 10 minutes |
 
 Headroom never reads an agent's login. `get_usage` is experimental, so it can stop working.
 So can ZCode's limits: Z.ai's own usage plugin asks that address, but Z.ai doesn't document it.
@@ -117,4 +117,4 @@ bar.
 
 Counts, times, model names and folder names, in `~/.headroom/headroom.db`. Tokens stay there for good, also
 when an agent deletes its own files. Readings of the limits go after 40 days. Prompts, replies and
-email addresses are dropped on arrival. The OpenCode Go key is in Keychain.
+email addresses are dropped on arrival. The keys you save are in Keychain.

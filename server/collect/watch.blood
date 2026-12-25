@@ -62,7 +62,7 @@ priv fn pass_on_limits(
 /// Asks the agents for their limits, until the server stops.
 priv fn watch_limits(
     places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, bells: Bells, out: std.sync.Channel<Found>
-) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
+) needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
     let turns: Map<headroom.Agent, Turn> = Map.new()
     let presses: u64 = 0
     let keys: Map<headroom.Agent, headroom.SavedKey> = Map.new()
@@ -182,7 +182,7 @@ priv fn is_time_to_look(looked_at: Option<i64>, by_itself: bool, now: i64) -> bo
 priv fn watch_files(
     places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, bells: Bells, known: Vec<CursorRow>,
     out: std.sync.Channel<Found>
-) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
+) needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
     let progress = read_from(known)
     let looked_at: Option<i64> = .None
     let refreshes: u64 = 0
