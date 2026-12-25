@@ -6,15 +6,25 @@ static const NSSize PICTURE = {76, 50};
 static const CGFloat LARGER = 1.75;
 static const CGFloat RING = 4, NAME = 18;
 
-// A plan's colour, how full its picture is for the limit to worry about first, and whether that has little left.
-typedef struct { NSColor *__unsafe_unretained colour; double fill; BOOL low; } Plan;
+// A plan's colour, how full its picture is for the limit to worry about first, whether that has little left, and how
+// full it would be at an even pace. That is below nothing where nobody knows it.
+typedef struct { NSColor *__unsafe_unretained colour; double fill; BOOL low; double even; } Plan;
 
 static NSBezierPath *rounded(NSRect r, double radius) {
     return [NSBezierPath bezierPathWithRoundedRect:r xRadius:radius yRadius:radius];
 }
 
-// Rows with bars.
-static void draw_classic(NSRect r, const Plan *plans, NSUInteger n) {
+// A part of a bar, with round ends.
+static void draw_part(NSRect bar, double from, double to, double high, NSColor *ink) {
+    double x = NSMinX(bar) + NSWidth(bar) * from, wide = MAX(high, NSWidth(bar) * (to - from));
+    [ink setFill];
+    [rounded(NSMakeRect(x, NSMidY(bar) - high / 2, wide, high), high / 2) fill];
+}
+
+// Rows with bars as in app/looks/classic/headroom_bar.blood: blue up to the mark of an even pace, amber beyond it, and
+// a thin line for what there is until then.
+static void draw_classic(NSRect r, const Plan *plans, NSUInteger n, BOOL counts_left) {
+    NSColor *blue = HeadroomEither(0x037fed, 0x3295f6), *amber = HeadroomEither(0xdc9e12, 0xd19b2c);
     [NSColor.windowBackgroundColor setFill];
     NSRectFill(r);
     for (NSUInteger i = 0; i < MIN(n, 4); i++) {
@@ -22,11 +32,15 @@ static void draw_classic(NSRect r, const Plan *plans, NSUInteger n) {
         [plans[i].colour setFill];
         [rounded(NSMakeRect(NSMinX(r) + 8, y, 6, 6), 1.5) fill];
         NSRect bar = NSMakeRect(NSMinX(r) + 19, y + 1.5, wide, 3);
-        [NSColor.tertiarySystemFillColor setFill];
-        [rounded(bar, 1.5) fill];
-        bar.size.width = MAX(3, wide * plans[i].fill);
-        [(plans[i].low ? NSColor.systemOrangeColor : NSColor.controlAccentColor) setFill];
-        [rounded(bar, 1.5) fill];
+        double fill = plans[i].fill, even = plans[i].even;
+        BOOL is_short = plans[i].low || (even >= 0 && (counts_left ? fill < even : fill > even));
+        draw_part(bar, 0, 1, 3, NSColor.tertiarySystemFillColor);
+        draw_part(bar, 0, fill, 3, is_short ? amber : blue);
+        if (even < 0) continue;
+        if (is_short && !counts_left) draw_part(bar, 0, MIN(fill, even), 3, blue);
+        if (!is_short && !counts_left) draw_part(bar, fill, even, 1, blue);
+        [NSColor.labelColor setFill];
+        NSRectFill(NSMakeRect(NSMinX(bar) + wide * even - 0.4, y, 0.8, 6));
     }
 }
 
@@ -156,7 +170,7 @@ static void draw_companion(NSRect r, const Plan *plans, NSUInteger n, BOOL dark)
 - (BOOL)isFlipped { return NO; }
 
 - (void)drawRect:(NSRect)dirty {
-    // Rows of a red, green and blue part, and what is left, which is below nothing where nobody knows it.
+    // Rows as in `Chrome.glimpse`: red, green, blue, what is left, and how much time has passed.
     NSArray<NSArray<NSNumber *> *> *told = HeadroomValue(@"glimpse");
     NSUInteger n = MIN(told.count, 4);
     // `plans` doesn't hold on to its colours, so this has to live as long as they are used.
@@ -169,8 +183,9 @@ static void draw_companion(NSRect r, const Plan *plans, NSUInteger n, BOOL dark)
     double least = 2;
     for (NSUInteger i = 0; i < n; i++) {
         [colours addObject:HeadroomLinearColour(told[i])];
-        double left = told[i][3].doubleValue;
-        plans[i] = (Plan){colours[i], left < 0 ? 0 : counts_left ? left : 1 - left, left >= 0 && left < 0.2};
+        double left = told[i][3].doubleValue, even = told[i][4].doubleValue;
+        plans[i] = (Plan){colours[i], left < 0 ? 0 : counts_left ? left : 1 - left, left >= 0 && left < 0.2,
+                          even < 0 ? even : counts_left ? 1 - even : even};
         if (left >= 0 && left < least) { least = left; first = i; }
     }
     BOOL on = self.state == NSControlStateValueOn;
@@ -190,7 +205,7 @@ static void draw_companion(NSRect r, const Plan *plans, NSUInteger n, BOOL dark)
     if ([_name isEqual:@"air"]) draw_air(r, plans, n, dark);
     else if ([_name isEqual:@"instrument"]) draw_instrument(r, plans, n, first, dark);
     else if ([_name isEqual:@"companion"]) draw_companion(r, plans, n, dark);
-    else draw_classic(r, plans, n);
+    else draw_classic(r, plans, n, counts_left);
     if (self.cell.highlighted) {
         [[NSColor.blackColor colorWithAlphaComponent:dark ? 0.35 : 0.18] setFill];
         NSRectFillUsingOperation(r, NSCompositingOperationSourceOver);

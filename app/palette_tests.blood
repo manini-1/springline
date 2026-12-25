@@ -8,6 +8,18 @@ priv fn contrast(a: ui.Color, b: ui.Color) -> f32 {
     (std.num.max(x, y) + 0.05) / (std.num.min(x, y) + 0.05)
 }
 
+test "white words can be read on a button in every accent colour of macOS" {
+    let white = ui.Color.from_rgb(0xffffff, 1.0)
+    for accent in [0x0088ffu32, 0xcb30e0, 0xff2d55, 0xff383c, 0xff8d28, 0xffcc00, 0x34c759, 0x62ba46, 0x8e8e93] {
+        for dark in [false, true] {
+            let pal = Palette.make(System { accent, dark })
+            assert contrast(white, pal.deep) >= 4.5
+            // A switch keeps the colour that someone chose.
+            assert pal.accent == rgb_color(accent)
+        }
+    }
+}
+
 test "the panel's text can be read over any screen" {
     for dark in [false, true] {
         let pal = Palette.make(System { dark }).for_panel()

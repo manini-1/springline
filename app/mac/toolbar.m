@@ -19,6 +19,10 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
 @property NSArray<NSToolbarItemIdentifier> *layout;
 @property NSButton *status;
 @property NSSegmentedControl *pages;
+// The settings lie over the page. What is left of it is too narrow for the words of the status.
+@property BOOL tight;
+@property NSLayoutConstraint *dot;
+@property (weak) NSWindow *window;
 @end
 
 @implementation HeadroomToolbar
@@ -28,6 +32,7 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
     self.bar.displayMode = NSToolbarDisplayModeIconOnly;
     self.bar.allowsUserCustomization = NO;
     self.bar.centeredItemIdentifiers = [NSSet setWithObject:PAGES];
+    self.window = window;
     self.layout = self.wanted;
     window.toolbar = self.bar;
     window.toolbarStyle = NSWindowToolbarStyleUnified;
@@ -37,7 +42,9 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
     NSToolbarItemIdentifier const flexible = NSToolbarFlexibleSpaceItemIdentifier;
     // There is nowhere to go before the first start is done.
     if (HeadroomYes(@"first")) return @[flexible, SETTINGS];
-    return @[HeadroomIs(@"agent", @"") ? STATUS : BACK, flexible, PAGES, flexible, REFRESH, SETTINGS];
+    NSToolbarItemIdentifier const left = HeadroomIs(@"agent", @"") ? STATUS : BACK;
+    if (self.tight) return @[left, PAGES, flexible, REFRESH, SETTINGS];
+    return @[left, flexible, PAGES, flexible, REFRESH, SETTINGS];
 }
 - (NSArray<NSToolbarItemIdentifier> *)toolbarDefaultItemIdentifiers:(NSToolbar *)bar { return self.wanted; }
 - (NSArray<NSToolbarItemIdentifier> *)toolbarAllowedItemIdentifiers:(NSToolbar *)bar {
@@ -63,6 +70,8 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
         [self.status.centerYAnchor constraintEqualToAnchor:plain.centerYAnchor],
         [self.status.widthAnchor constraintLessThanOrEqualToConstant:STATUS_WIDE],
     ]];
+    self.dot = [self.status.widthAnchor constraintEqualToConstant:26];
+    self.dot.active = self.tight;
     item.view = plain;
     item.label = @"Status";
     if (@available(macOS 26.0, *)) item.style = NSToolbarItemStylePlain;
@@ -127,23 +136,34 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
 
 - (void)updateStatus {
     NSString *words = HeadroomText(@"status"), *light = HeadroomText(@"light");
-    NSString *now = [NSString stringWithFormat:@"%@ %@", light, words];
+    NSString *now = [NSString stringWithFormat:@"%@ %@ %d", light, words, self.tight];
     if (!self.status || [self.status.identifier isEqual:now]) return;
     self.status.identifier = now;
+    self.dot.active = self.tight;
     NSColor *colour = [light isEqual:@"up"] ? NSColor.systemGreenColor
         : [light isEqual:@"down"] ? NSColor.systemRedColor : NSColor.systemOrangeColor;
     NSImageSymbolConfiguration *dot = [[NSImageSymbolConfiguration configurationWithPointSize:7 weight:NSFontWeightRegular]
         configurationByApplyingConfiguration:[NSImageSymbolConfiguration configurationWithPaletteColors:@[colour]]];
     self.status.image = [HeadroomSymbol(@"circle.fill", nil) imageWithSymbolConfiguration:dot];
     BOOL calm = [light isEqual:@"up"];
-    self.status.attributedTitle = [[NSAttributedString alloc] initWithString:[@" " stringByAppendingString:words] attributes:@{
+    self.status.attributedTitle = [[NSAttributedString alloc] initWithString:self.tight ? @"" : [@" " stringByAppendingString:words] attributes:@{
         NSFontAttributeName: [NSFont systemFontOfSize:12 weight:calm ? NSFontWeightRegular : NSFontWeightMedium],
         NSForegroundColorAttributeName: calm ? NSColor.secondaryLabelColor : NSColor.labelColor,
     }];
     self.status.accessibilityLabel = self.status.cell.accessibilityLabel = words;
+    self.status.toolTip = self.tight ? words : @"Show the agents and where their numbers come from";
+}
+
+- (void)fit {
+    if (HeadroomSettingsCover(self.window) != self.tight) [self update];
 }
 
 - (void)update {
+    BOOL tight = HeadroomSettingsCover(self.window);
+    if (tight != self.tight) {
+        self.tight = tight;
+        self.bar.centeredItemIdentifiers = tight ? [NSSet set] : [NSSet setWithObject:PAGES];
+    }
     NSArray<NSToolbarItemIdentifier> *wanted = self.wanted;
     if (![wanted isEqual:self.layout]) {
         self.layout = wanted;
@@ -153,7 +173,9 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
         }
         for (NSUInteger i = 0; i < wanted.count; i++) {
             BOOL there = i < self.bar.items.count && [self.bar.items[i].itemIdentifier isEqual:wanted[i]];
-            if (!there) [self.bar insertItemWithItemIdentifier:wanted[i] atIndex:(NSInteger)i];
+            if (there) continue;
+            if (self.bar.items.count > wanted.count) [self.bar removeItemAtIndex:(NSInteger)i--];
+            else [self.bar insertItemWithItemIdentifier:wanted[i] atIndex:(NSInteger)i];
         }
     }
     [self updateStatus];

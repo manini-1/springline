@@ -61,10 +61,14 @@ priv fn limit_curve(mut v: ui.View<Msg>, s: State, pal: Palette, limit: headroom
         } else {
             axis_word(mut v, pal, "Limit", axes.left + 4.0, 0.0, 80.0, .Left)
         }
-        axis_word(mut v, pal, headroom.when_text(s.zone, start, s.at), axes.left, 171.0, 160.0, .Left)
+        let began = headroom.when_text(s.zone, start, s.at)
+        axis_word(mut v, pal, began, axes.left, 171.0, 160.0, .Left)
         let reset = "Resets ${headroom.when_text(s.zone, end, s.at)}"
         axis_word(mut v, pal, reset, axes.far - 200.0, 171.0, 200.0, .Right)
-        if nowx - axes.left > 110.0 && axes.far - nowx > 110.0 {
+        // Between the two, where there is air on both sides of it.
+        let small = ui.Font.sized(SMALL, SANS)
+        let (before, after) = (v.measure_text(began, small) + 26.0, v.measure_text(reset, small) + 26.0)
+        if nowx - axes.left > before && axes.far - nowx > after {
             axis_word(mut v, pal, "Now", nowx - 30.0, 171.0, 60.0, .Center)
         }
         v.canvas_static("c", ui.Size { w: width, h: CURVE_H }) { mut c =>

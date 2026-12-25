@@ -9,13 +9,30 @@ static const CGFloat PAGE = 520;
 static const CGFloat TOOLBAR = 52;
 static const CFTimeInterval SLIDE = 0.4;
 
-// A colour for light and one for dark windows, as 0xRRGGBB.
-static NSColor *either(uint32_t light, uint32_t dark) {
+NSColor *HeadroomEither(uint32_t light, uint32_t dark) {
     return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *look) {
         BOOL is_dark = [[look bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]]
             isEqual:NSAppearanceNameDarkAqua];
         uint32_t c = is_dark ? dark : light;
         return [NSColor colorWithSRGBRed:(c >> 16) / 255.0 green:(c >> 8 & 255) / 255.0 blue:(c & 255) / 255.0 alpha:1];
+    }];
+}
+
+static double linear(double c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }
+static double curved(double c) { return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1 / 2.4) - 0.055; }
+// White has 4.7 to 1 on a colour as bright as this.
+static const double DEEP = 0.1734;
+
+// The Mac's accent colour, as dark as white words on it need to be read easily. `Palette.deep` is the same in Blood.
+static NSColor *deep_accent(void) {
+    return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *look) {
+        __block NSColor *c;
+        [look performAsCurrentDrawingAppearance:^{
+            c = [NSColor.controlAccentColor colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+        }];
+        double r = linear(c.redComponent), g = linear(c.greenComponent), b = linear(c.blueComponent);
+        double k = MIN(1, DEEP / (0.2126 * r + 0.7152 * g + 0.0722 * b));
+        return [NSColor colorWithSRGBRed:curved(r * k) green:curved(g * k) blue:curved(b * k) alpha:1];
     }];
 }
 
@@ -25,7 +42,7 @@ static NSColor *either(uint32_t light, uint32_t dark) {
 @implementation HeadroomGroup
 - (BOOL)isFlipped { return YES; }
 - (void)drawRect:(NSRect)dirty {
-    [either(0xffffff, 0x363638) setFill];
+    [HeadroomEither(0xffffff, 0x363638) setFill];
     NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:12 yRadius:12];
     [p fill];
     if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast) {
@@ -269,6 +286,7 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
     self.amounts = [NSSegmentedControl segmentedControlWithLabels:@[@"Auto", @"Used", @"Left"]
                                                      trackingMode:NSSegmentSwitchTrackingSelectOne
                                                            target:self action:@selector(count:)];
+    self.colours.selectedSegmentBezelColor = self.amounts.selectedSegmentBezelColor = deep_accent();
     return group(@[
         self.pictures, row(@"Appearance", self.colours, NO),
         noted_row(@"Limits show", AMOUNTS_NOTE, self.amounts, NO), tall_row(@"Menu bar shows", self.tray, NO),
@@ -315,13 +333,13 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
     back.boxType = NSBoxCustom;
     back.borderWidth = 0;
     back.cornerRadius = 0;
-    back.fillColor = either(0xf3f3f5, 0x29292b);
+    back.fillColor = HeadroomEither(0xf3f3f5, 0x29292b);
     NSBox *edge = [NSBox new];
     edge.boxType = NSBoxSeparator;
     NSTextField *title = HeadroomLabel(@"Settings");
     title.font = [NSFont systemFontOfSize:17 weight:NSFontWeightSemibold];
     NSButton *done = [self button:@"Done" does:HeadroomCloseSettings];
-    done.bezelColor = NSColor.controlAccentColor;
+    done.bezelColor = deep_accent();
 
     self.page = [HeadroomPage new];
     self.page.orientation = NSUserInterfaceLayoutOrientationVertical;
@@ -428,7 +446,7 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
     self.frame = NSMakeRect(NSMaxX(all) - round(WIDE * self.part), 0, WIDE, NSHeight(all));
     self.layer.shadowOpacity = self.liesOver ? 0.25 : 0;
 }
-- (void)resizeWithOldSuperviewSize:(NSSize)old { [self place]; }
+- (void)resizeWithOldSuperviewSize:(NSSize)old { [self place]; HeadroomFitToolbar(); }
 @end
 
 static HeadroomSettings *g_settings;
@@ -478,6 +496,10 @@ static void slide(NSWindow *w) {
     way.from = g_settings.part;
     g_link = [g_settings displayLinkWithTarget:way selector:@selector(step:)];
     [g_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+}
+
+BOOL HeadroomSettingsCover(NSWindow *w) {
+    return HeadroomYes(@"settings_open") && NSWidth(w.contentView.bounds) - WIDE < PAGE;
 }
 
 CGFloat HeadroomSettingsSide(void) { return !g_settings || g_settings.liesOver ? 0 : round(WIDE * g_settings.part); }

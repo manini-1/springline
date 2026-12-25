@@ -70,6 +70,8 @@ void HeadroomTakePanel(NSWindow *panel);
 // toolbar.m
 @interface HeadroomToolbar : NSObject <NSToolbarDelegate, NSToolbarItemValidation>
 - (void)addTo:(NSWindow *)window;
+// Only what the window's width changes.
+- (void)fit;
 - (void)update;
 @end
 
@@ -92,6 +94,12 @@ NSWindow *_Nullable HeadroomWindow(void);
 void HeadroomUpdateSettings(NSWindow *window);
 // How much of the window's width they take from the page.
 CGFloat HeadroomSettingsSide(void);
+// Whether they lie over the page, or are about to, since the window is too narrow for both.
+BOOL HeadroomSettingsCover(NSWindow *window);
+// Moves the tabs to where the page can be seen.
+void HeadroomFitToolbar(void);
+// A colour for light and one for dark windows, as 0xRRGGBB.
+NSColor *HeadroomEither(uint32_t light, uint32_t dark);
 // The window goes, and they with it.
 void HeadroomDropSettings(void);
 

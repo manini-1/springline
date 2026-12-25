@@ -88,6 +88,8 @@ static void update_window(void) {
     HeadroomUpdateSettings(w);
 }
 
+void HeadroomFitToolbar(void) { [g_toolbar fit]; }
+
 // What the app needs once, whichever window is open.
 void HeadroomStartOnce(void) {
     static BOOL started;

@@ -36,7 +36,7 @@ priv fn draw_agent(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
         v.col("words", ui.Box { gap: 4.0 }) { mut v =>
             renewed(mut v, head, false, 4.0) { mut v =>
                 let (size, face) = headline_font(s.look())
-                paragraph(mut v, "title", head, size, face, pal.ink)
+                title_text(mut v, head, size, face, pal.ink, room.w - 24.0 - AGENT_ICON - 14.0)
                 if under != "" { paragraph(mut v, "sub", under, BODY, SANS, pal.mute) }
             }
         }

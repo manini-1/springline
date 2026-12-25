@@ -22,7 +22,8 @@ priv struct Chrome {
     pub settings: headroom.Settings
     pub trays: Vec<Vec<str>>
     /// The looks to choose from and the chosen one, and for their small pictures each plan's colour, as red,
-    /// green and blue, and how much is left. That is below nothing where nobody knows it.
+    /// green and blue, how much is left, and how much of its time has passed. Both are below nothing where nobody
+    /// knows them.
     pub looks: Vec<str>, pub look: str, pub glimpse: Vec<Vec<f32>>
 }
 
@@ -130,6 +131,7 @@ priv fn State.glimpse(s: State) -> Vec<Vec<f32>> {
         let row = s.colour_of(plan.id)
         // In steps that show in so small a picture.
         row.push(if limit.state is .Unknown { -1.0 } else { std.f32.round(limit.left * 50.0) / 50.0 })
+        row.push(if limit.even().is_none() { -1.0 } else { std.f32.round((limit.passed ?? 0.0) * 50.0) / 50.0 })
         rows.push(row)
     }
     rows

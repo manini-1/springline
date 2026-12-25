@@ -38,6 +38,8 @@ pub struct Palette {
     pub edge: ui.Color = ui.Color.clear()
     /// The Mac's accent colour. Grey while the window is behind others, as in Apple's controls.
     pub accent: ui.Color, pub off: ui.Color
+    /// The same, as dark as white words on it need to be read easily.
+    pub deep: ui.Color
     /// A row that is pressed or has the keyboard, and the ring around whatever has it. The ring is clear
     /// after a click: only someone who uses the keyboard needs it.
     pub touch: ui.Color, pub ring: ui.Color
@@ -51,12 +53,22 @@ pub struct Palette {
     pub gone: ui.Color, pub mint: ui.Color, pub pale: ui.Color
 }
 
+/// White has 4.7 to 1 on a colour as bright as this. `deep_accent` in `app/mac/settings.m` does the same.
+priv const DEEP: f32 = 0.1734
+
+priv fn deepened(c: ui.Color) -> ui.Color {
+    // Blood's colours are in linear light.
+    let k = std.num.min(DEEP / std.num.max(0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, 0.001), 1.0)
+    ui.Color { r: c.r * k, g: c.g * k, b: c.b * k, ..c }
+}
+
 priv fn rgb_color(rgb: u32) -> ui.Color { ui.Color.from_rgb(rgb, 1.0) }
 
 pub fn Palette.make(system: System) -> Palette {
     let (dark, accent, contrast, active) = (system.dark, system.accent, system.contrast, system.active)
     let l = if dark { dark_palette() } else { light_palette() }
     l.accent = if active { rgb_color(accent) } else { l.gone }
+    l.deep = if active { deepened(rgb_color(accent)) } else { l.gone }
     if system.keys {
         l.ring = if contrast {
             rgb_color(accent)
@@ -109,7 +121,7 @@ priv fn light_palette() -> Palette {
         plate: rgb_color(0xffffff), paper: rgb_color(0xffffff), card: rgb_color(0xf7f7f7), soft: rgb_color(0xe6e6e6)
         press: rgb_color(0xd8d8d8), raise: rgb_color(0xffffff)
         ink: rgb_color(0x262626), mute: rgb_color(0x707070), line: rgb_color(0xe6e6e6)
-        accent: rgb_color(0x0088ff), off: rgb_color(0xdcdcdc), glass: rgb_color(0xd9d9dc)
+        accent: rgb_color(0x0088ff), deep: rgb_color(0x0088ff), off: rgb_color(0xdcdcdc), glass: rgb_color(0xd9d9dc)
         module: rgb_color(0xf8f8f9)
         touch: rgb_color(0xefefef), ring: ui.Color.clear()
         a1: rgb_color(0x037fed), a2: rgb_color(0xe56c46), a3: rgb_color(0xdc9e12)
@@ -126,7 +138,7 @@ priv fn dark_palette() -> Palette {
         plate: rgb_color(0x68686c), paper: rgb_color(0x1e1e1e), card: rgb_color(0x262626), soft: rgb_color(0x393939)
         press: rgb_color(0x474747), raise: rgb_color(0x303030)
         ink: rgb_color(0xdfdfdf), mute: rgb_color(0x9e9e9e), line: rgb_color(0x353535)
-        accent: rgb_color(0x0091ff), off: rgb_color(0x3f3f3f), glass: rgb_color(0x4c4c50)
+        accent: rgb_color(0x0091ff), deep: rgb_color(0x0091ff), off: rgb_color(0x3f3f3f), glass: rgb_color(0x4c4c50)
         module: rgb_color(0x37373a)
         touch: rgb_color(0x2e2e2e), ring: ui.Color.clear()
         a1: rgb_color(0x3295f6), a2: rgb_color(0xdd6d49), a3: rgb_color(0xd19b2c)

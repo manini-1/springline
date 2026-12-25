@@ -85,7 +85,7 @@ priv fn button(
 ) {
     let (bg, press, ink) = if main {
         (
-            pal.accent, ui.Color.mix_srgb(pal.accent, ui.Color.from_rgb(0, 1.0), 0.14),
+            pal.deep, ui.Color.mix_srgb(pal.deep, ui.Color.from_rgb(0, 1.0), 0.14),
             ui.Color.from_rgb(0xffffff, 1.0)
         )
     } else if glass {
@@ -351,10 +351,23 @@ priv fn tooltip(mut v: ui.View<Msg>, pal: Palette, text: str, mid: f32, least: f
     }
 }
 
+/// The sentence at the top of a page, in lines of about the same length, so that no word is left alone in the last one.
+priv fn title_text(mut v: ui.View<Msg>, words: str, size: f32, face: u8, ink: ui.Color, w: f32) {
+    let tall = paragraph_height(mut v, words, size, face, w)
+    let st = v.style(font(size, face, ink))
+    if tall < 1.5 * line_height(size) { v.text_box("title", words, .Fill, .Hug, st); return }
+    let (narrow, wide) = (w / 2.0, w)
+    for _ in 0..7u64 {
+        let middle = (narrow + wide) / 2.0
+        if paragraph_height(mut v, words, size, face, middle) > tall { narrow = middle } else { wide = middle }
+    }
+    v.text_box("title", words, .Fixed(std.num.min(std.f32.round(wide) + 2.0, w)), .Hug, st)
+}
+
 /// The big line at the top of a screen and the quiet one under it.
-priv fn headline(mut v: ui.View<Msg>, pal: Palette, a: str, b: str) {
+priv fn headline(mut v: ui.View<Msg>, pal: Palette, a: str, b: str, w: f32) {
     v.col("head", ui.Box { gap: 4.0, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
-        paragraph(mut v, "title", a, 26.0, SERIF, pal.ink)
+        title_text(mut v, a, 26.0, SERIF, pal.ink, w - 24.0)
         if b != "" { paragraph(mut v, "sub", b, BODY, SANS, pal.mute) }
     }
     v.spacer("t2", .Fill, .Fixed(18.0))
