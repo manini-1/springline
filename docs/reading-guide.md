@@ -94,7 +94,7 @@ a file could end the server at every start. Everything that other programs wrote
 
 `Option<T>` is either `.Some(value)` or `.None`, and Blood has no null. The function gives three
 different answers, and the difference is the point: `.Some` is a reply, `.None` is a line that isn't one,
-and a failure is a reply that couldn't be read. Only the last is reported in Sources.
+and a failure is a reply that couldn't be read. Only the last is reported in Settings.
 
 Read `codex.blood`, `opencode.blood` and `antigravity.blood` next. They do the same job for formats that
 have little in common, so they are four plain files with one result type and no framework over them.
@@ -200,7 +200,7 @@ pub fn draw_window(mut v: ui.View<Msg>, s: State) {
 The whole window is described again each time something changes, and Blood works out what is different.
 `v.row` and `v.col` place things beside or under each other, and the `{ mut v => ... }` after them says what
 goes inside. The text in the first place, such as `"root"`, is a name that lets Blood recognise the same
-thing next time. Start with `window.blood`, then `sources.blood`. The small shared parts are in
+thing next time. Start with `window.blood`, then `tokens.blood`. The small shared parts are in
 `app/parts.blood`, the colours and sizes in `app/palette.blood`.
 
 ### 11. `app/overview.blood`, `app/looks.blood` and `app/looks/`: one content, several looks
@@ -225,13 +225,13 @@ priv extern service Mac {
     fn rest(ms: u32) = "headroom_rest"
 ```
 
-Blood draws the page. The toolbar, sidebar, menus, settings window and menu bar item are Apple's own,
+Blood draws the page. The toolbar, the menus, the settings and the menu bar item are Apple's own,
 written in Objective-C. This file lists the C functions that Blood may call, and `app/mac/headroom_mac.h`
 explains each one. Start in that header, then read `window.m`. `blood_views.m` is the only file that relies on
 Blood's private classes. If a new Blood changes them, the log says so and that file is the one to mend.
 
 The two sides exchange text: the app sends its state as JSON, and a click comes back as a line such as
-`days 7`, which `State.read` in `app/chrome.blood` turns into a `Msg`. All of those lines are listed in
+`by model`, which `State.read` in `app/chrome.blood` turns into a `Msg`. All of those lines are listed in
 `app/mac/commands.h`. `scripts/check-bridge.py` fails when one side knows a line that the other doesn't.
 
 One setting never crosses over: whether to start with only the menu bar icon. macOS keeps it for the app, and

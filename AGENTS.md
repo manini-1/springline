@@ -15,7 +15,10 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - A test's window counts as seen, although it is behind others, until `cover` or `minimise` in `scripts/drive.sh`.
 - Blood reports Cmd-Q as a closed window, so `app/mac/menu_bar.m` takes the Quit item over.
 - A label drawn with `v.text` has no background.
-- The toolbar, the sidebar, the menus and the settings window are AppKit, one file each in `app/mac/`. Blood draws the page beside the sidebar and leaves a hole (`Style.vibrancy`) where the system's own views show. `State.chrome` tells them what to show, `State.read` hears what someone did. A new command goes into `app/mac/commands.h` too.
+- The toolbar, the menus and the settings are AppKit, one file each in `app/mac/`. The settings are a view over Blood's own
+  in the same window: Blood sends such a view its clicks, and its keys while it has the keyboard. What Blood draws with
+  `overlay: true` lies over even that view, and costs a second picture of the whole window. `State.chrome` tells them
+  what to show, `State.read` hears what someone did. A new command goes into `app/mac/commands.h` too.
 - Blood paints whatever has the keyboard as if it were pressed: `Palette.ringed` makes that a focus ring,
   clear unless the keyboard was used last (`System.keys`).
 - Paths between packages are always full: `core/` is the package `headroom`. A subfolder adds nothing to a name.
@@ -24,7 +27,7 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - Text in the data file and in JSON never changes. `core/wire_tests.blood` pins it. A new column is a new migration.
 - Anything another program wrote goes through `core/bounds.blood` before arithmetic: overflow ends the program.
 - Lines stay under about 110 characters. Blood has no formatter.
-- See the real window with `scripts/sample-server.py` and `scripts/drive.sh`, never with someone's own numbers. Off-screen shots show no toolbar, sidebar or material.
+- See the real window with `scripts/sample-server.py` and `scripts/drive.sh`, never with someone's own numbers. Off-screen shots show no toolbar, settings or material.
 - With "Start with only the menu bar icon" `app/mac/start.m` sets the app up without Blood, whose first window can be
   the panel. Until then there is no main menu, no Metal and no `with_window`. The app may take 16 MB there.
 - Blood's loop has no autorelease pool. `Mac.sweep` stands in for one, once per turn. Objective-C that Blood calls

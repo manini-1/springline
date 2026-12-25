@@ -52,7 +52,7 @@ scripts/drive.sh do "menu Tokens" "wait 1" "shot /tmp/tokens.png" quit
 `drive.sh` clicks, types and takes pictures from inside the app's own process, behind your other windows.
 `scripts/drive.m` lists its commands.
 
-The page is drawn by Blood. The toolbar, the sidebar, the menus and the settings window are the
+The page is drawn by Blood. The toolbar, the menus and the settings beside it are the
 system's own, from `app/mac`.
 
 Blood is pinned in `workspace.blood`. Its language still changes, so move the pin on purpose.
@@ -75,7 +75,7 @@ So can ZCode's limits: Z.ai's own usage plugin asks that address, but Z.ai doesn
 
 Tokens are counted from the agents' own files on this Mac. Antigravity's are SQLite files in a form
 that nobody documents. `core/agents/antigravity_files.blood` says what is known about it, and a file that doesn't fit
-shows as an error in Sources. Its oldest conversations, in `.pb` files, are encrypted and can't be counted.
+shows as an error in Settings. Its oldest conversations, in `.pb` files, are encrypted and can't be counted.
 
 The first run reads every file there is, and after that only what is new in them. That happens when
 Headroom starts and when you press Refresh on the Tokens page. In Settings you can have it look every 10
