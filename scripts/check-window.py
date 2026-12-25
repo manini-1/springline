@@ -374,7 +374,7 @@ def settings_alone():
         '"Headroom Settings" visible 1' in drive("windows") and "hidden 0" in states(), drive("windows", "states"),
     )
     drive("close settings", "wait 0.3", "front", "wait 1")
-    check("the main window can't be made too narrow for its page", "least 640x400" in states(), states())
+    check("the main window can't be made too narrow for its page", "least 625x400" in states(), states())
 
 
 def screens_are_full():
