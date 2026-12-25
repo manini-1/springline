@@ -58,7 +58,7 @@ pub fn around_text(zone: Zone, at: i64, now: i64) -> str {
     if day.ends_with(t) { "${weekday_text(zone, at)} around $t" } else { "around $day" }
 }
 
-/// How long before the reset a limit runs out: `moments`, `28 minutes`, `an hour`, `three hours`, `4 days`.
+/// How long before the reset a limit runs out: `moments`, `28 minutes`, `three hours`, `4 days`.
 pub fn gap_text(seconds: i64) -> str {
     let m = round_div(seconds, 60)
     if m < 1 { return "moments" }
@@ -66,8 +66,9 @@ pub fn gap_text(seconds: i64) -> str {
     if m < 90 { return "$m minutes" }
     if m > 2880 { return "${round_div(m, 1440)} days" }
     let h = round_div(m, 60)
-    let words: [str; 6] = ["", "an hour", "two hours", "three hours", "four hours", "five hours"]
-    if h < 6 { words[h.to_u64()].clone() } else { "$h hours" }
+    // From here on it is at least two.
+    let words: [str; 4] = ["two hours", "three hours", "four hours", "five hours"]
+    if h < 6 { words[(h - 2).to_u64()].clone() } else { "$h hours" }
 }
 
 /// How far away a moment is: `40 min`, `5 hr 20 min`, `1 day 4 hr` or `3 days`. Less than a minute is `a moment`.

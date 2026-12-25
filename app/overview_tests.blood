@@ -246,7 +246,9 @@ test "the headline counts down too, and says when it is an estimate" {
     now.plans[0].limits[0].dry_at = .Some(DAWN + 20)
     assert State { now: .Some(now.clone()) }.overview().glance_brief == "Codex runs out any moment now."
     now.plans[0].limits[0].state = .Out
-    assert State { now: .Some(move now) }.overview().head == "Codex is used up for another 2 hr 40 min."
+    assert State { now: .Some(now.clone()) }.overview().head == "Codex is used up for another 2 hr 40 min."
+    now.plans[0].limits[0].resets_at = .Some(DAWN + 20)
+    assert State { now: .Some(move now) }.overview().head == "Codex is used up for a moment longer."
 }
 
 test "the panel cheers up only when the other plans allow it" {

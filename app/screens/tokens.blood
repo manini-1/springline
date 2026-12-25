@@ -37,7 +37,9 @@ priv fn history_note(s: State, usage: headroom.UsageReply) -> str {
                 from.push("${id.name()} from ${headroom.full_date_text(s.zone, at)}")
             }
         }
-        out.push("As far back as the files on this Mac go: ${std.text.join(from, ", ")}.")
+        if !from.is_empty() {
+            out.push("As far back as the files on this Mac go: ${std.text.join(from, ", ")}.")
+        }
     }
     std.text.join(out, " ")
 }

@@ -232,7 +232,9 @@ pub fn Now.say(now: Now, zone: Zone, of_left: bool = true, away: bool = false) -
     match limit.state {
         .Out => {
             let until = match limit.resets_at {
-                .Some(end) => if away {
+                .Some(end) => if away && end - now.at < 30 {
+                    " for a moment longer"
+                } else if away {
                     " for another ${away_text(end - now.at)}"
                 } else {
                     " until ${when_text(zone, end, now.at)}"
