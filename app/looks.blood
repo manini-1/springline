@@ -80,6 +80,14 @@ priv fn panel_back(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview) 
     }
 }
 
+/// What its buttons lie on. Instrument's light plate is as grey as they usually are.
+priv fn panel_buttons(s: State, pal: Palette) -> Palette {
+    match s.look() {
+        .Instrument if !pal.dark => Palette { glass: pal.raise, ..pal }
+        .Classic | .Air | .Instrument | .Companion => pal
+    }
+}
+
 /// What the panel shows above its row of buttons.
 priv fn panel_body(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview) {
     match s.look() {

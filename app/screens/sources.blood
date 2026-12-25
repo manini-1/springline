@@ -154,7 +154,7 @@ priv fn draw_sources(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
                 gap: 10.0, align: .Center, pad: ui.Insets { left: 0.0, top: 0.0, right: 12.0, bottom: 0.0 }
             }) { mut v =>
                 let st = v.style(pal.ringed(ui.Style {
-                    bg: .Some(pal.card), pressed_bg: .Some(pal.touch), radius: 9.0, squircle: true
+                    bg: .Some(ui.Color.clear()), pressed_bg: .Some(pal.touch), radius: 9.0, squircle: true
                     pad: ui.Insets.xy(12.0, 0.0)
                 }))
                 v.row("b", ui.Box { style: st, h: .Fixed(54.0), gap: 12.0, align: .Center }) { mut v =>

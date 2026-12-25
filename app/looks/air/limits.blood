@@ -34,6 +34,9 @@ pub fn Field.place(f: Field, x: f32) -> Place {
     Place { x, ground: f.ground, full: f.full, tile: f.tile, pt: f.pt }
 }
 
+/// Under the headline, where the figure over a full limit begins.
+priv fn Field.top(f: Field) -> f32 { f.full - f.tile / 2.0 - f.pt * 1.4 }
+
 /// The middle of a plan's column.
 pub fn Field.middle(f: Field, i: u64) -> f32 { f.left + f.w * (i.to_f32() + 0.5) }
 
@@ -130,7 +133,9 @@ priv fn plan_in_sky(
         // At the right edge there is no room for the figure beside the icon.
         let fits = now is .Some(x) && x + f.tile / 2.0 + 110.0 < f.whole
         let beside = v.spring("beside", if fits { 1.0 } else { 0.0 }, WALK)
-        let near = air_target(mut v, pal, limit, x - f.w / 2.0, f.w, h)
+        // One that has gone isn't there for the keyboard and VoiceOver either.
+        let can_reach = opened.is_none() || is_open
+        let near = can_reach && air_target(mut v, pal, limit, ui.Rect.new(x - f.w / 2.0, f.top(), f.w, h - f.top()))
         let how = Hanging {
             there: arrival(mut v, s.page_waits, p), near, side: if p % 2 == 0 { 1.0 } else { -1.0 }
             marks: now.is_none(), beside
@@ -140,15 +145,15 @@ priv fn plan_in_sky(
 }
 
 /// What the pointer and the keyboard find of an icon: its column. Says whether the pointer is there.
-priv fn air_target(mut v: ui.View<Msg>, pal: Palette, limit: LimitView, x: f32, w: f32, h: f32) -> bool {
+priv fn air_target(mut v: ui.View<Msg>, pal: Palette, limit: LimitView, at: ui.Rect) -> bool {
     let near = false
-    let pad = ui.Insets { left: std.num.max(x, 0.0), top: 0.0, right: 0.0, bottom: 0.0 }
+    let pad = ui.Insets { left: std.num.max(at.x, 0.0), top: at.y, right: 0.0, bottom: 0.0 }
     v.row("target", ui.Box { pad }) { mut v =>
         let st = v.style(pal.ringed(ui.Style { radius: 12.0 }))
-        v.stack("t", ui.Box { style: st, w: .Fixed(w), h: .Fixed(h) }) { mut v =>
+        v.stack("t", ui.Box { style: st, w: .Fixed(at.w), h: .Fixed(at.h) }) { mut v =>
             v.on_click(.Open { id: limit.id.clone() })
             near = v.hover_within(v.scope_id())
-            spoken(mut v, limit.aloud, w, 16.0)
+            spoken(mut v, limit.aloud, at.w, 16.0)
         }
     }
     near

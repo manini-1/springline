@@ -6,7 +6,7 @@ bin=$1 out=$2
 shift 2
 mkdir -p "$out"
 shot() { # NAME POSE [W H]
-  python3 ../scripts/sample_day.py "$2" > "$out/$1.json" && "$bin" "$out/$1.json" "$out/$1.png" "${3:-1060}" "${4:-740}" || echo "failed: $1"
+  python3 ../scripts/sample_day.py "$2" > "$out/$1.json" && "$bin" "$out/$1.json" "$out/$1.png" "${3:-1060}" "${4:-740}" || touch "$out/$1.failed"
   rm -f "$out/$1.json"
 }
 all='limits {}
@@ -61,18 +61,22 @@ for look in air instrument companion; do
 -dark "dark":true
 -contrast "contrast":true
 -down "down":true
--long "long":true
 -old "case":"old"
 -unused "case":"unused"
 -used_up "case":"used_up","dark":true
 -missing "case":"missing"
 -one "case":"one"
 -none "case":"none"
--open "open":"codex..five_hour" 1060 740
+-open "open":"codex..weekly" 1060 740
 -open-dark "open":"agy.3p.weekly","dark":true 1060 740
 -narrow "open":"claude..weekly" 800 560
 -wide "days":7 1600 900
 -used "amounts":"used","open":"codex..five_hour"'
+done
+# Companion's panel names no plans, so a long name changes nothing there.
+for look in air instrument companion; do
+  all+=$'\n'"$look-long {\"look\":\"$look\",\"long\":true}"
+  [ $look = companion ] || all+=$'\n'"$look-pop-long {\"look\":\"$look\",\"pop\":true,\"long\":true}"
 done
 all+=$'\n''left {"amounts":"left","open":"codex..five_hour"}'$'\n''pop-left {"amounts":"left","pop":true}'
 while read -r name pose w h; do
@@ -81,3 +85,8 @@ while read -r name pose w h; do
   while [ "$(jobs -r | wc -l)" -ge 6 ]; do sleep 0.05; done
 done <<< "$all"
 wait
+for f in "$out"/*.failed; do
+  [ -e "$f" ] || continue
+  echo "failed: $(basename "$f" .failed)"; bad=1; rm "$f"
+done
+exit ${bad:-0}

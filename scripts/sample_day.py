@@ -15,7 +15,7 @@ A pose says what shots/main.blood should draw. These keys change the day itself:
     long     names that are longer than usual
     case     one of the unusual days below, such as "old"
 """
-import datetime, json, math, sys
+import datetime, json, math, os, sys, time
 
 # These only change the day. The rest of a pose is passed on to the picture.
 DAY_ONLY = ("first", "out", "asking", "reading", "long", "case", "amounts")
@@ -297,4 +297,7 @@ def sample_day(pose, around=None):
 
 
 if __name__ == "__main__":
+    # The pictures are the same on every Mac, wherever it is and whatever its clocks do in a year.
+    os.environ["TZ"] = "UTC"
+    time.tzset()
     print(json.dumps(sample_day(json.loads(sys.argv[1]) if len(sys.argv) > 1 else {})))

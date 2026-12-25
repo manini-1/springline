@@ -15,6 +15,11 @@ priv fn drum_turn(n: f32, unit: f32) -> f32 {
     base + std.num.max(n - base * unit - (unit - 1.0), 0.0)
 }
 
+/// What the drum for `unit` says after so many digits. Nobody writes 05%, also not on the way to 100%.
+priv fn drum_digit(turned: i64, unit: f32) -> Option<i64> {
+    if turned == 0 && unit > 1.0 { .None } else { .Some(turned % 10) }
+}
+
 /// Draws a limit's figure, such as `18%` or `<1%`, or, when nobody knows it, two dashes. `h` is a drum's height, and
 /// `most` how wide all of them can be.
 priv fn drums(mut v: ui.View<Msg>, limit: LimitView, h: f32, most: f32) {
@@ -44,9 +49,7 @@ priv fn drums(mut v: ui.View<Msg>, limit: LimitView, h: f32, most: f32) {
                     for step in 0..2u64 {
                         let y = (step.to_f32() - (turned - base)) * h
                         if y >= h { continue }
-                        let digit = (base.to_i64() + step.to_i64()) % 10
-                        // Nobody writes 05%.
-                        if d == 0 && digit == 0 { continue }
+                        let digit = drum_digit(base.to_i64() + step.to_i64(), unit) ?? continue
                         drum_text(mut v, "$digit", y, w, h, h * 0.72, rgb_color(0xfbf8f0))
                     }
                 }

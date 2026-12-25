@@ -37,7 +37,7 @@ priv fn symbol(
 /// Opens a group, the flat box that System Settings puts its rows in. Close it with `v.end`.
 priv fn card(mut v: ui.View<Msg>, pal: Palette, key: str, pad: ui.Insets, gap: f32 = 0.0) -> ui.Group {
     let st = v.style(ui.Style {
-        bg: .Some(pal.card), radius: 12.0, squircle: true
+        bg: .Some(pal.card), radius: 12.0, squircle: true, border_w: 1.0, border: .Some(pal.edge)
     })
     v.open_col(key, ui.Box { style: st, pad, gap })
 }

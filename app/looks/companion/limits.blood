@@ -51,10 +51,11 @@ priv fn pile_and_story(
     v.col("pile-side", ui.Box { w: .Fixed(w) }) { mut v =>
         if stones.is_empty() { return }
         let pad = ui.Insets { left: (w - pile_w) / 2.0, top: 0.0, right: 0.0, bottom: 14.0 }
+        let tip: Option<(str, f32, f32)> = .None
         v.col("mid", ui.Box { pad }) { mut v =>
-            let k = pile_w / PILE_W
-            let _ = pebbles(mut v, s, pal, c, stones, k, s.page_waits, { id => .Open { id: id.clone() } })
+            tip = pebbles(mut v, s, pal, c, stones, pile_w / PILE_W, s.page_waits, { id => .Open { id: id.clone() } })
         }
+        if tip is .Some((words, x, _)) { tooltip(mut v, pal, words, pad.left + x, 0.0, w) }
         let .Some((p, i)) = opened else { return }
         let limit = view.plans[p].limits[i]
         renewed(mut v, limit.id, s.page_waits, 3.0) { mut v =>
@@ -69,11 +70,10 @@ priv fn cosy_list(mut v: ui.View<Msg>, s: State, pal: Palette, c: Cosy, view: Ov
     let inks = RowInks { ink: c.ink, mute: c.mute, warn: c.warn, dark: c.dark, face: ROUND_BOLD }
     v.col("list", ui.Box { w: .Fixed(w), gap: 18.0 }) { mut v =>
         for plan in view.plans {
-            let (pale, _) = pebble_colours(plan.id, c.strong)
             v.row(plan.id.id(), ui.Box { gap: 6.0 }) { mut v =>
                 agent_icon(mut v, s, pal, plan.id, 30.0)
                 v.col("limits", ui.Box { w: .Fixed(w - 36.0) }) { mut v =>
-                    plan_rows(mut v, s, pal, RowInks { beads: .Some(pale), ..inks }, plan, w - 36.0)
+                    plan_rows(mut v, s, pal, RowInks { beads: .Some(bead_ink(plan.id, c, pal)), ..inks }, plan, w - 36.0)
                 }
             }
         }

@@ -31,7 +31,7 @@ priv fn record(
         let p = Paper { start, end, w, way: way_round(mut v, s.counts_left()) }
         let now = std.num.clamp(s.at, start, end)
         let hot = told.state is .Low | .Out
-        let own = if hot { rgb_color(0xf08a1a) } else { pal.agent_tint(agent) }
+        let own = if hot { m.line } else { pal.agent_tint(agent) }
         let ink = if told.state is .Unknown { m.mute } else { own }
         v.canvas_static("line", ui.Size { w, h: PAPER_H }) { mut c =>
             let grid = ui.canvas.StrokeStyle { width: 1.0, ink: m.groove }

@@ -6,6 +6,8 @@ pub struct Metal {
     /// The plate that the gauges sit in, from its top to its foot, and what is written on it.
     pub plate_a: ui.Color, pub plate_b: ui.Color
     pub ink: ui.Color, pub mute: ui.Color, pub warn: ui.Color
+    /// The scale and the recorded line of a limit that runs low.
+    pub hot: ui.Color, pub line: ui.Color
     /// The ring around a gauge, its face, and the groove that the scale fills.
     pub rim_a: ui.Color, pub rim_b: ui.Color, pub face_a: ui.Color, pub face_b: ui.Color, pub groove: ui.Color
     /// Light comes from the scale only where nobody asked for more contrast.
@@ -27,10 +29,11 @@ pub fn Metal.make(pal: Palette, strong: bool) -> Metal {
     let groove: u32 = match (pal.dark, strong) {
         (true, true) => 0x55585f, (true, false) => 0x2b2d33, (false, true) => 0xb4b3ab, (false, false) => 0xdcdbd4
     }
+    let (hot, line): (u32, u32) = if strong && !pal.dark { (0xb85c00, 0xb85c00) } else { (0xf59a23, 0xf08a1a) }
     Metal {
         plate_a: rgb_color(plate_a), plate_b: rgb_color(plate_b), rim_a: rgb_color(rim_a), rim_b: rgb_color(rim_b)
         face_a: rgb_color(face_a), face_b: rgb_color(face_b), groove: rgb_color(groove), ink: rgb_color(ink)
-        mute: rgb_color(mute), warn: rgb_color(warn), glows: !strong, dark: pal.dark
+        mute: rgb_color(mute), warn: rgb_color(warn), hot: rgb_color(hot), line: rgb_color(line), glows: !strong, dark: pal.dark
     }
 }
 

@@ -32,6 +32,8 @@ pub struct Palette {
     /// The window, a group on it, and what lies on a group: the track of a meter, a push button.
     pub paper: ui.Color, pub card: ui.Color, pub soft: ui.Color, pub press: ui.Color, pub raise: ui.Color
     pub ink: ui.Color, pub mute: ui.Color, pub line: ui.Color
+    /// Around a group, whose own colour is hardly another than the window's. Clear unless more contrast is asked for.
+    pub edge: ui.Color = ui.Color.clear()
     /// The Mac's accent colour. Grey while the window is behind others, as in Apple's controls.
     pub accent: ui.Color, pub off: ui.Color
     /// A row that is pressed or has the keyboard, and the ring around whatever has it. The ring is clear
@@ -66,6 +68,14 @@ pub fn Palette.make(system: System) -> Palette {
         l.line = rgb_color(if dark { 0x7a7a7a } else { 0x9a9a9a })
         l.gone = rgb_color(if dark { 0x8c8c8c } else { 0x7c7c7c })
         l.soft = rgb_color(if dark { 0x484848 } else { 0xd2d2d2 })
+        l.edge = l.line
+        if !dark {
+            l.a1 = rgb_color(0x0062c2)
+            l.a2 = rgb_color(0xc04a24)
+            l.a3 = rgb_color(0x9a6a00)
+            l.a4 = rgb_color(0x0b7a6e)
+            l.a5 = rgb_color(0x6d45ba)
+        }
     }
     l
 }
@@ -95,13 +105,13 @@ priv fn light_palette() -> Palette {
         dark: false
         paper: rgb_color(0xffffff), card: rgb_color(0xf7f7f7), soft: rgb_color(0xe6e6e6)
         press: rgb_color(0xd8d8d8), raise: rgb_color(0xffffff)
-        ink: rgb_color(0x262626), mute: rgb_color(0x757575), line: rgb_color(0xe6e6e6)
+        ink: rgb_color(0x262626), mute: rgb_color(0x707070), line: rgb_color(0xe6e6e6)
         accent: rgb_color(0x0088ff), off: rgb_color(0xdcdcdc), glass: rgb_color(0xd9d9dc)
         module: rgb_color(0xf8f8f9)
         touch: rgb_color(0xefefef), ring: ui.Color.clear()
         a1: rgb_color(0x037fed), a2: rgb_color(0xe56c46), a3: rgb_color(0xdc9e12)
         a4: rgb_color(0x0f9f8f), a5: rgb_color(0x8a63d2)
-        warn: rgb_color(0xb85a00), bad: rgb_color(0xb3261e)
+        warn: rgb_color(0xb25600), bad: rgb_color(0xb3261e)
         badbg: rgb_color(0xfbe3e0), red: rgb_color(0xd0453a)
         gone: rgb_color(0xb4b4b4), mint: rgb_color(0xd3efd9), pale: rgb_color(0xdbedfe)
     }

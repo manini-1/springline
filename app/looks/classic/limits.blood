@@ -16,7 +16,7 @@ priv fn limit_row(
 ) {
     let open = s.opened() == .Some(limit.id.clone())
     let st = v.style(pal.ringed(ui.Style {
-        bg: .Some(pal.card), pressed_bg: .Some(pal.touch), radius: 9.0, squircle: true
+        bg: .Some(ui.Color.clear()), pressed_bg: .Some(pal.touch), radius: 9.0, squircle: true
     }))
     let tip = ""
     let long = width - ROW_BAR - USED_W - WHEN_W - 36.0

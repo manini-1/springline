@@ -38,6 +38,11 @@ priv fn pebble_colours(agent: headroom.Agent, strong: bool) -> (ui.Color, ui.Col
     (rgb_color(pale), rgb_color(if strong { 0x000000 } else { deep }))
 }
 
+/// The beads that go with a pebble. Pale ones on light paper are hard to see for someone who asked for more contrast.
+priv fn bead_ink(agent: headroom.Agent, c: Cosy, pal: Palette) -> ui.Color {
+    if c.strong && !c.dark { pal.agent_tint(agent) } else { pebble_colours(agent, c.strong).0 }
+}
+
 /// A pebble nobody has a figure for is only half there, and its words are the paper's.
 priv fn faint_colours(agent: headroom.Agent, c: Cosy) -> (ui.Color, ui.Color) {
     let (pale, _) = pebble_colours(agent, c.strong)

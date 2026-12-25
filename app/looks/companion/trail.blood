@@ -39,7 +39,7 @@ priv fn trail(mut v: ui.View<Msg>, s: State, c: Cosy, agent: headroom.Agent, tol
     let (start, end) = window_of(told) ?? return
     let now = std.num.clamp(s.at, start, end)
     let way = way_round(mut v, s.counts_left())
-    let (pale, _) = pebble_colours(agent, c.strong)
+    let pale = bead_ink(agent, c, s.palette())
     v.stack("trail", ui.Box { w: .Fixed(w), h: .Fixed(TRAIL_H + 18.0) }) { mut v =>
         v.canvas_static("beads", ui.Size { w, h: TRAIL_H }) { mut g =>
             let y = TRAIL_H / 2.0

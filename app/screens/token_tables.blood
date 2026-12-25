@@ -115,7 +115,7 @@ priv fn totals_table(
             v.row("r", ui.Box { h: .Fixed(32.0), align: .Center }) { mut v =>
                 let st = v.style(pal.ringed(ui.Style {
                     pad: ui.Insets.xy(10.0, 0.0), radius: 6.0
-                    bg: .Some(if s.picked == .Some(group.key.clone()) { pal.soft } else { pal.card })
+                    bg: .Some(if s.picked == .Some(group.key.clone()) { pal.soft } else { ui.Color.clear() })
                     pressed_bg: .Some(pal.touch)
                 }))
                 v.row("k", ui.Box {

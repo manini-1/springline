@@ -63,17 +63,23 @@ priv fn draw_flight(
     let now = std.num.min(s.at, course.end)
     let fades = v.style(ui.Style { fade_enter: true, fade_exit: true, blocks_input: false })
     v.stack("way-${limit.id}", ui.Box { style: fades, w: .Fixed(f.whole), h: .Fixed(f.ground + STRIP) }) { mut v =>
-        v.canvas_static("c", ui.Size { w: f.whole, h: f.ground + STRIP }) { mut c =>
+        // In a wide window one canvas hasn't room for all of these lines.
+        let whole = ui.Size { w: f.whole, h: f.ground + STRIP }
+        v.canvas_static("even", whole) { mut c =>
             let even = ui.canvas.StrokeStyle {
                 width: 1.5, ink: sky.line.scale_alpha(0.8), dash_period: 5.0, dash_duty: 0.3
             }
             draw_ahead(mut c, course, (course.start, 0.0), (course.end, 100.0), even)
-            let st = ui.canvas.StrokeStyle { width: 2.5, ink, caps: ui.CAP_ROUND }
+        }
+        let st = ui.canvas.StrokeStyle { width: 2.5, ink, caps: ui.CAP_ROUND }
+        v.canvas_static("used", whole) { mut c =>
             let line = used_so_far(told, course.start, now)
             for k in 1..line.len() {
                 c.line(course.pt(line[k - 1].0, line[k - 1].1), course.pt(line[k].0, line[k].1), st)
             }
-            if pace_end(told) is .Some((at, used)) {
+        }
+        if pace_end(told) is .Some((at, used)) {
+            v.canvas_static("ahead", whole) { mut c =>
                 let ahead = ui.canvas.StrokeStyle { dash_period: 8.0, dash_duty: 0.45, ..st }
                 draw_ahead(mut c, course, (now, told.used), (at, used), ahead)
             }

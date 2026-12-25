@@ -157,3 +157,11 @@ test "a tick of the clock moves nothing, in any look, also while a limit is open
         assert frames < 110
     }
 }
+
+test "no drum shows a nought in front of a figure" {
+    assert drum_digit(0, 10.0) is .None
+    assert drum_digit(0, 100.0) is .None
+    assert drum_digit(0, 1.0) == .Some(0)
+    assert drum_digit(10, 10.0) == .Some(0)
+    assert drum_digit(99, 1.0) == .Some(9)
+}

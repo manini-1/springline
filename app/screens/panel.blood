@@ -9,6 +9,7 @@ pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
     v.stack("pop", ui.Box { style: st, w: .Fill, h: .Fill }) { mut v =>
         panel_back(mut v, s, pal, view)
         panel_body(mut v, s, pal, view)
+        let pal = panel_buttons(s, pal)
         v.col("low", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(14.0), justify: .End }) { mut v =>
             v.row("do", ui.Box { gap: 4.0, align: .Center }) { mut v =>
                 button(mut v, pal, "open", "Open Headroom", false, .Show, true)

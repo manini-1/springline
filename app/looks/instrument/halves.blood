@@ -81,7 +81,7 @@ priv fn one_half(
 ) -> Half {
     Half {
         is_right: false, fill: filling(mut v, "$name-fill", told.fill, there, SWING)
-        ink: melting(mut v, "$name-ink", if told.hot { rgb_color(0xf59a23) } else { own })
+        ink: melting(mut v, "$name-ink", if told.hot { m.hot } else { own })
         hand: melting(mut v, "$name-hand", if told.hot { rgb_color(0xe8590c) } else { m.ink })
         lead: v.spring("$name-lead", if leads { 1.0 } else { 0.0 }, TURNING)
         known: v.spring("$name-known", if told.known { 1.0 } else { 0.0 }, TURNING), there: 1.0

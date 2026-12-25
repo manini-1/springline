@@ -124,9 +124,10 @@ priv fn draw_string(mut c: ui.canvas.Ctx, p: Place, top: f32, lean: f32, side: f
     let whole = std.num.max(p.ground - p.full - p.tile / 2.0, 1.0)
     let hangs = std.num.max(p.ground - top, 0.0)
     let slack = std.num.clamp(1.0 - hangs / whole, 0.0, 1.0)
-    // Where it touches the ground, on the outermost round.
-    let wide = p.tile * (0.1 + slack * 0.34)
-    let foot = p.x + wide * side * std.num.min(slack * 4.0, 1.0)
+    // Where it touches the ground, on the outermost round. The rounds are narrow while there is little to lie down.
+    let wide = p.tile * (0.1 + slack * 0.34) * side * std.num.min(slack * 4.0, 1.0)
+    let foot = p.x + wide
+    let high = p.tile * (0.1 + slack * 0.34) * 0.22
     let bend = std.num.min(hangs * 0.12, p.tile * 0.3) * std.num.min(slack * 2.0, 1.0) * side
     c.cubic_bezier(
         ui.canvas.Pt.new(p.x + lean, top), ui.canvas.Pt.new(p.x + lean - bend * 1.6, top + hangs * 0.42)
@@ -139,9 +140,9 @@ priv fn draw_string(mut c: ui.canvas.Ctx, p: Place, top: f32, lean: f32, side: f
     for i in 1..steps + 1 {
         let part = i.to_f32() / steps.to_f32()
         let turn = part * rounds * 6.2831853
-        let reach = wide * (1.0 - part * 0.6)
+        let reach = 1.0 - part * 0.6
         let to = ui.canvas.Pt.new(
-            p.x + std.f32.cos(turn) * reach * side, p.ground + std.f32.sin(turn) * reach * 0.22
+            p.x + std.f32.cos(turn) * reach * wide, p.ground + std.f32.sin(turn) * reach * high
         )
         c.line(from, to, st)
         from = to
