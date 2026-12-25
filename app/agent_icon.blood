@@ -41,12 +41,18 @@ priv fn agent_icon(mut v: ui.View<Msg>, s: State, pal: Palette, agent: headroom.
     }
 }
 
+/// White, or black on a colour that is too bright for that. `letter_tile` in `app/mac/menu_bar.m` does the same.
+priv fn letter_ink(back: ui.Color) -> ui.Color {
+    let light = 0.2126 * back.r + 0.7152 * back.g + 0.0722 * back.b
+    ui.Color.from_rgb(if light > 0.45 { 0x000000 } else { 0xffffff }, 1.0)
+}
+
 /// Headroom's own stand-in: a letter on the agent's colour.
 priv fn letter_tile(mut v: ui.View<Msg>, pal: Palette, agent: headroom.Agent, size: f32) {
     let st = v.style(ui.Style { bg: .Some(pal.agent_tint(agent)), radius: size * 0.25, squircle: true })
     v.row("tile", ui.Box {
         style: st, w: .Fixed(size), h: .Fixed(size), align: .Center, justify: .Center
     }) { mut v =>
-        label(mut v, "t", initial(agent), size * 0.62, SEMIBOLD, ui.Color.from_rgb(0xffffff, 1.0))
+        label(mut v, "t", initial(agent), size * 0.62, SEMIBOLD, letter_ink(pal.agent_tint(agent)))
     }
 }

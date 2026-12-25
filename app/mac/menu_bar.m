@@ -294,9 +294,10 @@ NSColor *HeadroomLinearColour(NSArray<NSNumber *> *rgb) {
     return colour;
 }
 
-// The same stand-in as in the window: a letter on the agent's colour.
+// The same stand-in as in the window: a letter on the agent's colour, which is told in linear light.
 static NSImage *letter_tile(NSString *letter, NSArray<NSNumber *> *rgb, CGFloat side) {
     NSColor *colour = HeadroomLinearColour(rgb);
+    double light = rgb.count < 3 ? 0 : 0.2126 * rgb[0].doubleValue + 0.7152 * rgb[1].doubleValue + 0.0722 * rgb[2].doubleValue;
     return [NSImage imageWithSize:NSMakeSize(side, side) flipped:NO drawingHandler:^BOOL(NSRect rect) {
         CGFloat seen = side * 0.8;
         NSRect tile = NSInsetRect(rect, side / 10, side / 10);
@@ -304,7 +305,7 @@ static NSImage *letter_tile(NSString *letter, NSArray<NSNumber *> *rgb, CGFloat 
         [[NSBezierPath bezierPathWithRoundedRect:tile xRadius:seen / 4 yRadius:seen / 4] fill];
         NSDictionary *look = @{
             NSFontAttributeName: [NSFont systemFontOfSize:seen * 0.62 weight:NSFontWeightSemibold],
-            NSForegroundColorAttributeName: NSColor.whiteColor
+            NSForegroundColorAttributeName: light > 0.45 ? NSColor.blackColor : NSColor.whiteColor
         };
         NSSize size = [letter sizeWithAttributes:look];
         [letter drawAtPoint:NSMakePoint(NSMidX(rect) - size.width / 2, NSMidY(rect) - size.height / 2)

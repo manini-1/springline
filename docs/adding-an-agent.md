@@ -48,8 +48,12 @@ A limit is only shown when its meaning is certain. With an item that nobody can 
 
 You don't have to touch the database, the menu bar choices, the switches or the chart. They go by the entry.
 
-## What there is no room for yet
+## How much room there is
 
-- The chart has five colours. A sixth agent needs a sixth in `app/palette.blood`, one that can be told from the
-  others in light, dark and Increase Contrast.
-- With five agents Instrument's panel cuts off names and times.
+Six agents fit everywhere. What a seventh needs:
+
+- **A colour.** `app/palette.blood` has six, and so does the chart; the pebbles in `app/looks/companion/cosy.blood`
+  have their own. Don't choose one by eye. Measure how far it is from each of the others, also as colour-blind people
+  see them, in light, dark and Increase Contrast. Claude stays orange and Codex blue.
+- **Space.** `python3 scripts/sample_day.py '{"every": true, "look": "air"}'` makes a day with every agent, and the
+  picture tool draws it. Look at each look, its panel, and a window 720 points wide: no name or time may be cut off.

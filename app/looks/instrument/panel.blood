@@ -32,15 +32,22 @@ priv fn first_mate(plan: PlanView) -> Option<u64> { plan.mate(plan.first ?? retu
 priv fn instrument_panel_size(view: Overview) -> ui.app.Size {
     let n = view.plans.filter({ p => p.first.is_some() }).len()
     let end = hero_end(view)
-    let h = if n == 0 { 118.0 } else if n == 1 { end + PLATE_FOOT } else { end + small_height(view) + PLATE_FOOT }
+    let rows = if n > 1 { small_place(n - 1, n - 2).row + 1 } else { 0 }
+    let h = if n == 0 { 118.0 } else { end + rows.to_f32() * small_height(view) + PLATE_FOOT }
     ui.app.Size { w: PLATE_W, h }
 }
 
-/// How wide the column of each of `n` small gauges is.
-priv fn small_column(n: u64) -> f32 { std.num.min((PLATE_W - 20.0) / std.num.max(n, 1).to_f32(), 110.0) }
+/// Where a small gauge stands: its row, and where its column begins and how wide that is.
+@derive(Copy) priv struct SmallPlace { row: u64, left: f32, w: f32 }
 
-/// Where the first of `n` small gauges begins.
-priv fn small_left(n: u64) -> f32 { (PLATE_W - small_column(n) * n.to_f32()) / 2.0 }
+/// The place of small gauge `k` of `n`. More than three side by side would cut off names and times.
+priv fn small_place(n: u64, k: u64) -> SmallPlace {
+    let each = if n <= 3 { std.num.max(n, 1) } else { (n + 1) / 2 }
+    let row = k / each
+    let beside = std.num.min(each, n - row * each)
+    let w = std.num.min((PLATE_W - 20.0) / beside.to_f32(), 110.0)
+    SmallPlace { row, left: (PLATE_W - w * beside.to_f32()) / 2.0 + w * (k % each).to_f32(), w }
+}
 
 priv fn instrument_panel_icon(view: Overview, agent: headroom.Agent) -> Option<ui.Rect> {
     let hero = view.hero ?? return .None
@@ -49,16 +56,15 @@ priv fn instrument_panel_icon(view: Overview, agent: headroom.Agent) -> Option<u
         return .Some(ui.Rect.new((PLATE_W - icon) / 2.0, HERO_TOP + HERO_R - icon / 2.0, icon, icon))
     }
     let others = view.plans.filter({ p => p.first.is_some() }).len() - 1
-    let x = small_left(others)
+    let place: u64 = 0
     for p in 0..view.plans.len() {
         if p == hero || view.plans[p].first.is_none() { continue }
         if view.plans[p].id == agent {
-            let icon = hub_icon(SMALL_R)
-            return .Some(ui.Rect.new(
-                x + (small_column(others) - icon) / 2.0, hero_end(view) + SMALL_R - icon / 2.0, icon, icon
-            ))
+            let (icon, at) = (hub_icon(SMALL_R), small_place(others, place))
+            let top = hero_end(view) + at.row.to_f32() * small_height(view)
+            return .Some(ui.Rect.new(at.left + (at.w - icon) / 2.0, top + SMALL_R - icon / 2.0, icon, icon))
         }
-        x += small_column(others)
+        place += 1
     }
     .None
 }
@@ -135,13 +141,14 @@ priv fn instrument_panel(mut v: ui.View<Msg>, s: State, pal: Palette, view: Over
         let other = view.plans[p]
         if p == hero { continue }
         let its = other.first ?? continue
-        let left = small_left(n) + small_column(n) * (place - 1).to_f32()
+        let at = small_place(n, place - 1)
+        let top = end + at.row.to_f32() * small_h
         v.row("at-${other.id.id()}", ui.Box {
-            pad: ui.Insets { left, top: end, right: 0.0, bottom: 0.0 }
+            pad: ui.Insets { left: at.left, top, right: 0.0, bottom: 0.0 }
         }) { mut v =>
             let told = ""
-            small_gauge(mut v, s, pal, m, view, other, its, small_column(n), small_h, place, mut told)
-            if told != "" { tip = told; mid = left + small_column(n) / 2.0; below = end + small_h - 4.0 }
+            small_gauge(mut v, s, pal, m, view, other, its, at.w, small_h, place, mut told)
+            if told != "" { tip = told; mid = at.left + at.w / 2.0; below = top + small_h - 4.0 }
         }
         place += 1
     }

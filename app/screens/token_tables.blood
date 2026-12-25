@@ -33,21 +33,38 @@ priv fn row_name(zone: headroom.Zone, usage: headroom.UsageReply, row: u64) -> s
     headroom.span_text(zone, from, usage.bucket)
 }
 
+/// Whether every word of the names over the columns fits, so that none is broken.
+priv fn heads_fit(mut v: ui.View<Msg>, s: State, usage: headroom.UsageReply, order: Vec<u64>, w: f32) -> bool {
+    for group in order {
+        for word in group_name(s.by, usage.groups[group].key).split(" ") {
+            if v.measure_text(word, ui.Font.sized(SMALL, MEDIUM)) > w { return false }
+        }
+    }
+    true
+}
+
 priv fn token_table(
     mut v: ui.View<Msg>, s: State, pal: Palette, usage: headroom.UsageReply, order: Vec<u64>, width: f32
 ) {
     let cell_w = std.num.min((width - 110.0) / (order.len() + 1).to_f32(), 130.0)
     let name_w = width - cell_w * (order.len() + 1).to_f32()
+    // Without room for the names it's the marks that stand beside them in the table below.
+    let has_names = heads_fit(mut v, s, usage, order, cell_w - 10.0)
     v.row("h", ui.Box { h: .Fixed(28.0), align: .Center }) { mut v =>
         v.row("k", ui.Box { w: .Fixed(name_w), pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
             label(mut v, "t", bucket_word(usage.bucket), SMALL, MEDIUM, pal.mute)
         }
         for group in order {
+            let name = group_name(s.by, usage.groups[group].key)
             v.row_ix(group, ui.Box { w: .Fixed(cell_w) }) { mut v =>
-                right_label(
-                    mut v, "t", group_name(s.by, usage.groups[group].key), cell_w - 10.0, SMALL, MEDIUM,
-                    pal.mute
-                )
+                if has_names {
+                    right_label(mut v, "t", name, cell_w - 10.0, SMALL, MEDIUM, pal.mute)
+                } else {
+                    v.row("mark", ui.Box { w: .Fixed(cell_w - 10.0), justify: .End }) { mut v =>
+                        group_mark(mut v, s, pal, usage.groups[group].key)
+                        v.describe(0, name)
+                    }
+                }
             }
         }
         right_label(mut v, "sum", "Total", cell_w - 10.0, SMALL, MEDIUM, pal.mute)

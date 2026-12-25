@@ -153,3 +153,16 @@ test "opening another limit moves for a moment, also from one limit to two and b
         while t.scene.wants_frame_now() { t.frame(); frames += 1; assert frames < 120 }
     }
 }
+
+test "small gauges never stand closer than three beside each other, and none is off the plate" {
+    for n in 1..7u64 {
+        for k in 0..n {
+            let at = small_place(n, k)
+            assert at.w >= 100.0 && at.left >= 9.9 && at.left + at.w <= PLATE_W - 9.9
+            if k == 0 { continue }
+            let last = small_place(n, k - 1)
+            assert (at.row == last.row && at.left == last.left + last.w) || at.row == last.row + 1
+        }
+        assert small_place(n, 0).row == 0 && small_place(n, n - 1).row == (if n > 3 { 1 } else { 0 })
+    }
+}

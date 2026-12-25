@@ -70,11 +70,12 @@ priv fn air_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, view
     limits_notices(mut v, s, pal, view)
     air_words(mut v, pal, view, opened)
     let is_tight = needs_two_lines(mut v, view, f.w - 8.0 - 16.0)
+    let size = name_size(mut v, view, f.w - 8.0)
     v.row("plans", ui.Box { pad: ui.Insets { left: f.left, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
         for p in 0..view.plans.len() {
             let plan = view.plans[p]
             v.col(plan.id.id(), ui.Box { w: .Fixed(f.w), pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
-                plan_on_ground(mut v, s, pal, plan, f.w - 8.0, f.middle(p) - f.w / 2.0 + 4.0, f.whole, is_tight)
+                plan_on_ground(mut v, s, pal, plan, f.w - 8.0, f.middle(p) - f.w / 2.0 + 4.0, f.whole, is_tight, size)
             }
         }
     }
@@ -195,15 +196,28 @@ priv fn needs_two_lines(mut v: ui.View<Msg>, view: Overview, w: f32) -> bool {
     false
 }
 
+/// How large the plans' names are in columns `w` wide: smaller than usual where one wouldn't fit. Names that are too
+/// long even for small letters stay large and lose their end.
+priv fn name_size(mut v: ui.View<Msg>, view: Overview, w: f32) -> f32 {
+    let widest: f32 = 0.0
+    for plan in view.plans { widest = std.num.max(widest, v.measure_text(plan.name, ui.Font.sized(15.0, SEMIBOLD))) }
+    if widest <= w - 16.0 { return 15.0 }
+    // They then take the space at their right too. Small letters are a little wider for their size.
+    let size = half_point(14.5 * (w - 8.0) / widest) - 0.5
+    if size < 10.0 { 15.0 } else { std.num.min(size, 14.5) }
+}
+
 /// A plan's name and its limits, in a column that begins at `x` on a page that is `whole` wide.
 priv fn plan_on_ground(
-    mut v: ui.View<Msg>, s: State, pal: Palette, plan: PlanView, w: f32, x: f32, whole: f32, is_tight: bool
+    mut v: ui.View<Msg>, s: State, pal: Palette, plan: PlanView, w: f32, x: f32, whole: f32, is_tight: bool,
+    size: f32
 ) {
-    v.col("name", ui.Box { pad: ui.Insets { left: 8.0, top: 0.0, right: 8.0, bottom: 4.0 }, gap: 1.0 }) { mut v =>
-        label(mut v, "n", fit_text(mut v, plan.name, 15.0, SEMIBOLD, w - 16.0), 15.0, SEMIBOLD, pal.ink)
+    let right: f32 = if size < 15.0 { 0.0 } else { 8.0 }
+    v.col("name", ui.Box { pad: ui.Insets { left: 8.0, top: 0.0, right, bottom: 4.0 }, gap: 1.0 }) { mut v =>
+        label(mut v, "n", fit_text(mut v, plan.name, size, SEMIBOLD, w - 8.0 - right), size, SEMIBOLD, pal.ink)
         // Also when it is empty, so that the rows of all plans line up.
         v.col("p", ui.Box { h: .Fixed(14.0) }) { mut v =>
-            label(mut v, "t", fit_text(mut v, plan.plan, SMALL, SANS, w - 16.0), SMALL, SANS, pal.mute)
+            label(mut v, "t", fit_text(mut v, plan.plan, SMALL, SANS, w - 8.0 - right), SMALL, SANS, pal.mute)
         }
     }
     for i in 0..plan.limits.len() {
