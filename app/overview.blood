@@ -218,7 +218,7 @@ priv fn plan_view(s: State, plan: headroom.NowPlan) -> PlanView {
         why_none: if !plan.limits.is_empty() {
             ""
         } else if plan.error == "" {
-            why_no_limits(s, plan.id)
+            why_no_limits(s, plan.id, "in Settings")
         } else {
             plan.error.clone()
         }
@@ -308,8 +308,8 @@ priv fn is_stale(s: State, plan: headroom.NowPlan) -> bool {
     !s.is_up() || age > (if plan.was_asked() { wait } else { headroom.DAY })
 }
 
-/// Why a plan has no limits yet, and what brings them.
-priv fn why_no_limits(s: State, id: headroom.Agent) -> str {
+/// Why a plan has no limits yet, and what brings them. `place` is where its key can be saved.
+priv fn why_no_limits(s: State, id: headroom.Agent, place: str) -> str {
     match id {
         .Claude => "Asking Claude Code for its limits."
         .Antigravity => "Tokens are counted. Press Refresh to ask Antigravity's command line tool for its limits."
@@ -317,7 +317,7 @@ priv fn why_no_limits(s: State, id: headroom.Agent) -> str {
             .Some(go) => if go.has_key {
                 "Asking OpenCode for your Go limits."
             } else {
-                "Tokens are counted. Limits need your OpenCode Go key, which you can save in Settings."
+                "Tokens are counted. Limits need your OpenCode Go key, which you can save $place."
             }
             .None => "No limits read yet."
         }
@@ -325,7 +325,7 @@ priv fn why_no_limits(s: State, id: headroom.Agent) -> str {
         .ZCode => if s.source(.ZCode) is .Some(source) && source.has_key {
             "Asking for your limits."
         } else {
-            "Tokens are counted. Limits need your GLM key, which you can save in Settings."
+            "Tokens are counted. Limits need your GLM key, which you can save $place."
         }
         .Devin => "Devin only shows its limits itself."
     }

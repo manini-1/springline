@@ -35,7 +35,8 @@ pub fn Range.days(r: Range) -> Option<i64> {
 /// Something for the server, or for the thread that talks to it.
 pub enum Ask {
     Now
-    Usage { range: Range, by: headroom.GroupBy }
+    /// The tokens of all agents, or `only` of one.
+    Usage { range: Range, by: headroom.GroupBy, only: Option<headroom.Agent> = .None }
     Sources
     Settings
     Save { settings: headroom.Settings }
@@ -56,7 +57,7 @@ priv enum News {
     Down { why: Option<str> }
     Changed
     Now { now: headroom.Now }
-    Usage { range: Range, by: headroom.GroupBy, usage: headroom.UsageReply }
+    Usage { range: Range, by: headroom.GroupBy, only: Option<headroom.Agent> = .None, usage: headroom.UsageReply }
     Sources { sources: Vec<headroom.SourceInfo> }
     /// The settings as the server has them, after a question or a change.
     Settings { settings: headroom.Settings }
@@ -79,11 +80,15 @@ pub enum Msg {
     /// Asks the agents for their limits. The other one only reads their files on this Mac.
     Refresh
     RefreshTokens
+    /// Both, for a page that shows both.
+    RefreshBoth
     PickGroup { key: str }
     Hover { column: Option<u64> }
     /// The arrow keys: the next column, or the one before.
     Step { back: bool }
-    OpenSource { id: headroom.Agent }
+    /// The page of one agent, and back to the one it was opened from.
+    OpenAgent { id: headroom.Agent }
+    Back
     Switch { id: headroom.Agent, on: bool }
     /// Ticks an agent on the first start's page, or takes the tick away.
     Choose { id: headroom.Agent, on: bool }

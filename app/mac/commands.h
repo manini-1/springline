@@ -19,6 +19,9 @@
     line(HeadroomCache, "cache")                 \
     line(HeadroomRefresh, "refresh")             \
     line(HeadroomRefreshTokens, "refresh-tokens") \
+    line(HeadroomRefreshBoth, "refresh-both")    \
+    line(HeadroomBack, "back")                   \
+    line(HeadroomPressStatus, "status")          \
     line(HeadroomCopy, "copy")                   \
     line(HeadroomOpenSettings, "settings open")  \
     line(HeadroomCloseSettings, "settings close") \
@@ -39,14 +42,10 @@
     line(HeadroomLevel, "level")                 \
     line(HeadroomTray, "tray")                   \
     line(HeadroomLook, "look")                   \
-    /* And these with an agent's id, the key also with the site it is from. */ \
-    line(HeadroomUnfold, "unfold")               \
-    line(HeadroomFold, "fold")                   \
+    /* And these with an agent's id. */           \
+    line(HeadroomOpenAgent, "agent")             \
     line(HeadroomAgentOn, "agent-on")            \
-    line(HeadroomAgentOff, "agent-off")          \
-    line(HeadroomCopyLines, "copy-lines")        \
-    line(HeadroomPasteKey, "paste-key")          \
-    line(HeadroomDropKey, "drop-key")
+    line(HeadroomAgentOff, "agent-off")
 
 #define HEADROOM_CONSTANT(name, text) name,
 typedef NS_ENUM(NSInteger, HeadroomCommand) { HEADROOM_COMMANDS(HEADROOM_CONSTANT) };

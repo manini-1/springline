@@ -4,9 +4,10 @@ namespace headroom.app
 /// What is on screen, in its order, as lines with tabs, which paste into a table.
 pub fn State.as_text(s: State) -> str {
     let out: Vec<str> = []
-    if s.screen is .Limits {
+    if s.on_agent || s.screen is .Limits {
         let now = s.now ?? return ""
         for plan in now.plans {
+            if s.on_agent && plan.id != s.agent_page.id { continue }
             for limit in plan.limits {
                 // The figure from before a reset says nothing about now.
                 let is_over = limit.state is .Unknown || (limit.resets_at ?? s.at) < s.at
@@ -15,8 +16,9 @@ pub fn State.as_text(s: State) -> str {
             }
         }
     }
-    if s.screen is .Tokens {
-        let usage = s.counts.usage ?? return ""
+    if s.on_agent || s.screen is .Tokens {
+        let usage = s.counts_here().usage ?? return std.text.join(out, "\n")
+        if !out.is_empty() { out.push("") }
         let order = largest_first(usage, s.cache)
         if s.table {
             let names: Vec<str> = [bucket_word(usage.bucket)]

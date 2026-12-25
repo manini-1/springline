@@ -30,11 +30,15 @@ test "days are counted back from today's midnight, and all of them from 0" {
     assert sent(.Usage {
         range: .All, by: .Project
     }) == "GET /v1/usage?from=0&to=1798024801&by=project&bucket=auto"
+    assert sent(.Usage {
+        range: .Today, by: .Model, only: .Some(.Antigravity)
+    }) == "GET /v1/usage?from=1797973200&to=1798024801&by=model&bucket=hour&agent=agy"
 }
 
 test "a later question makes the same earlier one pointless, but never a switch" {
     assert covers(.Now, .Now)
     assert covers(.Usage { range: .Last7, by: .Agent }, .Usage { range: .Today, by: .Model })
+    assert !covers(.Usage { range: .Today, by: .Model }, .Usage { range: .Today, by: .Model, only: .Some(.Codex) })
     assert !covers(.Now, .Sources)
     assert !covers(.Switch { id: .Claude, on: true }, .Switch { id: .Codex, on: true })
 }

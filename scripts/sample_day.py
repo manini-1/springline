@@ -15,12 +15,14 @@ A pose says what shots/main.blood should draw. These keys change the day itself:
     long     names that are longer than usual
     every    every agent is on this Mac, not only the first four
     wrong    the id of an agent that gave no answer
+    off      the id of an agent that isn't read
+    only     the id of an agent whose tokens these are, for its own page, which `agent` shows
     case     one of the unusual days below, such as "old"
 """
 import datetime, json, math, os, sys, time
 
 # These only change the day. The rest of a pose is passed on to the picture.
-DAY_ONLY = ("first", "out", "asking", "reading", "long", "case", "amounts", "every", "wrong")
+DAY_ONLY = ("first", "out", "asking", "reading", "long", "case", "amounts", "every", "wrong", "off", "only")
 
 NAMES = {
     "agent": ["claude", "codex", "go", "agy"],
@@ -29,6 +31,8 @@ NAMES = {
 }
 # The agents that are only there with `every`: how often each replies, and how much.
 MORE = {"devin": (0.35, 0.9), "zcode": (0.4, 0.8)}
+# Where the replies of Devin count, which don't say what project they were for.
+NO_PROJECT = len(NAMES["project"])
 # How many tokens of each kind a reply of size 1 has.
 KINDS = {"fresh": 62_000, "output": 31_000, "cache_write": 88_000, "cache_read": 1_350_000}
 
@@ -225,7 +229,8 @@ def more_replies(clock):
             for agent, (often, size) in enumerate(MORE.values(), len(NAMES["agent"])):
                 if dice.roll() < often * 0.6:
                     size *= 0.35 + dice.roll() * 1.3
-                    yield ago, hour, {"agent": agent}, {kind: size * n for kind, n in KINDS.items()}
+                    places = {"agent": agent, "model": 2, "project": 0 if agent % 2 else NO_PROJECT}
+                    yield ago, hour, places, {kind: size * n for kind, n in KINDS.items()}
 
 
 def weeks(count, groups):
@@ -243,9 +248,12 @@ def usage(pose, clock):
     days, by = pose["days"], pose["by"]
     names = list(NAMES[by])
     told = list(replies(clock))
-    if pose.get("every") and by == "agent":
-        names += MORE
+    if pose.get("every") and by == "agent" or pose.get("only"):
+        names += {"agent": MORE, "project": [""]}.get(by, [])
         told += more_replies(clock)
+    if pose.get("only"):
+        agent = [*NAMES["agent"], *MORE].index(pose["only"])
+        told = [reply for reply in told if reply[2]["agent"] == agent]
     if pose.get("long") and by == "project":
         names[0] = "customer-storefront-checkout-experiments-2026"
     if pose.get("long") and by == "model":
@@ -254,7 +262,7 @@ def usage(pose, clock):
     if days == 0:
         bucket, count = "week", 54
         starts = [clock.time(21 - 7 * (count - 1 - i)) for i in range(count)]
-        used = weeks(count, len(names))
+        used = weeks(count, len(names) if not pose.get("only") else 3)
     elif days == 1:
         bucket, count = "hour", 15
         starts = [clock.time(23, i) for i in range(count)]
@@ -273,6 +281,10 @@ def usage(pose, clock):
             cells[group][column][kind] += n
             sums[group][kind] += n
     whole = lambda tokens: {kind: rounded(n) for kind, n in tokens.items()}
+    if pose.get("only"):
+        # The server names only what there is.
+        there = [i for i, sum in enumerate(sums) if any(sum.values())]
+        names, sums, cells = ([part[i] for i in there] for part in (names, sums, cells))
     return {
         "from": starts[0], "to": clock.now, "by": by, "bucket": bucket, "buckets": starts,
         "groups": [{"key": name, "sum": whole(sum)} for name, sum in zip(names, sums)],
@@ -283,7 +295,7 @@ def usage(pose, clock):
 def sources(pose, clock):
     def source(id, name, ago, first_day, limits="official", sealed=0, here=True):
         return {
-            "id": id, "name": name, "enabled": here, "found": here, "last_seen": clock.now - ago if here else None,
+            "id": id, "name": name, "enabled": here and pose.get("off") != id, "found": here, "last_seen": clock.now - ago if here else None,
             "last_limits": None, "last_tokens": None, "limits": limits, "tokens": "local" if here else "none",
             "error": "It didn't answer within 20 seconds." if pose.get("wrong") == id else "",
             "first": clock.window(*first_day) if here else None, "left": 412 if here and pose.get("reading") else 0,
@@ -315,7 +327,8 @@ def sample_day(pose, around=None):
         "sources": sources(pose, clock),
         "now": {
             "at": clock.now, "setup": started, "asking": bool(pose.get("asking")),
-            "counting": False, "counted_at": clock.now - 3 * 3600, "plans": plans(pose, clock),
+            "counting": False, "counted_at": clock.now - 3 * 3600,
+            "plans": [plan for plan in plans(pose, clock) if plan["id"] != pose.get("off")],
         },
         "usage": usage(pose, clock),
         **{key: value for key, value in pose.items() if key not in DAY_ONLY},

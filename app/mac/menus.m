@@ -40,9 +40,11 @@
              [self choice:@"Count Cache Reads" does:HeadroomCache]];
 }
 
-- (NSMenu *)groups {
+// On an agent's own page there is only one agent.
+- (NSMenu *)groups { return [self groupsOf:HeadroomIs(@"agent", @"")]; }
+- (NSMenu *)groupsOf:(BOOL)agents {
     NSMenu *m = [NSMenu new];
-    [m addItem:[self choice:@"By Agent" does:HeadroomByAgent]];
+    if (agents) [m addItem:[self choice:@"By Agent" does:HeadroomByAgent]];
     [m addItem:[self choice:@"By Model" does:HeadroomByModel]];
     [m addItem:[self choice:@"By Project" does:HeadroomByProject]];
     return m;
@@ -69,6 +71,14 @@
     [NSApp orderFrontStandardAboutPanelWithOptions:@{NSAboutPanelOptionCredits: credits}];
 }
 
+static NSString *refresh_words(void) {
+    switch (HeadroomRefreshHere()) {
+        case HeadroomRefreshTokens: return @"Refresh Tokens";
+        case HeadroomRefreshBoth: return @"Refresh Limits and Tokens";
+        default: return @"Refresh Limits";
+    }
+}
+
 - (BOOL)validateMenuItem:(NSMenuItem *)i {
     if (i.action == @selector(choose:)) {
         // A look that shows its limits in one way only has no use for these two and the line after them.
@@ -77,10 +87,12 @@
         if (i.tag == HeadroomModeLast) self.modesEnd.hidden = i.hidden;
         // Agents is a place in the settings, not a page that shows instead of another.
         i.state = i.tag != HeadroomOpenAgents && HeadroomHolds(i.tag) ? NSControlStateValueOn : NSControlStateValueOff;
+        if (i.tag == HeadroomBack || i.tag == HeadroomByAgent) return HeadroomIs(@"agent", @"") == (i.tag == HeadroomByAgent);
+        if (i.tag == HeadroomByProject && HeadroomYes(@"only_models")) return NO;
         return !HeadroomYes(@"first");
     }
     if (i.action == @selector(refresh:)) {
-        i.title = HeadroomRefreshHere() == HeadroomRefreshTokens ? @"Refresh Tokens" : @"Refresh Limits";
+        i.title = refresh_words();
         return HeadroomCanRefresh(HeadroomRefreshHere());
     }
     return YES;
@@ -123,13 +135,14 @@ static void put(NSMenu *menu, NSArray<NSMenuItem *> *items) {
     [items addObject:[self page:@"Limits" key:@"1" does:HeadroomGoLimits]];
     [items addObject:[self page:@"Tokens" key:@"2" does:HeadroomGoTokens]];
     [items addObject:[self page:@"Agents" key:@"3" does:HeadroomOpenAgents]];
+    [items addObject:[self page:@"Back" key:@"[" does:HeadroomBack]];
     [items addObject:NSMenuItem.separatorItem];
     [items addObjectsFromArray:self.modes];
     self.modesEnd = NSMenuItem.separatorItem;
     [items addObject:self.modesEnd];
     [items addObjectsFromArray:self.views];
     NSMenuItem *group = [[NSMenuItem alloc] initWithTitle:@"Group Tokens" action:nil keyEquivalent:@""];
-    group.submenu = self.groups;
+    group.submenu = [self groupsOf:YES];
     [items addObject:group];
     [items addObject:NSMenuItem.separatorItem];
     [items addObject:[self item:@"Refresh Limits" action:@selector(refresh:) key:@"r"]];
@@ -139,23 +152,22 @@ static void put(NSMenu *menu, NSArray<NSMenuItem *> *items) {
 - (NSMenu *)context {
     NSMenu *m = [NSMenu new];
     if (HeadroomYes(@"first")) return m;
-    if (HeadroomIs(@"screen", @"limits")) {
-        [m addItem:[self item:@"Refresh Limits" action:@selector(refresh:) key:@""]];
+    // An agent's own page has both.
+    BOOL agent = !HeadroomIs(@"agent", @""), limits = agent || HeadroomIs(@"screen", @"limits");
+    BOOL tokens = agent || HeadroomIs(@"screen", @"tokens");
+    [m addItem:[self item:refresh_words() action:@selector(refresh:) key:@""]];
+    [m addItem:NSMenuItem.separatorItem];
+    if (limits && !HeadroomIs(@"mode", @"")) {
+        for (NSMenuItem *i in self.modes) [m addItem:i];
         [m addItem:NSMenuItem.separatorItem];
-        if (!HeadroomIs(@"mode", @"")) {
-            for (NSMenuItem *i in self.modes) [m addItem:i];
-            [m addItem:NSMenuItem.separatorItem];
-        }
-        [m addItem:[self choice:@"Copy Limits" does:HeadroomCopy]];
-    } else if (HeadroomIs(@"screen", @"tokens")) {
-        [m addItem:[self item:@"Refresh Tokens" action:@selector(refresh:) key:@""]];
-        [m addItem:NSMenuItem.separatorItem];
+    }
+    if (tokens) {
         for (NSMenuItem *i in self.groups.itemArray.copy) { [i.menu removeItem:i]; [m addItem:i]; }
         [m addItem:NSMenuItem.separatorItem];
         for (NSMenuItem *i in self.views) [m addItem:i];
         [m addItem:NSMenuItem.separatorItem];
-        [m addItem:[self choice:@"Copy Tokens" does:HeadroomCopy]];
     }
+    [m addItem:[self choice:agent ? @"Copy Limits and Tokens" : limits ? @"Copy Limits" : @"Copy Tokens" does:HeadroomCopy]];
     return m;
 }
 @end

@@ -102,6 +102,16 @@ priv fn totals_width(cell: u64, width: f32) -> f32 {
     rest
 }
 
+/// An agent in the table's first column. Its name opens its page.
+priv fn agent_cell(mut v: ui.View<Msg>, s: State, pal: Palette, agent: headroom.Agent, w: f32) {
+    let pad = ui.Insets.xy(10.0, 0.0)
+    v.row("k", ui.Box { w: .Fixed(w), h: .Fixed(26.0), gap: 8.0 - LINK_AIR, align: .Center, pad }) { mut v =>
+        agent_icon(mut v, s, pal, agent, 16.0)
+        let room = w - 20.0 - 16.0 - 8.0
+        agent_link(mut v, pal, agent, fit_text(mut v, agent.name(), BODY, SANS, room), BODY, SANS, pal.ink, room)
+    }
+}
+
 priv fn totals_table(
     mut v: ui.View<Msg>, s: State, c: Counts, pal: Palette, usage: headroom.UsageReply, order: Vec<u64>,
     all: i64, width: f32
@@ -113,8 +123,12 @@ priv fn totals_table(
     ]
     v.row("h", ui.Box { h: .Fixed(34.0), align: .Center }) { mut v =>
         v.row("k", ui.Box { w: .Fixed(totals_width(0, width)), pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
-            pull_down(mut v, pal, "by", heads[0], "Group tokens by agent, model or project") { under =>
-                .GroupMenu { under }
+            if c.only_models {
+                label(mut v, "by", "Model", SMALL, MEDIUM, pal.mute)
+            } else {
+                pull_down(mut v, pal, "by", heads[0], "Choose what tokens are grouped by") { under =>
+                    .GroupMenu { under }
+                }
             }
         }
         for cell in 1..6u64 {
@@ -138,18 +152,22 @@ priv fn totals_table(
         v.col_at("r", at, ui.Box { style: dim }) { mut v =>
             v.col("line", ui.Box { pad: ui.Insets.xy(10.0, 0.0) }) { mut v => divider(mut v, pal, "l") }
             v.row("r", ui.Box { h: .Fixed(32.0), align: .Center }) { mut v =>
-                let st = v.style(pal.ringed(ui.Style {
-                    pad: ui.Insets.xy(10.0, 0.0), radius: 6.0
-                    bg: .Some(if c.picked == .Some(group.key.clone()) { pal.soft } else { ui.Color.clear() })
-                    pressed_bg: .Some(pal.touch)
-                }))
-                v.row("k", ui.Box {
-                    style: st, w: .Fixed(totals_width(0, width)), h: .Fixed(26.0), gap: 8.0, align: .Center
-                }) { mut v =>
-                    v.on_click(.PickGroup { key: group.key.clone() })
-                    v.describe(if c.picked == .Some(group.key.clone()) { ui.SELECTED } else { 0 }, "")
-                    group_mark(mut v, s, c, pal, group.key)
-                    paragraph(mut v, "n", group_name(usage.by, group.key), BODY, SANS, pal.ink)
+                if c.icon_agent(group.key) is .Some(agent) {
+                    agent_cell(mut v, s, pal, agent, totals_width(0, width))
+                } else {
+                    let st = v.style(pal.ringed(ui.Style {
+                        pad: ui.Insets.xy(10.0, 0.0), radius: 6.0
+                        bg: .Some(if c.picked == .Some(group.key.clone()) { pal.soft } else { ui.Color.clear() })
+                        pressed_bg: .Some(pal.touch)
+                    }))
+                    v.row("k", ui.Box {
+                        style: st, w: .Fixed(totals_width(0, width)), h: .Fixed(26.0), gap: 8.0, align: .Center
+                    }) { mut v =>
+                        v.on_click(.PickGroup { key: group.key.clone() })
+                        v.describe(if c.picked == .Some(group.key.clone()) { ui.SELECTED } else { 0 }, "")
+                        group_mark(mut v, s, c, pal, group.key)
+                        paragraph(mut v, "n", group_name(usage.by, group.key), BODY, SANS, pal.ink)
+                    }
                 }
                 for cell in 1..6u64 {
                     v.row_ix(cell, ui.Box { w: .Fixed(totals_width(cell, width)) }) { mut v =>

@@ -13,18 +13,18 @@ priv fn classic_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, 
     for p in 0..view.plans.len() {
         let plan = view.plans[p]
         v.row("head-${plan.id.id()}", ui.Box {
-            gap: 6.0, align: .Center
-            pad: ui.Insets { left: 12.0, top: 0.0, right: 12.0, bottom: 7.0 }
+            gap: 6.0 - LINK_AIR, align: .Center
+            pad: ui.Insets { left: 12.0, top: 0.0, right: 12.0, bottom: 7.0 - LINK_TALL }
         }) { mut v =>
             agent_icon(mut v, s, pal, plan.id, 16.0)
-            v.row("w", ui.Box { gap: 6.0, align: .Baseline }) { mut v =>
-                label(mut v, "n", plan.name, BODY, SEMIBOLD, pal.ink)
+            v.row("w", ui.Box { gap: 6.0 - LINK_AIR, align: .Center }) { mut v =>
+                agent_link(mut v, pal, plan.id, plan.name, BODY, SEMIBOLD, pal.ink, room.w)
                 label(mut v, "p", plan.plan, BODY, SANS, pal.mute)
                 v.space()
                 label(mut v, "f", plan.read, SMALL, SANS, if plan.is_old { pal.warn } else { pal.mute })
             }
         }
-        plan_card(mut v, s, pal, plan, now.plans[p], room.w, place)
+        plan_card(mut v, s, pal, plan, now.plans[p], s.opened(), room.w, place)
         place += plan.limits.len()
         v.spacer("s-${plan.id.id()}", .Fill, .Fixed(20.0))
     }

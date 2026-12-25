@@ -3,6 +3,7 @@
 #import "shared.h"
 
 static NSToolbarItemIdentifier const STATUS = @"headroom.status";
+static NSToolbarItemIdentifier const BACK = @"headroom.back";
 static NSToolbarItemIdentifier const PAGES = @"headroom.pages";
 static NSToolbarItemIdentifier const REFRESH = @"headroom.refresh";
 static NSToolbarItemIdentifier const SETTINGS = @"headroom.settings";
@@ -36,15 +37,15 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
     NSToolbarItemIdentifier const flexible = NSToolbarFlexibleSpaceItemIdentifier;
     // There is nowhere to go before the first start is done.
     if (HeadroomYes(@"first")) return @[flexible, SETTINGS];
-    return @[STATUS, flexible, PAGES, flexible, REFRESH, SETTINGS];
+    return @[HeadroomIs(@"agent", @"") ? STATUS : BACK, flexible, PAGES, flexible, REFRESH, SETTINGS];
 }
 - (NSArray<NSToolbarItemIdentifier> *)toolbarDefaultItemIdentifiers:(NSToolbar *)bar { return self.wanted; }
 - (NSArray<NSToolbarItemIdentifier> *)toolbarAllowedItemIdentifiers:(NSToolbar *)bar {
-    return @[STATUS, PAGES, REFRESH, SETTINGS, NSToolbarFlexibleSpaceItemIdentifier];
+    return @[STATUS, BACK, PAGES, REFRESH, SETTINGS, NSToolbarFlexibleSpaceItemIdentifier];
 }
 
 - (NSToolbarItem *)statusItem {
-    self.status = [NSButton buttonWithTitle:@"" target:self action:@selector(agents:)];
+    self.status = [NSButton buttonWithTitle:@"" target:self action:@selector(press:)];
     self.status.bezelStyle = NSBezelStyleAccessoryBar;
     self.status.showsBorderOnlyWhileMouseInside = YES;
     self.status.imagePosition = NSImageLeading;
@@ -98,6 +99,12 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
  willBeInsertedIntoToolbar:(BOOL)flag {
     if ([ident isEqual:STATUS]) return self.statusItem;
     if ([ident isEqual:PAGES]) return self.pagesItem;
+    if ([ident isEqual:BACK]) {
+        NSToolbarItem *back = [self button:ident symbol:@"chevron.left" label:@"Back" action:@selector(back:)];
+        back.toolTip = @"Back (⌘[)";
+        back.navigational = YES;
+        return back;
+    }
     if ([ident isEqual:SETTINGS]) {
         NSToolbarItem *gear = [self button:ident symbol:@"gearshape" label:@"Settings" action:@selector(settings:)];
         gear.toolTip = @"Settings (⌘,)";
@@ -106,7 +113,8 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
     return [self button:ident symbol:@"arrow.clockwise" label:@"Refresh" action:@selector(refresh:)];
 }
 
-- (void)agents:(id)sender { HeadroomDo(HeadroomOpenAgents); }
+- (void)press:(id)sender { HeadroomDo(HeadroomPressStatus); }
+- (void)back:(id)sender { HeadroomDo(HeadroomBack); }
 - (void)page:(NSSegmentedControl *)s { HeadroomDo(OPENS[s.selectedSegment]); }
 - (void)settings:(id)sender {
     HeadroomDo(HeadroomYes(@"settings_open") ? HeadroomCloseSettings : HeadroomOpenSettings);
@@ -139,9 +147,13 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
     NSArray<NSToolbarItemIdentifier> *wanted = self.wanted;
     if (![wanted isEqual:self.layout]) {
         self.layout = wanted;
-        while (self.bar.items.count) [self.bar removeItemAtIndex:(NSInteger)self.bar.items.count - 1];
-        for (NSToolbarItemIdentifier ident in wanted) {
-            [self.bar insertItemWithItemIdentifier:ident atIndex:(NSInteger)self.bar.items.count];
+        // Only what differs, or the tabs would blink when an agent's page opens.
+        for (NSInteger i = (NSInteger)self.bar.items.count - 1; i >= 0; i--) {
+            if (![wanted containsObject:self.bar.items[(NSUInteger)i].itemIdentifier]) [self.bar removeItemAtIndex:i];
+        }
+        for (NSUInteger i = 0; i < wanted.count; i++) {
+            BOOL there = i < self.bar.items.count && [self.bar.items[i].itemIdentifier isEqual:wanted[i]];
+            if (!there) [self.bar insertItemWithItemIdentifier:wanted[i] atIndex:(NSInteger)i];
         }
     }
     [self updateStatus];
@@ -149,8 +161,11 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
     for (NSToolbarItem *i in self.bar.items) {
         if (![i.itemIdentifier isEqual:REFRESH]) continue;
         i.enabled = [self validateToolbarItem:i];
-        i.toolTip = HeadroomRefreshHere() == HeadroomRefreshTokens ? @"Count new tokens in the agents’ files now"
-                                                                   : @"Ask every agent for its limits now";
+        switch (HeadroomRefreshHere()) {
+            case HeadroomRefreshTokens: i.toolTip = @"Count new tokens in the agents’ files now"; break;
+            case HeadroomRefreshBoth: i.toolTip = @"Ask every agent for its limits and count new tokens now"; break;
+            default: i.toolTip = @"Ask every agent for its limits now";
+        }
     }
 }
 @end

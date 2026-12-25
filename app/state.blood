@@ -21,6 +21,15 @@ pub struct System {
 /// A message at the bottom of the window, and the time it goes away.
 @derive(Eq) pub struct Toast { pub text: str, pub until: i64 }
 
+/// The page of one agent, and what someone chose on it.
+pub struct AgentPage {
+    pub id: headroom.Agent = .Claude
+    /// How often such a page was opened. Each visit begins at the top.
+    pub visit: u64 = 0
+    pub limit: Opened = .Tightest
+    pub counts: Counts = Counts { by: .Project }
+}
+
 pub struct State {
     /// The time that the screens go by, in seconds.
     pub at: i64 = 0
@@ -47,10 +56,13 @@ pub struct State {
     pub cache: bool = false
     pub table: bool = false
 
+    /// The page of one agent shows, instead of the one that `screen` says.
+    pub on_agent: bool = false
+    /// The agent whose page that is, or was: it still slides away after `on_agent` ends.
+    pub agent_page: AgentPage = AgentPage {}
+
     /// The settings show, beside the page or over it.
     pub settings_open: bool = false
-    /// The agent whose details are open in them.
-    pub open_source: Option<headroom.Agent> = .None
     /// The agents without a tick on the first start's page.
     pub unticked: Set<headroom.Agent> = Set.new()
     /// Where each agent's app is on this Mac, for its icon. Not everyone has the app.
@@ -124,6 +136,31 @@ pub fn State.opened(s: State) -> Option<str> {
             .Some(now.at_spot(tightest).id.clone())
         }
     }
+}
+
+/// The same on the page that shows. An agent's own page begins with its tightest limit opened, in every look.
+pub fn State.opened_here(s: State) -> Option<str> {
+    if !s.on_agent { return s.opened() }
+    s.opened_on_agent()
+}
+
+pub fn State.opened_on_agent(s: State) -> Option<str> {
+    match s.agent_page.limit {
+        .Nothing => .None
+        .Limit { id } => .Some(id.clone())
+        .Tightest => {
+            let now = s.now ?? return .None
+            for plan in now.plans {
+                if plan.id == s.agent_page.id { return .Some(plan.limits[plan.tightest() ?? return .None].id.clone()) }
+            }
+            .None
+        }
+    }
+}
+
+/// The tokens on the page that shows.
+pub fn State.counts_here(s: State) -> view Counts from { s } {
+    if s.on_agent { s.agent_page.counts } else { s.counts }
 }
 
 /// Starts the wait for a tooltip anew when the pointer is on another row.

@@ -11,6 +11,8 @@ pub struct Counts {
     pub usage: Option<headroom.UsageReply> = .None
     /// The period that those figures are for. Another one may be asked for already.
     pub usage_range: Range = .Last7
+    /// The tokens don't say which project they were for, so there are only models to group them by.
+    pub only_models: bool = false
     /// Which chart colour each group has. A group keeps its colour while it is on screen.
     pub group_colours: Vec<str> = []
 }
@@ -66,6 +68,11 @@ pub fn Counts.take(mut c: Counts, range: Range, by: headroom.GroupBy, cache: boo
     if c.picked is .Some(key) && !top.groups.any({ g => g.key == key }) { c.picked = .None }
     c.usage = .Some(move top)
     c.usage_range = range
+}
+
+/// Whether every reply came without its project.
+pub fn is_without_projects(usage: headroom.UsageReply) -> bool {
+    usage.by == .Project && !usage.groups.is_empty() && usage.groups.all({ g => g.key == "" })
 }
 
 /// Goes back to what the figures on screen are, after a refusal. Says whether that was still asked for: someone may

@@ -1,0 +1,165 @@
+/// The page of one agent: how it is, its limits, its tokens, and where those numbers come from.
+namespace headroom.app
+
+/// The picture beside the sentence at the top.
+priv const AGENT_ICON: f32 = 44.0
+
+/// How an agent is, in a sentence, and what else there is to say at once.
+pub fn State.agent_words(s: State) -> (str, str) {
+    let id = s.agent_page.id
+    let .Some(source) = s.source(id) else { return ("Reading ${id.name()}.", "") }
+    if !source.enabled {
+        if !source.found { return ("${id.name()} isn't on this Mac.", "") }
+        return ("${id.name()} is off.", "Turn it on below, and Headroom reads it again.")
+    }
+    if !id.has_limits() { return ("${id.name()} shares no limits, only tokens.", "") }
+    let now = s.now ?? return ("Reading your limits.", "They appear here as soon as the server has them.")
+    for plan in now.plans {
+        if plan.id != id { continue }
+        if plan.limits.is_empty() {
+            if plan.error != "" { return ("${plan.name} needs a look.", "What is wrong stands below.") }
+            return ("${plan.name} shows no limits yet.", why_no_limits(s, id, "below"))
+        }
+        let read = read_when(s, plan)
+        let parts: Vec<str> = [words.clone() for words in [plan.plan.clone(), read] if words != ""]
+        return (now.say_of(plan, s.zone, s.says_left()), std.text.join(parts, " · "))
+    }
+    ("${id.name()} shows no limits yet.", "")
+}
+
+priv fn draw_agent(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
+    let id = s.agent_page.id
+    server_banner(mut v, s, pal)
+    let (head, under) = s.agent_words()
+    v.row("top", ui.Box { gap: 14.0, align: .Center, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+        agent_icon(mut v, s, pal, id, AGENT_ICON)
+        v.col("words", ui.Box { gap: 4.0 }) { mut v =>
+            renewed(mut v, head, false, 4.0) { mut v =>
+                let (size, face) = headline_font(s.look())
+                paragraph(mut v, "title", head, size, face, pal.ink)
+                if under != "" { paragraph(mut v, "sub", under, BODY, SANS, pal.mute) }
+            }
+        }
+    }
+    v.spacer("t2", .Fill, .Fixed(22.0))
+    agent_limits(mut v, s, pal, room.w)
+    let source = s.source(id) ?? return
+    // Without a single reply there is nothing to count.
+    if source.first.is_some() {
+        section_name(mut v, pal, "tokens-name", "Tokens")
+        token_part(mut v, s, s.agent_page.counts, .Some(id), pal, room)
+        v.spacer("s-tokens", .Fill, .Fixed(28.0))
+    }
+    section_name(mut v, pal, "from-name", "Where these numbers come from")
+    agent_origin(mut v, s, pal, source)
+}
+
+priv fn section_name(mut v: ui.View<Msg>, pal: Palette, key: str, words: str) {
+    v.col(key, ui.Box { pad: ui.Insets { left: 12.0, top: 0.0, right: 12.0, bottom: 10.0 } }) { mut v =>
+        label(mut v, "t", words, 15.0, SEMIBOLD, pal.ink)
+    }
+}
+
+/// Its limits in the rows that Classic has too. Nothing for an agent without any.
+priv fn agent_limits(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
+    let .Some(now) = s.now else { return }
+    let view = s.overview()
+    for p in 0..view.plans.len() {
+        if view.plans[p].id != s.agent_page.id || view.plans[p].limits.is_empty() { continue }
+        // What is wrong stands beside the switch.
+        let plan = PlanView { error: "", ..view.plans[p].clone() }
+        let is_marked = s.shows_time || plan.limits.any({ limit => limit.even().is_some() })
+        meter_legend(mut v, s, pal, is_marked, w)
+        plan_card(mut v, s, pal, plan, now.plans[p], s.opened_on_agent(), w, 0)
+        v.spacer("s-limits", .Fill, .Fixed(28.0))
+    }
+}
+
+/// Whether a number is the agent's own or counted from files. `can_be` is whether there could be any.
+priv fn basis_tag(mut v: ui.View<Msg>, pal: Palette, key: str, head: str, basis: headroom.Basis, can_be: bool) {
+    let (word, bg) = match basis {
+        .Official => ("Official", pal.mint)
+        .Local => ("Local files", pal.pale)
+        .None => (if can_be { "Not read yet" } else { "Not available" }, pal.soft)
+    }
+    v.row(key, ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+        label(mut v, "h", head, SMALL, SANS, pal.mute)
+        badge(mut v, "t", word, SMALL, SANS, pal.ink, bg, ui.Insets.xy(6.0, 1.0))
+    }
+}
+
+/// Whether it is read, what is wrong with it, how it is read, and its key.
+priv fn agent_origin(mut v: ui.View<Msg>, s: State, pal: Palette, source: headroom.SourceInfo) {
+    let id = source.id
+    let box = card(mut v, pal, "origin", ui.Insets.xy(12.0, 0.0))
+    v.row("on", ui.Box { h: .Fixed(52.0), gap: 12.0, align: .Center }) { mut v =>
+        v.col("n", ui.Box { gap: 2.0 }) { mut v =>
+            label(mut v, "a", "Read ${source_title(id)}", BODY, SANS, pal.ink)
+            let is_wrong = source.error != "" && source.enabled
+            label(mut v, "b", source_state(s, source), SMALL, SANS, if is_wrong { pal.warn } else { pal.mute })
+        }
+        toggle(mut v, pal, "s", "${source_title(id)} on", source.enabled, .Switch { id, on: !source.enabled })
+    }
+    if source.error != "" && source.enabled {
+        v.col("err", ui.Box { pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 12.0 } }) { mut v =>
+            paragraph(mut v, "t", source.error, BODY, MEDIUM, pal.warn)
+        }
+    }
+    divider(mut v, pal, "line")
+    v.col("in", ui.Box {
+        max_w: 680.0, pad: ui.Insets { left: 0.0, top: 12.0, right: 0.0, bottom: 14.0 }, gap: 10.0
+    }) { mut v =>
+        v.row("tags", ui.Box { gap: 16.0 }) { mut v =>
+            basis_tag(mut v, pal, "l", "Limits", source.limits, id.has_limits())
+            basis_tag(mut v, pal, "t", "Tokens", source.tokens, true)
+        }
+        paragraph(mut v, "about", source_about(id), BODY, SANS, pal.ink)
+        let past = source_past(s, source)
+        if past != "" { paragraph(mut v, "past", past, BODY, SANS, pal.ink) }
+        for lines in s.lines { if lines.id == id { setup_lines(mut v, s, pal, lines) } }
+        if id.facts().key.is_some() { key_row(mut v, pal, source) }
+    }
+    v.end(move box)
+}
+
+/// Lines that someone can add to one of the agent's own files.
+priv fn setup_lines(mut v: ui.View<Msg>, s: State, pal: Palette, lines: headroom.Lines) {
+    v.row("where", ui.Box { gap: 5.0, align: .Center }) { mut v =>
+        label(mut v, "a", "Add this to", BODY, SANS, pal.mute)
+        badge(mut v, "b", lines.file, 12.0, MONO, pal.ink, pal.soft, ui.Insets.xy(5.0, 1.0))
+    }
+    let pre = v.style(ui.Style {
+        bg: .Some(pal.soft), radius: 8.0, squircle: true, pad: ui.Insets.xy(12.0, 10.0)
+    })
+    v.col("pre", ui.Box { style: pre }) { mut v =>
+        let i: u64 = 0
+        for row in lines.text.trim_end().split("\n") {
+            v.col_ix(i, ui.Box {}) { mut v =>
+                paragraph(mut v, "t", if row == "" { " " } else { row.clone() }, 12.0, MONO, pal.ink)
+            }
+            i += 1
+        }
+    }
+    let words = if s.copied == .Some(lines.id) { "Copied" } else { "Copy" }
+    button(mut v, pal, "copy", words, false, .Copy { id: lines.id })
+}
+
+/// What is known about its key, or a button for each site that one can come from.
+priv fn key_row(mut v: ui.View<Msg>, pal: Palette, source: headroom.SourceInfo) {
+    let id = source.id
+    if key_state(source) is .Some(state) {
+        v.row("key", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+            label(mut v, "t", state, BODY, SANS, pal.mute)
+            if source.has_key { button(mut v, pal, "b", "Remove Key", false, .DropKey { id }) }
+        }
+        return
+    }
+    let sites = key_sites(id)
+    v.row("key", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+        for i in 0..sites.len() {
+            let words = if sites.len() < 2 { SAVE_KEY.clone() } else { "Save Key from ${sites[i].id}" }
+            button(mut v, pal, "b$i", words, false, .PasteKey { id, site: sites[i].id.clone() })
+        }
+    }
+    paragraph(mut v, "hint", key_hint(id), BODY, SANS, pal.mute)
+}

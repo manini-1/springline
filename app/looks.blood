@@ -115,6 +115,15 @@ priv fn limits_page(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, vie
     }
 }
 
+/// How large the sentence at the top of a page is, and in which face.
+priv fn headline_font(look: headroom.Look) -> (f32, u8) {
+    match look {
+        .Classic | .Air => (26.0, SERIF)
+        .Instrument => (24.0, SEMIBOLD)
+        .Companion => (28.0, ROUND_BOLD)
+    }
+}
+
 /// What lies behind the Limits page. It begins at the window's upper edge and scrolls with the page.
 priv fn limits_back(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     match s.look() {

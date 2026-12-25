@@ -14,6 +14,9 @@ priv struct Chrome {
     pub counts_left: bool
     /// Beside the window's buttons: how old the figures are, or what is wrong. The light is up, look, starting or down.
     pub status: str, pub light: str,
+    /// The agent whose page shows, or nothing. A way back is then in the place of the status. Its tokens may not say
+    /// which project they were for.
+    pub agent: str, pub only_models: bool
     pub agents: Vec<AgentRow>
     pub server: str, pub address: str, pub file: str
     pub settings: headroom.Settings
@@ -86,6 +89,8 @@ pub fn State.chrome(s: State) -> Chrome {
     Chrome {
         title: if s.is_first_start() {
             "Welcome"
+        } else if s.on_agent {
+            s.agent_page.id.name()
         } else {
             match s.screen { .Limits => "Limits", .Tokens => "Tokens" }
         }
@@ -93,8 +98,11 @@ pub fn State.chrome(s: State) -> Chrome {
         screen: match s.screen { .Limits => "limits", .Tokens => "tokens" }
         asking: match s.now { .Some(now) => now.asking, .None => false }
         counting: match s.now { .Some(now) => now.counting, .None => false }
-        mode: if !has_two_ways(s.look()) { "" } else if s.shows_time { "last" } else { "used" }
-        by: s.counts.by.id()
+        agent: if s.on_agent { s.agent_page.id.name() } else { "" }
+        only_models: s.on_agent && s.agent_page.counts.only_models
+        // Every look shows an agent's own page with the bars.
+        mode: if !has_two_ways(s.look()) && !s.on_agent { "" } else if s.shows_time { "last" } else { "used" }
+        by: s.counts_here().by.id()
         view: if s.table { "table" } else { "chart" }, cache: if s.cache { "1" } else { "0" }
         appearance: match s.settings.appearance { .Auto => "auto", .Light => "light", .Dark => "dark" }
         amounts: match s.settings.amounts { .Auto => "auto", .Used => "used", .Left => "left" }
@@ -144,6 +152,9 @@ pub fn State.read(s: State, line: str) -> Option<Msg> {
         "cache" => .Some(.Cache)
         "refresh" => .Some(.Refresh)
         "refresh-tokens" => .Some(.RefreshTokens)
+        "refresh-both" => .Some(.RefreshBoth)
+        "back" => .Some(.Back)
+        "status" => .Some(if s.troubled().len() == 1 && s.is_up() { .OpenAgent { id: s.troubled()[0] } } else { .Agents })
         "copy" => .Some(.CopyAll)
         "settings open" => .Some(.Settings { open: true })
         "settings close" => .Some(.Settings { open: false })
@@ -180,21 +191,13 @@ priv fn State.read_value(s: State, line: str) -> Option<Msg> {
     }
 }
 
-/// The commands about one agent, whose id is their value. A key's also has the site it is from.
+/// The commands about one agent, whose id is their value.
 priv fn State.read_agent(s: State, what: str, value: str) -> Option<Msg> {
-    let words = value.split(" ")
-    let id = headroom.Agent.from_id(words[0]) ?? return .None
+    let id = headroom.Agent.from_id(value) ?? return .None
     match what {
-        "unfold" => if s.open_source == .Some(id) { .None } else { .Some(.OpenSource { id }) }
-        "fold" => if s.open_source == .Some(id) { .Some(.OpenSource { id }) } else { .None }
+        "agent" => .Some(.OpenAgent { id })
         "agent-on" => .Some(.Switch { id, on: true })
         "agent-off" => .Some(.Switch { id, on: false })
-        "copy-lines" => .Some(.Copy { id })
-        "drop-key" => .Some(.DropKey { id })
-        "paste-key" => {
-            let site = if words.len() > 1 { words[1].clone() } else { "" }
-            if key_sites(id).any({ k => k.id == site }) { .Some(.PasteKey { id, site }) } else { .None }
-        }
         _ => .None
     }
 }

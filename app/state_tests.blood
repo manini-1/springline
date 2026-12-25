@@ -126,14 +126,14 @@ priv fn said(s: State) -> str { match s.toast { .Some(toast) => toast.text.clone
 
 test "opening an agent asks for its lines, except OpenCode, which has none" {
     let s = State {}
-    told(mut s, .OpenSource { id: .Claude })
-    assert s.asks.len() == 1
-    assert s.asks[0] is .Connect { id: .Claude }
+    told(mut s, .OpenAgent { id: .Claude })
+    assert s.asks.any({ a => a is .Connect { id: .Claude } })
     s.asks.clear()
-    told(mut s, .OpenSource { id: .Claude })
-    assert s.open_source is .None
-    told(mut s, .OpenSource { id: .OpenCode })
+    // It is open already.
+    told(mut s, .OpenAgent { id: .Claude })
     assert s.asks.is_empty()
+    told(mut s, .OpenAgent { id: .OpenCode })
+    assert !s.asks.is_empty() && !s.asks.any({ a => a is .Connect { .. } })
 }
 
 test "the alert level stays between 50 and 95" {
@@ -430,21 +430,14 @@ test "the settings open with the window, and are away when it opens the next tim
     assert s.shown && !s.settings_open
 }
 
-test "the settings are told about the agents only while they show, and the details only of the opened one" {
+test "the settings are told about the agents only while they show" {
     let s = State { sources: [a_source(.Claude), a_source(.ZCode)] }
     assert s.agent_rows().is_empty()
     s.settings_open = true
-    assert s.agent_rows().all({ row => !row.open && row.about.is_empty() })
-    told(mut s, s.read("unfold zcode") ?? .Tick)
-    assert s.read("unfold zcode") is .None && s.read("fold claude") is .None
-    let row = s.agent_rows()[1].clone()
-    assert row.open && row.tokens == "Local files" && row.keys.len() == key_sites(.ZCode).len() && row.hint != ""
-    for key in row.keys { assert s.read("paste-key zcode ${key[0]}") is .Some(.PasteKey { .. }) }
-    assert s.read("paste-key zcode example.com") is .None && s.read("paste-key claude z.ai") is .None
-    s.sources[1].has_key = true
-    assert s.agent_rows()[1].keys.is_empty() && s.agent_rows()[1].key != ""
-    told(mut s, s.read("fold zcode") ?? .Tick)
-    assert s.open_source is .None
+    assert s.agent_rows().len() == 2 && !s.agent_rows()[1].is_wrong
+    s.sources[1].error = "The key was refused."
+    assert s.agent_rows()[1].is_wrong && s.agent_rows()[1].state == "Needs a look"
+    assert s.read("agent zcode") is .Some(.OpenAgent { id: .ZCode }) && s.read("agent nobody") is .None
     told(mut s, s.read("agent-off claude") ?? .Tick)
     assert !s.agent_rows()[0].on
     s.settings.setup = false

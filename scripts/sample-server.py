@@ -41,7 +41,7 @@ def usage(query):
     days = 0
     if start:
         days = (datetime.date.today() - datetime.date.fromtimestamp(start)).days + 1
-    day = sample_day({**POSE, "days": days, "by": query["by"][0]}, time.time())["usage"]
+    day = sample_day({**POSE, "days": days, "by": query["by"][0], "only": query.get("agent", [None])[0]}, time.time())["usage"]
     for _ in range(POSE.get("more", 0)):
         day["cells"][0][-1]["output"] += 400_000
         day["groups"][0]["sum"]["output"] += 400_000
@@ -87,7 +87,8 @@ class Answers(http.server.BaseHTTPRequestHandler):
         _, _, what, *rest = url.path.split("/") + [""]
         id = rest[0]
         if what == "now":
-            self.send(DAY["now"])
+            on = [source["id"] for source in DAY["sources"] if source["enabled"]]
+            self.send({**DAY["now"], "plans": [plan for plan in DAY["now"]["plans"] if plan["id"] in on]})
         elif what == "usage":
             self.send(usage(urllib.parse.parse_qs(url.query)))
         elif what == "settings":
@@ -98,7 +99,12 @@ class Answers(http.server.BaseHTTPRequestHandler):
         elif what == "sources":
             for source in DAY["sources"]:
                 if source["id"] == id:
-                    source["enabled"] = json.loads(body)["enabled"]
+                    change = json.loads(body)
+                    if change["enabled"] is not None:
+                        source["enabled"] = change["enabled"]
+                    if change["key"] is not None:
+                        source["has_key"], source["key_site"] = change["key"] != "", change["site"] or ""
+                    CHANGES.tell()
             self.send(DAY["sources"])
         elif what == "connect":
             text = '{\n  "statusLine": "headroom statusline"\n}\n'

@@ -16,7 +16,7 @@ BOOL HeadroomYes(NSString *key);
 BOOL HeadroomIs(NSString *key, NSString *value);
 // Whether the app says that what a command asks for is so already. `days 7` is, while it shows `days` as 7.
 BOOL HeadroomHolds(HeadroomCommand command);
-// What Refresh means on the page that shows: count new tokens, or ask for the limits.
+// What Refresh means on the page that shows: count new tokens, ask for the limits, or both.
 // What the mode that shows amounts is called: it goes by whether they are what is used or what is left.
 NSString *HeadroomAmountsMode(void);
 HeadroomCommand HeadroomRefreshHere(void);

@@ -12,10 +12,9 @@ priv const ROW_FLAG: f32 = 10.0
 priv const ROW_BAR: f32 = 12.0 + 10.0 + 12.0 + NAME_W + 12.0
 
 priv fn limit_row(
-    mut v: ui.View<Msg>, s: State, pal: Palette, limit: LimitView, told: headroom.NowLimit, width: f32
-    place: u64
+    mut v: ui.View<Msg>, s: State, pal: Palette, limit: LimitView, told: headroom.NowLimit, open: bool
+    width: f32, place: u64
 ) {
-    let open = s.opened() == .Some(limit.id.clone())
     let st = v.style(pal.ringed(ui.Style {
         bg: .Some(ui.Color.clear()), pressed_bg: .Some(pal.touch), radius: 9.0, squircle: true
     }))
@@ -140,9 +139,10 @@ priv fn meter_marks(mut v: ui.View<Msg>, pal: Palette, shows_time: bool, counts_
     }
 }
 
-/// The limits of one plan. `first` is how many rows are above it on the page.
+/// The limits of one plan, one of which can be `opened`. `first` is how many rows are above it on the page.
 priv fn plan_card(
-    mut v: ui.View<Msg>, s: State, pal: Palette, plan: PlanView, told: headroom.NowPlan, w: f32, first: u64
+    mut v: ui.View<Msg>, s: State, pal: Palette, plan: PlanView, told: headroom.NowPlan
+    opened: Option<str>, w: f32, first: u64
 ) {
     let box = card(mut v, pal, plan.id.id(), ui.Insets.xy(0.0, 2.0))
     if plan.limits.is_empty() {
@@ -165,7 +165,7 @@ priv fn plan_card(
                     label(mut v, "t", limit.part, SMALL, SEMIBOLD, pal.mute)
                 }
             }
-            limit_row(mut v, s, pal, limit, told.limits[i], w, first + i)
+            limit_row(mut v, s, pal, limit, told.limits[i], opened == .Some(limit.id.clone()), w, first + i)
         }
     }
     if plan.error != "" && !plan.limits.is_empty() {

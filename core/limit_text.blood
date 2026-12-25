@@ -282,6 +282,15 @@ pub fn Now.say(now: Now, zone: Zone, of_left: bool = true, away: bool = false) -
     }
 }
 
+/// How one plan is, in a sentence: the headline as it would be without the others.
+pub fn Now.say_of(now: Now, plan: NowPlan, zone: Zone, of_left: bool = true) -> str {
+    let one = Now { at: now.at, plans: [plan.clone()] }
+    let (head, _) = one.say(zone, of_left, true)
+    let tightest = one.tightest() ?? return head
+    if !(one.at_spot(tightest).state is .Fine) { return head }
+    if one.unread() == "" && one.unsure() == "" { "${plan.name} lasts until it resets." } else { "${plan.name} isn't running out." }
+}
+
 /// When an estimate says that something happens: `around 5:00 PM`, or `in about two hours`.
 priv fn Now.around(now: Now, zone: Zone, at: i64, away: bool) -> str {
     if !away { return around_text(zone, at, now.at) }

@@ -42,16 +42,16 @@ test "figures count as old a while after the server's next question" {
 
 test "a plan without limits says what brings them" {
     let s = at_noon()
-    assert why_no_limits(s, .Claude) == "Asking Claude Code for its limits."
-    assert why_no_limits(s, .Codex) == "Asking Codex for its limits."
-    assert why_no_limits(s, .Antigravity).contains("Press Refresh")
-    assert why_no_limits(s, .OpenCode) == "No limits read yet."
+    assert why_no_limits(s, .Claude, "in Settings") == "Asking Claude Code for its limits."
+    assert why_no_limits(s, .Codex, "in Settings") == "Asking Codex for its limits."
+    assert why_no_limits(s, .Antigravity, "in Settings").contains("Press Refresh")
+    assert why_no_limits(s, .OpenCode, "in Settings") == "No limits read yet."
     s.sources = [
         headroom.SourceInfo { id: .OpenCode, name: "OpenCode", enabled: true, limits: .None, tokens: .Local }
     ]
-    assert why_no_limits(s, .OpenCode).contains("save in Settings")
+    assert why_no_limits(s, .OpenCode, "in Settings").contains("save in Settings")
     s.sources[0].has_key = true
-    assert why_no_limits(s, .OpenCode) == "Asking OpenCode for your Go limits."
+    assert why_no_limits(s, .OpenCode, "in Settings") == "Asking OpenCode for your Go limits."
 }
 
 /// The first second of 24 December 2026, in UTC.

@@ -23,15 +23,17 @@ priv const TOTALS_LEAST: [f32; 6] = [0.0, 94.0, 100.0, 66.0, 100.0, 56.0]
 priv const TOTALS_TIGHT: [f32; 6] = [0.0, 74.0, 82.0, 52.0, 78.0, 46.0]
 
 /// How far back the numbers go, whether older ones are still being read, and what couldn't be.
-priv fn history_note(s: State, c: Counts, usage: headroom.UsageReply) -> str {
+priv fn history_note(s: State, c: Counts, only: Option<headroom.Agent>) -> str {
     let out: Vec<str> = []
     let left: i64 = 0
-    for source in s.sources { if source.enabled { left += source.left } }
     for source in s.sources {
-        if source.enabled && source.token_error != "" { out.push(source.token_error.clone()) }
+        if !source.enabled || (only.is_some() && only != .Some(source.id)) { continue }
+        left += source.left
+        if source.token_error != "" { out.push(source.token_error.clone()) }
     }
     if left > 0 { out.push("Still reading older files, so these numbers will grow.") }
-    if c.usage_range == .All {
+    // An agent's own page says it with the rest about its files.
+    if c.usage_range == .All && only.is_none() {
         let from: Vec<str> = []
         for id in headroom.Agent.values() {
             let source = s.source(id) ?? continue
@@ -46,8 +48,15 @@ priv fn history_note(s: State, c: Counts, usage: headroom.UsageReply) -> str {
     std.text.join(out, " ")
 }
 
-priv fn draw_tokens(mut v: ui.View<Msg>, s: State, c: Counts, pal: Palette, room: Room) {
+priv fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     server_banner(mut v, s, pal)
+    token_part(mut v, s, s.counts, .None, pal, room)
+}
+
+/// The figures, the chart and the tables, for all agents or on the page of `only` one.
+priv fn token_part(
+    mut v: ui.View<Msg>, s: State, c: Counts, only: Option<headroom.Agent>, pal: Palette, room: Room
+) {
     let .Some(usage) = c.usage else {
         let words = if s.is_up() { "Counting…" } else { "Your tokens show here once the server runs again." }
         paragraph(mut v, "wait", words, BODY, SANS, pal.mute)
@@ -58,7 +67,7 @@ priv fn draw_tokens(mut v: ui.View<Msg>, s: State, c: Counts, pal: Palette, room
     for group in usage.groups { sum.add(group.sum) }
     let all = sum.total(s.cache)
     if order.is_empty() {
-        let words = if s.count_on() == 0 {
+        let words = if only.is_none() && s.count_on() == 0 {
             "No agents are on. Turn one on in Settings to count its tokens."
         } else if s.settings.counts_by_itself {
             "No tokens in this period."
@@ -67,7 +76,7 @@ priv fn draw_tokens(mut v: ui.View<Msg>, s: State, c: Counts, pal: Palette, room
         }
         v.row("choose", ui.Box { justify: .End, pad: ui.Insets.xy(12.0, 0.0) }) { mut v => periods(mut v, s, c, pal) }
         v.spacer("s1", .Fill, .Fixed(18.0))
-        paragraph(mut v, "none", "$words ${history_note(s, c, usage)}".trim(), BODY, SANS, pal.mute)
+        paragraph(mut v, "none", "$words ${history_note(s, c, only)}".trim(), BODY, SANS, pal.mute)
         return
     }
     let input = sum.fresh + sum.cache_write + sum.cache_read
@@ -90,7 +99,7 @@ priv fn draw_tokens(mut v: ui.View<Msg>, s: State, c: Counts, pal: Palette, room
         }
         if is_wide { periods(mut v, s, c, pal) }
     }
-    let since = history_note(s, c, usage)
+    let since = history_note(s, c, only)
     if since != "" {
         v.spacer("s6", .Fill, .Fixed(10.0))
         v.col("since", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
@@ -141,8 +150,13 @@ priv fn legend(
         for i in 0..lines.len() {
             v.row_ix(i, ui.Box { gap: 16.0, align: .Center }) { mut v =>
                 for group in lines[i] {
-                    v.row_ix(group, ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
-                        let key = usage.groups[group].key
+                    let key = usage.groups[group].key
+                    let st = v.style(pal.ringed(ui.Style {
+                        opacity: if c.is_faint(key) { 0.45 } else { 1.0 }, pressed_opacity: .Some(0.6), radius: 4.0
+                    }))
+                    v.row_ix(group, ui.Box { style: st, w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                        v.on_click(.PickGroup { key: key.clone() })
+                        v.describe(if c.picked == .Some(key.clone()) { ui.SELECTED } else { 0 }, "")
                         colour_dot(mut v, c.tint(pal, key))
                         // A letter on the same colour would only say it twice.
                         if c.icon_agent(key) is .Some(agent) && s.apps.contains(agent) {
@@ -192,7 +206,7 @@ priv fn cache_switch(mut v: ui.View<Msg>, s: State, pal: Palette) {
             if s.table {
                 "Cache reads are input that the model had seen before and took from its cache."
             } else {
-                "Click a name in the table to pick it out in the chart."
+                "Click a name above the chart to pick it out."
             },
             SMALL, SANS, pal.mute
         )

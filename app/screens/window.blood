@@ -17,55 +17,83 @@ pub fn Room.of(w: f32, h: f32, side: f32) -> Room {
     Room { pad, w: wide, h, rest: pad + side }
 }
 
+/// How an agent's page comes in from the right, and goes back the same way.
+priv const SLIDE: ui.motion.Token = ui.motion.Token {
+    enter: ui.motion.Spring { duration: 0.36, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.3, bounce: 0.0 }
+}
+
 pub fn draw_window(mut v: ui.View<Msg>, s: State) {
     let pal = s.palette()
     let room = Room.of(v.width(), v.height(), s.system.side)
     let root = v.style(ui.Style { bg: .Some(pal.paper) })
-    let is_limits = !s.is_first_start() && s.screen == .Limits
     v.stack("root", ui.Box { style: root, w: .Fill, h: .Fill }) { mut v =>
-        v.stack("page-${s.openings}", ui.Box.fill()) { mut v =>
-            v.scroll(
-                if s.is_first_start() {
-                    "first"
-                } else {
-                    match s.screen { .Limits => "limits", .Tokens => "tokens" }
-                },
-                ui.Box.fill()
-            ) { mut v =>
-                v.stack("all", ui.Box { w: .Fill, h: .Hug }) { mut v =>
-                    // It goes on under the settings, so that nothing bare shows while they slide.
-                    if is_limits { limits_back(mut v, s, pal, room) }
-                    v.col("view", ui.Box {
-                        pad: ui.Insets { left: room.pad, top: TOP_BAR + 12.0, right: room.rest, bottom: 24.0 }
-                    }) { mut v =>
-                        if s.is_first_start() { draw_welcome(mut v, s, pal, room) } else {
-                            match s.screen {
-                                .Limits => limits_page(mut v, s, pal, room, s.overview())
-                                .Tokens => draw_tokens(mut v, s, s.counts, pal, room)
-                            }
-                        }
+        let there = v.spring("agent", if s.on_agent { 1.0 } else { 0.0 }, SLIDE)
+        // Under an agent's page nothing else is drawn. Blood remembers how far it was scrolled.
+        if there < 1.0 { draw_overview(mut v, s, pal, room) }
+        if there > 0.0 {
+            let whole = v.width()
+            let left = std.f32.round((whole - s.system.side) * (1.0 - there))
+            v.row("agent", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                let paper = v.style(pal.shadow(ui.Style { bg: .Some(pal.paper) }, 0.0, 24.0, 0.14, 0.5))
+                v.stack("on", ui.Box { style: paper, w: .Fixed(whole), h: .Fill }) { mut v =>
+                    v.scroll("${s.agent_page.id.id()}-${s.agent_page.visit}", ui.Box.fill()) { mut v =>
+                        v.col("view", room.of_page()) { mut v => draw_agent(mut v, s, pal, room) }
                     }
+                    page_edge(mut v, pal.paper)
                 }
             }
-            // What scrolls up fades out under the toolbar.
-            let edge = if is_limits { limits_edge(s, pal) } else { pal.paper }
-            let over = v.style(ui.Style { blocks_input: false })
-            v.col("edge", ui.Box { style: over, w: .Fill, h: .Hug }) { mut v =>
-                let solid = v.style(ui.Style { bg: .Some(edge) })
-                v.rect("a", ui.Box { style: solid, w: .Fill, h: .Fixed(TOP_BAR - 8.0) })
-                let fade = v.style(ui.Style {
-                    gradient: .Some(ui.Gradient {
-                        from: edge, to: ui.Color.with_alpha(edge, 0.0), vertical: true
-                    })
-                })
-                v.rect("b", ui.Box { style: fade, w: .Fill, h: .Fixed(16.0) })
-            }
-            v.decorative()
         }
         if s.toast is .Some(toast) { draw_toast(mut v, pal, toast.text, s.system.side) }
     }
     // While the settings have the keyboard they hear of Escape themselves.
-    if s.settings_open { v.key(ui.KeyIn.Escape, ui.Mods {}, .Settings { open: false }) }
+    if s.settings_open {
+        v.key(ui.KeyIn.Escape, ui.Mods {}, .Settings { open: false })
+    } else if s.on_agent {
+        v.key(ui.KeyIn.Escape, ui.Mods {}, .Back)
+    }
+}
+
+priv fn Room.of_page(room: Room) -> ui.Box {
+    ui.Box { pad: ui.Insets { left: room.pad, top: TOP_BAR + 12.0, right: room.rest, bottom: 24.0 } }
+}
+
+/// Limits or Tokens, or the first start.
+priv fn draw_overview(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
+    let is_limits = !s.is_first_start() && s.screen == .Limits
+    let name = if s.is_first_start() { "first" } else { match s.screen { .Limits => "limits", .Tokens => "tokens" } }
+    v.stack("page-${s.openings}", ui.Box.fill()) { mut v =>
+        v.scroll(name, ui.Box.fill()) { mut v =>
+            v.stack("all", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+                // It goes on under the settings, so that nothing bare shows while they slide.
+                if is_limits { limits_back(mut v, s, pal, room) }
+                v.col("view", room.of_page()) { mut v =>
+                    if s.is_first_start() {
+                        draw_welcome(mut v, s, pal, room)
+                    } else {
+                        match s.screen {
+                            .Limits => limits_page(mut v, s, pal, room, s.overview())
+                            .Tokens => draw_tokens(mut v, s, pal, room)
+                        }
+                    }
+                }
+            }
+        }
+        page_edge(mut v, if is_limits { limits_edge(s, pal) } else { pal.paper })
+    }
+}
+
+/// What scrolls up fades out under the toolbar.
+priv fn page_edge(mut v: ui.View<Msg>, edge: ui.Color) {
+    let over = v.style(ui.Style { blocks_input: false })
+    v.col("edge", ui.Box { style: over, w: .Fill, h: .Hug }) { mut v =>
+        let solid = v.style(ui.Style { bg: .Some(edge) })
+        v.rect("a", ui.Box { style: solid, w: .Fill, h: .Fixed(TOP_BAR - 8.0) })
+        let fade = v.style(ui.Style {
+            gradient: .Some(ui.Gradient { from: edge, to: ui.Color.with_alpha(edge, 0.0), vertical: true })
+        })
+        v.rect("b", ui.Box { style: fade, w: .Fill, h: .Fixed(16.0) })
+    }
+    v.decorative()
 }
 
 /// A message at the bottom, in the middle of the page.

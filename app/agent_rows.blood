@@ -1,5 +1,5 @@
-/// What the settings say about each agent: whether it is read, where its numbers come from, and its key. The rows
-/// are the system's own, see `mac/agents.m`.
+/// What is said about each agent: how it is, where its numbers come from, and its key. Its page shows all of it, and
+/// the settings have a short row for each, which is the system's own, see `mac/agents.m`.
 namespace headroom.app
 
 /// OpenCode has two parts here: the program that writes tokens and the plan that has limits.
@@ -93,56 +93,18 @@ pub struct AgentRow {
     pub id: str, pub name: str, pub state: str, pub on: bool
     /// Its app, or else the letter on a colour, as in `MenuBarItem`.
     pub app: str, pub letter: str, pub colour: Vec<f32>
-    /// What is wrong with it, or nothing.
-    pub error: str
-    /// Its details show. The rest is empty until then.
-    pub open: bool = false
-    pub limits: str = "", pub tokens: str = ""
-    pub about: Vec<str> = []
-    /// Lines that someone can add to one of the agent's own files, and whether they were just copied.
-    pub file: str = "", pub lines: str = "", pub copied: bool = false
-    /// What is known about its key, the button for each site that one can come from, and the words under them.
-    pub key: str = "", pub has_key: bool = false, pub keys: Vec<Vec<str>> = [], pub hint: str = ""
-}
-
-/// Where a number comes from. `can_be` is whether there could be any.
-priv fn basis_word(basis: headroom.Basis, can_be: bool) -> str {
-    match basis {
-        .Official => "Official"
-        .Local => "Local files"
-        .None => if can_be { "Not read yet" } else { "Not available" }
-    }
-}
-
-priv fn State.agent_row(s: State, source: headroom.SourceInfo) -> AgentRow {
-    let id = source.id
-    let row = AgentRow {
-        id: id.id(), name: source_title(id), state: source_state(s, source), on: source.enabled
-        app: s.app_of(id), letter: initial(id), colour: s.colour_of(id)
-        error: if source.enabled { source.error.clone() } else { "" }
-    }
-    if s.open_source != .Some(id) { return row }
-    row.open = true
-    row.limits = basis_word(source.limits, id.has_limits())
-    row.tokens = basis_word(source.tokens, true)
-    row.about = [words.clone() for words in [source_about(id), source_past(s, source)] if words != ""]
-    for lines in s.lines {
-        if lines.id == id { row.file = lines.file.clone(); row.lines = lines.text.trim_end().clone() }
-    }
-    row.copied = s.copied == .Some(id)
-    if id.facts().key.is_none() { return row }
-    row.has_key = source.has_key
-    if key_state(source) is .Some(state) { row.key = state; return row }
-    let sites = key_sites(id)
-    for site in sites {
-        row.keys.push([site.id.clone(), if sites.len() < 2 { SAVE_KEY.clone() } else { "Save Key from ${site.id}" }])
-    }
-    row.hint = key_hint(id)
-    row
+    /// There is something wrong with it, which its page says in words.
+    pub is_wrong: bool
 }
 
 /// Nothing before the first start is done: its own page asks the same.
 pub fn State.agent_rows(s: State) -> Vec<AgentRow> {
     if !s.settings_open || s.is_first_start() { return [] }
-    [s.agent_row(source) for source in s.sources]
+    [
+        AgentRow {
+            id: source.id.id(), name: source_title(source.id), state: source_state(s, source), on: source.enabled
+            app: s.app_of(source.id), letter: initial(source.id), colour: s.colour_of(source.id)
+            is_wrong: source.enabled && source.error != ""
+        } for source in s.sources
+    ]
 }

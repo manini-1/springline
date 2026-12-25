@@ -104,6 +104,28 @@ priv fn button(
     }
 }
 
+/// The air around an agent's name, which shows while it is pressed, and what the mark after it takes.
+priv const LINK_AIR: f32 = 4.0
+priv const LINK_TALL: f32 = 1.0
+priv const LINK_MARK: f32 = 12.0
+
+/// An agent's name, which opens its page. The mark after it says so, where `room` is wide enough for both.
+priv fn agent_link(
+    mut v: ui.View<Msg>, pal: Palette, id: headroom.Agent, name: str, size: f32, face: u8, ink: ui.Color, room: f32
+) {
+    let st = v.style(pal.ringed(ui.Style {
+        bg: .Some(ui.Color.clear()), hover_bg: .Some(pal.touch), pressed_bg: .Some(pal.press), radius: 5.0
+    }))
+    let pad = ui.Insets.xy(LINK_AIR, LINK_TALL)
+    v.row("page", ui.Box { style: st, w: .Hug, gap: 4.0, align: .Center, pad }) { mut v =>
+        v.on_click(.OpenAgent { id })
+        label(mut v, "n", name, size, face, ink)
+        if v.measure_text(name, ui.Font.sized(size, face)) + LINK_MARK <= room {
+            symbol(mut v, "c", "chevron.right", 8.0, 8.0, 10.0, ink.with_alpha(0.5), 2)
+        }
+    }
+}
+
 /// A button that is only a symbol, for the menu bar item's panel.
 priv fn tool_button(mut v: ui.View<Msg>, pal: Palette, key: str, name: str, words: str, move msg: Msg) {
     let st = v.style(pal.ringed(ui.Style {

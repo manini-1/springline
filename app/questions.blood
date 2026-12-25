@@ -27,14 +27,16 @@ pub fn Ask.question(ask: Ask, now: i64, zone: headroom.Zone) -> Option<Question>
             // Keychain can take its time.
             .Some(Question { method: .Patch, path: "/v1/sources/$id", body: .Some(body), ms: 15_000 })
         }
-        .Usage { range, by } => {
+        .Usage { range, by, only } => {
             // From 0 is everything there is, and then the server picks how wide the columns are.
             let from = match range.days() {
                 .Some(days) => zone.day_start(zone.day(now) - (days - 1))
                 .None => 0
             }
             let bucket = match range { .All => "auto", .Today => "hour", .Last7 | .Last30 => "day" }
-            .Some(Question { path: "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=$bucket", ms: 10_000 })
+            let agent = match only { .Some(id) => "&agent=$id", .None => "" }
+            let path = "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=$bucket$agent"
+            .Some(Question { path, ms: 10_000 })
         }
         .Start | .Restart => .None
     }
@@ -44,8 +46,8 @@ pub fn Ask.question(ask: Ask, now: i64, zone: headroom.Zone) -> Option<Question>
 pub fn Ask.answered(ask: Ask, body: str) -> Option<News> fails { std.json.Bad } {
     match ask {
         .Now => .Some(.Now { now: std.json.decode<headroom.Now>(body)? })
-        .Usage { range, by } => .Some(.Usage {
-            range, by, usage: std.json.decode<headroom.UsageReply>(body)?
+        .Usage { range, by, only } => .Some(.Usage {
+            range, by, only, usage: std.json.decode<headroom.UsageReply>(body)?
         })
         .Sources => .Some(.Sources { sources: std.json.decode<Vec<headroom.SourceInfo>>(body)? })
         .Settings => .Some(.Settings { settings: std.json.decode<headroom.Settings>(body)? })
@@ -61,7 +63,7 @@ pub fn Ask.answered(ask: Ask, body: str) -> Option<News> fails { std.json.Bad } 
 priv fn covers(b: Ask, a: Ask) -> bool {
     match (a, b) {
         (.Now, .Now) => true
-        (.Usage { .. }, .Usage { .. }) => true
+        (.Usage { only: x, .. }, .Usage { only: y, .. }) => x == y
         (.Sources, .Sources) => true
         (.Settings, .Settings) => true
         (.Save { .. }, .Save { .. }) => true

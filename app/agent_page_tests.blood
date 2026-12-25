@@ -1,0 +1,184 @@
+/// The page of one agent: the ways to it and back, and what it shows.
+namespace headroom.app
+
+/// Limits of two plans, and all agents with replies.
+priv fn with_agents() -> State {
+    let s = still_state()
+    for i in 0..s.sources.len() { s.sources[i].found = true; s.sources[i].first = .Some(100) }
+    s
+}
+
+priv fn by_project(key: str) -> headroom.UsageReply {
+    let sum = headroom.Tokens { fresh: 1, cache_write: 2, output: 3, cache_read: 40 }
+    headroom.UsageReply {
+        from: 0, to: 1, by: .Project, bucket: .Day, buckets: [0]
+        groups: [headroom.UsageGroup { key: key.clone(), sum }], cells: [[sum]]
+    }
+}
+
+test "an agent's page asks for its own tokens and lines, and the way back leaves everything as it was" {
+    let s = with_agents()
+    s.screen = .Tokens
+    s.counts.range = .Last30
+    s.counts.by = .Model
+    told(mut s, s.read("agent claude") ?? .Tick)
+    assert s.on_agent && s.chrome().title == "Claude Code" && s.chrome().screen == "tokens"
+    assert s.asks.any({ a => a is .Connect { id: .Claude } })
+    assert s.asks.any({ a => a is .Usage { range: .Last30, by: .Project, only: .Some(.Claude) } })
+    told(mut s, .Days { range: .Today })
+    told(mut s, .Open { id: "claude..weekly" })
+    s.asks = []
+    told(mut s, s.read("back") ?? .Tick)
+    assert !s.on_agent && s.screen is .Tokens && s.open is .Nothing
+    assert s.counts.range == .Last30 && s.counts.by == .Model
+    assert s.asks.len() == 1 && s.asks[0] is .Usage { range: .Last30, by: .Model, only: .None }
+    // There is nothing to go back to twice.
+    told(mut s, .Back)
+    assert s.asks.len() == 1
+}
+
+test "an answer reaches only the page that asked for it" {
+    let s = with_agents()
+    told(mut s, .OpenAgent { id: .Claude })
+    s.hear(.Usage { range: .Last7, by: .Project, only: .Some(.Codex), usage: by_project("a") })
+    assert s.agent_page.counts.usage is .None
+    s.hear(.Usage { range: .Last7, by: .Project, only: .Some(.Claude), usage: by_project("a") })
+    assert s.agent_page.counts.usage is .Some(_) && s.counts.usage is .None
+    s.hear(.Refused { ask: .Usage { range: .Last7, by: .Agent }, why: "busy" })
+    assert s.agent_page.counts.range == .Last7
+}
+
+test "a limit that is opened stays so on its agent's page, and the page begins with the tightest otherwise" {
+    let s = with_agents()
+    s.open = .Limit { id: "claude..weekly" }
+    told(mut s, .OpenAgent { id: .Claude })
+    assert s.opened_here() == .Some("claude..weekly")
+    told(mut s, .OpenAgent { id: .Codex })
+    assert s.opened_here() is .Some(open) && open.starts_with("codex")
+    // The one below still slides away as it was.
+    told(mut s, .Back)
+    assert s.opened() == .Some("claude..weekly") && s.opened_on_agent() is .Some(_)
+}
+
+test "tokens that name no project are grouped by model" {
+    let s = with_agents()
+    told(mut s, .OpenAgent { id: .Devin })
+    s.asks = []
+    s.hear(.Usage { range: .Last7, by: .Project, only: .Some(.Devin), usage: by_project("") })
+    assert s.asks.len() == 1 && s.asks[0] is .Usage { by: .Model, only: .Some(.Devin), .. }
+    assert s.chrome().only_models && s.agent_page.counts.usage is .None
+    s.asks = []
+    told(mut s, .By { by: .Project })
+    told(mut s, .By { by: .Agent })
+    assert s.asks.is_empty()
+}
+
+test "the tabs, the panel and a closed window lead away from an agent's page" {
+    for way in 0..4u64 {
+        let s = with_agents()
+        told(mut s, .OpenAgent { id: .Codex })
+        assert s.on_agent
+        told(mut s, match way { 0 => .Go { screen: .Limits }, 1 => .Show, 2 => .Hide, _ => .ShowLimit { id: "a" } })
+        assert !s.on_agent
+    }
+}
+
+test "settings that lie over the page make way for the agent, and those beside it stay" {
+    for side in [0.0f32, 344.0] {
+        let s = with_agents()
+        s.settings_open = true
+        s.system.side = side
+        told(mut s, .OpenAgent { id: .Codex })
+        assert s.settings_open == (side > 0.0)
+    }
+}
+
+test "the status leads to the agent that needs a look, or to all of them" {
+    let s = with_agents()
+    assert s.read("status") is .Some(.Agents)
+    s.sources[0].error = "It gave no answer."
+    assert s.read("status") is .Some(.OpenAgent { id: .Claude })
+    s.sources[1].error = "It gave no answer."
+    assert s.read("status") is .Some(.Agents)
+}
+
+test "Refresh on an agent's page asks for limits only where there are any" {
+    let s = with_agents()
+    for (id, asks) in [(headroom.Agent.Codex, 2u64), (.Devin, 1)] {
+        s.now = still_state().now.clone()
+        told(mut s, .OpenAgent { id })
+        s.asks = []
+        told(mut s, s.read("refresh-both") ?? .Tick)
+        assert s.asks.len() == asks
+    }
+}
+
+test "every agent's page says how the agent is in one sentence" {
+    let s = with_agents()
+    for (id, says) in [
+        (headroom.Agent.Claude, "Claude Code isn't running out."), (.ZCode, "ZCode shows no limits yet.")
+        (.Devin, "Devin shares no limits, only tokens.")
+    ] {
+        s.agent_page.id = id
+        assert s.agent_words().0 == says
+    }
+    s.agent_page.id = .Codex
+    for i in 0..s.sources.len() { s.sources[i].enabled = false }
+    assert s.agent_words().0 == "Codex is off."
+    for i in 0..s.sources.len() { s.sources[i].found = false }
+    assert s.agent_words().0 == "Codex isn't on this Mac."
+}
+
+test "an agent's page has no part for what the agent doesn't have" {
+    let s = with_agents()
+    let t = Stage.open(move s)
+    t.send(.OpenAgent { id: .Claude })
+    for _ in 0..60u64 { t.frame() }
+    assert t.on_agent("claude").h > 0.0 && t.on_agent("tokens-name").h > 0.0 && t.on_agent("origin").h > 0.0
+    for i in 0..t.s.sources.len() { t.s.sources[i].first = .None }
+    t.send(.OpenAgent { id: .Devin })
+    for _ in 0..60u64 { t.frame() }
+    assert t.on_agent("origin").h > 0.0 && t.on_agent("tokens-name").h == 0.0 && t.on_agent("s-limits").h == 0.0
+}
+
+/// The place of a part of the agent's page.
+priv fn Stage.on_agent(t: Stage, part: str) -> ui.Rect {
+    let page = t.s.agent_page
+    let id = ui.key("root").child("agent").child("on").child("${page.id.id()}-${page.visit}").child("view").child(part)
+    t.scene.rect_of(id) ?? ui.Rect.zero()
+}
+
+test "the page comes in from the right, and the way back finds the old page where it was" {
+    let s = with_agents()
+    s.now = .Some(headroom.Now { at: 9_000, plans: [a_plan(id) for id in headroom.Agent.values()] })
+    let t = Stage.open(move s)
+    let list = ui.key("root").child("page-0").child("limits")
+    t.scene.input_with(mut t.s, .Wheel { x: 400.0, y: 400.0, dy: 60.0 }, draw, step)
+    t.frame()
+    let (was, at) = (t.at("claude"), t.scene.scroll_of(list))
+    assert at > 0.0
+    t.send(.OpenAgent { id: .Codex })
+    let (last, frames) = (t.on_agent("origin").x, 0u64)
+    assert last > 700.0
+    while t.scene.wants_frame_now() {
+        t.frame()
+        assert t.on_agent("origin").x <= last
+        last = t.on_agent("origin").x
+        frames += 1
+        assert frames < 60
+    }
+    assert frames > 10 && last == was.x
+    // Nothing of the old page is drawn any more.
+    assert t.at("claude").h == 0.0
+    t.send(.Back)
+    for _ in 0..60u64 { t.frame() }
+    assert !t.scene.wants_frame_now() && t.on_agent("origin").h == 0.0
+    assert t.scene.scroll_of(list) == at && t.at("claude").y == was.y
+}
+
+test "with Reduce Motion the page is there at once" {
+    let t = Stage.open(with_agents())
+    t.scene.prefer(.Reduced)
+    t.send(.OpenAgent { id: .Codex })
+    assert t.on_agent("origin").x < 100.0 && t.at("claude").h == 0.0
+}
