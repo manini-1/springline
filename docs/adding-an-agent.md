@@ -1,0 +1,43 @@
+# Adding an agent
+
+Headroom reads two things about an agent: how much of its limits is used, and how many tokens its replies took.
+Each agent has them in a form of its own, so each gets a plain reader of its own. All the rest follows from one
+entry, and the compiler or a test tells you what is still missing.
+
+## Before you begin
+
+- **Find out what you may read.** Look at the terms of use of the agent and of its maker's service. If they don't
+  allow asking for the limits from outside, leave the limits out. Tokens alone are useful too.
+- **Never touch a sign-in.** Don't read, copy or move a file that holds a login, a token or a key, and don't call the
+  maker's service with one. Ask the agent's own program instead, as `ask_codex` does: it uses its own login.
+- **Leave the agent's settings alone.** Sources shows the lines that someone can add, and they add them.
+- **Make up the test data.** Take the form of a real file or answer and invent every name, id, count and time.
+  Nothing that a real agent wrote belongs in this repository.
+
+## The steps
+
+1. **Read its data.** `core/agents/` gets a file that turns its answer into a `Status` and its replies into `Usage`,
+   with tests beside it. Every number goes through `core/bounds.blood`. A reply's `id` begins with the agent's own id
+   and is the same each time the reply is read, or it would be counted twice.
+2. **Fetch its data.** `server/collect/` gets a file that knows where the agent's files are and how its program is
+   asked. Copy the one that is most like it: `codex.blood` for log files with one JSON value on each line,
+   `antigravity.blood` for databases.
+3. **Give it an entry.** In `core/agent.blood` it goes to the end of `Agent` and into `Agent.facts`: its id, names,
+   app, colour and how it can be asked. The id stands in people's data files, so choose it for good.
+4. **Run `blood check`** and answer each question. The compiler names every place where agents really differ: how it
+   is asked and how often, how its lines are read, when its figures are old, and what Sources and the welcome page say.
+5. **Run `blood test`.** "no agent lacks anything" says in plain words what the entry lacks or shares with another
+   agent. A test in `core/wire_tests.blood` wants the new id written down.
+6. **Add it to the made-up data:** a home folder with its files in `scripts/made_up.py`, what they should add up to in
+   `scripts/check-live.py`, and a plan and a source in `scripts/sample_day.py`. The checks name it until it's there.
+7. **Look at it.** Draw the pictures with `shots/shoot.sh` and go through all four looks, the panel and the smallest
+   window. Then run `scripts/check-all.sh`.
+8. **Tell people.** The table in the README says what leaves the Mac, and it names whose trademark the icon is.
+
+You don't have to touch the database, the menu bar choices, the switches or the chart. They go by the entry.
+
+## What there is no room for yet
+
+- The chart has five colours. A sixth agent needs a sixth in `app/palette.blood`, one that can be told from the
+  others in light, dark and Increase Contrast.
+- With five agents Instrument's panel cuts off names and times.

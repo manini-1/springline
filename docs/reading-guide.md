@@ -49,7 +49,7 @@ Limits take the same way, but start in `watch_limits`, which asks the agent's ow
 ### 1. `core/agent.blood`: types with a fixed set of values
 
 ```blood
-@derive(Copy, Eq, Hash, std.Json) @std.Json(rename_all: "lowercase")
+@derive(Copy, Eq, Hash, std.Json, std.Variants) @std.Json(rename_all: "lowercase")
 pub enum Agent {
     Claude
     Codex
@@ -59,7 +59,8 @@ An `enum` is a type with a fixed list of values. The code used to pass agents ar
 `"claude"`, and a typing mistake was only noticed when something didn't work. Now the compiler finds it.
 
 - `@derive(...)` asks the compiler to write the usual operations, here comparing and turning into JSON.
-- `match` must handle every value. Add a fifth agent and the compiler lists each place that has to know.
+- `match` must handle every value. Add a fifth agent and the compiler lists each place where agents differ. What
+  they have in common goes by `Agent.facts`, one entry for each. [Adding an agent](adding-an-agent.md) has the steps.
 - A function named `Agent.id` is called as `a.id()`. That is all a method is.
 
 The short texts (`go`, `agy`) are in people's databases already, so they can't change.

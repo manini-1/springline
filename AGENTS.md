@@ -44,4 +44,6 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - One canvas takes a few hundred lines and triangles and silently drops the rest: give each larger drawing its own.
 - A wait with an end (`Semaphore.acquire_timeout`) wakes 20 times a second in Blood. `Channel.recv` really sleeps, so
   the server's loops wait for a ring, see `Bells` in `server/collect/found.blood`.
+- A new agent: `docs/adding-an-agent.md`. Whatever lists the agents goes by `Agent.values()` and `Agent.facts`, never by
+  a list of its own, and what differs is a `match` without `_`, so that the compiler asks.
 - What two looks need goes into `app/looks/drawing.blood`, not from one look's folder into another's.
