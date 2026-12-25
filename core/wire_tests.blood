@@ -32,6 +32,9 @@ test "every choice keeps the text that saved settings and the running version us
     for id in ["auto", "light", "dark"] {
         assert std.json.encode(std.json.decode<Appearance>("\"$id\"")?) == "\"$id\""
     }
+    for id in ["auto", "used", "left"] {
+        assert std.json.encode(std.json.decode<Amounts>("\"$id\"")?) == "\"$id\""
+    }
     for id in ["tight", "claude", "codex", "go", "agy"] {
         assert std.json.encode(std.json.decode<TrayChoice>("\"$id\"")?) == "\"$id\""
     }
@@ -49,6 +52,12 @@ test "older settings know nothing of counting by itself, so it's off" {
     let old = std.json.decode<Settings>(r#"{"alert_dry":true,"level":80,"look":"air","setup":true}"#)?
     assert !old.counts_by_itself && old == Settings { look: "air", setup: true }
     assert std.json.encode(old).contains(r#""counts_by_itself":false"#)
+}
+
+test "older settings leave it to each place whether it shows what is used or left" {
+    let old = std.json.decode<Settings>(r#"{"alert_dry":true,"level":80,"look":"air","setup":true}"#)?
+    assert old.amounts == .Auto
+    assert std.json.encode(old).contains(r#""amounts":"auto""#)
 }
 
 test "a look that doesn't exist is Classic, and its name is kept" {

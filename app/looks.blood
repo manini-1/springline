@@ -8,6 +8,18 @@ namespace headroom.app
 
 pub fn State.look(s: State) -> headroom.Look { headroom.Look.named(s.settings.look) }
 
+/// Whether the limits show what is left, not what is used. By itself each look does what its picture is made for.
+pub fn State.counts_left(s: State) -> bool {
+    match s.settings.amounts {
+        .Used => false
+        .Left => true
+        .Auto => match s.look() { .Classic => false, .Air | .Instrument | .Companion => true }
+    }
+}
+
+/// The same for the menu bar and the sentences, which don't go by the look.
+pub fn State.says_left(s: State) -> bool { !(s.settings.amounts is .Used) }
+
 /// Whether the limit to worry about first is opened from the start, until someone opens another one.
 priv fn opens_first(look: headroom.Look) -> bool {
     match look { .Classic | .Instrument | .Companion => true, .Air => false }

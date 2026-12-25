@@ -38,6 +38,8 @@ BOOL HeadroomHolds(HeadroomCommand command) {
     return HeadroomIs(words[0], words.count > 1 ? words[1] : @"1");
 }
 
+NSString *HeadroomAmountsMode(void) { return HeadroomYes(@"counts_left") ? @"Left Now" : @"Used So Far"; }
+
 void HeadroomDo(HeadroomCommand command) { HeadroomDoWith(command, @""); }
 
 void HeadroomDoWith(HeadroomCommand command, NSString *value) {

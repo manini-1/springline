@@ -38,7 +38,7 @@ priv fn air_panel_icon(view: Overview, agent: headroom.Agent) -> Option<ui.Rect>
         let limit = plan.limits[plan.first ?? continue]
         if plan.id == agent {
             let half = AIR_TILE / 2.0
-            return .Some(ui.Rect.new(x + p.x - half, p.y(limit.height()) - half, AIR_TILE, AIR_TILE))
+            return .Some(ui.Rect.new(x + p.x - half, p.y(limit.fill) - half, AIR_TILE, AIR_TILE))
         }
         x += columns.w
     }
@@ -107,7 +107,7 @@ priv fn air_column(
         v.on_click(.ShowLimit { id: limit.id.clone() })
         if is_rested(mut v, s) { tip = limit.pace.clone() }
         let near = v.hover_within(v.scope_id())
-        spoken(mut v, limit.aloud_left, w, h)
+        spoken(mut v, limit.aloud, w, h)
         let how = Hanging {
             there: arrival(mut v, s.panel_waits, order), near, side: if order % 2 == 0 { 1.0 } else { -1.0 }
             bare: s.is_flying(view, plan.id)

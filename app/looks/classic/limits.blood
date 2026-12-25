@@ -30,7 +30,7 @@ priv fn limit_row(
         }
         let there = arrival(mut v, s.page_waits, place)
         meter(mut v, pal, limit, s.shows_time, long, pal.card, there)
-        used_label(mut v, pal, limit, USED_W, BODY)
+        amount_label(mut v, pal, limit, USED_W, BODY)
         // The row says all of this in one go.
         v.decorative()
         let ink = match limit.state { .Out => pal.bad, .Low => pal.warn, _ => pal.mute }
@@ -41,7 +41,7 @@ priv fn limit_row(
             v.decorative()
         }
     }
-    meter_tip(mut v, pal, limit, tip, 12.0 + 10.0 + 12.0 + NAME_W + 12.0, long)
+    meter_tip(mut v, pal, limit, s.shows_time, tip, 12.0 + 10.0 + 12.0 + NAME_W + 12.0, long)
     drawer(
         mut v, "open", open
         { mut v => 20.0 + curve_height(told) + paragraph_height(mut v, limit.story, BODY, SANS, width - 46.0) }

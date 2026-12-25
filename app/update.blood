@@ -202,6 +202,7 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             if to != s.settings.level { s.settings.level = to; s.save() }
         }
         .Tray { tray } => { s.settings.tray = tray; s.save() }
+        .Amounts { to } => { s.settings.amounts = to; s.save() }
         .Appearance { to } => { s.settings.appearance = to; s.save() }
         .Look { to } => { s.settings.look = to.name(); s.save() }
         .Start => { s.server = .Starting; s.asks.push(.Start) }

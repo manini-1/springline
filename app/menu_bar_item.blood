@@ -1,4 +1,4 @@
-/// What the menu bar item says: the icon of an agent, and how much is left of one of its limits.
+/// What the menu bar item says: the icon of an agent, and how much is left, or used, of one of its limits.
 namespace headroom.app
 
 /// `app/mac/menu_bar.m` reads these by their names.
@@ -57,13 +57,16 @@ pub fn State.menu_bar_item(s: State) -> MenuBarItem {
     let spot = s.tray_spot() ?? return MenuBarItem { title: idle.clone(), said: idle }
     let plan = now.plans[spot.plan]
     let limit = now.at_spot(spot)
-    let left = headroom.left_text(limit.used)
-    let short = if left.starts_with("<") { left } else { "+$left" }
+    let of_left = s.says_left()
+    let figure = headroom.figure_text(limit.used, of_left)
+    let word = headroom.amount_word(of_left)
+    // The plus stands for `left`, where there is no room for the word.
+    let short = if !of_left || figure.starts_with("<") { figure } else { "+$figure" }
     let (title, amount, sign) = match limit.state {
-        .Fine => (short.clone(), "$left left", "")
-        .Low => (short.clone(), "$left left, running low", "low")
-        .Out => (left.clone(), "$left left, used up", "out")
-        .Unknown => ("?", "amount left unknown", "")
+        .Fine => (short.clone(), "$figure $word", "")
+        .Low => (short.clone(), "$figure $word, running low", "low")
+        .Out => (figure.clone(), "$figure $word, used up", "out")
+        .Unknown => ("?", "amount $word unknown", "")
     }
     let icon = MenuBarItem { app: s.app_of(plan.id), letter: initial(plan.id), colour: s.colour_of(plan.id) }
     // Nobody knows what is left while nothing is being read.

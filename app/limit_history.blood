@@ -8,6 +8,12 @@ priv fn window_of(limit: headroom.NowLimit) -> Option<(i64, i64)> {
     if end > start { .Some((start, end)) } else { .None }
 }
 
+/// A percentage used as a part of the whole, for a curve that is turned as `way_round` says.
+priv fn part_at(used: f64, way: f32) -> f32 {
+    let gone = (std.num.clamp(used, 0.0, 100.0) / 100.0).to_f32()
+    gone + (1.0 - 2.0 * gone) * way
+}
+
 /// What was used so far, as moments with their percentage. The history holds one point per change, so
 /// a flat stretch needs its end too. A long history is thinned out.
 priv fn used_so_far(limit: headroom.NowLimit, start: i64, now: i64) -> Vec<(i64, f64)> {

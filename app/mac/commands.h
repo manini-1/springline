@@ -26,6 +26,9 @@
     line(HeadroomRefreshTokens, "refresh-tokens") \
     line(HeadroomCopy, "copy")                   \
     line(HeadroomSettingsWindow, "settings")     \
+    line(HeadroomAutoAmounts, "amounts auto")    \
+    line(HeadroomUsedAmounts, "amounts used")    \
+    line(HeadroomLeftAmounts, "amounts left")    \
     line(HeadroomAutoLook, "appearance auto")    \
     line(HeadroomLightLook, "appearance light")  \
     line(HeadroomDarkLook, "appearance dark")    \

@@ -125,6 +125,28 @@ test "a limit that will run out and is past the level interrupts once" {
     }
 }
 
+test "an alert says how much is used, or how much is left to someone who looks at that" {
+    for (amounts, title) in [
+        (headroom.Amounts.Auto, "Claude weekly limit is 87% used"), (.Used, "Claude weekly limit is 87% used")
+        (.Left, "Claude weekly limit has 13% left")
+    ] {
+        provide {
+            std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+                migrations: Store.migrations()
+            })
+        } {
+            let weekly = headroom.NowLimit {
+                id: "claude/weekly", kind: "weekly", used: 87.0, read_at: T, resets_at: .Some(T + 90_000), state: .Fine
+            }
+            let n = headroom.Now {
+                at: T, setup: true, plans: [headroom.NowPlan { id: .Claude, name: "Claude", limits: [weekly] }]
+            }
+            let alerts = due_alerts(n, headroom.Settings { amounts, ..headroom.Settings {} }, headroom.Zone.fixed(0))?
+            assert alerts.len() == 1 && alerts[0].title == title
+        }
+    }
+}
+
 test "an answer older than the last reading doesn't replace it" {
     provide {
         std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {

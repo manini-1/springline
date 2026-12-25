@@ -9,11 +9,14 @@ priv struct Chrome {
     /// Named like the commands that change them, so that `days 7` is ticked while `days` is 7. The mode is
     /// empty when the look has only one.
     pub mode: str, pub days: str, pub by: str, pub view: str, pub cache: str, pub appearance: str
+    pub amounts: str
+    /// The limits show what is left, which one of the two modes is then called after.
+    pub counts_left: bool
     pub status: str, pub light: str, pub server: str, pub address: str, pub file: str
     pub settings: headroom.Settings
     pub trays: Vec<Vec<str>>
     /// The looks to choose from and the chosen one, and for their small pictures each plan's colour, as red,
-    /// green and blue, and how much is left.
+    /// green and blue, and how much is left. That is below nothing where nobody knows it.
     pub looks: Vec<str>, pub look: str, pub glimpse: Vec<Vec<f32>>
 }
 
@@ -72,6 +75,8 @@ pub fn State.chrome(s: State) -> Chrome {
         days: "${s.range.days() ?? 0}", by: s.by.id()
         view: if s.table { "table" } else { "chart" }, cache: if s.cache { "1" } else { "0" }
         appearance: match s.settings.appearance { .Auto => "auto", .Light => "light", .Dark => "dark" }
+        amounts: match s.settings.amounts { .Auto => "auto", .Used => "used", .Left => "left" }
+        counts_left: s.counts_left()
         status: match s.server {
             .Up => if s.is_first_start() {
                 "Waiting for a source"
@@ -99,7 +104,7 @@ priv fn State.glimpse(s: State) -> Vec<Vec<f32>> {
         let limit = plan.limits[plan.first ?? continue]
         let row = s.colour_of(plan.id)
         // In steps that show in so small a picture.
-        row.push(std.f32.round(limit.height() * 50.0) / 50.0)
+        row.push(if limit.state is .Unknown { -1.0 } else { std.f32.round(limit.left * 50.0) / 50.0 })
         rows.push(row)
     }
     rows
@@ -129,6 +134,9 @@ pub fn State.read(s: State, line: str) -> Option<Msg> {
         "refresh-tokens" => .Some(.RefreshTokens)
         "copy" => .Some(.CopyAll)
         "settings" => .Some(.Settings)
+        "amounts auto" => .Some(.Amounts { to: .Auto })
+        "amounts used" => .Some(.Amounts { to: .Used })
+        "amounts left" => .Some(.Amounts { to: .Left })
         "appearance auto" => .Some(.Appearance { to: .Auto })
         "appearance light" => .Some(.Appearance { to: .Light })
         "appearance dark" => .Some(.Appearance { to: .Dark })

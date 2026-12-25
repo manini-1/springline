@@ -33,7 +33,7 @@ pub fn PlanView.both(plan: PlanView, i: u64) -> Option<(u64, u64)> {
 /// One limit's part of a dial as it is right now.
 @derive(Copy)
 pub struct Half {
-    pub is_right: bool, pub left: f32, pub ink: ui.Color, pub hand: ui.Color
+    pub is_right: bool, pub fill: f32, pub ink: ui.Color, pub hand: ui.Color
     /// From 0, stepped back, to 1, the one to watch.
     pub lead: f32
     /// Whether its figure is known, and whether it is there at all, both from 0 to 1.
@@ -80,12 +80,12 @@ priv fn one_half(
     mut v: ui.View<Msg>, m: Metal, name: str, told: Reading, leads: bool, there: f32, own: ui.Color
 ) -> Half {
     Half {
-        is_right: false, left: filling(mut v, "$name-left", told.left, there, SWING)
+        is_right: false, fill: filling(mut v, "$name-fill", told.fill, there, SWING)
         ink: melting(mut v, "$name-ink", if told.hot { rgb_color(0xf59a23) } else { own })
         hand: melting(mut v, "$name-hand", if told.hot { rgb_color(0xe8590c) } else { m.ink })
         lead: v.spring("$name-lead", if leads { 1.0 } else { 0.0 }, TURNING)
         known: v.spring("$name-known", if told.known { 1.0 } else { 0.0 }, TURNING), there: 1.0
-        even: v.spring("$name-even", in_steps(told.even ?? told.left), FILLING), has_even: told.even.is_some()
+        even: v.spring("$name-even", in_steps(told.even ?? told.fill), FILLING), has_even: told.even.is_some()
         sweep: SCALE_SWEEP
     }
 }
@@ -98,7 +98,7 @@ priv fn half_thick(r: f32, lead: f32) -> f32 {
     r * (if is_small(r) { between(0.085, 0.14, lead) } else { between(0.052, 0.09, lead) })
 }
 
-/// The groove, and what is left in it.
+/// The groove, and how far it is filled.
 priv fn draw_half(mut c: ui.canvas.Ctx, m: Metal, r: f32, h: Half) {
     if h.there < 0.01 { return }
     let thick = half_thick(r, h.lead)
@@ -106,13 +106,13 @@ priv fn draw_half(mut c: ui.canvas.Ctx, m: Metal, r: f32, h: Half) {
         width: thick, ink: m.groove.scale_alpha(h.there), caps: ui.CAP_ROUND
     })
     let seen = h.known * h.there
-    if h.left < 0.004 || seen < 0.01 { return }
-    half_arc(mut c, r, h, 0.0, h.left, r * 0.755, ui.canvas.StrokeStyle {
+    if h.fill < 0.004 || seen < 0.01 { return }
+    half_arc(mut c, r, h, 0.0, h.fill, r * 0.755, ui.canvas.StrokeStyle {
         width: thick, ink: h.ink.scale_alpha(seen), caps: ui.CAP_ROUND
     })
     if m.glows && h.lead > 0.01 {
         let light = rgb_color(0xffffff).with_alpha(0.42 * h.lead * seen)
-        half_arc(mut c, r, h, 0.0, h.left, r * 0.755 + thick * 0.18, ui.canvas.StrokeStyle {
+        half_arc(mut c, r, h, 0.0, h.fill, r * 0.755 + thick * 0.18, ui.canvas.StrokeStyle {
             width: thick * 0.16, ink: light, caps: ui.CAP_ROUND
         })
     }
@@ -129,13 +129,13 @@ priv fn half_arc(
 /// The one to watch shines on the face around it.
 priv fn draw_light(mut c: ui.canvas.Ctx, m: Metal, r: f32, h: Half) {
     let strong = (if m.dark { 0.42 } else { 0.24 }) * h.lead * h.known * h.there
-    if !m.glows || strong < 0.004 || h.left < 0.004 { return }
+    if !m.glows || strong < 0.004 || h.fill < 0.004 { return }
     let (track, thick) = (r * 0.755, half_thick(r, h.lead))
     let (near, none) = (h.ink.with_alpha(strong), h.ink.with_alpha(0.0))
     let n: u64 = 28
     for i in 0..n {
-        let a = h.turn(h.left * i.to_f32() / n.to_f32())
-        let b = h.turn(h.left * (i + 1).to_f32() / n.to_f32())
+        let a = h.turn(h.fill * i.to_f32() / n.to_f32())
+        let b = h.turn(h.fill * (i + 1).to_f32() / n.to_f32())
         for far in [track - thick * 1.9, track + thick * 1.5] {
             c.tri(on_dial(r, a, track), on_dial(r, a, far), on_dial(r, b, far), near, none, none, SHARP)
             c.tri(on_dial(r, a, track), on_dial(r, b, far), on_dial(r, b, track), near, none, near, SHARP)
@@ -147,7 +147,7 @@ priv fn draw_hand(mut c: ui.canvas.Ctx, m: Metal, r: f32, h: Half) {
     let seen = h.known * h.there
     if seen < 0.01 { return }
     if h.has_even && !is_small(r) { draw_pace_mark(mut c, m, r, h.turn(h.even), seen) }
-    draw_needle(mut c, m, r, h.turn(h.left), h.lead, h.hand.scale_alpha(seen))
+    draw_needle(mut c, m, r, h.turn(h.fill), h.lead, h.hand.scale_alpha(seen))
 }
 
 /// The two figures on the lower part of a large gauge's face, each on its own side: whose it is, the figure, and
@@ -166,12 +166,12 @@ priv fn half_figures(mut v: ui.View<Msg>, m: Metal, plan: PlanView, pair: (u64, 
                 let ink = if k == i { m.ink } else { m.mute }
                 label(mut v, "whose", limit.kind, size, if k == i { SEMIBOLD } else { MEDIUM }, ink)
                 v.row("figure", ui.Box { w: .Hug, h: .Fixed(r * 0.24), align: .Center }) { mut v =>
-                    drums(mut v, limit, r * between(0.165, 0.205, lead))
+                    drums(mut v, limit, r * between(0.165, 0.205, lead), r * 0.44)
                 }
                 v.row("what", ui.Box { w: .Hug, gap: 3.0, align: .Center }) { mut v =>
                     if is_hot { symbol(mut v, "s", "exclamationmark.triangle.fill", 9.5, 12.0, 11.0, m.warn) }
                     // Without a reading the figure is two dashes. There is no room for a word like `unknown`.
-                    label(mut v, "l", "left", size, MEDIUM, m.mute)
+                    label(mut v, "l", limit.word, size, MEDIUM, m.mute)
                 }
             }
         }

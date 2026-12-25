@@ -35,7 +35,7 @@ test "the way of a limit begins at full, touches the ground where it runs out, a
     limit.used = 82.0
     limit.state = .Low
     limit.dry_at = .Some(12_000)
-    let .Some(c) = Course.make(a_field(), limit) else { assert false; return }
+    let .Some(c) = Course.make(a_field(), limit, 1.0) else { assert false; return }
     assert c.pt(c.start, 0.0).y == c.p.full
     let .Some((at, used)) = pace_end(limit) else { assert false; return }
     assert at == 12_000
@@ -50,11 +50,14 @@ test "the way of a limit begins at full, touches the ground where it runs out, a
     }
     // Neither a clock that is wrong nor a figure beyond the limit leads out of it.
     assert c.pt(-50_000, -10.0).x == c.left && c.pt(90_000, 400.0).x == c.far
+    // For what is used the way goes up instead, from the ground.
+    let up = Course { way: 0.0, ..c }
+    assert std.f32.abs(up.pt(c.start, 0.0).y - c.p.ground) < 0.01 && up.pt(at, used).y == c.p.full
 }
 
 test "a limit without a known window has no way to show, and its icon stays in its column" {
     let limit = a_limit("a", "five_hour", 18_000)
     limit.starts_at = .None
-    assert Course.make(a_field(), limit) is .None
+    assert Course.make(a_field(), limit, 1.0) is .None
     assert flight_now(still_state(), a_field(), limit) is .None
 }

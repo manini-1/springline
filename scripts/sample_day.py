@@ -18,7 +18,7 @@ A pose says what shots/main.blood should draw. These keys change the day itself:
 import datetime, json, math, sys
 
 # These only change the day. The rest of a pose is passed on to the picture.
-DAY_ONLY = ("first", "out", "asking", "reading", "long", "case")
+DAY_ONLY = ("first", "out", "asking", "reading", "long", "case", "amounts")
 
 NAMES = {
     "agent": ["claude", "codex", "go", "agy"],
@@ -277,7 +277,7 @@ def sample_day(pose, around=None):
         "at": clock.now, "offset": int(offset.total_seconds()), "open": "auto",
         "settings": {
             "alert_dry": True, "alert_near": True, "alert_back": True, "level": 80, "tray": "tight",
-            "appearance": "auto", "counts_by_itself": False, "setup": started,
+            "appearance": "auto", "amounts": pose.get("amounts", "auto"), "counts_by_itself": False, "setup": started,
         },
         "sources": sources(pose, clock),
         "now": {

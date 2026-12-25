@@ -4,14 +4,14 @@
 static const NSSize PICTURE = {76, 50};
 static const CGFloat RING = 4, NAME = 18;
 
-// A plan's colour, and how much is left of the limit to worry about first.
-typedef struct { NSColor *__unsafe_unretained colour; double left; } Plan;
+// A plan's colour, how full its picture is for the limit to worry about first, and whether that has little left.
+typedef struct { NSColor *__unsafe_unretained colour; double fill; BOOL low; } Plan;
 
 static NSBezierPath *rounded(NSRect r, double radius) {
     return [NSBezierPath bezierPathWithRoundedRect:r xRadius:radius yRadius:radius];
 }
 
-// Rows with bars, which fill up with what is used.
+// Rows with bars.
 static void draw_classic(NSRect r, const Plan *plans, NSUInteger n) {
     [NSColor.windowBackgroundColor setFill];
     NSRectFill(r);
@@ -22,13 +22,13 @@ static void draw_classic(NSRect r, const Plan *plans, NSUInteger n) {
         NSRect bar = NSMakeRect(NSMinX(r) + 19, y + 1.5, wide, 3);
         [NSColor.tertiarySystemFillColor setFill];
         [rounded(bar, 1.5) fill];
-        bar.size.width = MAX(3, wide * (1 - plans[i].left));
-        [(plans[i].left < 0.2 ? NSColor.systemOrangeColor : NSColor.controlAccentColor) setFill];
+        bar.size.width = MAX(3, wide * plans[i].fill);
+        [(plans[i].low ? NSColor.systemOrangeColor : NSColor.controlAccentColor) setFill];
         [rounded(bar, 1.5) fill];
     }
 }
 
-// Tiles on strings in the sky, which float as high as there is left.
+// Tiles on strings in the sky.
 static void draw_air(NSRect r, const Plan *plans, NSUInteger n, BOOL dark) {
     NSColor *top = dark ? [NSColor colorWithSRGBRed:0.08 green:0.17 blue:0.34 alpha:1]
                         : [NSColor colorWithSRGBRed:0.61 green:0.80 blue:0.97 alpha:1];
@@ -40,7 +40,7 @@ static void draw_air(NSRect r, const Plan *plans, NSUInteger n, BOOL dark) {
     NSRectFill(ground);
     double step = (NSWidth(r) - 8) / MAX(MIN(n, 4), 1);
     for (NSUInteger i = 0; i < MIN(n, 4); i++) {
-        double x = NSMinX(r) + 4 + step * (i + 0.5), y = NSMaxY(ground) + plans[i].left * 24;
+        double x = NSMinX(r) + 4 + step * (i + 0.5), y = NSMaxY(ground) + plans[i].fill * 24;
         NSBezierPath *string = [NSBezierPath bezierPath];
         [string moveToPoint:NSMakePoint(x, y)];
         [string curveToPoint:NSMakePoint(x, NSMaxY(ground)) controlPoint1:NSMakePoint(x - 3, y - (y - 9) * 0.4)
@@ -52,7 +52,7 @@ static void draw_air(NSRect r, const Plan *plans, NSUInteger n, BOOL dark) {
     }
 }
 
-static double needle_turn(double left) { return (225 - 270 * left) * M_PI / 180; }
+static double needle_turn(double fill) { return (225 - 270 * fill) * M_PI / 180; }
 
 static void draw_gauge(NSPoint mid, double r, Plan plan, BOOL dark) {
     NSRect round = NSMakeRect(mid.x - r, mid.y - r, 2 * r, 2 * r);
@@ -61,13 +61,13 @@ static void draw_gauge(NSPoint mid, double r, Plan plan, BOOL dark) {
     [(dark ? [NSColor colorWithSRGBRed:0.07 green:0.07 blue:0.08 alpha:1] : NSColor.whiteColor) setFill];
     [[NSBezierPath bezierPathWithOvalInRect:NSInsetRect(round, 1, 1)] fill];
     NSBezierPath *arc = [NSBezierPath bezierPath];
-    [arc appendBezierPathWithArcWithCenter:mid radius:r * 0.68 startAngle:225 endAngle:225 - 270 * plan.left
+    [arc appendBezierPathWithArcWithCenter:mid radius:r * 0.68 startAngle:225 endAngle:225 - 270 * plan.fill
                                  clockwise:YES];
     arc.lineWidth = r * 0.18;
-    [(plan.left < 0.2 ? NSColor.systemOrangeColor : plan.colour) setStroke];
-    if (plan.left > 0) [arc stroke];
+    [(plan.low ? NSColor.systemOrangeColor : plan.colour) setStroke];
+    if (plan.fill > 0) [arc stroke];
     NSBezierPath *needle = [NSBezierPath bezierPath];
-    double turn = needle_turn(plan.left);
+    double turn = needle_turn(plan.fill);
     [needle moveToPoint:mid];
     [needle lineToPoint:NSMakePoint(mid.x + cos(turn) * r * 0.7, mid.y + sin(turn) * r * 0.7)];
     needle.lineWidth = MAX(1, r * 0.08);
@@ -77,8 +77,8 @@ static void draw_gauge(NSPoint mid, double r, Plan plan, BOOL dark) {
     [rounded(NSMakeRect(mid.x - r * 0.26, mid.y - r * 0.26, r * 0.52, r * 0.52), r * 0.12) fill];
 }
 
-// A large gauge for the first plan, and small ones for the others.
-static void draw_instrument(NSRect r, const Plan *plans, NSUInteger n, BOOL dark) {
+// A large gauge for the plan to worry about first, and small ones for the others.
+static void draw_instrument(NSRect r, const Plan *plans, NSUInteger n, NSUInteger first, BOOL dark) {
     NSColor *top = [NSColor colorWithSRGBRed:0.20 green:0.21 blue:0.24 alpha:1];
     NSColor *foot = [NSColor colorWithSRGBRed:0.11 green:0.12 blue:0.13 alpha:1];
     if (!dark) {
@@ -87,8 +87,6 @@ static void draw_instrument(NSRect r, const Plan *plans, NSUInteger n, BOOL dark
     }
     [[[NSGradient alloc] initWithStartingColor:foot endingColor:top] drawInRect:r angle:90];
     if (!n) return;
-    NSUInteger first = 0;
-    for (NSUInteger i = 1; i < n; i++) if (plans[i].left < plans[first].left) first = i;
     draw_gauge(NSMakePoint(NSMinX(r) + (n > 1 ? 26 : NSWidth(r) / 2), NSMidY(r)), 19, plans[first], dark);
     double y = NSMidY(r) + 14 * (MIN(n, 4) - 2) / 2.0;
     for (NSUInteger i = 0; i < MIN(n, 4); i++) {
@@ -98,7 +96,7 @@ static void draw_instrument(NSRect r, const Plan *plans, NSUInteger n, BOOL dark
     }
 }
 
-// A pile of pebbles, each as large as what is left.
+// A pile of pebbles.
 static void draw_companion(NSRect r, const Plan *plans, NSUInteger n, BOOL dark) {
     [(dark ? [NSColor colorWithSRGBRed:0.13 green:0.11 blue:0.11 alpha:1]
            : [NSColor colorWithSRGBRed:1 green:0.97 blue:0.94 alpha:1]) setFill];
@@ -108,7 +106,7 @@ static void draw_companion(NSRect r, const Plan *plans, NSUInteger n, BOOL dark)
         BOOL alone = n % 2 && i + 1 == n;
         double x = alone ? NSMidX(r) : NSMidX(r) + (i % 2 ? 12 : -11);
         double y = NSMidY(r) + (n > 2 ? (i / 2 ? -11 : 11) : 0) + (alone ? 0 : i % 2 ? 1 : -1);
-        double side = 11 + 14 * sqrt(plans[i].left);
+        double side = 11 + 14 * sqrt(plans[i].fill);
         [[plans[i].colour blendedColorWithFraction:0.25 ofColor:NSColor.whiteColor] setFill];
         [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(x - side / 2 - 1, y - side / 2, side + 2, side)] fill];
     }
@@ -156,14 +154,21 @@ static void draw_companion(NSRect r, const Plan *plans, NSUInteger n, BOOL dark)
 - (BOOL)isFlipped { return NO; }
 
 - (void)drawRect:(NSRect)dirty {
-    // Rows of a red, green and blue part, and what is left.
+    // Rows of a red, green and blue part, and what is left, which is below nothing where nobody knows it.
     NSArray<NSArray<NSNumber *> *> *told = HeadroomValue(@"glimpse");
     NSUInteger n = MIN(told.count, 4);
     NSMutableArray<NSColor *> *colours = [NSMutableArray new];
     Plan plans[4];
+    // The same choice as in `State.counts_left`, for the look of this picture.
+    BOOL counts_left = HeadroomHolds(HeadroomLeftAmounts)
+        || (HeadroomHolds(HeadroomAutoAmounts) && ![_name isEqual:@"classic"]);
+    NSUInteger first = 0;
+    double least = 2;
     for (NSUInteger i = 0; i < n; i++) {
         [colours addObject:HeadroomLinearColour(told[i])];
-        plans[i] = (Plan){colours[i], told[i][3].doubleValue};
+        double left = told[i][3].doubleValue;
+        plans[i] = (Plan){colours[i], left < 0 ? 0 : counts_left ? left : 1 - left, left >= 0 && left < 0.2};
+        if (left >= 0 && left < least) { least = left; first = i; }
     }
     BOOL on = self.state == NSControlStateValueOn;
     BOOL dark = [[self.effectiveAppearance bestMatchFromAppearancesWithNames:
@@ -172,7 +177,7 @@ static void draw_companion(NSRect r, const Plan *plans, NSUInteger n, BOOL dark)
     [NSGraphicsContext saveGraphicsState];
     [rounded(r, 6) addClip];
     if ([_name isEqual:@"air"]) draw_air(r, plans, n, dark);
-    else if ([_name isEqual:@"instrument"]) draw_instrument(r, plans, n, dark);
+    else if ([_name isEqual:@"instrument"]) draw_instrument(r, plans, n, first, dark);
     else if ([_name isEqual:@"companion"]) draw_companion(r, plans, n, dark);
     else draw_classic(r, plans, n);
     if (self.cell.highlighted) {

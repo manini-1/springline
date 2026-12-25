@@ -36,11 +36,17 @@ priv fn due_alerts(now: headroom.Now, settings: headroom.Settings, zone: headroo
             }
             if settings.alert_near && is_near && Store.first_alert(limit.id, end, "near")? {
                 out.push(headroom.Alert {
-                    title: "$name limit is ${headroom.percent_text(limit.used)} used"
+                    title: "$name limit ${near_text(limit.used, settings)}"
                     body: "It resets ${headroom.when_text(zone, end, now.at)}."
                 })
             }
         }
     }
     out
+}
+
+/// `is 82% used`, or `has 18% left` for someone who looks at what is left.
+priv fn near_text(used: f64, settings: headroom.Settings) -> str {
+    let of_left = settings.amounts is .Left
+    "${if of_left { "has" } else { "is" }} ${headroom.amount_text(used, of_left)}"
 }

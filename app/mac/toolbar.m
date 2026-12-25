@@ -166,6 +166,7 @@ static NSToolbarItemIdentifier const REFRESH = @"headroom.refresh";
     }
     for (NSToolbarItem *i in self.bar.items) {
         HeadroomSegments *from = self.segments[i.itemIdentifier];
+        if ([i.itemIdentifier isEqual:MODE]) [(NSSegmentedControl *)i.view setLabel:HeadroomAmountsMode() forSegment:0];
         for (NSUInteger at = 0; at < from.commands.count; at++) {
             if (HeadroomHolds(from.commands[at].integerValue)) ((NSSegmentedControl *)i.view).selectedSegment = (NSInteger)at;
         }

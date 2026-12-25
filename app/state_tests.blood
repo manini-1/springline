@@ -204,7 +204,7 @@ test "All asks for everything, and an answer for some days is dropped" {
 
 test "what the toolbar shows as chosen is named like the command that chooses it" {
     let s = State {}
-    for line in ["screen tokens", "mode last", "days 30", "by project", "view table", "appearance dark"] {
+    for line in ["screen tokens", "mode last", "days 30", "by project", "view table", "appearance dark", "amounts left"] {
         told(mut s, s.read(line) ?? .Tick)
     }
     let c = s.chrome()
@@ -214,6 +214,7 @@ test "what the toolbar shows as chosen is named like the command that chooses it
     assert c.by == "project"
     assert c.view == "table"
     assert c.appearance == "dark"
+    assert c.amounts == "left" && c.counts_left
 }
 
 test "what the toolbar and the menus send is understood" {

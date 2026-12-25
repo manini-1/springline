@@ -92,6 +92,28 @@ test "the menu bar's icon lands inside the panel, in every look that has a place
     }
 }
 
+test "every look follows the choice of used or left, moves there and comes to rest" {
+    for (_, look) in headroom.LOOKS {
+        for what in [Situation.Plain, .Low, .UsedUp, .Unknown] {
+            let s = state_in(what, look)
+            s.page_waits = false
+            let t = Stage.open(move s)
+            while t.scene.wants_frame_now() { t.frame() }
+            for (to, counts_left) in [
+                (headroom.Amounts.Used, false), (.Left, true), (.Used, false), (.Auto, look != "classic")
+            ] {
+                let turns = t.s.counts_left() != counts_left
+                t.send(.Amounts { to })
+                assert t.s.counts_left() == counts_left
+                let frames: u64 = 0
+                while t.scene.wants_frame_now() { t.frame(); frames += 1; assert frames < 200 }
+                // Nothing is known then, so there is nothing that could move but the marks.
+                if turns && !(what is .Unknown) { assert frames > 5 }
+            }
+        }
+    }
+}
+
 test "someone's choice of a look is saved, and it is there at once" {
     let t = Stage.open(still_state())
     assert t.s.look() == .Classic

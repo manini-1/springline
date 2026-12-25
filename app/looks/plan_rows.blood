@@ -66,12 +66,12 @@ priv fn list_row(mut v: ui.View<Msg>, s: State, pal: Palette, m: RowInks, limit:
     v.stack("row", ui.Box { style: st, w: .Fixed(w), h: .Fixed(h) }) { mut v =>
         v.on_click(.Open { id: limit.id.clone() })
         v.describe(if open { ui.EXPANDED } else { 0 }, "")
-        spoken(mut v, limit.aloud_left, w, 16.0)
+        spoken(mut v, limit.aloud, w, 16.0)
         v.row("t", ui.Box { h: .Fixed(26.0), pad: ui.Insets.xy(8.0, 5.0), align: .Baseline }) { mut v =>
             v.row("k", ui.Box { w: .Fixed(KIND_W) }) { mut v => label(mut v, "t", limit.kind, BODY, SANS, m.ink) }
             v.row("p", ui.Box { w: .Fixed(LEFT_W) }) { mut v =>
                 let face = if known { SEMIBOLD } else { SANS }
-                label(mut v, "t", limit.left_text, BODY, face, if known { m.ink } else { m.mute })
+                label(mut v, "t", limit.amount, BODY, face, if known { m.ink } else { m.mute })
             }
             if has_beads && m.beads is .Some(ink) { bead_row(mut v, m, limit, ink) }
             v.space()
@@ -99,7 +99,7 @@ priv const BEADS_W: f32 = 100.0
 
 /// A bead for every tenth: large while it is left, small once it is used.
 priv fn bead_row(mut v: ui.View<Msg>, m: RowInks, limit: LimitView, ink: ui.Color) {
-    let left = limit.height()
+    let left = limit.fill
     v.canvas_static("beads", ui.Size { w: BEADS_W, h: 12.0 }) { mut g =>
         for i in 0..10u64 {
             let on = (i.to_f32() + 0.5) / 10.0 <= left

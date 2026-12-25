@@ -92,6 +92,9 @@ a change run `scripts/icon.sh`, which needs Xcode, and commit what it writes.
 The menu bar shows the icon and what is left: `+18%` means that 18% of the limit is left. A warning sign
 means that it runs low, a filled one that it is used up. The tooltip has the words.
 
+"Limits show" in Settings decides whether everything counts what is used or what is left. With "Used" the menu bar
+says `82%`, without the plus. "Auto" lets each look choose, and the menu bar shows what is left.
+
 "Start with only the menu bar icon" in Settings opens Headroom without its window and without a Dock icon.
 To see the window, click the icon and choose Open Headroom, or open the app again.
 

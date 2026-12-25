@@ -1,13 +1,14 @@
-/// An opened limit's way through Air's sky: from full at its start, through now, to where today's pace leads.
-/// The way sinks as the limit is used, and touches the ground when nothing is left.
+/// An opened limit's way through Air's sky: from its start, through now, to where today's pace leads. The way
+/// sinks as the limit is used, and touches the ground when nothing is left. Or it rises with what is used.
 namespace headroom.app
 
 /// The window of a limit, laid out from left to right under the sky.
-@derive(Copy) pub struct Course { start: i64, end: i64, left: f32, far: f32, p: Place }
+@derive(Copy) pub struct Course { start: i64, end: i64, left: f32, far: f32, p: Place, way: f32 }
 
-pub fn Course.make(f: Field, told: headroom.NowLimit) -> Option<Course> {
+/// `way` is from `way_round`.
+pub fn Course.make(f: Field, told: headroom.NowLimit, way: f32) -> Option<Course> {
     let (start, end) = window_of(told) ?? return .None
-    .Some(Course { start, end, left: SCALE_W + f.tile * 0.3, far: f.whole - 12.0, p: f.place(0.0) })
+    .Some(Course { start, end, left: SCALE_W + f.tile * 0.3, far: f.whole - 12.0, p: f.place(0.0), way })
 }
 
 pub fn Course.x(c: Course, at: i64) -> f32 {
@@ -15,11 +16,12 @@ pub fn Course.x(c: Course, at: i64) -> f32 {
     c.left + std.num.clamp(part, 0.0, 1.0) * (c.far - c.left)
 }
 
-/// The way runs through the middle of the icon, which stands on the ground when nothing is left. So the way
-/// itself bends down over its last part, to touch the ground there.
+/// The way runs through the middle of the icon, which stands on the ground when there is nothing. So the way
+/// itself bends down over that part, to touch the ground there.
 pub fn Course.pt(c: Course, at: i64, used: f64) -> ui.canvas.Pt {
-    let gone = (std.num.clamp(used, 0.0, 100.0) / 100.0).to_f32()
-    ui.canvas.Pt.new(c.x(at), c.p.y(1.0 - gone) + c.p.tile / 2.0 * gone * gone * gone)
+    let fill = part_at(used, c.way)
+    let low = 1.0 - fill
+    ui.canvas.Pt.new(c.x(at), c.p.y(fill) + c.p.tile / 2.0 * low * low * low)
 }
 
 /// A line of dashes at one pace, from one moment to another.
@@ -46,7 +48,7 @@ priv fn on_way(course: Course, from: (i64, f64), to: (i64, f64), part: f64) -> u
 /// Where the present is on a limit's way. Without a known window there is no way to show. The icon walks there
 /// on a spring, so it goes on in steps: with every tick of the clock it would never come to rest.
 priv fn flight_now(s: State, f: Field, told: headroom.NowLimit) -> Option<f32> {
-    let c = Course.make(f, told) ?? return .None
+    let c = Course.make(f, told, 1.0) ?? return .None
     let x = std.f32.round(c.x(s.at) / 6.0) * 6.0
     .Some(std.num.clamp(x, c.left + f.tile / 2.0, c.far - f.tile / 2.0))
 }
@@ -55,7 +57,7 @@ priv fn draw_flight(
     mut v: ui.View<Msg>, s: State, pal: Palette, sky: Sky, f: Field, plan: PlanView, i: u64
     told: headroom.NowLimit
 ) {
-    let course = Course.make(f, told) ?? return
+    let course = Course.make(f, told, way_round(mut v, s.counts_left())) ?? return
     let limit = plan.limits[i]
     let ink = if limit.state is .Unknown { sky.mute } else { string_ink(pal, sky, plan.id) }
     let now = std.num.min(s.at, course.end)
@@ -98,13 +100,10 @@ priv fn flight_words(
     let gone = (now - c.start).to_f64() / (c.end - c.start).to_f64()
     let part = if gone > 0.6 && gone < 0.95 { 0.4 } else { 0.8 }
     let spot = on_way(c, (c.start, 0.0), (c.end, 100.0), part)
-    let is_above = told.dry_at.is_some() || told.state is .Out
+    let is_fast = told.dry_at.is_some() || told.state is .Out
     let name_w = v.measure_text("Even pace", ui.Font.sized(SMALL, SANS)) + 2.0
-    let at = if is_above {
-        ui.Rect.new(spot.x + 6.0, spot.y - 15.0, name_w, 14.0)
-    } else {
-        ui.Rect.new(spot.x - name_w - 8.0, spot.y + 1.0, name_w, 14.0)
-    }
+    let x = if is_fast { spot.x + 6.0 } else { spot.x - name_w - 8.0 }
+    let at = ui.Rect.new(x, if is_fast == s.counts_left() { spot.y - 15.0 } else { spot.y + 1.0 }, name_w, 14.0)
     v.stack("even", ui.Box { w: .Fixed(at.x + at.w), h: .Fixed(at.y + at.h) }) { mut v =>
         let font = ui.Font.aligned(SMALL, SANS, .Left)
         let _ = v.paint_text("Even pace", ui.PaintText { at, color: sky.mute, font })

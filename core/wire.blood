@@ -147,6 +147,10 @@ pub fn TrayChoice.agent(t: TrayChoice) -> Option<Agent> {
 @derive(Copy, Eq, Show, std.Json) @std.Json(rename_all: "lowercase")
 pub enum Appearance { Auto, Light, Dark }
 
+/// Whether the limits show what is used or what is left. By itself each place does what suits it best.
+@derive(Copy, Eq, Show, std.Json) @std.Json(rename_all: "lowercase")
+pub enum Amounts { Auto, Used, Left }
+
 /// How the limits are drawn. `app/looks.blood` has the drawings.
 @derive(Copy, Eq, Show) pub enum Look { Classic, Air, Instrument, Companion }
 
@@ -176,6 +180,7 @@ pub struct Settings {
     pub appearance: Appearance = .Auto
     /// The name of a `Look`. As text, so that a name from a newer version is kept and does no harm.
     pub look: str = "classic"
+    pub amounts: Amounts = .Auto
     /// New tokens are looked for every few seconds. Otherwise only at the start and when someone asks for it.
     pub counts_by_itself: bool = false
     pub setup: bool = false

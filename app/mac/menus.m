@@ -32,7 +32,7 @@
 }
 
 - (NSArray<NSMenuItem *> *)modes {
-    return @[[self choice:@"Used So Far" does:HeadroomModeUsed], [self choice:@"Will It Last" does:HeadroomModeLast]];
+    return @[[self choice:HeadroomAmountsMode() does:HeadroomModeUsed], [self choice:@"Will It Last" does:HeadroomModeLast]];
 }
 
 - (NSArray<NSMenuItem *> *)views {
@@ -71,6 +71,7 @@
     if (i.action == @selector(choose:)) {
         // A look that shows its limits in one way only has no use for these two and the line after them.
         if (i.tag == HeadroomModeUsed || i.tag == HeadroomModeLast) i.hidden = HeadroomIs(@"mode", @"");
+        if (i.tag == HeadroomModeUsed) i.title = HeadroomAmountsMode();
         if (i.tag == HeadroomModeLast) self.modesEnd.hidden = i.hidden;
         i.state = HeadroomHolds(i.tag) ? NSControlStateValueOn : NSControlStateValueOff;
         return !HeadroomYes(@"first");

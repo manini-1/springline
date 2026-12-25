@@ -27,6 +27,20 @@ test "a limit that runs low or is used up has a sign, not only a figure" {
     assert (out.title, out.said, out.sign) == ("0%", "Codex, 0% left, used up, 5-hour limit", "out")
 }
 
+test "for someone who looks at what is used the figure has no plus, and the words say it" {
+    for (used, state, title, said) in [
+        (38.0f64, headroom.State.Fine, "38%", "Codex, 38% used, 5-hour limit")
+        (82.0, .Low, "82%", "Codex, 82% used, running low, 5-hour limit")
+        (100.0, .Out, "100%", "Codex, 100% used, used up, 5-hour limit")
+        (40.0, .Unknown, "?", "Codex, amount used unknown, 5-hour limit")
+    ] {
+        let s = shows(limit_of(used, state))
+        s.settings.amounts = .Used
+        let item = s.menu_bar_item()
+        assert item.title == title && item.said == said
+    }
+}
+
 test "what isn't known has no plus" {
     let item = shows(limit_of(40.0, .Unknown)).menu_bar_item()
     assert (item.title, item.said, item.sign) == ("?", "Codex, amount left unknown, 5-hour limit", "")

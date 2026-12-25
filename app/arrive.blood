@@ -24,6 +24,19 @@ priv fn filling(
     v.spring(name, if there < ARRIVED { 0.0 } else { value }, token)
 }
 
+/// Which way round a curve is, from 0 for what is used to 1 for what is left. It turns over when someone changes that.
+priv fn way_round(mut v: ui.View<Msg>, counts_left: bool) -> f32 {
+    v.spring("way", if counts_left { 1.0 } else { 0.0 }, FILLING)
+}
+
+/// `18%`. A new figure is counted to.
+priv fn rolled_figure(mut v: ui.View<Msg>, limit: LimitView) -> str {
+    if limit.state is .Unknown { return limit.figure.clone() }
+    let whole = std.f32.round(limit.fill * 100.0)
+    let n = std.f32.round(v.spring("said", whole, ROLL))
+    if n == whole { limit.figure.clone() } else { "${n.to_i64()}%" }
+}
+
 /// How well words can be seen in a part that arrives. They come well before it has stopped.
 priv fn seen_at(there: f32) -> f32 { std.num.min(there * 1.5, 1.0) }
 

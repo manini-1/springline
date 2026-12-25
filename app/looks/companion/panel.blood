@@ -24,7 +24,7 @@ priv fn companion_panel_icon(view: Overview, agent: headroom.Agent) -> Option<ui
     let agents: Vec<headroom.Agent> = []
     let sizes: Vec<f32> = []
     for plan in view.plans {
-        sizes.push(pebble_r(plan.limits[plan.first ?? continue].height()))
+        sizes.push(pebble_r(plan.limits[plan.first ?? continue].fill))
         agents.push(plan.id)
     }
     let pile = pile_of(sizes)

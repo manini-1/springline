@@ -59,7 +59,7 @@ priv fn pile_and_story(
         let limit = view.plans[p].limits[i]
         renewed(mut v, limit.id, s.page_waits, 3.0) { mut v =>
             middle_text(mut v, "n", "${view.plans[p].name}, ${limit.brief}", 16.0, ROUND_BOLD, c.ink, w)
-            middle_text(mut v, "s", limit.story_left, BODY, ROUND, c.mute, w)
+            middle_text(mut v, "s", limit.story, BODY, ROUND, c.mute, w)
             trail(mut v, s, c, view.plans[p].id, now.plans[p].limits[i], w)
         }
     }

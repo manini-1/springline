@@ -99,7 +99,7 @@ test "a limit that runs out says so in words and as a part of its time" {
     assert limit.passed == .Some(0.5)
     assert limit.dry == 0.75
     assert limit.used == 0.8
-    assert limit.used_text == "80% used"
+    assert limit.amount == "80% used"
     assert limit.brief == "5-hour, Gemini"
     assert limit.aloud == "Antigravity, Gemini 5-hour: 80% used. Runs out 1:15 AM"
     // The heading stands once above the limits that share it.
@@ -107,17 +107,73 @@ test "a limit that runs out says so in words and as a part of its time" {
     assert plan.limits[2].dry == 1.0
 }
 
+/// The same limit as each of the two settings shows it.
+priv fn both_ways(limit: headroom.NowLimit) -> (LimitView, LimitView) {
+    let plan = headroom.NowPlan { id: .Codex, name: "Codex", limits: [limit.clone()] }
+    let s = State { at: DAWN, server: .Up, now: .Some(headroom.Now { at: DAWN, plans: [move plan] }) }
+    s.settings.amounts = .Used
+    let used = s.overview().plans[0].limits[0].clone()
+    s.settings.amounts = .Left
+    (used, s.overview().plans[0].limits[0].clone())
+}
+
+test "what is used and what is left always add up, in words and in the picture" {
+    for (used, words, left) in [
+        (0.0f64, "0% used", "100% left"), (0.4, "<1% used", "99% left"), (1.0, "1% used", "99% left")
+        (17.5, "18% used", "82% left"), (82.5, "83% used", "17% left"), (99.0, "99% used", "1% left")
+        (99.6, "99% used", "<1% left"), (100.0, "100% used", "0% left"), (130.0, "100% used", "0% left")
+    ] {
+        let (a, b) = both_ways(half_way("", if used >= 100.0 { .Out } else { .Fine }, used))
+        assert a.amount == words && b.amount == left
+        assert "${a.figure} ${a.word}" == words && "${b.figure} ${b.word}" == left
+        assert std.f32.abs(a.fill + b.fill - 1.0) < 0.001 && a.fill == a.used && b.fill == b.left
+        assert a.aloud.contains(words) && b.aloud.contains(left)
+    }
+    let (a, b) = both_ways(half_way("", .Unknown, 80.0))
+    assert a.amount == "unknown" && b.amount == "unknown" && a.fill == 0.0 && b.fill == 0.0
+}
+
+test "the mark for an even pace is on the same side of the figure either way" {
+    let limit = half_way("", .Fine, 41.0)
+    limit.elapsed = .Some(0.3)
+    let (a, b) = both_ways(limit)
+    let (Some(used), Some(left)) = (a.even(), b.even()) else { assert false; return }
+    assert std.f32.abs(used - 0.3) < 0.001 && std.f32.abs(left - 0.7) < 0.001
+    // Ahead of the pace: more is used than would be, and less is left.
+    assert a.fill > used && b.fill < left
+    assert a.pace == "41% used. An even pace would be 30% by now."
+    assert b.pace == "59% left. An even pace would leave 70% by now."
+    // What to worry about doesn't depend on how it is shown.
+    assert a.state == b.state && a.dry == b.dry && a.passed == b.passed
+}
+
+test "by itself each look shows what suits it, and a choice holds in all of them" {
+    for (look, name) in headroom.LOOKS {
+        let s = State { at: DAWN, now: .Some(low_plan()) }
+        s.settings.look = name.clone()
+        let own = if look is .Classic { "82% used" } else { "18% left" }
+        for (amounts, words, title) in [
+            (headroom.Amounts.Auto, own, "+18%"), (.Used, "82% used", "82%"), (.Left, "18% left", "+18%")
+        ] {
+            s.settings.amounts = amounts
+            let limit = s.overview().plans[0].limits[0].clone()
+            assert limit.amount == words
+            assert limit.aloud.contains(words)
+            assert s.chrome().counts_left == words.ends_with("left")
+            assert s.menu_bar_item().title == title
+            s.screen = .Limits
+            assert s.as_text().contains(words)
+        }
+    }
+}
+
 test "the looks that count what is left never say how much is used" {
     let fine = half_way("", .Fine, 41.0)
     fine.at_reset = .Some(82.0)
-    let limit = one_plan([fine]).limits[0].clone()
-    assert limit.left_text == "59% left"
-    assert std.f32.abs(limit.left - 0.59) < 0.001
-    assert limit.aloud_left == "Antigravity, 5-hour: 59% left. Resets 2:30 AM"
-    assert limit.story == "At this pace about 82% is used when it resets."
-    assert limit.story_left == "At this pace about 18% is left when it resets."
-    let beyond = one_plan([half_way("", .Out, 130.0)]).limits[0].clone()
-    assert beyond.left == 0.0 && beyond.left_text == "0% left"
+    let (used, left) = both_ways(fine)
+    assert left.aloud == "Codex, 5-hour: 59% left. Resets 2:30 AM"
+    assert used.story == "At this pace about 82% is used when it resets."
+    assert left.story == "At this pace about 18% is left when it resets."
 }
 
 test "a narrow place gets the day of a reset, and its time only for today" {
@@ -147,11 +203,11 @@ test "the panel cheers up only when the other plans allow it" {
 
 test "a limit without a reading since its reset claims nothing" {
     let limit = one_plan([half_way("", .Unknown, 80.0)]).limits[0].clone()
-    assert limit.used_text == "unknown"
+    assert limit.amount == "unknown"
     assert limit.passed == .None
     assert limit.pace == ""
     assert limit.when == "Reset at 2:30 AM, no reading since"
-    assert limit.aloud_brief.ends_with("Not read since 2:30 AM")
+    assert limit.aloud.ends_with("unknown. Reset at 2:30 AM, no reading since")
 }
 
 test "a used-up limit has been dry since now" {

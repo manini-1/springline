@@ -89,12 +89,12 @@ priv fn gauge_figure(mut v: ui.View<Msg>, m: Metal, plan: PlanView, i: u64, r: f
         style: comes, w: .Fixed(2.0 * r), align: .Center, gap: r * 0.035
         pad: ui.Insets { left: 0.0, top: r * 1.56 - h / 2.0, right: 0.0, bottom: 0.0 }
     }) { mut v =>
-        drums(mut v, limit, h)
+        drums(mut v, limit, h, 2.0 * r)
         v.row("w", ui.Box { w: .Hug, gap: 3.0, align: .Center }) { mut v =>
             if limit.state is .Low | .Out {
                 symbol(mut v, "s", "exclamationmark.triangle.fill", 9.5, 12.0, 11.0, m.warn)
             }
-            let word = if limit.state is .Unknown { "unknown" } else { "left" }
+            let word = if limit.state is .Unknown { "unknown" } else { limit.word.clone() }
             label(mut v, "l", word, std.num.max(r * 0.1, SMALL), MEDIUM, m.mute)
         }
     }
@@ -201,7 +201,7 @@ priv fn small_gauge(
                 if limit.group != "" { middle_text(mut v, "g", limit.group, SMALL, SANS, m.mute, w) }
             } else {
                 let face = if limit.state is .Unknown { SANS } else { SEMIBOLD }
-                middle_text(mut v, "p", limit.left_text, 13.0, face, m.ink, w)
+                middle_text(mut v, "p", limit.amount, 13.0, face, m.ink, w)
                 for (key, words, face, ink) in [
                     ("n", plan.name.clone(), MEDIUM, m.ink), ("k", limit.brief.clone(), SANS, m.mute)
                 ] {
@@ -220,10 +220,10 @@ priv fn limit_line(
 ) {
     let is_hot = limit.state is .Low | .Out
     let face = if leads || is_hot { MEDIUM } else { SANS }
-    let words = "$who: ${limit.left_text}. ${limit.when_brief}"
+    let words = "$who: ${limit.amount}. ${limit.when_brief}"
     // Better without the hour than with its end cut off.
     let is_wide = v.measure_text(words, ui.Font.sized(SMALL, face)) > w
-    if is_wide { words = "$who: ${limit.left_text}. ${limit.when_day}" }
+    if is_wide { words = "$who: ${limit.amount}. ${limit.when_day}" }
     let ink = if is_hot { m.warn } else if leads { m.ink } else { m.mute }
     middle_text(mut v, key, fit_text(mut v, words, SMALL, face, w), SMALL, face, ink, w)
 }
@@ -233,7 +233,11 @@ priv fn small_line(mut v: ui.View<Msg>, m: Metal, limit: LimitView, leads: bool,
     let is_hot = limit.state is .Low | .Out
     let ink = if is_hot { m.warn } else if leads { m.ink } else { m.mute }
     let face = if leads { SEMIBOLD } else if is_hot { MEDIUM } else { SANS }
-    middle_text(mut v, limit.kind, "${limit.kind}: ${limit.left_text}", SMALL, face, ink, w)
+    let words = "${limit.kind}: ${limit.amount}"
+    // `Monthly: 100% used` would touch its neighbour's.
+    let wide = v.measure_text(words, ui.Font.sized(SMALL, face))
+    let size = if wide > w - 6.0 { half_point(SMALL * (w - 6.0) / wide) } else { SMALL }
+    middle_text(mut v, limit.kind, words, size, face, ink, w)
 }
 
 /// When it resets or runs out, in two or three words.

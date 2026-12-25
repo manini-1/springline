@@ -34,12 +34,16 @@ test "the drums show a figure as it is, and the tens only turn with the last of 
 }
 
 test "the pen's line begins at full, sinks as the limit is used, and stays on the paper" {
-    let p = Paper { start: 1_000, end: 2_000, w: 300.0 }
+    let p = Paper { start: 1_000, end: 2_000, w: 300.0, way: 1.0 }
     let (first, last) = (p.pt(1_000, 0.0), p.pt(2_000, 100.0))
     assert first.x == PAPER_PAD && first.y == PAPER_PAD
     assert last.x == 300.0 - PAPER_PAD && last.y == PAPER_H - PAPER_PAD
     let beyond = p.pt(9_000, 250.0)
     assert beyond.x == last.x && beyond.y == last.y
+    // Turned over it rises with what is used instead.
+    let used = Paper { way: 0.0, ..p }
+    assert used.pt(1_000, 0.0).y == last.y && used.pt(2_000, 100.0).y == first.y
+    assert used.pt(1_500, 30.0).y > used.pt(1_500, 31.0).y
 }
 
 test "the large gauge shows the limit that someone opens, and otherwise the one to worry about first" {
@@ -59,6 +63,7 @@ test "the large gauge shows the limit that someone opens, and otherwise the one 
 /// A plan whose limits are `(kind, pool, used)`.
 priv fn plan_of(limits: [(str, str, f64)]) -> PlanView {
     let s = still_state()
+    s.settings.look = "instrument"
     let plan = a_plan(.Codex)
     let sample = plan.limits[0].clone()
     plan.limits = []
@@ -93,19 +98,19 @@ test "VoiceOver hears of both limits, the one to watch first" {
     assert aloud.contains("Weekly: 40% left") && aloud.contains("5-hour: 80% left")
     assert (aloud.find("40% left") ?? 999) < (aloud.find("80% left") ?? 0)
     let one = plan_of([("weekly", "", 60.0)])
-    assert one.aloud_both(0) == one.limits[0].aloud_left
+    assert one.aloud_both(0) == one.limits[0].aloud
 }
 
 test "the 5-hour limit is always on the left, and the one to watch is told apart" {
     let plan = plan_of([("five_hour", "", 20.0), ("weekly", "", 60.0), ("monthly", "", 41.0)])
     for i in 0..3u64 {
         let told = plan.halves(i)
-        assert std.f32.abs(told.left.left - 0.8) < 0.001 && told.leads_right == (i > 0)
+        assert std.f32.abs(told.left.fill - 0.8) < 0.001 && told.leads_right == (i > 0)
     }
     // The right half shows the longer limit that was chosen.
     assert plan.both(0) == .Some((0, 1)) && plan.both(1) == .Some((0, 1)) && plan.both(2) == .Some((0, 2))
     let one = plan_of([("weekly", "", 60.0)]).halves(0)
-    assert one.right.is_none() && !one.leads_right && std.f32.abs(one.left.left - 0.4) < 0.001
+    assert one.right.is_none() && !one.leads_right && std.f32.abs(one.left.fill - 0.4) < 0.001
 }
 
 test "both halves go from the bottom to the top, and their needles never cross" {

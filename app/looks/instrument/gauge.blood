@@ -1,11 +1,11 @@
-/// A gauge like a watch's power reserve: the needle says how much is still in the spring. The agent's icon is
+/// A gauge like a watch's power reserve: the needle says how much is still in the spring, or how much is used. The agent's icon is
 /// its hub. For two limits it has two halves, see `halves.blood`.
 namespace headroom.app
 
 /// What a gauge shows of a limit.
 @derive(Copy)
 pub struct Reading {
-    pub left: f32 = 0.0, pub known: bool = false
+    pub fill: f32 = 0.0, pub known: bool = false
     /// It runs low or is used up.
     pub hot: bool = false
     /// Where the needle would stand now at an even pace.
@@ -14,7 +14,7 @@ pub struct Reading {
 
 pub fn LimitView.reading(limit: LimitView) -> Reading {
     Reading {
-        left: limit.height(), known: !(limit.state is .Unknown), hot: limit.state is .Low | .Out
+        fill: limit.fill, known: !(limit.state is .Unknown), hot: limit.state is .Low | .Out
         even: limit.even()
     }
 }

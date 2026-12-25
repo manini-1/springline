@@ -42,6 +42,16 @@ test "a nearly full limit is never rounded to full" {
     assert percent_text(37.6) == "38%"
 }
 
+test "what is used and what is left are never a hundred and one together" {
+    for tenth in 10..991i64 {
+        let used = tenth.to_f64() / 10.0
+        let (a, b) = (percent_text(used).replace("%", ""), left_text(used).replace("%", ""))
+        assert std.num.parse_i64(a)? + std.num.parse_i64(b)? == 100
+    }
+    // Something was used, so not all of it is left.
+    assert (percent_text(0.4), left_text(0.4)) == ("<1%", "99%")
+}
+
 test "the headline names the limit that runs out first" {
     let n = Now { at: T, plans: [
         NowPlan {
@@ -109,6 +119,7 @@ test "a used-up limit points to the plan with room, unless its longer limit is u
     let (a, b) = n.say(zone())
     assert a == "Codex is used up until 5:00 PM."
     assert b == "Claude has the most room now, with 90% of its 5-hour limit left."
+    assert n.say(zone(), false).1 == "Claude has the most room now, with 10% of its 5-hour limit used."
     assert n.blocked(3, "")
 }
 
@@ -127,6 +138,7 @@ test "a meter's tooltip compares use with the time that has passed" {
         resets_at: .Some(T + 7_200)
     }
     assert l.pace(zone(), T, false) == "38% used. An even pace would be 60% by now."
+    assert l.pace(zone(), T, false, true) == "62% left. An even pace would leave 40% by now."
     assert l.pace(zone(), T, true) == "60% of the time has passed. The rest lasts until it resets."
     l.dry_at = .Some(T + 3_600)
     assert l.pace(zone(), T, true).starts_with("60% of the time has passed. The rest runs out ")

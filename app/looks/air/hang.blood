@@ -1,4 +1,5 @@
-/// One limit in Air's sky: an agent's icon on a string. How high it floats is how much is left. The string is
+/// One limit in Air's sky: an agent's icon on a string. How high it floats is how much is left, or how much is
+/// used for someone who would rather see that. The string is
 /// always as long, so the lower the icon the more of it lies on the ground.
 namespace headroom.app
 
@@ -7,10 +8,10 @@ namespace headroom.app
 @derive(Copy)
 pub struct Place { pub x: f32, pub ground: f32, pub full: f32, pub tile: f32, pub pt: f32 }
 
-/// The icon's middle, for how much is left from 0 to 1. With nothing left it stands on the ground.
-pub fn Place.y(p: Place, left: f32) -> f32 {
+/// The icon's middle, for how full its limit's picture is. At 0 it stands on the ground.
+pub fn Place.y(p: Place, fill: f32) -> f32 {
     let low = p.ground - p.tile / 2.0
-    low - (low - p.full) * left
+    low - (low - p.full) * fill
 }
 
 /// How it is drawn, apart from where.
@@ -47,7 +48,7 @@ priv fn hang(
     mut v: ui.View<Msg>, s: State, pal: Palette, sky: Sky, agent: headroom.Agent, limit: LimitView, p: Place
     how: Hanging, w: f32, h: f32
 ) {
-    let left = std.num.clamp(filling(mut v, "left", limit.height(), how.there, RISE), 0.0, 1.0)
+    let left = std.num.clamp(filling(mut v, "left", limit.fill, how.there, RISE), 0.0, 1.0)
     let lean = v.spring("lean", if how.near { how.side * p.tile * 0.12 } else { 0.0 }, SWAY)
     let y = p.y(left)
     let is_hot = limit.state is .Low | .Out
@@ -72,13 +73,15 @@ priv fn draw_figure(
     mut v: ui.View<Msg>, sky: Sky, limit: LimitView, p: Place, x: f32, y: f32, beside: f32, w: f32, h: f32
 ) {
     let known = !(limit.state is .Unknown)
-    let figure = if known { limit.left_text.replace(" left", "") } else { "?" }
+    let figure = if known { limit.figure.clone() } else { "?" }
     let small = p.pt * 0.68
     let figure_w = v.measure_text(figure, ui.Font.sized(p.pt, SEMIBOLD))
-    let word_w = if known { v.measure_text("left", ui.Font.sized(small, MEDIUM)) + p.pt * 0.2 } else { 0.0 }
+    let word_w = if known { v.measure_text(limit.word, ui.Font.sized(small, MEDIUM)) + p.pt * 0.2 } else { 0.0 }
     let above = x - (figure_w + word_w) / 2.0
     let at = above + (x + p.tile / 2.0 + 9.0 - above) * beside
-    let base = y - p.tile / 2.0 - p.pt * 0.42 + p.pt * 1.1 * beside
+    // Beside the icon it keeps clear of the way ahead, which sinks with what is left and rises with what is used.
+    let down = if limit.counts_left { p.pt * 1.1 } else { p.tile + p.pt * 0.3 }
+    let base = y - p.tile / 2.0 - p.pt * 0.42 + down * beside
     let ink = if known { sky.ink } else { sky.mute }
     v.stack("figure", ui.Box { w: .Fixed(w), h: .Fixed(h) }) { mut v =>
         let _ = v.paint_text(figure, ui.PaintText {
@@ -87,7 +90,7 @@ priv fn draw_figure(
         })
         if known {
             // Both stand on one line: a face's letters reach down about a quarter of its size.
-            let _ = v.paint_text("left", ui.PaintText {
+            let _ = v.paint_text(limit.word, ui.PaintText {
                 at: ui.Rect.new(at + figure_w + p.pt * 0.2, base - small * 0.955, word_w + 4.0, small * 1.25)
                 color: sky.mute, font: ui.Font.aligned(small, MEDIUM, .Left)
             })

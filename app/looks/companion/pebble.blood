@@ -1,4 +1,4 @@
-/// A pebble is an agent's limit: as large as what is left, with the agent's icon, the figure and the time on it.
+/// A pebble is an agent's limit: as large as what is left, or used, with the agent's icon, the figure and the time on it.
 namespace headroom.app
 
 priv const ROUND: u8 = 17
@@ -40,7 +40,7 @@ priv fn pebbles(
     for i in 0..stones.len() {
         let id = stones[i].agent.id()
         let there = arrival(mut v, waits, i)
-        let r = pebble_r(stones[i].limit.height())
+        let r = pebble_r(stones[i].limit.fill)
         full.push(r)
         let size = v.spring("size-$id", r, PLUMP)
         let calm = v.spring("calm-$id", r, FILLING)
@@ -86,7 +86,7 @@ priv fn pebbles(
                 v.stack("one", ui.Box { style: st, w: .Fixed(side), h: .Fixed(side) }) { mut v =>
                     v.on_click(press(stones[i].limit.id))
                     if is_rested(mut v, s) { tip = .Some((stones[i].limit.pace.clone(), p.x * k, (p.y + p.r) * k)) }
-                    spoken(mut v, stones[i].limit.aloud_left, side, 16.0)
+                    spoken(mut v, stones[i].limit.aloud, side, 16.0)
                     // The icon that flew here from the menu bar has landed where the pebble will rest, while that
                     // may still swing. It stays there and joins the pebble without a jump.
                     let landed = v.spring("landed", if stones[i].bare { 0.0 } else { 1.0 }, FILLING)
@@ -104,7 +104,7 @@ priv fn pebbles(
     tip
 }
 
-/// What stands on a pebble of radius `r`: from the top its icon, what is left, until when, and which limit it is.
+/// What stands on a pebble of radius `r`: from the top its icon, the figure, until when, and which limit it is.
 /// Which words fit is measured for `rest`, the radius it comes to rest with. While it grows, they grow with it.
 /// `icon` is where the icon lies on it.
 priv fn pebble_words(
@@ -126,7 +126,7 @@ priv fn pebble_words(
     v.col("figure-at", ui.Box { w: .Fixed(side), pad }) { mut v =>
         v.row("figure", ui.Box { w: .Fixed(side), gap: r * 0.05, align: .Baseline, justify: .Center }) { mut v =>
             label(mut v, "n", rolled_figure(mut v, limit), pt, ROUND_BOLD, ink)
-            if known { label(mut v, "l", "left", half_point(std.num.max(rest * 0.2, 10.0) * grown), ROUND_BOLD, ink) }
+            if known { label(mut v, "l", limit.word, half_point(std.num.max(rest * 0.2, 10.0) * grown), ROUND_BOLD, ink) }
             if hot { symbol(mut v, "s", "exclamationmark.triangle.fill", r * 0.17, r * 0.22, r * 0.2, ink) }
         }
     }
@@ -162,14 +162,6 @@ priv fn pebble_line(
         let font = ui.Font.aligned(if grown == 1.0 { size } else { half_point(size * grown) }, ROUND, .Center)
         let _ = v.paint_text(fits, ui.PaintText { at, color: ink, font })
     }
-}
-
-/// `18%`. A new figure is counted to.
-priv fn rolled_figure(mut v: ui.View<Msg>, limit: LimitView) -> str {
-    if limit.state is .Unknown { return "unknown" }
-    let whole = std.f32.round(limit.left * 100.0)
-    let n = std.f32.round(v.spring("said", whole, ROLL))
-    if n == whole { limit.left_text.replace(" left", "") } else { "${n.to_i64()}%" }
 }
 
 /// A pebble's body, or only a line around it that is `line` wide, with a little air between.

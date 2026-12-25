@@ -31,7 +31,7 @@
 @property NSSlider *level;
 @property NSTextField *percent, *status, *address, *file;
 @property NSPopUpButton *tray;
-@property NSSegmentedControl *appearance;
+@property NSSegmentedControl *appearance, *amounts;
 @property NSArray<HeadroomLookTile *> *looks;
 @property NSButton *restart;
 // The row that says that macOS holds the alerts back. Hidden while it doesn't.
@@ -40,6 +40,7 @@
 
 // In the order of the segments.
 static const HeadroomCommand APPEARANCES[] = {HeadroomAutoLook, HeadroomLightLook, HeadroomDarkLook};
+static const HeadroomCommand AMOUNTS[] = {HeadroomAutoAmounts, HeadroomUsedAmounts, HeadroomLeftAmounts};
 
 static NSTextField *label(NSString *text) {
     NSTextField *l = [NSTextField labelWithString:text];
@@ -136,12 +137,15 @@ static NSString *const COUNT_NOTE = @"Looks for them every 10 seconds. When this
 static NSString *const ICON_NOTE = @"Headroom then opens without its window. To see it, click the icon and choose "
                                     "Open Headroom.";
 
+static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu bar shows what is left.";
+
 @implementation HeadroomSettings
 - (void)start:(NSSwitch *)s { HeadroomStartWithIcon(s.state == NSControlStateValueOn); }
 - (void)press:(NSButton *)b { HeadroomDo(b.tag); }
 - (void)changed:(NSControl *)c { HeadroomDoWith(c.tag, @(c.integerValue).stringValue); }
 - (void)pick:(NSPopUpButton *)p { HeadroomDoWith(HeadroomTray, p.selectedItem.representedObject ?: @""); }
 - (void)appear:(NSSegmentedControl *)s { HeadroomDo(APPEARANCES[s.selectedSegment]); }
+- (void)count:(NSSegmentedControl *)s { HeadroomDo(AMOUNTS[s.selectedSegment]); }
 - (void)look:(HeadroomLookTile *)tile { HeadroomDoWith(HeadroomLook, tile.name); }
 
 // A switch whose command comes with 1 or 0.
@@ -201,8 +205,13 @@ static NSString *const ICON_NOTE = @"Headroom then opens without its window. To 
     self.appearance = [NSSegmentedControl segmentedControlWithLabels:@[@"Auto", @"Light", @"Dark"]
                                                         trackingMode:NSSegmentSwitchTrackingSelectOne
                                                               target:self action:@selector(appear:)];
+    self.amounts = [NSSegmentedControl segmentedControlWithLabels:@[@"Auto", @"Used", @"Left"]
+                                                     trackingMode:NSSegmentSwitchTrackingSelectOne
+                                                           target:self action:@selector(count:)];
+    self.amounts.accessibilityHelp = AMOUNTS_NOTE;
     return group(@[
-        self.pictures, row(@"Appearance", self.appearance, NO), row(@"Menu bar shows", self.tray, YES),
+        self.pictures, row(@"Appearance", self.appearance, NO),
+        noted_row(@"Limits show", AMOUNTS_NOTE, self.amounts, NO), row(@"Menu bar shows", self.tray, YES),
     ]);
 }
 
@@ -328,7 +337,10 @@ static void set(NSSwitch *s, id on) {
     for (NSMenuItem *i in self.tray.itemArray) {
         if ([i.representedObject isEqual:settings[@"tray"]] && self.tray.selectedItem != i) [self.tray selectItem:i];
     }
-    for (NSInteger i = 0; i < 3; i++) if (HeadroomHolds(APPEARANCES[i])) self.appearance.selectedSegment = i;
+    for (NSInteger i = 0; i < 3; i++) {
+        if (HeadroomHolds(APPEARANCES[i])) self.appearance.selectedSegment = i;
+        if (HeadroomHolds(AMOUNTS[i])) self.amounts.selectedSegment = i;
+    }
     for (HeadroomLookTile *tile in self.looks) {
         tile.state = HeadroomIs(@"look", tile.name) ? NSControlStateValueOn : NSControlStateValueOff;
         tile.needsDisplay = YES;

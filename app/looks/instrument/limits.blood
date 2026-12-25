@@ -62,7 +62,7 @@ priv fn hero_gauge(
     v.col("says", ui.Box { pad: ui.Insets { left: 0.0, top: 14.0, right: 0.0, bottom: 12.0 } }) { mut v =>
         renewed(mut v, limit.id, s.page_waits, 3.0) { mut v =>
             middle_text(mut v, "n", "${plan.name}, ${limit.brief}", 15.0, SEMIBOLD, m.ink, w)
-            middle_text(mut v, "s", limit.story_left, BODY, SANS, m.mute, w)
+            middle_text(mut v, "s", limit.story, BODY, SANS, m.mute, w)
             if plan.mate(i) is .Some(k) { limit_line(mut v, m, "o", plan.limits[k].kind, plan.limits[k], false, w) }
         }
     }

@@ -1,15 +1,15 @@
-/// The curve under an opened limit: what was used so far, and where today's pace leads.
+/// The curve under an opened limit: what was used so far, or left, and where today's pace leads.
 namespace headroom.app
 
 /// Where a moment and a percentage fall on the curve.
 @derive(Copy)
-priv struct Axes { a: i64, b: i64, left: f32, far: f32, top: f32, low: f32 }
+priv struct Axes { a: i64, b: i64, left: f32, far: f32, top: f32, low: f32, way: f32 }
 
 priv fn Axes.x(x: Axes, t: i64) -> f32 {
     x.left + std.num.clamp(((t - x.a).to_f64() / (x.b - x.a).to_f64()).to_f32(), 0.0, 1.0) * (x.far - x.left)
 }
 priv fn Axes.y(x: Axes, used: f64) -> f32 {
-    x.low - (std.num.clamp(used, 0.0, 100.0) / 100.0).to_f32() * (x.low - x.top)
+    x.low - part_at(used, x.way) * (x.low - x.top)
 }
 priv fn Axes.pt(x: Axes, t: i64, used: f64) -> ui.canvas.Pt { ui.canvas.Pt.new(x.x(t), x.y(used)) }
 
@@ -46,15 +46,21 @@ priv fn curve_height(limit: headroom.NowLimit) -> f32 {
 
 priv fn limit_curve(mut v: ui.View<Msg>, s: State, pal: Palette, limit: headroom.NowLimit, width: f32) {
     let (start, end) = window_of(limit) ?? return
-    let axes = Axes { a: start, b: end, left: 40.0, far: width - 10.0, top: 20.0, low: 164.0 }
+    let way = way_round(mut v, s.counts_left())
+    let axes = Axes { a: start, b: end, left: 40.0, far: width - 10.0, top: 20.0, low: 164.0, way }
     let ink = match limit.state { .Out => pal.red, .Low => pal.a3, .Fine => pal.a1, .Unknown => pal.gone }
     let now = std.num.min(s.at, end)
     let nowx = axes.x(now)
     v.stack("curve", ui.Box { w: .Fixed(width), h: .Fixed(CURVE_H) }) { mut v =>
-        for (text, used) in [("0%", 0.0f64), ("50%", 50.0), ("100%", 100.0)] {
-            axis_word(mut v, pal, text, 0.0, axes.y(used) - 9.0, 34.0, .Right)
+        for (text, part) in [("0%", 0.0f32), ("50%", 0.5), ("100%", 1.0)] {
+            axis_word(mut v, pal, text, 0.0, axes.low - part * (axes.low - axes.top) - 9.0, 34.0, .Right)
         }
-        axis_word(mut v, pal, "Limit", axes.left + 4.0, 0.0, 80.0, .Left)
+        // On the line that the curve must not reach, at the end of it that the curve is far from.
+        if s.counts_left() {
+            axis_word(mut v, pal, "Nothing left", axes.far - 84.0, axes.low - 20.0, 80.0, .Right)
+        } else {
+            axis_word(mut v, pal, "Limit", axes.left + 4.0, 0.0, 80.0, .Left)
+        }
         axis_word(mut v, pal, headroom.when_text(s.zone, start, s.at), axes.left, 171.0, 160.0, .Left)
         let reset = "Resets ${headroom.when_text(s.zone, end, s.at)}"
         axis_word(mut v, pal, reset, axes.far - 200.0, 171.0, 200.0, .Right)
@@ -72,7 +78,8 @@ priv fn limit_curve(mut v: ui.View<Msg>, s: State, pal: Palette, limit: headroom
             let dashes = ui.canvas.StrokeStyle {
                 width: 1.0, ink: pal.gone, dash_period: 6.0, dash_duty: 0.6, caps: ui.CAP_DASH
             }
-            c.line(ui.canvas.Pt.new(axes.left, axes.top), ui.canvas.Pt.new(axes.far, axes.top), dashes)
+            let end = axes.y(100.0)
+            c.line(ui.canvas.Pt.new(axes.left, end), ui.canvas.Pt.new(axes.far, end), dashes)
             let solid = ui.canvas.StrokeStyle { width: 2.0, ink, caps: ui.CAP_ROUND }
             for i in 1..line.len() {
                 c.line(axes.pt(line[i - 1].0, line[i - 1].1), axes.pt(line[i].0, line[i].1), solid)

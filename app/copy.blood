@@ -8,8 +8,8 @@ pub fn State.as_text(s: State) -> str {
         let now = s.now ?? return ""
         for plan in now.plans {
             for limit in plan.limits {
-                let used = headroom.percent_text(limit.used)
-                out.push("${plan.name}\t${limit.title()}\t$used\t${limit.when(s.zone, s.at)}")
+                let amount = headroom.amount_text(limit.used, s.counts_left())
+                out.push("${plan.name}\t${limit.title()}\t$amount\t${limit.when(s.zone, s.at)}")
             }
         }
     }

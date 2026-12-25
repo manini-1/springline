@@ -129,8 +129,15 @@ pub fn percent_text(used: f64) -> str {
     "${(used + 0.5).to_i64()}%"
 }
 
+/// The other way round. It is taken from the same rounded figure, so that the two always add up.
 pub fn left_text(used: f64) -> str {
     if used >= 100.0 { return "0%" }
     if used > 99.0 { return "<1%" }
+    if used > 0.0 && used < 1.0 { return "99%" }
     "${100 - (used + 0.5).to_i64()}%"
 }
+
+/// `82%` or `18%`, and `82% used` or `18% left`.
+pub fn figure_text(used: f64, of_left: bool) -> str { if of_left { left_text(used) } else { percent_text(used) } }
+pub fn amount_text(used: f64, of_left: bool) -> str { "${figure_text(used, of_left)} ${amount_word(of_left)}" }
+pub fn amount_word(of_left: bool) -> str { if of_left { "left" } else { "used" } }

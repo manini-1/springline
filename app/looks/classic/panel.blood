@@ -44,7 +44,7 @@ priv fn classic_panel(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overvie
             v.stack(plan.id.id(), ui.Box { style: st, h: .Fixed(PANEL_ROW) }) { mut v =>
                 v.on_click(.ShowLimit { id: limit.id.clone() })
                 let tip = if is_rested(mut v, s) { limit.pace.clone() } else { "" }
-                spoken(mut v, limit.aloud_brief, 200.0, 16.0)
+                spoken(mut v, limit.aloud, 200.0, 16.0)
                 if !s.is_flying(view, plan.id) {
                     let pad = ui.Insets { left: 0.0, top: 4.0 + down, right: 0.0, bottom: 0.0 }
                     v.row("who", ui.Box { pad }) { mut v =>
@@ -59,10 +59,10 @@ priv fn classic_panel(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overvie
                     row_names(mut v, pal, plan, limit, wide)
                     v.row("bar", ui.Box { align: .Center }) { mut v =>
                         meter(mut v, pal, limit, false, wide - PANEL_USED, ui.Color.clear(), there)
-                        used_label(mut v, pal, limit, PANEL_USED, SMALL)
+                        amount_label(mut v, pal, limit, PANEL_USED, SMALL)
                     }
                     v.decorative()
-                    meter_tip(mut v, pal, limit, tip, 0.0, wide - PANEL_USED)
+                    meter_tip(mut v, pal, limit, false, tip, 0.0, wide - PANEL_USED)
                 }
             }
         }

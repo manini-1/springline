@@ -89,6 +89,7 @@ pub enum Msg {
     CountByItself
     Level { level: i64 }
     Tray { tray: headroom.TrayChoice }
+    Amounts { to: headroom.Amounts }
     Appearance { to: headroom.Appearance }
     Look { to: headroom.Look }
     Start

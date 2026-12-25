@@ -15,9 +15,10 @@ priv fn drum_turn(n: f32, unit: f32) -> f32 {
     base + std.num.max(n - base * unit - (unit - 1.0), 0.0)
 }
 
-/// Draws a limit's figure as `18%`, `<1%` or, when nobody knows it, two dashes. `h` is a drum's height.
-priv fn drums(mut v: ui.View<Msg>, limit: LimitView, h: f32) {
-    let figure = limit.left_text.replace(" left", "")
+/// Draws a limit's figure, such as `18%` or `<1%`, or, when nobody knows it, two dashes. `h` is a drum's height, and
+/// `most` how wide all of them can be.
+priv fn drums(mut v: ui.View<Msg>, limit: LimitView, h: f32, most: f32) {
+    let figure = limit.figure
     let rolls = !(limit.state is .Unknown) && !figure.contains("<")
     let whole = if rolls { (std.num.parse_i64(figure.replace("%", "")) catch { _ => 0 }).to_f32() } else { 0.0 }
     let n = v.spring("said", whole, ROLL)
@@ -26,7 +27,7 @@ priv fn drums(mut v: ui.View<Msg>, limit: LimitView, h: f32) {
     let digits: u64 = if rolls && std.num.max(n, whole) > 99.0 { 3 } else { 2 }
     // Three of them are smaller, to stay clear of the scale's own figures.
     let room = h
-    let h = if digits == 3 { h * 0.8 } else { h }
+    let h = if digits == 3 { std.num.min(h * 0.8, (most - 3.0 * 2.0) / drum_width(4.0)) } else { h }
     v.row("drums", ui.Box { w: .Hug, h: .Fixed(room), gap: 2.0, align: .Center }) { mut v =>
         for d in 0..digits + 1 {
             drum(mut v, d, h) { mut v =>

@@ -19,30 +19,30 @@ pub struct LimitView {
     pub passed: Option<f32> = .None
     /// How much of its time will have passed when nothing is left. At 1 it lasts.
     pub dry: f32 = 1.0
-    /// `82% used`. It says so each time, since the menu bar shows what is left. Without a reading that
-    /// still counts it is `unknown`.
-    pub used_text: str
-    /// The other way round: how much is left, and `18% left`.
-    pub left: f32, pub left_text: str
+    /// The other way round.
+    pub left: f32
+    /// Which of the two is shown, see `State.counts_left`. The rest goes by it.
+    pub counts_left: bool
+    /// How full its picture is. Nobody knows it once a limit has reset unread, and then it is nothing.
+    pub fill: f32
+    /// `82%` with `used`, or `18%` with `left`, and both in one. Without a reading that still counts it is `unknown`.
+    pub figure: str, pub word: str, pub amount: str
     /// When it resets or runs out, the same for where there is little room, and in two or three words.
     pub when: str, pub when_brief: str, pub when_day: str
-    /// A sentence on how fast it is used, for the design that shows use and the one that shows time.
+    /// A sentence on how fast it is used, for a picture that shows that and for one that shows time.
     pub pace: str, pub pace_in_time: str
-    /// The sentence that goes with its history, about what is used and about what is left.
-    pub story: str, pub story_left: str
-    /// What VoiceOver says, with either of the first two times above, and with what is left.
-    pub aloud: str, pub aloud_brief: str, pub aloud_left: str
+    /// The sentence that goes with its history.
+    pub story: str
+    /// What VoiceOver says.
+    pub aloud: str
 }
 
-/// What is left as a part of the whole. Nobody knows it once a limit has reset unread.
-pub fn LimitView.height(limit: LimitView) -> f32 { if limit.state is .Unknown { 0.0 } else { limit.left } }
-
-/// How much would be left now at an even pace, for a mark.
+/// How full the picture would be now at an even pace, for a mark.
 pub fn LimitView.even(limit: LimitView) -> Option<f32> {
     if limit.state is .Unknown | .Out { return .None }
     let passed = limit.passed ?? return .None
     // Just begun, the two are the same, and the mark would only be in the way.
-    if passed < 0.02 { .None } else { .Some(1.0 - passed) }
+    if passed < 0.02 { .None } else { .Some(if limit.counts_left { 1.0 - passed } else { passed }) }
 }
 
 /// An agent's plan with its limits.
@@ -75,10 +75,10 @@ pub fn PlanView.mate(plan: PlanView, i: u64) -> Option<u64> {
 
 /// What VoiceOver says about a limit and the one that goes with it.
 pub fn PlanView.aloud_both(plan: PlanView, i: u64) -> str {
-    let first = plan.limits[i].aloud_left.clone()
+    let first = plan.limits[i].aloud.clone()
     let k = plan.mate(i) ?? return first
     let other = plan.limits[k]
-    "$first. ${other.kind}: ${other.left_text}. ${other.when}"
+    "$first. ${other.kind}: ${other.amount}. ${other.when}"
 }
 
 pub struct Overview {
@@ -113,7 +113,7 @@ pub fn State.overview(s: State) -> Overview {
             head, under: "They appear here as soon as the server has them.", glance, glance_brief
         }
     }
-    let (head, under) = now.say(s.zone)
+    let (head, under) = now.say(s.zone, s.says_left())
     let (glance, glance_brief) = glances(s, now)
     Overview {
         head, under, glance, glance_brief, cheer: cheer(s, now), warm: warm(s, now)
@@ -208,7 +208,7 @@ priv fn limit_view(s: State, plan: headroom.NowPlan, i: u64) -> LimitView {
     let unread = limit.state is .Unknown
     let kind = headroom.kind_text(limit.kind)
     let pool = headroom.pool_short(limit.pool)
-    let used = headroom.percent_text(limit.used)
+    let counts_left = s.counts_left()
     let when = limit.when(s.zone, s.at)
     let when_brief = if unread {
         "Not read since ${headroom.when_text(s.zone, limit.resets_at ?? limit.read_at, s.at)}"
@@ -216,8 +216,11 @@ priv fn limit_view(s: State, plan: headroom.NowPlan, i: u64) -> LimitView {
         when.clone()
     }
     let name = "${plan.name}, ${limit.title()}"
-    let who = "$name: $used used."
-    let left_text = if unread { "unknown" } else { "${headroom.left_text(limit.used)} left" }
+    let figure = if unread { "unknown" } else { headroom.figure_text(limit.used, counts_left) }
+    let word = headroom.amount_word(counts_left)
+    let amount = if unread { figure.clone() } else { "$figure $word" }
+    let used = (std.num.clamp(limit.used, 0.0, 100.0) / 100.0).to_f32()
+    let left = (1.0 - std.num.clamp(limit.used, 0.0, 100.0) / 100.0).to_f32()
     let passed: Option<f32> = match limit.elapsed {
         .Some(elapsed) => if unread { .None } else { .Some(std.num.clamp(elapsed, 0.0, 1.0).to_f32()) }
         .None => .None
@@ -230,13 +233,12 @@ priv fn limit_view(s: State, plan: headroom.NowPlan, i: u64) -> LimitView {
         } else {
             ""
         }
-        state: limit.state, used: (std.num.clamp(limit.used, 0.0, 100.0) / 100.0).to_f32()
-        left: (1.0 - std.num.clamp(limit.used, 0.0, 100.0) / 100.0).to_f32(), aloud_left: "$name: $left_text. $when"
-        left_text, when_day: limit.when_day(s.zone, s.at)
-        passed, dry: dry_part(limit, passed ?? 0.0), used_text: if unread { "unknown" } else { "$used used" }
-        aloud: "$who $when", aloud_brief: "$who $when_brief", when, when_brief
-        pace: limit.pace(s.zone, s.at, false), pace_in_time: limit.pace(s.zone, s.at, true)
-        story: limit.explain(s.zone, s.at, false), story_left: limit.explain(s.zone, s.at, true)
+        state: limit.state, used, left, counts_left
+        fill: if unread { 0.0 } else if counts_left { left } else { used }
+        aloud: "$name: $amount. $when", figure, word, amount, when_day: limit.when_day(s.zone, s.at)
+        passed, dry: dry_part(limit, passed ?? 0.0), when, when_brief
+        pace: limit.pace(s.zone, s.at, false, counts_left), pace_in_time: limit.pace(s.zone, s.at, true)
+        story: limit.explain(s.zone, s.at, counts_left)
     }
 }
 

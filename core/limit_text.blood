@@ -88,12 +88,16 @@ pub fn NowLimit.when_day(limit: NowLimit, zone: Zone, now: i64) -> str {
     }
 }
 
-/// What a meter's tooltip says. `last` is for the meters that show time.
-pub fn NowLimit.pace(limit: NowLimit, zone: Zone, now: i64, shows_time: bool) -> str {
+/// What a meter's tooltip says about what is used or left, or about time for the meters that show that.
+pub fn NowLimit.pace(limit: NowLimit, zone: Zone, now: i64, shows_time: bool, of_left: bool = false) -> str {
     let gone = limit.elapsed ?? return ""
     if limit.state is .Unknown || limit.unstarted() { return "" }
-    let part = percent_text(std.num.clamp(gone, 0.0, 1.0) * 100.0)
-    if !shows_time { return "${percent_text(limit.used)} used. An even pace would be $part by now." }
+    let gone = std.num.clamp(gone, 0.0, 1.0) * 100.0
+    if !shows_time {
+        let even = figure_text(gone, of_left)
+        return "${amount_text(limit.used, of_left)}. An even pace would ${if of_left { "leave" } else { "be" }} $even by now."
+    }
+    let part = percent_text(gone)
     if limit.state is .Out { return "$part of the time has passed. Nothing is left until it resets." }
     match limit.dry_at {
         .Some(dry_at) => "$part of the time has passed. The rest runs out ${when_text(zone, dry_at, now)}."
@@ -101,7 +105,7 @@ pub fn NowLimit.pace(limit: NowLimit, zone: Zone, now: i64, shows_time: bool) ->
     }
 }
 
-/// The sentence that goes with a limit's history. `of_left` is for the looks that count what is left.
+/// The sentence that goes with a limit's history, about what is used or left.
 pub fn NowLimit.explain(limit: NowLimit, zone: Zone, now: i64, of_left: bool) -> str {
     if limit.unstarted() { return "This window opens with your next message." }
     let end = limit.resets_at ?? return "The provider gave no reset time, so there's no forecast."
@@ -174,8 +178,8 @@ pub fn Now.name(now: Now, spot: Spot) -> str {
     if pool == "" { plan.name.clone() } else { "${plan.name} ($pool)" }
 }
 
-/// The headline and the line under it.
-pub fn Now.say(now: Now, zone: Zone) -> (str, str) {
+/// The headline and the line under it. A figure in it is about what is left, or else about what is used.
+pub fn Now.say(now: Now, zone: Zone, of_left: bool = true) -> (str, str) {
     if now.plans.is_empty() { return ("No sources are on.", "Turn one on in Sources to see its limits.") }
     let tightest = now.tightest() ?? return now.say_unread()
     let limit = now.at_spot(tightest)
@@ -188,8 +192,8 @@ pub fn Now.say(now: Now, zone: Zone) -> (str, str) {
             }
             let elsewhere = match now.most_room(tightest.plan) {
                 .Some(spot) => {
-                    let left = left_text(now.at_spot(spot).used)
-                    "${now.name(spot)} has the most room now, with $left of its 5-hour limit left."
+                    let figure = figure_text(now.at_spot(spot).used, of_left)
+                    "${now.name(spot)} has the most room now, with $figure of its 5-hour limit ${amount_word(of_left)}."
                 }
                 .None => "Nothing else with a short limit has room."
             }
@@ -205,7 +209,7 @@ pub fn Now.say(now: Now, zone: Zone) -> (str, str) {
             }
             .None => (
                 "$name is almost used up.",
-                "${left_text(limit.used)} is left until it resets.${now.others(tightest)}"
+                "${figure_text(limit.used, of_left)} is ${amount_word(of_left)} until it resets.${now.others(tightest)}"
             )
         }
         _ => {
