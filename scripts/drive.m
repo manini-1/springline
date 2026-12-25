@@ -4,7 +4,7 @@
 // Reads one command a line from the file HEADROOM_DRIVE (a FIFO) and answers in HEADROOM_DRIVE.out:
 //   windows | app-menu | low HEIGHT | item-menu [CHOICE] (its right button's) | click X Y | down X Y | drag X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
 //   real-click [MS [eager]] (on the item, as macOS 27 tells of it) | control-press (on it)
-//   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | watch FOLDER MS (the window) | icon (where the item's is) | frames | alerts | size W H | tree | press LABEL | close [settings] | front (opened again) | active | quit [MS] | quit-event |
+//   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | watch FOLDER MS (the window) | icon (where the item's is) | frames | alerts | states | size W H | tree | press LABEL | close [settings] | front (opened again) | active | quit [MS] | quit-event |
 //   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | subtitle | notes |
 //   other-space | other-app | back [[white|black] pop|settings] | cover [off] | minimise | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still|
 //   no-apps [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
@@ -71,9 +71,16 @@ static void quiet(void) {
          ])
         swap(NSWindow.class, n, looks);
 }
-// What someone may have set in Accessibility, pretended inside this process only.
+// What someone may have set in Accessibility, pretended inside this process only. And whether the Mac is light or
+// dark, which the app follows for as long as it has no appearance of its own.
+static NSAppearance *g_system;
 static void wishes(void) {
     g_wish = [NSMutableDictionary new];
+    SEL wear = @selector(setAppearance:);
+    void (*put_on)(id, SEL, NSAppearance *) = (void *)class_getMethodImplementation(NSApplication.class, wear);
+    swap(NSApplication.class, NSStringFromSelector(wear), ^(NSApplication *a, NSAppearance *own) {
+        put_on(a, wear, own ?: g_system);
+    });
     for (NSArray *p in @[
              @[@"contrast", @"accessibilityDisplayShouldIncreaseContrast"],
              @[@"solid", @"accessibilityDisplayShouldReduceTransparency"],
@@ -287,17 +294,25 @@ static BOOL click_item(NSStatusBarButton *button) {
 }
 
 // What the app does with every press of the mouse in other apps, the menu bar among them.
-static NSMutableArray<void (^)(NSEvent *)> *g_watching;
+static NSMapTable<id, void (^)(NSEvent *)> *g_watching;
 static BOOL g_on_item;
 
 static void watched(void) {
-    g_watching = [NSMutableArray new];
+    g_watching = [NSMapTable strongToStrongObjectsMapTable];
     Class c = object_getClass(NSEvent.class);
     SEL add = @selector(addGlobalMonitorForEventsMatchingMask:handler:), place = @selector(mouseLocation);
     id (*real)(id, SEL, NSEventMask, id) = (void *)class_getMethodImplementation(c, add);
     swap(c, NSStringFromSelector(add), ^id(id me, NSEventMask mask, void (^heard)(NSEvent *)) {
-        [g_watching addObject:^(NSEvent *event) { if (mask & NSEventMaskFromType(event.type)) heard(event); }];
-        return real(me, add, mask, heard);
+        id watch = real(me, add, mask, heard);
+        [g_watching setObject:^(NSEvent *event) { if (mask & NSEventMaskFromType(event.type)) heard(event); }
+                       forKey:watch];
+        return watch;
+    });
+    SEL stop = @selector(removeMonitor:);
+    void (*end)(id, SEL, id) = (void *)class_getMethodImplementation(c, stop);
+    swap(c, NSStringFromSelector(stop), ^(id me, id watch) {
+        [g_watching removeObjectForKey:watch];
+        end(me, stop, watch);
     });
     NSPoint (*where)(id, SEL) = (void *)class_getMethodImplementation(c, place);
     swap(c, NSStringFromSelector(place), ^NSPoint(id me) {
@@ -311,7 +326,7 @@ static void press_item(NSEventType type, NSEventModifierFlags flags) {
                                        timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:0 context:nil
                                      eventNumber:0 clickCount:1 pressure:1];
     g_on_item = YES;
-    for (void (^heard)(NSEvent *) in g_watching) heard(event);
+    for (void (^heard)(NSEvent *) in g_watching.objectEnumerator.allObjects) heard(event);
     g_on_item = NO;
 }
 
@@ -511,6 +526,12 @@ static void act(NSArray<NSString *> *a) {
                     v.frame.size.height, v.frame.origin.x, v.frame.origin.y, v.backingScaleFactor,
                     v.occlusionState & NSWindowOcclusionStateVisible ? "" : " covered");
         fprintf(g_out, "policy %ld active %d\n", NSApp.activationPolicy, NSApp.active);
+    }
+    if ([c isEqual:@"states"]) {
+        NSArray *both = @[NSAppearanceNameAqua, NSAppearanceNameDarkAqua];
+        NSAppearanceName look = [settings().effectiveAppearance bestMatchFromAppearancesWithNames:both];
+        fprintf(g_out, "hidden %d settings %s least %.0fx%.0f watches %lu\n", NSApp.hidden, look.UTF8String,
+                w.contentMinSize.width, w.contentMinSize.height, (unsigned long)g_watching.count);
     }
     NSWindow *to = [a.lastObject isEqual:@"pop"] ? pop : [a.lastObject isEqual:@"settings"] ? settings() : w;
     if ([c isEqual:@"back"]) backdrop(to, a.count > 2 ? a[1] : nil);
@@ -787,9 +808,12 @@ static void act(NSArray<NSString *> *a) {
         [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidBecomeActiveNotification
                                                           object:NSApp];
     if ([c isEqual:@"quit"]) quit(a.count > 1 ? a[1].intValue : 0);
-    if ([c isEqual:@"dark"]) NSApp.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
-    if ([c isEqual:@"light"]) NSApp.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
-    if ([c isEqual:@"auto"]) NSApp.appearance = nil;
+    if ([c isEqual:@"dark"] || [c isEqual:@"light"] || [c isEqual:@"auto"]) {
+        g_system = [c isEqual:@"dark"]    ? [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua]
+                   : [c isEqual:@"light"] ? [NSAppearance appearanceNamed:NSAppearanceNameAqua]
+                                          : nil;
+        NSApp.appearance = nil;
+    }
 }
 
 __attribute__((constructor)) static void start(void) {

@@ -131,6 +131,7 @@ void HeadroomStartOnce(void) {
     watch_system();
     add_context_menu();
     watch_clicks();
+    HeadroomHearNotes();
     HeadroomBeforePanel(^(NSWindow *panel) { take_panel(panel); });
 }
 
@@ -153,6 +154,8 @@ uint32_t headroom_dress(void) {
         w.titleVisibility = NSWindowTitleVisible;
         w.collectionBehavior |= NSWindowCollectionBehaviorFullScreenPrimary;
         w.tabbingMode = NSWindowTabbingModeDisallowed;
+        // With less, the sidebar would leave a page too narrow for its columns.
+        w.contentMinSize = NSMakeSize(SIDE_WIDTH + 425, 400);
         // Its place is remembered below, and the app opens this window itself.
         w.restorable = NO;
         if (![w setFrameUsingName:@"Headroom Main"]) [w center];
@@ -178,9 +181,18 @@ void headroom_undress(void) {
     }
 }
 
+// "Appearance" is also for what Blood doesn't draw: the settings window, the menus and the small pictures in them.
+static void take_appearance(void) {
+    NSAppearanceName name = HeadroomIs(@"appearance", @"dark") ? NSAppearanceNameDarkAqua
+        : HeadroomIs(@"appearance", @"light") ? NSAppearanceNameAqua : nil;
+    if (NSApp.appearance.name == name || [NSApp.appearance.name isEqual:name]) return;
+    NSApp.appearance = name ? [NSAppearance appearanceNamed:name] : nil;
+}
+
 void headroom_show(const uint8_t *json, uint64_t len) {
     @autoreleasepool {
         if (!HeadroomTake(json, len)) return;
+        take_appearance();
         update_window();
         HeadroomUpdateSettings();
     }

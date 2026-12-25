@@ -155,6 +155,9 @@ def panel():
         check(f"{how} closes the panel", until(lambda: not is_open()), drive("windows"))
         if new:
             check("and the item is no longer lit", until(lambda: not is_lit()), drive("lit"))
+        if how == "the item":
+            idle = until(lambda: "watches 0" in drive("states"))
+            check("clicks in other apps are none of its business then", idle, drive("states"))
         drive("tray")
         check("it opens again", until(is_open), drive("windows"))
         drive("wait 0.3")
@@ -358,6 +361,22 @@ def alerts_while_closed():
     drive("menu Limits", "wait 1")
 
 
+def settings_alone():
+    """The settings window stays when the main one closes, and takes the appearance that is chosen in it."""
+    states = lambda: drive("states")
+    drive("behind", "menu Settings…", "wait 0.5")
+    for choice, name in (("Dark", "NSAppearanceNameDarkAqua"), ("Light", "NSAppearanceNameAqua")):
+        drive(f"use {choice}")
+        check(f"{choice} is for the settings window too", until(lambda: f"settings {name} " in states()), states())
+    drive("use Auto", "close", "wait 0.8")
+    check(
+        "it stays open when the main window closes",
+        '"Headroom Settings" visible 1' in drive("windows") and "hidden 0" in states(), drive("windows", "states"),
+    )
+    drive("close settings", "wait 0.3", "front", "wait 1")
+    check("the main window can't be made too narrow for its page", "least 640x400" in states(), states())
+
+
 def screens_are_full():
     """No screen is empty for a moment, not even the first time."""
     for screen in ("Tokens", "Sources", "Limits"):
@@ -451,6 +470,7 @@ def looks(log):
         unseen(look)
         used_or_left(look, log)
     alerts_while_closed()
+    settings_alone()
 
 
 def choose(choice):

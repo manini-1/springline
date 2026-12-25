@@ -370,6 +370,7 @@ static id let_go_when_closed(void) {
 }
 
 void HeadroomUpdateSettings(void) { [g_settings update]; }
+BOOL HeadroomSettingsShow(void) { return g_settings.window.visible; }
 
 void headroom_open_settings(void) {
     @autoreleasepool {

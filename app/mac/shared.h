@@ -91,6 +91,11 @@ void HeadroomToggleSidebar(void);
 
 // settings.m
 void HeadroomUpdateSettings(void);
+// Whether the settings window is open.
+BOOL HeadroomSettingsShow(void);
+
+// notifications.m: takes clicks on notifications from now on.
+void HeadroomHearNotes(void);
 
 // blood_views.m
 NSView *_Nullable HeadroomDrawing(NSWindow *window);

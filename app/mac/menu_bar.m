@@ -8,6 +8,7 @@ static _Atomic uint32_t g_events;
 static NSStatusItem *g_item;
 static NSDictionary<NSString *, id> *g_shown; // what the item was last told to show
 static BOOL g_away;                           // its icon is in the panel
+static BOOL g_open;                           // the panel was last wanted open
 
 // Many wakes at once need only one event. It has to be made on the main thread.
 void headroom_wake(void) {
@@ -43,13 +44,44 @@ static void end_session(void) {
     if (@available(macOS 27.0, *)) [g_item.expandedInterfaceSession cancel];
 }
 
+static void pressed(NSEvent *event, BOOL item);
+static BOOL on_item(NSPoint at);
+
+// Clicks in other apps are only of interest while the panel is open. Each one wakes the app, so it doesn't listen
+// for them the rest of the time.
+static id g_watch;
+
+static void watch_clicks(void) {
+    if (g_watch) return;
+    // From macOS 27 on, the item lies in a window of the menu bar's, which is another app's.
+    g_watch = [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp |
+                                                             NSEventMaskRightMouseDown
+                                                     handler:^(NSEvent *event) {
+        pressed(event, on_item(NSEvent.mouseLocation));
+    }];
+}
+
+// A little later, so that the next click on the item still tells itself apart from the one that closed the panel.
+static void stop_watching(void) {
+    static int turn;
+    int mine = ++turn;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        if (mine != turn || g_open || !g_watch) return;
+        [NSEvent removeMonitor:g_watch];
+        g_watch = nil;
+    });
+}
+
 // The panel opens or closes. The app hears of the last of them only, however late it asks.
 static void panel_wanted(BOOL open) {
+    g_open = open;
+    if (open) watch_clicks(); else stop_watching();
     atomic_fetch_and(&g_events, ~(uint32_t)(HEADROOM_BEGAN | HEADROOM_OUTSIDE));
     HeadroomHappened(open ? HEADROOM_BEGAN : HEADROOM_OUTSIDE);
 }
 
 static void close_panel(void) {
+    if (!g_open) return;
     panel_wanted(NO);
     end_session();
 }
@@ -90,6 +122,13 @@ static void pressed(NSEvent *event, BOOL item) {
     else g_closing = YES;
 }
 
+// The menu bar keeps several windows for the one item, for more than one screen for example.
+static BOOL is_item(NSWindow *w) { return g_item.button.window && [w isKindOfClass:g_item.button.window.class]; }
+static BOOL on_item(NSPoint at) {
+    for (NSWindow *w in NSApp.windows) if (is_item(w) && NSPointInRect(at, w.frame)) return YES;
+    return NO;
+}
+
 // Whether the menu bar took the click that has just closed the panel for one that opens it.
 static BOOL same_click(void) {
     return g_released > g_pressed && NSProcessInfo.processInfo.systemUptime - g_released < 0.3;
@@ -123,7 +162,11 @@ static HeadroomTarget *g_target;
 @implementation HeadroomTarget
 - (void)clicked:(id)sender {
     // The menu bar has already told of a click that began a session, and tells of its end.
-    if (!in_session()) HeadroomHappened(HEADROOM_CLICKED);
+    if (in_session()) return;
+    HeadroomHappened(HEADROOM_CLICKED);
+    // Or closes, which the app then says with HeadroomLightItem.
+    g_open = YES;
+    watch_clicks();
 }
 // With the window closed there is no app menu, so quitting is here too.
 - (void)openMenu {
@@ -178,17 +221,9 @@ static void prepare(void) {
     [workspace addObserver:g_target selector:@selector(switched:)
                       name:NSWorkspaceDidActivateApplicationNotification object:nil];
     [NSApp addObserver:g_target forKeyPath:@"effectiveAppearance" options:0 context:NULL];
-    // From macOS 27 on, the item lies in a window of the menu bar's, which is another app's.
-    [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp |
-                                                   NSEventMaskRightMouseDown
-                                           handler:^(NSEvent *event) {
-        pressed(event, NSPointInRect(NSEvent.mouseLocation, g_item.button.window.frame));
-    }];
     [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown
                                           handler:^NSEvent *(NSEvent *event) {
-        // The menu bar keeps several windows for the one item, for more than one screen for example.
-        NSWindow *own = g_item.button.window;
-        BOOL item = own && [event.window isKindOfClass:own.class], panel = [event.window isKindOfClass:NSPanel.class];
+        BOOL item = is_item(event.window), panel = [event.window isKindOfClass:NSPanel.class];
         if (!item && !panel) close_panel();
         if (!item || !for_menu(event)) return event;
         // The button never hears of this press. It would wait for the release, which the menu keeps to itself, and
@@ -384,6 +419,10 @@ int32_t headroom_item(const uint8_t *json, uint64_t len) {
 }
 
 void HeadroomLightItem(BOOL on) {
+    if (!on) {
+        g_open = NO;
+        stop_watching();
+    }
     if (@available(macOS 27.0, *)) {
         if (!on) end_session();
         return;
@@ -392,18 +431,30 @@ void HeadroomLightItem(BOOL on) {
     dispatch_async(dispatch_get_main_queue(), ^{ [g_item.button highlight:on]; });
 }
 
+// Half of the widest panel, and a little air. An item closer to the edge of its screen has the panel beside it.
+static const double PANEL_ROOM = 198;
+
 uint32_t headroom_events(float *x, float *y) {
-    take_quit();
-    if (NSApp) [HeadroomMenus.shared fill];
-    uint32_t events = atomic_exchange(&g_events, 0u);
     *x = 0;
     *y = 0;
-    if ((events & (HEADROOM_CLICKED | HEADROOM_BEGAN)) && g_item.button.window) {
-        NSRect frame = g_item.button.window.frame;
-        *x = (float)NSMidX(frame);
+    @autoreleasepool {
+        take_quit();
+        if (NSApp) [HeadroomMenus.shared fill];
+        uint32_t events = atomic_exchange(&g_events, 0u);
+        NSWindow *bar = g_item.button.window;
+        if (!(events & (HEADROOM_CLICKED | HEADROOM_BEGAN)) || !bar) return events;
+        NSRect frame = bar.frame;
+        double middle = NSMidX(frame);
+        for (NSScreen *screen in NSScreen.screens) {
+            if (middle < NSMinX(screen.frame) || middle > NSMaxX(screen.frame)) continue;
+            if (NSMinY(frame) < NSMinY(screen.frame) || NSMinY(frame) > NSMaxY(screen.frame)) continue;
+            middle = MAX(NSMinX(screen.frame) + PANEL_ROOM, MIN(NSMaxX(screen.frame) - PANEL_ROOM, middle));
+            break;
+        }
+        *x = (float)middle;
         *y = (float)NSMinY(frame);
+        return events;
     }
-    return events;
 }
 
 void headroom_dock(uint32_t shown) {
@@ -413,7 +464,8 @@ void headroom_dock(uint32_t shown) {
             HeadroomShowInDock(YES);
             [NSApp activateIgnoringOtherApps:YES];
         } else {
-            [NSApp hide:nil];
+            // Hiding the app hands the keyboard back, but would take an open settings window along.
+            if (!HeadroomSettingsShow()) [NSApp hide:nil];
             HeadroomShowInDock(NO);
         }
     }

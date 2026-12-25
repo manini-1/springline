@@ -157,7 +157,8 @@ static void draw_companion(NSRect r, const Plan *plans, NSUInteger n, BOOL dark)
     // Rows of a red, green and blue part, and what is left, which is below nothing where nobody knows it.
     NSArray<NSArray<NSNumber *> *> *told = HeadroomValue(@"glimpse");
     NSUInteger n = MIN(told.count, 4);
-    NSMutableArray<NSColor *> *colours = [NSMutableArray new];
+    // `plans` doesn't hold on to its colours, so this has to live as long as they are used.
+    NS_VALID_UNTIL_END_OF_SCOPE NSMutableArray<NSColor *> *colours = [NSMutableArray new];
     Plan plans[4];
     // The same choice as in `State.counts_left`, for the look of this picture.
     BOOL counts_left = HeadroomHolds(HeadroomLeftAmounts)

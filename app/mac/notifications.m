@@ -22,6 +22,13 @@
 
 static HeadroomNotifier *g_notifier;
 
+// From the start, because a notification from before it can still be clicked.
+void HeadroomHearNotes(void) {
+    if (g_notifier || !NSBundle.mainBundle.bundleIdentifier) return;
+    g_notifier = [HeadroomNotifier new];
+    UNUserNotificationCenter.currentNotificationCenter.delegate = g_notifier;
+}
+
 int32_t headroom_notify(const uint8_t *title, uint64_t title_len, const uint8_t *body, uint64_t body_len) {
     if (!NSBundle.mainBundle.bundleIdentifier) return 0;
     @autoreleasepool {
@@ -29,8 +36,7 @@ int32_t headroom_notify(const uint8_t *title, uint64_t title_len, const uint8_t 
         content.title = HeadroomString(title, title_len);
         content.body = HeadroomString(body, body_len);
         UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
-        if (!g_notifier) g_notifier = [HeadroomNotifier new];
-        center.delegate = g_notifier;
+        HeadroomHearNotes();
         [center requestAuthorizationWithOptions:UNAuthorizationOptionAlert
                               completionHandler:^(BOOL granted, NSError *error) {
             if (!granted) return;

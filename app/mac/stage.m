@@ -88,7 +88,7 @@ static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDis
     Spring _width, _height, _x, _y, _side;
     NSRect _item; // the icon's place in the menu bar
     CADisplayLink *_link;
-    CFTimeInterval _last, _drawnAt;
+    CFTimeInterval _last, _openedAt, _drawnAt;
     // On the way in rather than out. Blood's window is cut to shape. Its words are drawn.
     // The panel has the icon and draws it itself.
     BOOL _opens, _isCut, _isDrawn, _landed;
@@ -111,6 +111,7 @@ static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDis
     _icon.contents = (__bridge id)[picture CGImageForProposedRect:&square context:nil hints:nil];
     _icon.hidden = NSIsEmptyRect(_hero);
     _opens = YES;
+    _openedAt = CACurrentMediaTime();
     _landed = NO;
     _words.ignoresMouseEvents = NO;
     [self aim];
@@ -311,7 +312,9 @@ static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDis
         _last = link.targetTimestamp;
         [self moveBy:seconds];
         [self place];
-        BOOL shows = _isDrawn && CACurrentMediaTime() - _drawnAt > 0.2;
+        CFTimeInterval now = CACurrentMediaTime();
+        // It never waits for its words for long, or it would draw for as long as the panel is open.
+        BOOL shows = (_isDrawn && now - _drawnAt > 0.2) || now - _openedAt > 5;
         if (![self isAtRest] || (_opens && !shows)) return;
         [link invalidate];
         _link = nil;
