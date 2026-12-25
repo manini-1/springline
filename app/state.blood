@@ -6,7 +6,7 @@ namespace headroom.app
 pub struct System {
     pub dark: bool = false
     pub accent: u32 = 0x0088ff
-    /// Three settings of Accessibility: more contrast, no see-through material, no motion.
+    /// Two settings of Accessibility: more contrast, and no motion. macOS itself takes care of see-through material.
     pub contrast: bool = false
     pub still: bool = false
     /// The window is in front. Behind others, its controls lose their colour.
