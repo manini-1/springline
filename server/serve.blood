@@ -80,7 +80,7 @@ fn serve(site: headroom.client.Site) needs { std.sys.Host, std.tasks.Tasks, Envi
         std.sys.IoError { kind, .. } => fail Stop { text: listen_failed(site.port, kind) }
     }
     defer std.sys.Net.close_quiet(move listener)
-    let wanted = std.sync.Shared.new_mutex<Wanted>(Wanted { go_key: Keychain.go_key() })
+    let wanted = std.sync.Shared.new_mutex<Wanted>(Wanted { keys: Keychain.keys() })
     defer std.sync.Shared.release_mutex(move wanted)
     let found = std.sync.Channel.new<Found>(64)
     defer std.sync.Channel.release(move found)

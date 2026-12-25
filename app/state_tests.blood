@@ -286,11 +286,11 @@ test "what the Mac should do waits in one list, in order" {
     let s = State {}
     s.hear(.Lines { lines: headroom.Lines { id: .Claude, file: "f", text: "the lines" } })
     told(mut s, .Copy { id: .Claude })
-    told(mut s, .PasteKey)
+    told(mut s, .PasteKey { id: .OpenCode })
     s.hear(.Alert { alert: headroom.Alert { title: "a", body: "b" } })
     assert s.errands.len() == 3
     assert s.errands[0] == .Copy { text: "the lines" }
-    assert s.errands[1] is .PasteKey
+    assert s.errands[1] is .PasteKey { id: .OpenCode }
     assert s.errands[2] is .Notify { .. }
 }
 

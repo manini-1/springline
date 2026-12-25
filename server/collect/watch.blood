@@ -37,7 +37,7 @@ priv fn ask_agent(agent: headroom.Agent, places: Places, wishes: Wanted, now: i6
     match agent {
         .Claude => ask_claude(places, now)?
         .Codex => ask_codex(places, now)?
-        .OpenCode => ask_go(places, wishes.go_key ?? fail Silent { text: "OpenCode Go needs a key" }, now)?
+        .OpenCode => ask_go(places, wishes.keys.lookup(agent) ?? fail Silent { text: "OpenCode Go needs a key" }, now)?
         .Antigravity => ask_agy(places, now)?
         // Never asked, see `can_ask`.
         .Devin => fail Silent { text: "Devin only shows its limits itself" }
@@ -63,14 +63,14 @@ priv fn watch_limits(
 ) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
     let turns: Map<headroom.Agent, Turn> = Map.new()
     let presses: u64 = 0
-    let go_key: Option<str> = .None
+    let keys: Map<headroom.Agent, str> = Map.new()
     while !out.is_closed() {
         let wishes = current_wishes(wanted)
         let pressed = wishes.presses != presses
         presses = wishes.presses
-        // A new key is tried at once.
-        if wishes.go_key != go_key { let _ = turns.remove(.OpenCode); go_key = wishes.go_key.clone() }
         for agent in headroom.Agent.values() {
+            // A new key is tried at once.
+            if wishes.keys.lookup(agent) != keys.lookup(agent) { let _ = turns.remove(agent) }
             if !can_ask(wishes, agent) {
                 // Once it's switched on again it is asked at once. One that waits for Refresh still rests.
                 if !agent.facts().waits_for_refresh { let _ = turns.remove(agent) }
@@ -82,6 +82,7 @@ priv fn watch_limits(
             let answered = pass_on_limits(agent, places, wishes, now, out)
             turns.insert(agent, next_turn(agent, turn, answered, pressed, now))
         }
+        keys = wishes.keys.clone()
         if pressed { let _ = out.send(.Asked) }
         let _ = bells.limits.recv() catch { _ => return }
     }

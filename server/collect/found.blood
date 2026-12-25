@@ -32,7 +32,7 @@ priv struct Wanted {
     /// The agents that are switched on.
     pub on: Vec<headroom.Agent> = []
     /// From Keychain, which is read once, when the server starts.
-    pub go_key: Option<str> = .None
+    pub keys: Map<headroom.Agent, str> = Map.new()
     /// Counts the times the files should be looked through at once: after a press or a switch.
     pub refreshes: u64 = 0
     /// New replies are looked for all the time, not only then.
@@ -81,9 +81,14 @@ priv fn current_wishes(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> Wante
     std.sync.Shared.with_mutex(wanted, { mut w => w.clone() })
 }
 
-/// Whether an agent can be asked for its limits. OpenCode's maker wants a key, and Devin has no way to ask.
+/// Whether an agent still wants a key before it can be asked.
+priv fn needs_key(wishes: Wanted, agent: headroom.Agent) -> bool {
+    agent.facts().key.is_some() && !wishes.keys.contains(agent)
+}
+
+/// Whether an agent can be asked for its limits. Some makers want a key, and Devin has no way to ask.
 priv fn can_ask(wishes: Wanted, agent: headroom.Agent) -> bool {
-    wishes.on.contains(agent) && agent.has_limits() && (agent != .OpenCode || wishes.go_key.is_some())
+    wishes.on.contains(agent) && agent.has_limits() && !needs_key(wishes, agent)
 }
 
 /// Whether `seconds` have passed since `last`, or it never happened. Also when the clock was set back, or whatever

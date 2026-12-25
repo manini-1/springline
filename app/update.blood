@@ -221,8 +221,8 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.screen = .Limits
             s.open = .Limit { id: move id }
         }
-        .PasteKey => s.errands.push(.PasteKey)
-        .DropKey => s.asks.push(.Key { key: "" })
+        .PasteKey { id } => s.errands.push(.PasteKey { id })
+        .DropKey { id } => s.asks.push(.Key { id, key: "" })
         .Tick => {}
         .PanelClosed => s.panel_open = false
         .AllowAlerts => s.errands.push(.OpenAlertSettings)

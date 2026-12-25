@@ -1,0 +1,48 @@
+namespace headroom.server
+
+/// Lets curl ask a stand-in on this Mac, which gives one answer. Gives what came back, and what was asked.
+priv fn asked_of_stand_in(answer: str, sign: str) -> ((str, str), str) needs { std.sys.Host } {
+    let dir = std.test.TempDir.new() catch { _ => { assert false; return (("", ""), "") } }
+    let places = Places { home: "/Users/ada", path: "/usr/bin", dir: dir.path().clone() }
+    let port = 20_000 + (std.sys.Clock.now() / 1_000) % 20_000
+    let cmd = std.sys.command("/usr/bin/nc")
+    cmd.args = ["-l", "127.0.0.1", "$port"]
+    cmd.timeout_ns = 10 * SECOND
+    let stand_in = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch { _ => { assert false; return (("", ""), "") } }
+    let _ = try stand_in.write_all(answer)
+    stand_in.close_stdin()
+    let told = ("", "")
+    // It takes a moment until it listens.
+    for _ in 0..20u64 {
+        std.sys.Clock.sleep(std.time.millis(50))
+        told = ask_with_key(places, "http://127.0.0.1:$port/limit", sign, "It", "=http") catch { _ => break }
+        if told.0 != "000" { break }
+    }
+    let heard = std.sys.IoChild.close(move stand_in) catch { _ => { assert false; return (told, "") } }
+    std.test.TempDir.close_quiet(move dir)
+    (told, heard.stdout)
+}
+
+test "a key goes into its header as it is, and the answer comes back with its code" {
+    provide { std.sys.Host } {
+        let (told, heard) = asked_of_stand_in("HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\n{\"a\": 1}\n", "k-1")
+        assert told == ("200", "{\"a\": 1}\n")
+        assert heard.contains("GET /limit HTTP") && heard.contains("Authorization: k-1\r\n")
+    }
+}
+
+test "a redirect isn't followed" {
+    provide { std.sys.Host } {
+        let answer = "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:9/\r\nContent-Length: 0\r\n\r\n"
+        assert asked_of_stand_in(answer, "k-1").0.0 == "302"
+    }
+}
+
+test "a key never leaves without encryption" {
+    provide { std.sys.Host } {
+        let dir = std.test.TempDir.new()?
+        defer std.test.TempDir.close_quiet(move dir)
+        let places = Places { home: "/Users/ada", path: "/usr/bin", dir: dir.path().clone() }
+        assert ask_with_key(places, "http://127.0.0.1:9/", "k", "It")? == ("000", "")
+    }
+}

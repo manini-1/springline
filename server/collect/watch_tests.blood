@@ -42,7 +42,8 @@ test "only a press asks Antigravity, and never twice within a minute" {
 }
 
 test "an agent that can't tell its limits is never asked" {
-    let wishes = Wanted { on: headroom.Agent.values(), go_key: .Some("k") }
+    let wishes = Wanted { on: headroom.Agent.values() }
+    for agent in headroom.Agent.values() { wishes.keys.insert(agent, "k") }
     for agent in headroom.Agent.values() { assert can_ask(wishes, agent) == (agent != .Devin) }
 }
 
@@ -51,7 +52,7 @@ test "OpenCode is only asked with a key" {
     assert can_ask(wishes, .Codex)
     assert !can_ask(wishes, .Claude)
     assert !can_ask(wishes, .OpenCode)
-    wishes.go_key = .Some("k")
+    wishes.keys.insert(.OpenCode, "k")
     assert can_ask(wishes, .OpenCode)
 }
 
@@ -78,11 +79,11 @@ test "the files are only looked at when that was wished, unless Headroom counts 
     }
 }
 
-test "nothing of the server's own reaches the call that carries the Go key" {
+test "nothing of the server's own reaches the call that carries a key" {
     provide { std.sys.Host } {
         let dir = std.test.TempDir.new()?
         defer std.test.TempDir.close_quiet(move dir)
-        let args = go_command(Places { home: "/Users/ada", path: "/usr/bin", dir: dir.path().clone() }).args
+        let args = key_command(Places { home: "/Users/ada", path: "/usr/bin", dir: dir.path().clone() }).args
         assert args[0] == "-i"
         // curl only leaves out its settings file when it reads this first.
         for i in 0..args.len() { if args[i] == "/usr/bin/curl" { assert args[i + 1] == "-q"; return } }

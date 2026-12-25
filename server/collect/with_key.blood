@@ -1,0 +1,30 @@
+/// The calls that leave this Mac with a key. macOS's own curl makes them, because Blood's TLS is unaudited.
+namespace headroom.server
+
+/// curl without `~/.curlrc`, which only a `-q` right at the start leaves out, and without the server's own
+/// environment, which can name a proxy. Neither may see the key. It follows no redirect, because it isn't told to.
+priv fn key_command(places: Places, proto: str = "=https") -> std.sys.Command needs { std.sys.Fs } {
+    bare_command(places, [
+        "/usr/bin/curl", "-q", "--silent", "--max-time", "15", "--proto", proto.clone(), "--write-out"
+        "\n%{http_code}", "--config", "-"
+    ])
+}
+
+/// Asks an address and gives the code of its answer and the answer. `sign` is the `Authorization` header with the
+/// key, which goes in through standard input so that it never shows in `ps`.
+priv fn ask_with_key(places: Places, url: str, sign: str, whose: str, proto: str = "=https") -> (str, str)
+    needs { std.sys.Fs, std.sys.Process } fails { Silent } {
+    let cmd = key_command(places, proto)
+    cmd.timeout_ns = 20 * SECOND
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch {
+        _ => fail Silent { text: "curl didn't start" }
+    }
+    let _ = try child.write_all("url = \"$url\"\nheader = \"Authorization: $sign\"\n")
+    child.close_stdin()
+    let out = std.sys.IoChild.close(move child) catch {
+        _ => fail Silent { text: "$whose couldn't be reached" }
+    }
+    let lines = out.stdout.lines()
+    let code = if lines.is_empty() { "" } else { lines[lines.len() - 1].clone() }
+    (code.clone(), out.stdout[0..out.stdout.len() - std.num.min(code.len() + 1, out.stdout.len())].clone())
+}

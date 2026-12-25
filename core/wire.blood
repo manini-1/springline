@@ -116,7 +116,7 @@ pub struct SourceInfo {
     pub left: i64 = 0
     /// Files that are encrypted, so that their tokens can't be counted.
     pub sealed: i64 = 0
-    /// OpenCode Go only: whether a key is saved. The key itself is never sent back.
+    /// Whether the key that its maker wants is saved. The key itself is never sent back.
     pub has_key: bool = false
 }
 

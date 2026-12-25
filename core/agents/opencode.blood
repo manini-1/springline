@@ -1,12 +1,5 @@
 namespace headroom
 
-/// Whether a text can be a Go key at all. It goes into the input of `curl` and `security`, where a
-/// quote or a line break would end the value early.
-pub fn can_be_go_key(text: str) -> bool {
-    for c in text.chars() { if c <= ' ' || c > '~' || c == '"' || c == '\\' || c == '\'' { return false } }
-    text != "" && text.len() <= 400
-}
-
 /// The columns the server asks OpenCode's database for. Message text is never selected.
 @derive(std.Json)
 pub struct OpenCodeRow {

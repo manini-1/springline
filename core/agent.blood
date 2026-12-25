@@ -13,6 +13,14 @@ pub enum Agent {
     Devin
 }
 
+/// The key that an agent's maker wants before it tells the limits.
+pub struct AgentKey {
+    /// What it's called on the screen, after "your".
+    pub name: str
+    /// What Keychain knows it by, which must stay.
+    pub service: str
+}
+
 /// What the rest of Headroom needs to know about an agent. Everything that lists the agents goes by this.
 pub struct AgentFacts {
     pub id: str
@@ -30,6 +38,7 @@ pub struct AgentFacts {
     pub waits_for_refresh: bool
     /// Its word in `headroom statusline --from`, when its status line can hand over limits.
     pub status_line: Option<str>
+    pub key: Option<AgentKey> = .None
 }
 
 pub fn Agent.facts(a: Agent) -> AgentFacts {
@@ -46,6 +55,7 @@ pub fn Agent.facts(a: Agent) -> AgentFacts {
         .OpenCode => AgentFacts {
             id: "go", name: "OpenCode", plan: "OpenCode", app: "ai.opencode.desktop", colour: 2
             in_menu_bar: .Some("OpenCode Go, 5-hour"), waits_for_refresh: false, status_line: .None
+            key: .Some(AgentKey { name: "Go key", service: "headroom.opencode-go" })
         }
         .Antigravity => AgentFacts {
             id: "agy", name: "Antigravity", plan: "Antigravity", app: "com.google.antigravity", colour: 3

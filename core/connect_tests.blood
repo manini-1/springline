@@ -34,3 +34,10 @@ test "a command with quotes stays one JSON string" {
     assert t.contains("authorization=Bearer tok")
     assert connect_text(.OpenCode, "", "tok", 4777).is_none()
 }
+
+test "a key with a quote or a line break in it is refused" {
+    assert can_be_key("sk-go_ABC.123")
+    for bad in ["", "two words", "quote\"d", "quote'd", "back\\slash", "line\nbreak", "smart”quote"] {
+        assert !can_be_key(bad)
+    }
+}

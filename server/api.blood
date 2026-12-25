@@ -256,14 +256,16 @@ priv fn patch_source(
     let id = headroom.Agent.from_id(req.param(0) ?? "") ?? return http.Response.status_json(404)
     let patch = std.json.decode_bytes<headroom.SourcePatch>(req.body_bytes()) catch { _ => return bad_json() }
     if patch.enabled.is_none() && patch.key.is_none() { fail Refused { why: "Send enabled, key or both" } }
-    if patch.key.is_some() && id != .OpenCode { fail Refused { why: "Only OpenCode Go takes a key" } }
+    if patch.key.is_some() && id.facts().key.is_none() { fail Refused { why: "${id.name()} takes no key" } }
     // The key first, because Keychain can refuse it. Then nothing has changed.
     if patch.key is .Some(given) {
         let key: Option<str> = if given.trim() == "" { .None } else { .Some(given.trim()) }
-        if !Keychain.put_go_key(key) {
+        if !Keychain.put_key(id, key) {
             return http.Response.error_json(500, "keychain", "Keychain didn't take the key")
         }
-        std.sync.Shared.with_mutex(wanted, { mut w => w.go_key = key })
+        std.sync.Shared.with_mutex(wanted, { mut w =>
+            match key { .Some(k) => w.keys.insert(id, k), .None => { let _ = w.keys.remove(id) } }
+        })
     }
     if patch.enabled is .Some(on) { Store.set_enabled(id, on)? }
     read_switches(wanted)?
@@ -310,7 +312,7 @@ priv fn source_infos(
             error: "${row.error} ${row.token_error} ${odd_replies(row.odd)} ${if row.enabled { waits } else { "" }}".trim().clone()
             token_error: "${row.token_error} ${odd_replies(row.odd)}".trim().clone()
             first: row.first_tokens, left: row.files_left, sealed: row.sealed
-            has_key: row.agent()? == .OpenCode && wishes.go_key.is_some()
+            has_key: wishes.keys.contains(row.agent()?)
         })
     }
     out

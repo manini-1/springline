@@ -247,7 +247,7 @@ def nonsense(c):
     code, answer = c.srv.ask("PATCH", "/v1/sources/claude", {"enabled": False, "key": "x"})
     yield "a change with a wrong half changes nothing", (
         code, answer["message"], c.source("claude")["enabled"],
-    ), (400, "Only OpenCode Go takes a key", True)
+    ), (400, "Claude Code takes no key", True)
     yield "a typo doesn't switch a source off", (
         c.srv.cli("sources", "claude", "yes")[0], c.srv.cli("sources", "claude")[0],
         c.source("claude")["enabled"],

@@ -114,12 +114,12 @@ priv fn take_clicks(mut s: State, mut closed_at: Option<u64>, events: u32, x: f3
     changed
 }
 
-/// The clipboard's text, if it can be a Go key.
+/// The clipboard's text, if it can be a key.
 priv fn key_from_clipboard(mut runner: ui.app.Runner<Win, Msg>) -> Option<str> needs { ui.WindowHost } {
     let text: Option<str> = .None
     let _ = runner.with_window(.Main, { mut w => text = w.clipboard_read() })
     let key = (text ?? "").trim()
-    if headroom.can_be_go_key(key) { .Some(key.clone()) } else { .None }
+    if headroom.can_be_key(key) { .Some(key.clone()) } else { .None }
 }
 
 /// Carries out what only the Mac can do. Says whether that changed what is on screen.
@@ -135,10 +135,10 @@ priv fn run_errands(mut s: State, mut runner: ui.app.Runner<Win, Msg>) -> bool n
             .Copy { text } => {
                 let _ = runner.with_window(.Main, { mut w => let _ = w.clipboard_write(text) })
             }
-            .PasteKey => {
+            .PasteKey { id } => {
                 match key_from_clipboard(mut runner) {
-                    .Some(key) => s.asks.push(.Key { key: key.clone() })
-                    .None => s.say("Copy your Go key first")
+                    .Some(key) => s.asks.push(.Key { id, key: key.clone() })
+                    .None => s.say("Copy your ${key_name(id)} first")
                 }
                 changed = true
             }

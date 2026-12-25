@@ -22,10 +22,10 @@ pub fn Ask.question(ask: Ask, now: i64, zone: headroom.Zone) -> Option<Question>
             let body = std.json.encode(headroom.SourcePatch { enabled: .Some(on) })
             .Some(Question { method: .Patch, path: "/v1/sources/$id", body: .Some(body) })
         }
-        .Key { key } => {
+        .Key { id, key } => {
             let body = std.json.encode(headroom.SourcePatch { key: .Some(key.clone()) })
             // Keychain can take its time.
-            .Some(Question { method: .Patch, path: "/v1/sources/go", body: .Some(body), ms: 15_000 })
+            .Some(Question { method: .Patch, path: "/v1/sources/$id", body: .Some(body), ms: 15_000 })
         }
         .Usage { range, by } => {
             // From 0 is everything there is, and then the server picks how wide the columns are.
@@ -52,7 +52,7 @@ pub fn Ask.answered(ask: Ask, body: str) -> Option<News> fails { std.json.Bad } 
         .Connect { .. } => .Some(.Lines { lines: std.json.decode<headroom.Lines>(body)? })
         .Save { settings } => .Some(.Settings { settings: settings.clone() })
         .Switch { .. } => .Some(.Changed)
-        .Key { key } => .Some(.Said { text: if key == "" { "Key removed" } else { "Key saved in Keychain" } })
+        .Key { key, .. } => .Some(.Said { text: if key == "" { "Key removed" } else { "Key saved in Keychain" } })
         .Refresh | .RefreshTokens | .Start | .Restart => .None
     }
 }

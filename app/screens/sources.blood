@@ -68,7 +68,14 @@ priv fn source_tag(mut v: ui.View<Msg>, pal: Palette, key: str, head: str, basis
     }
 }
 
-priv const KEY_HINT: str = "Copy your Go key first. It goes to Keychain and never shows here."
+/// What an agent's key is called, after "your".
+priv fn key_name(id: headroom.Agent) -> str {
+    match id.facts().key { .Some(key) => key.name.clone(), .None => "key" }
+}
+
+priv fn key_hint(id: headroom.Agent) -> str {
+    "Copy your ${key_name(id)} first. It goes to Keychain and never shows here."
+}
 
 /// How tall `source_details` is in a list that is `width` wide.
 priv fn details_height(mut v: ui.View<Msg>, s: State, source: headroom.SourceInfo, width: f32) -> f32 {
@@ -87,7 +94,7 @@ priv fn details_height(mut v: ui.View<Msg>, s: State, source: headroom.SourceInf
         parts.push(pre)
         parts.push(24.0)
     }
-    if source.id == .OpenCode { parts.push(24.0) }
+    if source.id.facts().key.is_some() { parts.push(24.0) }
     let sum: f32 = 16.0 + 10.0 * (parts.len() - 1).to_f32()
     for part in parts { sum += part }
     sum
@@ -126,15 +133,15 @@ priv fn source_details(mut v: ui.View<Msg>, s: State, pal: Palette, source: head
                 .Copy { id: source.id }
             )
         }
-        if source.id == .OpenCode {
+        if source.id.facts().key.is_some() {
             v.row("key", ui.Box { gap: 12.0, align: .Center }) { mut v =>
                 if source.has_key {
-                    label(mut v, "t", "Your Go key is saved in Keychain.", BODY, SANS, pal.mute)
-                    button(mut v, pal, "b", "Remove Key", false, .DropKey)
+                    label(mut v, "t", "Your ${key_name(source.id)} is saved in Keychain.", BODY, SANS, pal.mute)
+                    button(mut v, pal, "b", "Remove Key", false, .DropKey { id: source.id })
                 } else {
-                    button(mut v, pal, "b", "Save Key from Clipboard", false, .PasteKey)
+                    button(mut v, pal, "b", "Save Key from Clipboard", false, .PasteKey { id: source.id })
                     paragraph(
-                        mut v, "t", KEY_HINT, BODY, SANS, pal.mute
+                        mut v, "t", key_hint(source.id), BODY, SANS, pal.mute
                     )
                 }
             }
