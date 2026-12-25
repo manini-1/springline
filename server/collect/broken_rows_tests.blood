@@ -1,7 +1,7 @@
 namespace headroom.server
 
 /// What several looks through a made-up database gave.
-priv struct Gathered { ids: Vec<str>, cursors: Vec<CursorRow>, missing: str }
+priv struct Gathered { ids: Vec<str>, projects: Set<str>, cursors: Vec<CursorRow>, missing: str }
 
 /// Makes a database with these statements where an agent keeps its own, and reads it to its end. `known` is where
 /// an earlier reading got.
@@ -23,16 +23,19 @@ priv fn gathered(agent: headroom.Agent, statements: str, known: Vec<CursorRow> =
     let look = Look { left: 1 }
     for _ in 0..20u64 { if look.left > 0 { look = look_through(agent, places, mut progress, queue) } }
     std.sync.Channel.close(queue)
-    let (ids, seen): (Vec<str>, Set<str>) = ([], Set.new())
+    let (ids, seen, projects): (Vec<str>, Set<str>, Set<str>) = ([], Set.new(), Set.new())
     loop {
         let found = std.sync.Channel.recv(queue) catch { _ => break }
         if found is .Replies { usages, .. } {
-            for u in usages { if seen.insert(u.id.clone()) { ids.push(u.id.clone()) } }
+            for u in usages {
+                let _ = projects.insert(u.project.clone())
+                if seen.insert(u.id.clone()) { ids.push(u.id.clone()) }
+            }
         }
     }
     ids.sort()
     let cursors = [CursorRow { path: c.path.replace(places.home, "~"), ..c.clone() } for c in progress.cursors.values_view()]
-    Gathered { ids, cursors, missing: look.missing.clone() }
+    Gathered { ids, projects, cursors, missing: look.missing.clone() }
 }
 
 priv const ZCODE_TABLES: str = """
@@ -141,7 +144,8 @@ test "a broken row of OpenCode's costs that row" {
     provide { std.sys.Host } {
         let data = "{\"time\": {\"completed\": 1}, \"model\": {\"id\": 7}, \"tokens\": {\"input\": 5, \"output\": 1, \"reasoning\": 0, \"cache\": {\"read\": 0, \"write\": 0}}}"
         let tables = """
-            CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT);
+            CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, project_id TEXT);
+            CREATE TABLE project (id TEXT PRIMARY KEY, worktree TEXT);
             CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT);
             INSERT INTO session_message VALUES
               ('a', 's', 'assistant', ${T - 9_000}000, '$data'), ('b', NULL, 'assistant', ${T - 8_900}000, '$data'),
@@ -155,13 +159,35 @@ test "a broken row of OpenCode's costs that row" {
     }
 }
 
+test "OpenCode's own worktrees count as the project that it made them from" {
+    provide { std.sys.Host } {
+        let data = "{\"time\": {\"completed\": 1}, \"tokens\": {\"input\": 5, \"output\": 1, \"reasoning\": 0, \"cache\": {\"read\": 0, \"write\": 0}}}"
+        let g = gathered(.OpenCode, """
+            CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, project_id TEXT);
+            CREATE TABLE project (id TEXT PRIMARY KEY, worktree TEXT);
+            CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT);
+            INSERT INTO project VALUES ('p', '/Users/ada/work/shop');
+            INSERT INTO session_v2 VALUES
+              ('1', '/Users/ada/.local/share/opencode/worktree/0c1d2e3f/calm-river', 'p'),
+              ('2', '/Users/ada/.local/share/opencode/worktree/0c1d2e3f/kind-lake', 'gone'),
+              ('3', '/Users/ada/work/shop/server', 'p');
+            INSERT INTO session_message VALUES
+              ('a', '1', 'assistant', ${T - 9_000}000, '$data'), ('b', '2', 'assistant', ${T - 8_900}000, '$data'),
+              ('c', '3', 'assistant', ${T - 8_800}000, '$data');
+            """)?
+        assert g.ids.len() == 3 && g.projects.len() == 3
+        for name in ["shop", "kind-lake", "server"] { assert g.projects.contains(name) }
+    }
+}
+
 // Without its `-shm` file, which goes when the last program closes the database, SQLite can't open one that has a
 // `-wal` by its nature, except as one at rest.
 test "OpenCode's database is read also while OpenCode is closed, and nothing is left beside it" {
     provide { std.sys.Host } {
         let g = gathered(.OpenCode, """
             PRAGMA journal_mode = WAL;
-            CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT);
+            CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, project_id TEXT);
+            CREATE TABLE project (id TEXT PRIMARY KEY, worktree TEXT);
             CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT);
             """)?
         assert g.missing == ""

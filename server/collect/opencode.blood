@@ -38,15 +38,19 @@ priv const HAS_TOKENS: str = """
 /// When a reply was made. 0, which is no time, for one that isn't a number: it can't be read.
 priv const OPENCODE_TIME: str = "iif(typeof(m.time_created) = 'integer', m.time_created / 1000, 0)"
 
+/// Where a session is. OpenCode keeps its own worktrees under a number that says nothing about the project, but it
+/// knows which project that is.
+priv const OPENCODE_FOLDER: str = "iif(s.directory LIKE '%/opencode/worktree/%', coalesce(p.worktree, s.directory), s.directory)"
+
 /// The finished replies from a time on.
 priv fn read_opencode(places: Places, after: i64) -> Result<Vec<headroom.OpenCodeRow>, str>
     needs { std.sys.Fs, std.sys.Process } {
     ask_database<headroom.OpenCodeRow>(opencode_db(places), """
         SELECT ${words("m.id", "id")}, ${words("m.session_id", "session")}, $OPENCODE_TIME AS at,
-          ${words("json_extract(m.data, '$$.model.id')", "model")}, ${words("s.directory", "dir")}, ${token_columns()}
+          ${words("json_extract(m.data, '$$.model.id')", "model")}, ${words(OPENCODE_FOLDER, "dir")}, ${token_columns()}
         FROM (
           SELECT id, session_id, type, time_created, iif(json_valid(data), data, '{}') AS data FROM session_message
-        ) m LEFT JOIN session_v2 s ON s.id = m.session_id
+        ) m LEFT JOIN session_v2 s ON s.id = m.session_id LEFT JOIN project p ON p.id = s.project_id
         WHERE m.type = 'assistant' AND m.time_created >= ${after * 1000}
           AND json_extract(m.data, '$$.time.completed') IS NOT NULL AND $HAS_TOKENS
         ORDER BY m.time_created LIMIT $ROWS;

@@ -28,7 +28,7 @@ pub fn OpenCodeRow.usage(r: OpenCodeRow) -> Usage fails { Strange } {
     if output < 0 && output >= -reasoning { output = 0 }
     Usage {
         id: "go:${r.id}", source: .OpenCode, at: moment(r.at)?, session: r.session.clone(), model: r.model.clone()
-        project: folder_name(r.dir), fresh: given(r.input)?, cache_read: given(r.cache_read)?
+        project: project_name(r.dir), fresh: given(r.input)?, cache_read: given(r.cache_read)?
         cache_write: given(r.cache_write)?, output: count(output)? + reasoning, reasoning
     }
 }

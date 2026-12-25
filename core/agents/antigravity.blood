@@ -32,7 +32,7 @@ pub fn parse_antigravity_status(body: [u8], now: i64) -> Status fails { std.json
     let from = std.json.Cursor.new(body)
     let out = Status { session: from.str_or("session_id", "")?, plan: from.str_or("plan_tier", "")? }
     if from.opt_field("workspace")? is .Some(workspace) {
-        out.project = folder_name(workspace.str_or("project_dir", "")?)
+        out.project = project_name(workspace.str_or("project_dir", "")?)
     }
     if from.opt_field("quota")? is .Some(quota) {
         let fields = quota

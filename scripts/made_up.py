@@ -117,9 +117,10 @@ def opencode(home, replies, wal=False):
     (home / ".local/share/opencode").mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(home / ".local/share/opencode/opencode.db")
     db.execute("PRAGMA journal_mode = WAL")
-    db.execute("CREATE TABLE IF NOT EXISTS session_v2 (id TEXT PRIMARY KEY, directory TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS session_v2 (id TEXT PRIMARY KEY, directory TEXT, project_id TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS project (id TEXT PRIMARY KEY, worktree TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT)")
-    db.execute("INSERT OR IGNORE INTO session_v2 VALUES ('o1', '/Users/ada/work/billing-api')")
+    db.execute("INSERT OR IGNORE INTO session_v2 VALUES ('o1', '/Users/ada/work/billing-api', NULL)")
     for rid, t, tokens in replies:
         data = {"model": {"id": "kimi-k3"}, "time": {"completed": NOW * 1000}}
         data |= {"error": {"name": "Aborted"}} if tokens is None else {"finish": "stop", "tokens": tokens}

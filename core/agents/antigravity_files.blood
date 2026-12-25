@@ -113,7 +113,7 @@ priv fn agy_project(b: [u8]) -> str fails { Strange } {
     std.enc.push_percent_decode_lossy(mut path, word_at(place, 1)?)
     if !path.starts_with("file://") { return "" }
     let folder = path[7..].clone()
-    folder_name(folder)
+    project_name(folder)
 }
 
 /// Reads the rows of one conversation, each `KIND|HEX`: `t` for what the conversation is about,

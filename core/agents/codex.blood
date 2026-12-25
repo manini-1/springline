@@ -100,7 +100,7 @@ pub fn CodexFile.line(mut file: CodexFile, line: [u8]) -> Option<Usage> fails { 
     let payload = from.opt_field("payload")? ?? return .None
     if kind == "session_meta" || kind == "turn_context" {
         let cwd = payload.str_or("cwd", "")?
-        if cwd != "" { file.project = folder_name(cwd) }
+        if cwd != "" { file.project = project_name(cwd) }
         let model = payload.str_or("model", "")?
         if model != "" { file.model = model }
         // A fork repeats its parent's first line after its own.

@@ -28,7 +28,7 @@ priv fn row_usage(r: TokenRow, source: Agent) -> Usage fails { Strange } {
     if id == "" { fail Strange {} }
     Usage {
         id: "${source.id()}:$id", source, at: moment(r.at ?? fail Strange {})?, session: r.session.clone()
-        model: r.model.clone(), project: folder_name(r.dir), fresh: given(r.input)?
+        model: r.model.clone(), project: project_name(r.dir), fresh: given(r.input)?
         cache_read: count(r.cache_read ?? 0)?, cache_write: count(r.cache_write ?? 0)?
         output: given(r.output)?, reasoning: count(r.reasoning ?? 0)?
     }

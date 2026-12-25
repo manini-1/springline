@@ -13,6 +13,30 @@ test "only the folder name of a path is kept" {
     assert folder_name("") == ""
 }
 
+test "a worktree counts as the project it was made from" {
+    assert project_name("/Users/ada/work/shop/") == "shop"
+    assert project_name("/Users/ada/work/shop/server") == "server"
+    assert project_name("") == "" && project_name("/") == ""
+    // Inside the project.
+    assert project_name("/Users/ada/shop/.claude/worktrees/fix-cart") == "shop"
+    assert project_name("/Users/ada/work/shop/.claude/worktrees/fix-cart/server/api") == "shop"
+    assert project_name("/Users/ada/work/shop/.worktrees/fix-cart") == "shop"
+    // Under a number.
+    assert project_name("/Users/ada/.codex/worktrees/3f2a/shop") == "shop"
+    assert project_name("/Users/ada/.codex/worktrees/3f2a/shop/server") == "shop"
+    assert project_name("/Users/ada/.local/share/opencode/worktree/0c1d2e3f4a5b/calm-river") == "calm-river"
+    // Under the project's name.
+    assert project_name("/Users/ada/work/worktrees/shop/fix-cart") == "shop"
+    assert project_name("/Users/ada/.gemini/antigravity/worktrees/shop/fix-cart") == "shop"
+    assert project_name("/Users/ada/conductor/workspaces/shop/lisbon") == "shop"
+    assert project_name("/Users/ada/work/workspaces/shop") == "shop"
+    // A word, although all of its letters could be a number's.
+    assert project_name("/Users/ada/work/worktrees/facade/fix-cart") == "facade"
+    // Nothing says what these belong to.
+    assert project_name("/Users/ada/work/worktrees") == "worktrees"
+    assert project_name("/Users/ada/work/worktrees/3f2a") == "3f2a"
+}
+
 test "times parse to whole seconds" {
     assert parse_time("2026-12-24T05:10:00.269Z") == .Some(1798089000)
     assert parse_time("soon") == .None

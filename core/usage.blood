@@ -9,6 +9,7 @@ pub struct Usage {
     pub at: i64
     pub session: str = ""
     pub model: str = ""
+    /// See `project_name`.
     pub project: str = ""
     pub fresh: i64 = 0
     pub cache_read: i64 = 0
@@ -17,9 +18,47 @@ pub struct Usage {
     pub reasoning: i64 = 0
 }
 
-/// The last folder of a path: the only part of it that is kept.
+/// The last folder of a path.
 pub fn folder_name(path: str) -> str {
     let last = ""
     for part in path.split("/") { if part != "" { last = part.clone() } }
     last
+}
+
+/// The project that a folder belongs to. That is the folder's own name, and for a copy of a project, which git calls
+/// a worktree, the name of the project it was made from. Agents and people keep these copies in three ways:
+///
+///     shop/.claude/worktrees/fix-cart          inside the project
+///     ~/.codex/worktrees/3f2a/shop             under a number, and then the project's name
+///     ~/work/worktrees/shop/fix-cart           under the project's name
+///
+/// By then the copy is often gone, so all of this goes by the path alone.
+pub fn project_name(path: str) -> str {
+    let parts = [part.clone() for part in path.split("/") if part != ""]
+    for i in 1..parts.len() {
+        let after = parts.len() - i - 1
+        let holds_copies = match parts[i] {
+            "worktrees" | "worktree" | ".worktrees" => true
+            "workspaces" => parts[i - 1] == "conductor"
+            _ => false
+        }
+        if !holds_copies || after == 0 { continue }
+        if parts[i] == ".worktrees" { return parts[i - 1].clone() }
+        // A hidden folder is the project's own, unless it is in someone's home.
+        if parts[i - 1].starts_with(".") && i > 3 && !is_in_hidden(parts[..i - 1]) { return parts[i - 2].clone() }
+        return if after > 1 && is_number(parts[i + 1]) { parts[i + 2].clone() } else { parts[i + 1].clone() }
+    }
+    folder_name(path)
+}
+
+priv fn is_in_hidden(parts: [str]) -> bool { parts.any({ part => part.starts_with(".") }) }
+
+/// Whether a folder's name is a number that a program made up, such as `3f2a`, and no word like `face`.
+priv fn is_number(name: str) -> bool {
+    let digits: u64 = 0
+    for i in 0..name.len() {
+        let x = name.byte(i)
+        if x >= '0' && x <= '9' { digits += 1 } else if x < 'a' || x > 'f' { return false }
+    }
+    name.len() >= 4 && digits > 0
 }

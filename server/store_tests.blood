@@ -59,7 +59,7 @@ test "one agent's tokens and its first reply can be asked for alone" {
     } {
         Store.put_reply(reply("claude:req_1", T - 100, "storefront"))?
         Store.touch_tokens(.Claude, T - 100, T - 100)?
-        Store.put_reply(headroom.Usage { source: .Codex, ..reply("codex:1", T, "billing-api") })?
+        Store.put_reply(headroom.Usage { source: .Codex, session: "s2", ..reply("codex:1", T, "billing-api") })?
         Store.touch_tokens(.Codex, T, T)?
         let zone = headroom.Zone.fixed(0)
         assert Store.usage(T - 86_400, T + 1, .Project, .Day, zone)?.groups.len() == 2
@@ -409,7 +409,7 @@ test "a data file from the first version keeps its replies and settings, and lea
             """.exec()?
         Store.put_settings(headroom.Settings { level: 65, setup: true })?
 
-        assert sql.migrate(Store.migrations())? == 4
+        assert sql.migrate(Store.migrations())? == 5
         Store.set_aside()?
         let u = Store.usage(T - 86_400, T + 1, .Agent, .Day, headroom.Zone.fixed(0))?
         assert u.groups.len() == 1
@@ -417,11 +417,8 @@ test "a data file from the first version keeps its replies and settings, and lea
         assert u.groups[0].sum.cache_read == 101
         assert Store.first_reply()? == .Some(T - 500)
         assert Store.settings()?.level == 65
-        // Codex and OpenCode are read again from the start. Claude goes on where it was.
-        let cursors = Store.cursors()?
-        assert cursors.len() == 1
-        assert cursors[0].offset == 700
-        assert cursors[0].strange == 0 && cursors[0].mark == ""
+        // Everything is read again from the start.
+        assert Store.cursors()?.is_empty()
         assert sql.migrate(Store.migrations())? == 0
     }
 }
@@ -523,5 +520,70 @@ test "what a status line says is saved whole or not at all" {
         // The next one has the folder for the reply too, which it wouldn't if the session were known already.
         take_status(.Codex, status)?
         assert sql"SELECT project FROM usage_event".scalar<str>()? == "shop"
+    }
+}
+
+/// A reply of a session, made in a folder.
+priv fn reply_in(id: str, session: str, at: i64, path: str) -> headroom.Usage {
+    let out = reply(id, at, headroom.project_name(path))
+    out.session = session.clone()
+    out
+}
+
+priv fn projects() -> Vec<str> needs { sql.Db } fails { sql.Error } {
+    let u = Store.usage(T - 86_400, T + 86_400, .Project, .Day, headroom.Zone.fixed(0))?
+    let names = [group.key.clone() for group in u.groups]
+    names.sort()
+    names
+}
+
+test "a session belongs to the project it began in, in whatever order its replies are read" {
+    let shop = "/Users/ada/work/shop"
+    let read = [
+        reply_in("a", "s1", T, "$shop/.claude/worktrees/fix-cart"), reply_in("b", "s1", T + 60, "$shop/server")
+        reply_in("c", "s1", T + 120, "/Users/ada/work/other"), reply_in("d", "s2", T, "/Users/ada/work/other")
+    ]
+    for order in [[0u64, 1, 2, 3], [3, 2, 1, 0], [2, 0, 3, 1]] {
+        provide {
+            std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
+        } {
+            for i in order { Store.put_reply(read[i])? }
+            assert projects()? == ["other", "shop"]
+            let u = Store.usage(T - 86_400, T + 86_400, .Project, .Day, headroom.Zone.fixed(0))?
+            for group in u.groups { assert group.sum.new_total() == if group.key == "shop" { 105 } else { 35 } }
+            // A status line comes from wherever the session is now.
+            Store.put_session("s1", "elsewhere")?
+            assert projects()? == ["other", "shop"]
+        }
+    }
+}
+
+test "reading everything again finds the projects, and leaves replies alone whose file is gone" {
+    let before = Store.migrations()[0..5].to_vec()
+    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: before }) } {
+        // Stored as an earlier Headroom did: each with the folder of its own reply.
+        let _ = sql"""
+            INSERT INTO usage_event VALUES
+              ('here1', 'claude', $T, 'here', 'opus', 'fix-cart', 10, 100, 20, 5, 2),
+              ('here2', 'claude', ${T + 60}, 'here', 'opus', 'server', 10, 100, 20, 5, 2),
+              ('gone1', 'claude', ${T - 900}, 'gone', 'opus', 'billing', 7, 70, 14, 3, 1),
+              ('gone2', 'claude', ${T - 800}, 'gone', 'opus', 'api', 7, 70, 14, 3, 1),
+              ('none1', 'claude', ${T - 700}, 'none', 'opus', '', 1, 1, 1, 1, 0)
+            """.exec()?
+        let everything = sql"""
+            SELECT group_concat(id || ',' || at || ',' || session || ',' || input_fresh || ',' || cache_read || ','
+              || cache_write || ',' || output || ',' || reasoning, ' ') FROM (SELECT * FROM usage_event ORDER BY id)
+            """
+        let stored = everything.scalar<str>()?
+        assert sql.migrate(Store.migrations())? == 1
+        assert projects()? == ["", "billing", "fix-cart"]
+        // Only one session still has its file.
+        for (id, at, folder) in [("here2", T + 60, "shop/server"), ("here1", T, "shop/.claude/worktrees/fix-cart")] {
+            let again = reply_in(id, "here", at, "/Users/ada/work/$folder")
+            again.reasoning = 2
+            Store.put_reply(again)?
+        }
+        assert projects()? == ["", "billing", "shop"]
+        assert everything.scalar<str>()? == stored
     }
 }

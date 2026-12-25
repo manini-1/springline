@@ -15,7 +15,7 @@ pub fn parse_claude_status(body: [u8], now: i64) -> Status fails { std.json.Bad 
     let c = std.json.Cursor.new(body)
     let out = Status { session: c.str_or("session_id", "")? }
     if c.opt_field("workspace")? is .Some(ws) {
-        out.project = folder_name(ws.str_or("project_dir", "")?)
+        out.project = project_name(ws.str_or("project_dir", "")?)
     }
     if c.opt_field("rate_limits")? is .Some(limits) {
         if claude_window(limits, "five_hour", FIVE_HOURS, now)? is .Some(r) { out.add(r) }
@@ -41,7 +41,7 @@ pub fn parse_claude_line(line: [u8]) -> Option<Usage> fails { std.json.Bad, Stra
     .Some(Usage {
         id: "claude:$id", source: .Claude, at: moment(at)?
         session: from.str_or("sessionId", "")?, model
-        project: folder_name(from.str_or("cwd", "")?)
+        project: project_name(from.str_or("cwd", "")?)
         fresh: tokens(counts, "input_tokens")?
         cache_read: tokens(counts, "cache_read_input_tokens")?
         cache_write: tokens(counts, "cache_creation_input_tokens")?

@@ -20,14 +20,20 @@ pub fn Store.put_reply(usage: headroom.Usage) needs { sql.Db } fails { sql.Error
           project = CASE WHEN project = '' THEN excluded.project ELSE project END,
           model = CASE WHEN model = '' THEN excluded.model ELSE model END
         """.exec()?
+    if usage.session == "" || usage.project == "" { return }
+    // A session belongs to the project it began in, wherever it goes after that. Its files are read in any order.
+    let _ = sql"""
+        INSERT INTO session_project (session, project, at) VALUES (${usage.session}, ${usage.project}, ${usage.at})
+        ON CONFLICT (session) DO UPDATE SET project = excluded.project, at = excluded.at
+        WHERE at IS NULL OR excluded.at < at OR (excluded.at = at AND excluded.project < project)
+        """.exec()?
 }
 
 /// Claude Code's telemetry doesn't say which folder a session is in, but its status line does.
 pub fn Store.put_session(session: str, project: str) needs { sql.Db } fails { sql.Error } {
     if session == "" || project == "" { return }
-    let known = sql"SELECT project FROM session_project WHERE session = $session".scalar_opt<str>()?
-    if known == .Some(project.clone()) { return }
-    let _ = sql"INSERT OR REPLACE INTO session_project (session, project) VALUES ($session, $project)".exec()?
+    let is_new = sql"INSERT OR IGNORE INTO session_project (session, project) VALUES ($session, $project)".exec()? > 0
+    if !is_new { return }
     let _ = sql"UPDATE usage_event SET project = $project WHERE session = $session AND project = ''".exec()?
 }
 
@@ -68,7 +74,7 @@ pub fn Store.usage(
 ) -> headroom.UsageReply needs { sql.Db } fails { sql.Error } {
     let col = match by {
         .Model => sql.frag("model")
-        .Project => sql.frag("project")
+        .Project => sql.frag("coalesce((SELECT p.project FROM session_project p WHERE p.session = usage_event.session), project)")
         .Agent => sql.frag("source_id")
     }
     let who = match only { .Some(agent) => agent.id(), .None => "" }

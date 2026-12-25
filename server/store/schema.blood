@@ -69,6 +69,15 @@ pub fn Store.migrations() -> Vec<sql.Migration> {
         """ }, sql.Migration { version: 5, name: "files that were replaced", up: """
         ALTER TABLE file_cursor ADD COLUMN mark TEXT NOT NULL DEFAULT '';
         ALTER TABLE file_cursor ADD COLUMN seen INTEGER NOT NULL DEFAULT 0;
+        """ }, sql.Migration { version: 6, name: "projects by session", up: """
+        -- When the reply was made that a session's project comes from. NULL when a status line told it.
+        ALTER TABLE session_project ADD COLUMN at INTEGER;
+        -- Every file is read again, now for the project that its sessions began in. Where a file is gone, the
+        -- folder of the session's first stored reply stands for it. It counts from a second later, so that the
+        -- same reply in a file that is still there has the last word. No reply is touched.
+        INSERT OR REPLACE INTO session_project (session, project, at)
+          SELECT session, project, min(at) + 1 FROM usage_event WHERE session <> '' AND project <> '' GROUP BY session;
+        DELETE FROM file_cursor;
         """ }]
 }
 
