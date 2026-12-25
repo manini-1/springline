@@ -7,7 +7,8 @@ priv fn server_beside(app: str) -> Option<str> {
     .Some(std.path.join(folder, "headroom"))
 }
 
-/// Starts the server that lies beside this program, on its own, with its messages in a file.
+/// Starts the server that lies beside this program, on its own, with its messages in a file. For the setting see
+/// `scripts/package.sh`. It is written out here so that the server has it however the app was opened.
 priv fn start_server(site: headroom.client.Site) needs { std.sys.Fs, std.sys.Process } {
     let program = server_beside(std.sys.Process.self_path() ?? return) ?? return
     if !(std.sys.Fs.exists(site.dir) ?? false) {
@@ -15,7 +16,7 @@ priv fn start_server(site: headroom.client.Site) needs { std.sys.Fs, std.sys.Pro
     }
     let cmd = std.sys.command("/bin/sh")
     cmd.args = [
-        "-c", "umask 077; nohup \"$$0\" serve >\"$$1\" 2>&1 </dev/null &", program, "${site.dir}/server.log"
+        "-c", "umask 077; MallocSpaceEfficient=1 nohup \"$$0\" serve >\"$$1\" 2>&1 </dev/null &", program, "${site.dir}/server.log"
     ]
     let _ran: Option<std.sys.Output> = try std.sys.Process.run(cmd)
 }

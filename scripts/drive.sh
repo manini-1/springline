@@ -20,6 +20,12 @@ if [ "$1" = open ]; then
     clang -dynamiclib -fobjc-arc -Wno-deprecated-declarations scripts/drive.m -o build/parts/drive.dylib \
         -framework AppKit -framework QuartzCore -framework UserNotifications || exit 1
     rm -f $fifo $fifo.out; mkfifo $fifo
+    # What macOS sets when it opens the app. Here it is started without macOS's help.
+    if saving=$(plutil -extract LSEnvironment.MallocSpaceEfficient raw "$copy/Contents/Info.plist" 2>/dev/null); then
+        export MallocSpaceEfficient=$saving
+    else
+        unset MallocSpaceEfficient
+    fi
     # Not through nohup or env: macOS drops the DYLD setting on its way through them.
     trap '' HUP
     HEADROOM_HOME=$2 HEADROOM_PORT=$3 HEADROOM_DRIVE=$PWD/$fifo DYLD_INSERT_LIBRARIES=$PWD/build/parts/drive.dylib \

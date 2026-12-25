@@ -64,7 +64,14 @@ priv fn places_of(site: headroom.client.Site) -> Places {
     }
 }
 
-fn serve(site: headroom.client.Site) needs { std.sys.Host, std.tasks.Tasks } fails { Stop } {
+/// What the programs that this one starts are given.
+priv extern service Environment {
+    fn forget(name: std.ffi.CStr) -> i32 = "unsetenv"
+}
+
+fn serve(site: headroom.client.Site) needs { std.sys.Host, std.tasks.Tasks, Environment } fails { Stop } {
+    // macOS has read it by now. It is meant for this server, not for the agents and tools that it starts.
+    let _ = Environment.forget(c"MallocSpaceEfficient")
     let tokens = tokens(site)?
     let places = places_of(site)
     let listener = http.listen(site.port) catch {

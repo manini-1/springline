@@ -74,7 +74,7 @@ def a_long_history():
             until(lambda: replies() == 60_000, 40)
             check("a history of 60,000 replies is counted", replies(), 60_000)
             held = megabytes(srv.proc.pid)
-            check("and the server holds less than 20 MB after it", held if held >= 20 else "less", "less")
+            check("and the server holds less than 9 MB after it", held if held >= 9 else "less", "less")
         finally:
             srv.stop()
 
@@ -541,6 +541,10 @@ def refresh(srv, home):
     )
     check("and doesn't hide the others", (p["codex"]["error"], len(p["codex"]["limits"])), ("", 2))
     check("agy runs once a minute at most", lines("agy.log"), 2)
+    check(
+        "no agent gets the server's own memory setting", set((home / "setting.log").read_text().splitlines()),
+        {"codex without", "claude without", "agy without"},
+    )
 
 
 sys.exit(main())

@@ -14,7 +14,7 @@ priv const HELP: str = """
 priv struct Stop { text: str }
 
 fn run(site: headroom.client.Site, args: Vec<str>) -> str
-    needs { std.sys.Host, http.Client, std.tasks.Tasks } fails { Stop } {
+    needs { std.sys.Host, http.Client, std.tasks.Tasks, Environment } fails { Stop } {
     let verb = if args.is_empty() { "now" } else { args[0].clone() }
     match verb {
         "now" => show_now(site, args.contains("--json"))?
@@ -75,7 +75,7 @@ pub fn main() -> u8 needs { std.sys.Host } {
     provide {
         std.tasks.PoolTasks, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig {
             allow_http: true, allow_private_ips: true
-        })
+        }), Environment
     } {
         try { std.sys.Stdio.write_out(run(headroom.client.Site.find(), std.os.args())?)?; 0 } catch {
             Stop { text } => { std.sys.Stdio.eprintln("headroom: $text"); 1 }

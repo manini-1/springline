@@ -127,14 +127,15 @@ def memory(log):
     for look in ("Air", "Instrument", "Companion", "Classic"):
         drive("menu Settings…", "wait 0.6", f"use {look}", "wait 0.4", "close settings", "wait 0.4")
     drive("behind", "wait 1")
-    check("a window that is still holds less than 100 MB", until(lambda: held() < 100, 15), held())
+    check("a window that is still holds less than 90 MB", until(lambda: held() < 90, 15), held())
     drive("close", "wait 1")
-    check("without its window the app holds less than 80 MB", until(lambda: held() < 80, 15), held())
+    # About 28. It is 50 when macOS no longer heeds the setting in scripts/package.sh.
+    check("without its window the app holds less than 40 MB", until(lambda: held() < 40, 15), held())
     before = held()
     for _ in range(4):
         drive("menu Limits", "wait 0.6", "close", "wait 0.4", "tray", "wait 0.6", "tray", "wait 0.6")
     grown = lambda: held() - before
-    check("opening everything again and again adds less than 15 MB", until(lambda: grown() < 15, 15), grown())
+    check("opening everything again and again adds less than 8 MB", until(lambda: grown() < 8, 15), grown())
 
 
 def panel():
