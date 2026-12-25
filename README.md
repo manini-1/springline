@@ -75,7 +75,7 @@ So can ZCode's limits: Z.ai's own usage plugin asks that address, but Z.ai doesn
 
 Tokens are counted from the agents' own files on this Mac. Antigravity's are SQLite files in a form
 that nobody documents. `core/agents/antigravity_files.blood` says what is known about it, and a file that doesn't fit
-shows as an error in Settings. Its oldest conversations, in `.pb` files, are encrypted and can't be counted.
+shows as an error on its page. Its oldest conversations, in `.pb` files, are encrypted and can't be counted.
 
 The first run reads every file there is, and after that only what is new in them. That happens when
 Headroom starts and when you press Refresh on the Tokens page. In Settings you can have it look every 10
@@ -106,6 +106,9 @@ says `82%`, without the plus. "Auto" lets each look choose, and the menu bar sho
 
 "Start with only the menu bar icon" in Settings opens Headroom without its window and without a Dock icon.
 To see the window, click the icon and choose Open Headroom, or open the app again.
+
+An agent's name opens a page of its own: its limits, its tokens by project or model, and where those numbers come from,
+with the switch and the key. The arrow in the toolbar, Command-[ or Escape leads back.
 
 A limit says how far away its reset is, such as "Resets in 2 days". Point at it for the exact time, or open it.
 

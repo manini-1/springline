@@ -10,7 +10,7 @@ entry, and the compiler or a test tells you what is still missing.
   allow asking for the limits from outside, leave the limits out. Tokens alone are useful too.
 - **Never touch a sign-in.** Don't read, copy or move a file that holds a login, a token or a key, and don't call the
   maker's service with one. Ask the agent's own program instead, as `ask_codex` does: it uses its own login.
-- **Leave the agent's settings alone.** Settings shows the lines that someone can add, and they add them.
+- **Leave the agent's settings alone.** Its page shows the lines that someone can add, and they add them.
 - **Make up the test data.** Take the form of a real file or answer and invent every name, id, count and time.
   Nothing that a real agent wrote belongs in this repository.
 
@@ -29,7 +29,7 @@ entry, and the compiler or a test tells you what is still missing.
 3. **Give it an entry.** In `core/agent.blood` it goes to the end of `Agent` and into `Agent.facts`: its id, names,
    app, colour and how it can be asked. The id stands in people's data files, so choose it for good.
 4. **Run `blood check`** and answer each question. The compiler names every place where agents really differ: how it
-   is asked and how often, how its lines are read, when its figures are old, and what Settings and the welcome page say.
+   is asked and how often, how its lines are read, when its figures are old, and what its own page and the welcome page say.
 5. **Run `blood test`.** "no agent lacks anything" says in plain words what the entry lacks or shares with another
    agent. A test in `core/wire_tests.blood` wants the new id written down.
 6. **Add it to the made-up data:** a home folder with its files in `scripts/made_up.py`, what they should add up to in
@@ -38,12 +38,12 @@ entry, and the compiler or a test tells you what is still missing.
    window. Then run `scripts/check-all.sh`.
 8. **Tell people.** The table in the README says what leaves the Mac, and it names whose trademark the icon is.
 
-An agent without limits gets no `in_menu_bar`. Limits then leaves it out, and Settings says that they aren't available.
+An agent without limits gets no `in_menu_bar`. Limits then leaves it out, and its own page says that they aren't available.
 
 Some limits only come with a key that someone saves. The entry then names it in `key`, with each site that gives out
 such keys, and the agent stays unasked until there is one. A key only ever goes to the site that it was saved for,
 also when that site refuses it. `ask_with_key` in `server/collect/with_key.blood` makes the request and keeps the key out of logs
-and `ps`: use nothing else. Say in Settings whose address it is and whether its maker documents it, and never look for
+and `ps`: use nothing else. Say on its page whose address it is and whether its maker documents it, and never look for
 the key in the agent's own files. Test the answers against a stand-in, as in `zcode_tests.blood`.
 
 A limit is only shown when its meaning is certain. With an item that nobody can explain, say that the form is new.

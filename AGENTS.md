@@ -49,4 +49,7 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
   the server's loops wait for a ring, see `Bells` in `server/collect/found.blood`.
 - A new agent: `docs/adding-an-agent.md`. Whatever lists the agents goes by `Agent.values()` and `Agent.facts`, never by
   a list of its own, and what differs is a `match` without `_`, so that the compiler asks.
+- An agent's page lies over Limits or Tokens (`State.on_agent`) and has its own `Counts`. What is asked or chosen goes to
+  the page that shows: `State.on_counts`, `State.opened_here`. Two parts with one key in one box mix up their order.
+- White words on the Mac's accent colour need `Palette.deep`, and `deep_accent` in `app/mac/settings.m`.
 - What two looks need goes into `app/looks/drawing.blood`, not from one look's folder into another's.

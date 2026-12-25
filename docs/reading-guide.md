@@ -94,7 +94,7 @@ a file could end the server at every start. Everything that other programs wrote
 
 `Option<T>` is either `.Some(value)` or `.None`, and Blood has no null. The function gives three
 different answers, and the difference is the point: `.Some` is a reply, `.None` is a line that isn't one,
-and a failure is a reply that couldn't be read. Only the last is reported in Settings.
+and a failure is a reply that couldn't be read. Only the last is reported, on the agent's own page.
 
 Read `codex.blood`, `opencode.blood` and `antigravity.blood` next. They do the same job for formats that
 have little in common, so they are four plain files with one result type and no framework over them.

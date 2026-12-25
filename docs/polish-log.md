@@ -48,7 +48,8 @@ measured on macOS 27.3. Pictures come from the real window on made-up data (`scr
 - Warm paper, floating cards, capsules and ink buttons went. Linen's blue, coral, butter and teal stay for the data.
 - The serif stays for the headline, as New York instead of Source Serif.
 - Settings left the sidebar for its own window, under Command-comma. In December 2026 the sidebar went altogether: its
-  screens are tabs in the toolbar, and the settings stand beside the page, where a change shows at once.
+  screens are tabs in the toolbar, and the settings stand beside the page, where a change shows at once. An agent's
+  explanation, switch and key moved to a page of its own, with everything else about it.
 
 ## Blood
 
