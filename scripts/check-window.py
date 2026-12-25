@@ -547,13 +547,18 @@ def icon_only_settings(log):
     check("alone", shown() == ["Headroom Settings"], drive("windows"))
     check("with a menu for its keys", "Quit Headroom\n" in drive("app-menu"), drive("app-menu"))
     height = lambda: int(re.search(r'"Headroom Settings" visible 1 \d+x(\d+)', drive("windows"))[1])
-    full = height()
+    last_row = lambda: int(re.search(r"Restart if something looks stuck \(\d+,(-?\d+)", drive("tree settings"))[1])
+
+    def scrolled():
+        before = last_row()
+        drive("scroll 260 300 -2000 settings", "wait 0.5")
+        return last_row() - before
+
+    # This Mac's own screen can be too low for all of it, too.
+    full = height() + scrolled()
     drive("close settings", "wait 0.5", "low 600", "item-menu Settings…", "wait 1")
     check("on a low screen it is only as tall as that", height() <= 600 < full, (height(), full))
-    last_row = lambda: int(re.search(r"Restart if something looks stuck \(\d+,(-?\d+)", drive("tree settings"))[1])
-    before = last_row()
-    drive("scroll 260 300 -2000 settings", "wait 0.5")
-    moved = last_row() - before
+    moved = scrolled()
     check("and scrolls to its last row", abs(moved - (full - height())) < 3, (moved, full, height()))
     drive("close settings", "wait 0.5", "item-menu Open Headroom")
     check("Open Headroom opens the window", until(lambda: shown() == ["Limits"]), drive("windows"))
