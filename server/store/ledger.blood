@@ -1,0 +1,213 @@
+/// What the Tokens page adds up or draws, from the stored replies.
+namespace headroom.server
+
+/// Whose tokens to look at. Nothing in all three is everything.
+pub struct Only {
+    pub agent: Option<headroom.Agent> = .None
+    pub project: Option<str> = .None
+    pub model: Option<str> = .None
+}
+
+/// A reply's project is the one its session began in. The reply has a folder of its own for when that isn't known.
+priv fn project_column() -> sql.Query {
+    sql.frag("coalesce((SELECT p.project FROM session_project p WHERE p.session = usage_event.session), project)")
+}
+
+/// New tokens, without what came from the cache.
+priv fn new_tokens() -> sql.Query { sql.frag("input_fresh + cache_write + output") }
+
+priv fn Only.condition(only: Only) -> sql.Query {
+    let (any_project, any_model) = (only.project.is_none(), only.model.is_none())
+    let agent = match only.agent { .Some(agent) => agent.id(), .None => "" }
+    sql"""
+        ($agent = '' OR source_id = $agent) AND ($any_model OR model = ${only.model ?? ""})
+        AND ($any_project OR ${project_column()} = ${only.project ?? ""})
+        """
+}
+
+/// The number that stands for a session outside the data file.
+priv fn session_number(agent: str, session: str) -> i64 {
+    (std.hash.xxh64(std.bytes.of_str("$agent $session"), 0) >> 1).to_i64()
+}
+
+@derive(sql.Row)
+priv struct EntryRow {
+    day: i64, source_id: str, session: str, model: str, folder: str, first: i64, last: i64
+    fresh: i64, cache_write: i64, output: i64, cache_read: i64
+}
+
+@derive(sql.Row)
+priv struct SessionRow { session: str, project: str }
+
+/// The ledger from a day on. `first` is the day of the very first reply.
+pub fn Store.ledger(from: i64, first: Option<i64>, zone: headroom.Zone, now: i64) -> headroom.LedgerReply
+    needs { sql.Db } fails { sql.Error } {
+    let today = zone.day(now)
+    let out = headroom.LedgerReply { from, today, first }
+    let projects: Map<str, str> = Map.new()
+    for row in sql"SELECT session, project FROM session_project".query_as<SessionRow>()? {
+        projects.insert(row.session.clone(), row.project.clone())
+    }
+    let (sessions, models): (Map<i64, u64>, Map<str, u64>) = (Map.new(), Map.new())
+    // A day with a clock change is in two parts. Whoever adds up the entries doesn't mind.
+    for (start, end, offset) in zone.stretches(zone.day_start(from), now + 1) {
+        let rows = sql"""
+            SELECT (at + $offset) / 86400 AS day, source_id, session, model, max(project) AS folder,
+              min(at) AS first, max(at) AS last, sum(input_fresh) AS fresh, sum(cache_write) AS cache_write,
+              sum(output) AS output, sum(cache_read) AS cache_read
+            FROM usage_event WHERE at >= $start AND at < $end GROUP BY 1, 2, 3, 4 ORDER BY 1
+            """.query_as<EntryRow>()?
+        for row in rows {
+            let agent = headroom.Agent.from_id(row.source_id) ?? continue
+            let id = session_number(row.source_id, row.session)
+            let session = sessions.lookup(id) ?? {
+                let place = out.sessions.len()
+                sessions.insert(id, place)
+                let project = projects.lookup(row.session) ?? row.folder.clone()
+                out.sessions.push(headroom.Session { id, agent, project })
+                place
+            }
+            let model = models.lookup(row.model) ?? {
+                let place = out.models.len()
+                models.insert(row.model.clone(), place)
+                out.models.push(row.model.clone())
+                place
+            }
+            let entry = headroom.Entry {
+                session, model, day: row.day, from: row.first, to: row.last
+                tokens: headroom.Tokens {
+                    fresh: row.fresh, cache_write: row.cache_write, output: row.output, cache_read: row.cache_read
+                }
+            }
+            out.entries.push(entry.numbers())
+        }
+    }
+    out
+}
+
+@derive(sql.Row)
+priv struct ReplyRow {
+    source_id: str, session: str, model: str, project: str, at: i64
+    fresh: i64, cache_write: i64, output: i64, cache_read: i64
+}
+
+/// The replies of one day as blocks of work, earliest first. A session's long pauses are left out.
+pub fn Store.blocks(day: i64, only: Only, zone: headroom.Zone) -> Vec<headroom.Block>
+    needs { sql.Db } fails { sql.Error } {
+    let (start, end) = (zone.day_start(day), zone.day_start(day + 1))
+    let rows = sql"""
+        SELECT source_id, session, model, ${project_column()} AS project, at, input_fresh AS fresh,
+          cache_write AS cache_write, output AS output, cache_read AS cache_read
+        FROM usage_event WHERE at >= $start AND at < $end AND ${only.condition()} ORDER BY source_id, session, at
+        """.query_as<ReplyRow>()?
+    let out: Vec<headroom.Block> = []
+    let i: u64 = 0
+    while i < rows.len() {
+        let begin = i
+        i += 1
+        while i < rows.len() && rows[i].session == rows[begin].session && rows[i].source_id == rows[begin].source_id
+            && rows[i].at - rows[i - 1].at <= headroom.PAUSE { i += 1 }
+        if block_of(rows[begin..i]) is .Some(block) { out.push(block) }
+    }
+    out.sort_by { a, b => a.from.cmp(b.from) }
+    out
+}
+
+/// One block from its replies, of which there is at least one.
+priv fn block_of(rows: [ReplyRow]) -> Option<headroom.Block> {
+    let head = rows[0]
+    let agent = headroom.Agent.from_id(head.source_id) ?? return .None
+    let block = headroom.Block {
+        session: session_number(head.source_id, head.session), agent, project: head.project.clone()
+        from: head.at, to: rows[rows.len() - 1].at, tokens: headroom.Tokens {}
+    }
+    let models: Map<str, i64> = Map.new()
+    for row in rows {
+        let tokens = headroom.Tokens {
+            fresh: row.fresh, cache_write: row.cache_write, output: row.output, cache_read: row.cache_read
+        }
+        block.tokens.add(tokens)
+        models.insert(row.model.clone(), (models.lookup(row.model) ?? 0) + tokens.new_total())
+    }
+    let most: i64 = -1
+    for model in models.keys_view() {
+        let sum = models.lookup(model) ?? 0
+        if sum > most { most = sum; block.model = model.clone() }
+    }
+    block.others = models.len().to_i64() - 1
+    .Some(block)
+}
+
+@derive(sql.Row)
+priv struct HourRow { hour: i64, sum: i64 }
+
+/// The hours of the week that tokens were used in, over the last twelve weeks.
+pub fn Store.week(only: Only, zone: headroom.Zone, now: i64) -> headroom.WeekReply
+    needs { sql.Db } fails { sql.Error } {
+    let out = headroom.WeekReply { hours: [0 for _ in 0..7 * 24u64] }
+    let from = zone.day_start(zone.day(now) - headroom.WEEK_DAYS + 1)
+    for (start, end, offset) in zone.stretches(from, now + 1) {
+        // 1 January 1970 was a Thursday.
+        let rows = sql"""
+            SELECT ((at + $offset) / 86400 + 3) % 7 * 24 + (at + $offset) % 86400 / 3600 AS hour, sum(${new_tokens()}) AS sum
+            FROM usage_event WHERE at >= $start AND at < $end AND ${only.condition()} GROUP BY 1
+            """.query_as<HourRow>()?
+        for row in rows { out.hours[row.hour.to_u64()] += row.sum }
+    }
+    out
+}
+
+@derive(sql.Row)
+priv struct ShareRow { project: str, step: i64, sum: i64 }
+
+@derive(sql.Row)
+priv struct TopRow { session: str }
+
+/// What the projects used of every limit that is running now.
+pub fn Store.shares(now: i64) -> Vec<headroom.LimitShares> needs { sql.Db } fails { sql.Error } {
+    let out: Vec<headroom.LimitShares> = []
+    for plan in Store.now(now, false)?.plans {
+        for limit in plan.limits {
+            // Nobody can tell from a reply which of the smaller pools it counted towards.
+            if !headroom.is_main_pool(limit.pool) { continue }
+            let (from, end) = (limit.starts_at ?? continue, limit.resets_at ?? continue)
+            if from > now || end <= now { continue }
+            let agent = plan.id.id()
+            let models = if limit.pool == "" { "%" } else { "${limit.pool}%" }
+            let within = sql"source_id = $agent AND at >= $from AND at <= $now AND model LIKE $models"
+            let step = std.num.max((end - from) / headroom.STEPS, 1)
+            let rows = sql"""
+                SELECT ${project_column()} AS project, (at - $from) / $step AS step, sum(${new_tokens()}) AS sum
+                FROM usage_event WHERE $within GROUP BY 1, 2
+                """.query_as<ShareRow>()?
+            let shares = headroom.LimitShares { id: limit.id.clone(), from }
+            let places: Map<str, u64> = Map.new()
+            for row in rows {
+                let place = places.lookup(row.project) ?? {
+                    let next = shares.projects.len()
+                    places.insert(row.project.clone(), next)
+                    shares.projects.push(headroom.ProjectShare {
+                        project: row.project.clone(), sum: 0, steps: [0 for _ in 0..headroom.STEPS]
+                    })
+                    next
+                }
+                shares.projects[place].sum += row.sum
+                shares.projects[place].steps[std.num.min(row.step, headroom.STEPS - 1).to_u64()] += row.sum
+            }
+            shares.projects.sort_by { a, b => b.sum.cmp(a.sum) }
+            let top = sql"""
+                SELECT session FROM usage_event WHERE $within GROUP BY session ORDER BY sum(${new_tokens()}) DESC LIMIT 1
+                """.query_opt<TopRow>()?
+            if top is .Some(row) {
+                let replies = sql"""
+                    SELECT source_id, session, model, ${project_column()} AS project, at, input_fresh AS fresh,
+                      cache_write AS cache_write, output AS output, cache_read AS cache_read
+                    FROM usage_event WHERE $within AND session = ${row.session} ORDER BY at
+                    """.query_as<ReplyRow>()?
+                if !replies.is_empty() { shares.largest = block_of(replies) }
+            }
+            out.push(shares)
+        }
+    }
+    out
+}

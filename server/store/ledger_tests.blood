@@ -1,0 +1,114 @@
+namespace headroom.server
+
+/// Midnight in UTC on Thursday, 24 December 2026.
+const DAY0: i64 = 1_798_070_400
+
+priv fn made(id: str, session: str, at: i64, tokens: i64 = 10, model: str = "opus") -> headroom.Usage {
+    headroom.Usage {
+        id: id.clone(), source: .Claude, at, session: session.clone(), model: model.clone(), project: "shop"
+        fresh: tokens, cache_write: 1, output: 2, cache_read: 100
+    }
+}
+
+priv fn sum_on(reply: headroom.LedgerReply, day: i64) -> i64 {
+    let out: i64 = 0
+    for e in reply.entries { if e[2] == day { out += e[5] + e[6] + e[7] } }
+    out
+}
+
+test "a session is told by day and model, in the Mac's own days" {
+    provide {
+        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
+    } {
+        // 23:00 and 01:00 at UTC+3, which is one day in UTC and two there.
+        Store.put_reply(made("a", "s1", DAY0 - 4 * 3_600))?
+        Store.put_reply(made("b", "s1", DAY0 - 2 * 3_600))?
+        Store.put_reply(made("c", "s1", DAY0 - 2 * 3_600 + 60, 10, "haiku"))?
+        Store.put_reply(made("d", "", DAY0))?
+        let zone = headroom.Zone.fixed(10_800)
+        let today = zone.day(DAY0)
+        let l = Store.ledger(today - 5, .Some(today - 1), zone, DAY0)?
+        assert l.sessions.len() == 2 && l.sessions[0].project == "shop" && l.sessions[1].project == "shop"
+        assert l.entries.len() == 4 && l.models.len() == 2
+        assert sum_on(l, today - 1) == 13 && sum_on(l, today) == 39
+        // From today on.
+        let part = Store.ledger(today, .Some(today - 1), zone, DAY0)?
+        assert part.entries.len() == 3 && part.from == today
+        assert Store.ledger(today, .None, zone, DAY0 - 10 * headroom.DAY)?.entries.is_empty()
+    }
+}
+
+test "the days around a clock change have all their replies once" {
+    provide {
+        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
+    } {
+        // The clocks go back an hour at 3 in the morning of the day that began at UTC+3: it has 25 hours.
+        let change = DAY0
+        let zone = headroom.Zone.scan(DAY0 + 40 * 86_400, { at => if at < change { 10_800 } else { 7_200 } })
+        let day = zone.day(change)
+        assert zone.day_start(day + 1) - zone.day_start(day) == 25 * 3_600
+        let at = zone.day_start(day - 1)
+        let i: i64 = 0
+        while at < zone.day_start(day + 2) { Store.put_reply(made("r$i", "s$i", at))?; at += 1_800; i += 1 }
+        let l = Store.ledger(day - 1, .None, zone, zone.day_start(day + 2) - 1)?
+        assert sum_on(l, day - 1) == 48 * 13 && sum_on(l, day) == 50 * 13 && sum_on(l, day + 1) == 48 * 13
+        // A month's end is a day like another, and so is one without anything.
+        assert sum_on(l, day + 2) == 0
+        let week = Store.week(Only {}, zone, zone.day_start(day + 2) - 1)?
+        let all: i64 = 0
+        for sum in week.hours { all += sum }
+        assert all == 146 * 13
+    }
+}
+
+test "a day falls into blocks at long pauses, and each has the model that used the most" {
+    provide {
+        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
+    } {
+        let noon = DAY0 + 12 * 3_600
+        Store.put_reply(made("a", "s1", noon))?
+        Store.put_reply(made("b", "s1", noon + 1_800, 50, "haiku"))?
+        // One second longer than a pause may be.
+        Store.put_reply(made("c", "s1", noon + 3_601))?
+        Store.put_reply(headroom.Usage { source: .Codex, project: "docs", ..made("d", "s2", noon + 60) })?
+        Store.put_reply(made("e", "s1", DAY0 + 86_400))?
+        let zone = headroom.Zone.fixed(0)
+        let day = zone.day(DAY0)
+        let blocks = Store.blocks(day, Only {}, zone)?
+        assert [b.from - noon for b in blocks] == [0, 60, 3_601]
+        assert blocks[0].to == noon + 1_800 && blocks[0].model == "haiku" && blocks[0].others == 1
+        assert blocks[0].tokens.new_total() == 66 && blocks[2].to == blocks[2].from
+        assert blocks[0].session == blocks[2].session && blocks[0].session != blocks[1].session
+        assert Store.blocks(day, Only { agent: .Some(.Codex) }, zone)?.len() == 1
+        assert Store.blocks(day, Only { project: .Some("docs") }, zone)?.len() == 1
+        assert Store.blocks(day, Only { model: .Some("opus") }, zone)?.len() == 3
+        assert Store.blocks(day - 1, Only {}, zone)?.is_empty()
+        // Thursday, 12 o'clock.
+        assert Store.week(Only { project: .Some("docs") }, zone, DAY0 + 80_000)?.hours[3 * 24 + 12] == 13
+    }
+}
+
+test "a running limit is told by project, and one that has reset isn't" {
+    provide {
+        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
+    } {
+        Store.set_enabled(.Claude, true)?
+        let now = DAY0
+        for (kind, minutes, resets_at) in [("five_hour", 300i64, now + 3_600), ("weekly", 10_080, now - 60)] {
+            let _ = Store.put_reading(headroom.Reading {
+                source: .Claude, kind: kind.clone(), minutes: .Some(minutes), used: 40.0, resets_at: .Some(resets_at), at: now
+                origin: .Asked
+            })?
+        }
+        Store.put_reply(made("before", "s0", now - 4 * 3_600 - 1, 500))?
+        Store.put_reply(made("a", "s1", now - 4 * 3_600))?
+        Store.put_reply(made("b", "s1", now, 30))?
+        Store.put_reply(headroom.Usage { project: "docs", ..made("c", "s2", now - 60) })?
+        let shares = Store.shares(now)?
+        assert shares.len() == 1 && shares[0].from == now - 4 * 3_600
+        assert [(p.project.clone(), p.sum) for p in shares[0].projects] == [("shop", 46), ("docs", 13)]
+        assert shares[0].projects[0].steps[0] == 13 && shares[0].projects[0].steps[48] == 33
+        let largest = shares[0].largest ?? headroom.Block { session: 0, agent: .Codex, from: 0, to: 0, tokens: headroom.Tokens {} }
+        assert largest.project == "shop" && largest.tokens.new_total() == 46
+    }
+}

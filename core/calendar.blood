@@ -44,6 +44,17 @@ pub fn Zone.offset(zone: Zone, at: i64) -> i64 {
     off
 }
 
+/// The parts of a time span that have one offset each, with that offset.
+pub fn Zone.stretches(zone: Zone, from: i64, to: i64) -> Vec<(i64, i64, i64)> {
+    let out: Vec<(i64, i64, i64)> = []
+    for i in 0..zone.spans.len() {
+        let start = std.num.max(zone.spans[i].from, from)
+        let end = if i + 1 < zone.spans.len() { std.num.min(zone.spans[i + 1].from, to) } else { to }
+        if start < end { out.push((start, end, zone.spans[i].offset)) }
+    }
+    out
+}
+
 /// A time in the Mac's own clock. One that can't be right shows as the nearest that can, because
 /// drawing a wrong time is better than stopping the program that draws it.
 pub fn Zone.local(zone: Zone, at: i64) -> std.time.DateTime {

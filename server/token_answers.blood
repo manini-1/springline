@@ -1,0 +1,42 @@
+/// The answers that the Tokens page is made from.
+namespace headroom.server
+
+/// What a question has under `key`, where a name can hold any sign.
+priv fn query_name(req: http.Request, key: str) -> Option<str> {
+    let raw = query_text(req, key) ?? return .None
+    let out = ""
+    std.enc.push_percent_decode_lossy(mut out, raw)
+    .Some(out)
+}
+
+priv fn only_in(req: http.Request) -> Only fails { Refused } {
+    let agent: Option<headroom.Agent> = match query_text(req, "agent") {
+        .Some(id) => .Some(headroom.Agent.from_id(id) ?? fail Refused { why: "there is no agent named $id" })
+        .None => .None
+    }
+    Only { agent, project: query_name(req, "project"), model: query_name(req, "model") }
+}
+
+/// Everything from the day `from` on, which is a number of days since 1970. Without it, all there is.
+priv fn ledger_answer(req: http.Request, now: i64) -> http.Response
+    needs { sql.Db, std.sys.Clock } fails { sql.Error, Refused } {
+    let zone = headroom.client.local_zone(now)
+    let today = zone.day(now)
+    let first: Option<i64> = match Store.first_reply()? { .Some(at) => .Some(zone.day(at)), .None => .None }
+    let earliest = std.num.max(std.num.min(first ?? today, today), today - headroom.LEDGER_DAYS + 1)
+    let from = std.num.clamp(query_number(req, "from", 0)?, earliest, today)
+    http.Response.json(200, Store.ledger(from, first, zone, now)?)
+}
+
+priv fn day_answer(req: http.Request, now: i64) -> http.Response
+    needs { sql.Db, std.sys.Clock } fails { sql.Error, Refused } {
+    let zone = headroom.client.local_zone(now)
+    let today = zone.day(now)
+    let day = std.num.clamp(query_number(req, "day", today)?, today - headroom.LEDGER_DAYS, today)
+    http.Response.json(200, Store.blocks(day, only_in(req)?, zone)?)
+}
+
+priv fn week_answer(req: http.Request, now: i64) -> http.Response
+    needs { sql.Db, std.sys.Clock } fails { sql.Error, Refused } {
+    http.Response.json(200, Store.week(only_in(req)?, headroom.client.local_zone(now), now)?)
+}

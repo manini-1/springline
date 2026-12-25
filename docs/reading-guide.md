@@ -153,7 +153,7 @@ write at once. The one thing that is shared, `Wanted`, sits behind a lock.
 ### 7. `server/store/`: SQL that can't be injected
 
 ```blood
-    let known = sql"SELECT project FROM session_project WHERE session = $session".scalar_opt<str>()?
+    let is_new = sql"INSERT OR IGNORE INTO session_project (session, project) VALUES ($session, $project)".exec()? > 0
 ```
 
 This looks like putting text together, but `sql"..."` sends `$session` as a value beside the query.

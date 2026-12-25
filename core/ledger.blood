@@ -1,0 +1,140 @@
+/// The tokens of up to three years in one piece, small enough to keep in memory: what each session used on each day
+/// with each model. The Tokens page adds up everything about days from it, so that nothing has to be asked for while
+/// someone drags over them.
+namespace headroom
+
+/// How far back it goes, today included.
+pub const LEDGER_DAYS: i64 = 3 * 366
+
+/// A session, with the project it began in.
+@derive(Eq, Show, std.Json)
+pub struct Session {
+    /// A number made from the session's own id, which nobody else needs to know.
+    pub id: i64
+    pub agent: Agent
+    pub project: str = ""
+}
+
+/// What one session used on one day with one model. `from` and `to` are its first and its last reply in that.
+@derive(Copy, Eq, Show)
+pub struct Entry {
+    /// Their places in the ledger's lists.
+    pub session: u64
+    pub model: u64
+    /// Counted from 1970, in the Mac's own time.
+    pub day: i64
+    pub from: i64
+    pub to: i64
+    pub tokens: Tokens
+}
+
+/// The ledger from a day on, as it goes over the wire.
+@derive(Eq, Show, std.Json)
+pub struct LedgerReply {
+    /// The first day that this answers for, today, and the day of the very first reply.
+    pub from: i64
+    pub today: i64
+    pub first: Option<i64> = .None
+    pub sessions: Vec<Session> = []
+    pub models: Vec<str> = []
+    /// Nine numbers for each entry, in the order of `Entry` and `Tokens`: thousands of them come at once.
+    pub entries: Vec<Vec<i64>> = []
+}
+
+pub fn Entry.numbers(e: Entry) -> Vec<i64> {
+    [
+        e.session.to_i64(), e.model.to_i64(), e.day, e.from, e.to
+        e.tokens.fresh, e.tokens.cache_write, e.tokens.output, e.tokens.cache_read
+    ]
+}
+
+/// The entry that nine numbers stand for. Nothing when they don't fit the lists of `reply`.
+priv fn entry_from(n: [i64], reply: LedgerReply) -> Option<Entry> {
+    if n.len() != 9 || n.any({ x => x < 0 }) { return .None }
+    let (session, model) = (n[0].to_u64(), n[1].to_u64())
+    if session >= reply.sessions.len() || model >= reply.models.len() { return .None }
+    .Some(Entry {
+        session, model, day: n[2], from: n[3], to: n[4]
+        tokens: Tokens { fresh: n[5], cache_write: n[6], output: n[7], cache_read: n[8] }
+    })
+}
+
+/// The same as it is kept.
+pub struct Ledger {
+    pub from: i64 = 0
+    pub today: i64 = 0
+    pub first: Option<i64> = .None
+    pub sessions: Vec<Session> = []
+    pub models: Vec<str> = []
+    pub entries: Vec<Entry> = []
+}
+
+/// Takes in an answer. One that begins later than what is here only takes the place of the days from its first one on.
+pub fn Ledger.take(mut ledger: Ledger, reply: LedgerReply) {
+    if ledger.today == 0 || reply.from <= ledger.from { ledger = Ledger { from: reply.from } }
+    ledger.today = reply.today
+    ledger.first = reply.first
+    ledger.entries = [e for e in ledger.entries if e.day < reply.from]
+    let (sessions, models): (Map<i64, u64>, Map<str, u64>) = (Map.new(), Map.new())
+    for i in 0..ledger.sessions.len() { sessions.insert(ledger.sessions[i].id, i) }
+    for i in 0..ledger.models.len() { models.insert(ledger.models[i].clone(), i) }
+    for session in reply.sessions {
+        // Its project can have become known only now.
+        if sessions.lookup(session.id) is .Some(at) { ledger.sessions[at] = session.clone(); continue }
+        sessions.insert(session.id, ledger.sessions.len())
+        ledger.sessions.push(session.clone())
+    }
+    for model in reply.models {
+        if models.contains(model) { continue }
+        models.insert(model.clone(), ledger.models.len())
+        ledger.models.push(model.clone())
+    }
+    for numbers in reply.entries {
+        let entry = entry_from(numbers, reply) ?? continue
+        entry.session = sessions.lookup(reply.sessions[entry.session].id) ?? continue
+        entry.model = models.lookup(reply.models[entry.model]) ?? continue
+        ledger.entries.push(entry)
+    }
+}
+
+/// A stretch of a session without a long pause, on the day that was asked for.
+@derive(Eq, Show, std.Json)
+pub struct Block {
+    pub session: i64
+    pub agent: Agent
+    pub project: str = ""
+    /// The model that used the most in it, and how many others there were.
+    pub model: str = ""
+    pub others: i64 = 0
+    pub from: i64
+    pub to: i64
+    pub tokens: Tokens
+}
+
+/// A session that says nothing for longer than this has paused, in seconds.
+pub const PAUSE: i64 = 30 * MINUTE
+
+/// New tokens for each hour of the week, Monday's first, over the last twelve weeks.
+@derive(Eq, Show, std.Json)
+pub struct WeekReply { pub hours: Vec<i64> = [] }
+
+pub const WEEK_DAYS: i64 = 84
+
+/// What one project used of a limit's window so far, in new tokens, with how much of that was in each of `STEPS`
+/// equal parts of the whole window.
+@derive(Eq, Show, std.Json)
+pub struct ProjectShare { pub project: str, pub sum: i64, pub steps: Vec<i64> = [] }
+
+/// A limit's window with the projects in it, largest first. The makers don't say how much each kind of token counts
+/// towards a limit, so these are shares of the tokens and never of the limit.
+@derive(Eq, Show, std.Json)
+pub struct LimitShares {
+    /// The limit's id, as in `Now`.
+    pub id: str
+    pub from: i64
+    pub projects: Vec<ProjectShare> = []
+    /// The session that used the most in it.
+    pub largest: Option<Block> = .None
+}
+
+pub const STEPS: i64 = 60

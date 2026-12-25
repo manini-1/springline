@@ -74,7 +74,7 @@ pub fn Store.usage(
 ) -> headroom.UsageReply needs { sql.Db } fails { sql.Error } {
     let col = match by {
         .Model => sql.frag("model")
-        .Project => sql.frag("coalesce((SELECT p.project FROM session_project p WHERE p.session = usage_event.session), project)")
+        .Project => project_column()
         .Agent => sql.frag("source_id")
     }
     let who = match only { .Some(agent) => agent.id(), .None => "" }

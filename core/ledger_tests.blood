@@ -1,0 +1,56 @@
+namespace headroom
+
+priv fn reply_with(from: i64, today: i64, sessions: Vec<Session>, models: Vec<str>, entries: Vec<Vec<i64>>) -> LedgerReply {
+    LedgerReply {
+        from, today, first: .Some(10), sessions: sessions.clone(), models: models.clone(), entries: entries.clone()
+    }
+}
+
+test "a later answer takes the place of its days, and finds its sessions and models again" {
+    let ledger = Ledger {}
+    let (a, b) = (Session { id: 7, agent: .Claude, project: "shop" }, Session { id: 9, agent: .Codex, project: "" })
+    ledger.take(reply_with(10, 20, [a.clone(), b.clone()], ["opus", "gpt"], [
+        [0, 0, 19, 100, 200, 1, 2, 3, 4], [1, 1, 20, 300, 300, 5, 0, 0, 0]
+    ]))
+    assert ledger.entries.len() == 2 && ledger.first == .Some(10)
+    // The other session comes first now, with a project and a new model.
+    ledger.take(reply_with(20, 21, [Session { project: "docs", ..b.clone() }, a.clone()], ["mini", "gpt"], [
+        [0, 1, 20, 300, 400, 6, 0, 0, 0], [0, 0, 21, 500, 500, 1, 1, 1, 1], [1, 1, 21, 600, 600, 2, 0, 0, 0]
+    ]))
+    assert ledger.today == 21 && ledger.from == 10
+    assert ledger.sessions.len() == 2 && ledger.sessions[1].project == "docs"
+    assert ledger.models == ["opus", "gpt", "mini"]
+    assert [e.day for e in ledger.entries] == [19, 20, 21, 21]
+    assert ledger.entries[1].session == 1 && ledger.entries[1].model == 1 && ledger.entries[1].tokens.fresh == 6
+    assert ledger.entries[2].model == 2 && ledger.entries[3].session == 0
+    // One that goes as far back as this one stands for all of it.
+    ledger.take(reply_with(10, 21, [a.clone()], ["opus"], [[0, 0, 12, 1, 1, 1, 0, 0, 0]]))
+    assert ledger.sessions.len() == 1 && ledger.entries.len() == 1
+}
+
+test "an entry that doesn't fit its lists is left out" {
+    let ledger = Ledger {}
+    ledger.take(reply_with(10, 20, [Session { id: 7, agent: .Claude }], ["opus"], [
+        [0, 0, 19, 1, 1, 1, 1, 1, 1], [1, 0, 19, 1, 1, 1, 1, 1, 1], [0, 4, 19, 1, 1, 1, 1, 1, 1], [0, 0, 19]
+        [0, 0, 19, 1, 1, -1, 1, 1, 1]
+    ]))
+    assert ledger.entries.len() == 1
+}
+
+test "numbers and entries turn into each other" {
+    let entry = Entry {
+        session: 0, model: 0, day: 20_000, from: 5, to: 6
+        tokens: Tokens { fresh: 1, cache_write: 2, output: 3, cache_read: 4 }
+    }
+    let reply = reply_with(0, 0, [Session { id: 1, agent: .Claude }], ["m"], [])
+    assert entry_from(entry.numbers(), reply) == .Some(entry)
+}
+
+test "a time span falls into parts with one offset each" {
+    let zone = Zone.scan(1_798_024_800, { at => if at < 1_793_000_000 { 7_200 } else { 3_600 } })
+    assert zone.stretches(1_792_999_000, 1_793_001_000) == [
+        (1_792_999_000, 1_793_000_000, 7_200), (1_793_000_000, 1_793_001_000, 3_600)
+    ]
+    assert zone.stretches(1_793_000_000, 1_793_000_500) == [(1_793_000_000, 1_793_000_500, 3_600)]
+    assert zone.stretches(5, 5).is_empty()
+}
