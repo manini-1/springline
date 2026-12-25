@@ -168,7 +168,7 @@ priv fn column_in_words(s: State, usage: headroom.UsageReply, column: u64) -> st
     for group in 0..usage.groups.len() {
         let tokens = usage.cells[group][column].total(s.cache)
         if tokens > 0 {
-            parts.push("${group_name(s.by, usage.groups[group].key)} ${headroom.num_text(tokens)}")
+            parts.push("${group_name(usage.by, usage.groups[group].key)} ${headroom.num_text(tokens)}")
         }
     }
     let when = headroom.span_text(s.zone, usage.buckets[column], usage.bucket)
@@ -208,7 +208,7 @@ priv fn column_tip(
                 if tokens <= 0 { continue }
                 v.row_ix(group, ui.Box { gap: 7.0, align: .Center }) { mut v =>
                     colour_dot(mut v, s.tint(pal, usage.groups[group].key))
-                    paragraph(mut v, "n", group_name(s.by, usage.groups[group].key), SMALL, SANS, pal.ink)
+                    paragraph(mut v, "n", group_name(usage.by, usage.groups[group].key), SMALL, SANS, pal.ink)
                     label(mut v, "q", headroom.num_text(tokens), SMALL, SEMIBOLD, pal.ink)
                 }
             }

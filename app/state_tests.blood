@@ -202,6 +202,26 @@ test "All asks for everything, and an answer for some days is dropped" {
     assert s.usage is .Some(_)
 }
 
+test "after a refused question the choice goes back to the figures that are on screen" {
+    let s = State { screen: .Tokens }
+    let usage = headroom.UsageReply {
+        from: 0, to: 1, by: .Agent, bucket: .Day, buckets: [0], groups: [headroom.UsageGroup { key: "codex", sum: headroom.Tokens { fresh: 7 } }]
+        cells: [[headroom.Tokens { fresh: 7 }]]
+    }
+    s.hear(.Usage { range: .Last7, by: .Agent, usage })
+    told(mut s, .By { by: .Project })
+    told(mut s, .Days { range: .Today })
+    // Until the answer comes, everything beside the figures says what they are.
+    assert s.grouped_by() == .Agent && s.icon_agent("codex") == .Some(.Codex)
+    assert s.as_text().contains("Codex\t7") && s.chrome().subtitle == "Last 7 days"
+    // An older question was refused. The newer one can still work.
+    s.hear(.Refused { ask: .Usage { range: .Last7, by: .Project }, why: "busy" })
+    assert s.by == .Project && s.range == .Today
+    s.hear(.Refused { ask: .Usage { range: .Today, by: .Project }, why: "busy" })
+    assert s.by == .Agent && s.range == .Last7
+    assert s.toast.is_some()
+}
+
 test "what the toolbar shows as chosen is named like the command that chooses it" {
     let s = State {}
     for line in ["screen tokens", "mode last", "days 30", "by project", "view table", "appearance dark", "amounts left"] {

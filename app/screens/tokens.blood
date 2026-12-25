@@ -31,7 +31,7 @@ priv fn history_note(s: State, usage: headroom.UsageReply) -> str {
         if source.enabled && source.token_error != "" { out.push(source.token_error.clone()) }
     }
     if left > 0 { out.push("Still reading older files, so these numbers will grow.") }
-    if s.range == .All {
+    if s.usage_range == .All {
         let from: Vec<str> = []
         for id in headroom.Agent.values() {
             let source = s.source(id) ?? continue
@@ -107,7 +107,7 @@ priv fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
                 if s.icon_agent(key) is .Some(agent) && s.apps.contains(agent) {
                     agent_icon(mut v, s, pal, agent, 14.0)
                 }
-                label(mut v, "n", group_name(s.by, usage.groups[group].key), SMALL, SANS, pal.ink)
+                label(mut v, "n", group_name(usage.by, usage.groups[group].key), SMALL, SANS, pal.ink)
             }
         }
     }

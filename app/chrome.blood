@@ -45,7 +45,7 @@ pub fn State.subtitle(s: State) -> str {
             "Updated ${headroom.ago_text(std.num.max(s.at - at, 0))}"
         }
         .Tokens => {
-            let period = match s.range {
+            let period = match if s.usage.is_some() { s.usage_range } else { s.range } {
                 .Today => "Today"
                 .Last7 => "Last 7 days"
                 .Last30 => "Last 30 days"

@@ -35,13 +35,23 @@ pub fn Store.put_settings(s: headroom.Settings) needs { sql.Db } fails { sql.Err
     let _ = sql"INSERT OR REPLACE INTO setting (key, value) VALUES ('settings', ${std.json.encode(s)})".exec()?
 }
 
+/// The reset that an agent tells moves by a second or two between answers.
+priv fn alert_slot(resets_at: i64) -> i64 { (resets_at + 300) / 600 }
+
 /// Records an alert and says whether it is the first of its kind for this window.
 pub fn Store.first_alert(window: str, resets_at: i64, rule: str) -> bool
     needs { sql.Db } fails { sql.Error } {
-    let slot = (resets_at + 300) / 600
+    let slot = alert_slot(resets_at)
     sql"""
         INSERT OR IGNORE INTO alert_sent (window_id, resets_at, rule) VALUES ($window, $slot, $rule)
         """.exec()? > 0
+}
+
+/// The next one of this kind is the first again.
+pub fn Store.forget_alert(window: str, resets_at: i64, rule: str) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"""
+        DELETE FROM alert_sent WHERE window_id = $window AND resets_at = ${alert_slot(resets_at)} AND rule = $rule
+        """.exec()?
 }
 
 /// A little longer than a month, the longest window that a plan has today.

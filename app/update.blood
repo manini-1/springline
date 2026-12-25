@@ -82,6 +82,7 @@ pub fn State.hear(mut s: State, move news: News) {
             // Another period may not have the group that was picked out, and nothing else would stand out.
             if s.picked is .Some(key) && !top.groups.any({ g => g.key == key }) { s.picked = .None }
             s.usage = .Some(move top)
+            s.usage_range = range
         }
         .Sources { sources } => {
             if s.is_first_start() {
@@ -131,6 +132,13 @@ priv fn State.undo(mut s: State, ask: Ask, why: str) {
         .RefreshTokens => {
             s.set_counting(false)
             s.say("The tokens weren't counted: $why")
+        }
+        .Usage { range, by } => {
+            // The figures on screen are still the earlier ones, so the choice goes back to them. Unless someone has
+            // picked something else by now, and that is on its way.
+            if range != s.range || by != s.by { return }
+            if s.usage is .Some(usage) { s.range = s.usage_range; s.by = usage.by }
+            s.say("The tokens couldn't be read: $why")
         }
         _ => s.say("That didn't work: $why")
     }

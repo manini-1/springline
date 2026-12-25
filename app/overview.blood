@@ -168,12 +168,16 @@ priv const PLENTY_USED: f64 = 75.0
 priv fn cheer(s: State, now: headroom.Now) -> str {
     if s.is_first_start() || !s.is_up() { return "" }
     let spot = now.tightest() ?? return ""
-    let (others, plenty) = (false, true)
+    let (others, plenty, last) = (false, true, true)
     for i in 0..now.plans.len() {
         if i == spot.plan { continue }
         let first = now.plans[i].tightest() ?? continue
         match now.plans[i].limits[first].state {
-            .Fine => { others = true; if now.plans[i].limits[first].used > PLENTY_USED { plenty = false } }
+            .Fine => {
+                others = true
+                if now.plans[i].limits[first].used > PLENTY_USED { plenty = false }
+                if !now.plans[i].limits.all({ l => l.lasts() }) { last = false }
+            }
             .Out => {}
             .Low | .Unknown => return ""
         }
@@ -182,8 +186,10 @@ priv fn cheer(s: State, now: headroom.Now) -> str {
         .Fine => if plenty && now.at_spot(spot).used <= PLENTY_USED { "There is plenty of room." } else { "" }
         .Low => if !others { "" } else if plenty {
             "The others have plenty of room."
-        } else {
+        } else if last {
             "The others last until they reset."
+        } else {
+            "The others still have room."
         }
         .Out => if others { "The others still have room." } else { "Time for a break." }
         .Unknown => ""

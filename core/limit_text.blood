@@ -53,6 +53,11 @@ priv fn NowLimit.unstarted(limit: NowLimit) -> bool {
     limit.used <= 0.0 && limit.is_short() && (limit.elapsed ?? 0.0) < 0.05
 }
 
+/// Whether the forecast says that it lasts until its reset. Without a reset time, or early in a window, there is none.
+pub fn NowLimit.lasts(limit: NowLimit) -> bool {
+    limit.state is .Fine && (limit.used <= 0.0 || limit.at_reset.is_some())
+}
+
 /// A limit's name within its plan, with its pool where a plan has several.
 pub fn NowLimit.title(limit: NowLimit) -> str {
     let kind = kind_text(limit.kind)
@@ -145,6 +150,7 @@ pub fn NowLimit.pace(limit: NowLimit, zone: Zone, now: i64, shows_time: bool, of
     if limit.state is .Out { return "$part of the time has passed. Nothing is left until it resets." }
     match limit.dry_at {
         .Some(dry_at) => "$part of the time has passed. The rest runs out ${when_text(zone, dry_at, now)}."
+        .None if limit.used > 0.0 && limit.at_reset.is_none() => "$part of the time has passed, too little for a forecast."
         .None => "$part of the time has passed. The rest lasts until it resets."
     }
 }
@@ -258,17 +264,19 @@ pub fn Now.say(now: Now, zone: Zone, of_left: bool = true, away: bool = false) -
                     "That assumes you keep today's pace.${now.others(tightest)}"
                 )
             }
-            .None => (
-                "$name is almost used up.",
-                "${figure_text(limit.used, of_left)} is ${amount_word(of_left)} until it resets.${now.others(tightest)}"
-            )
+            .None => {
+                let much = "${figure_text(limit.used, of_left)} is ${amount_word(of_left)}"
+                let until = if limit.resets_at.is_some() { " until it resets" } else { ", and it tells no reset time" }
+                ("$name is almost used up.", "$much$until.${now.others(tightest)}")
+            }
         }
         _ => {
             let unread = now.unread()
-            if unread == "" {
+            let unsure = if unread == "" { now.unsure() } else { unread }
+            if unsure == "" {
                 ("Every plan lasts until it resets.", "Nothing needs you to slow down.")
             } else {
-                ("Nothing is running out.", unread)
+                ("Nothing is running out.", unsure)
             }
         }
     }
@@ -304,6 +312,7 @@ priv fn Now.say_unread(now: Now) -> (str, str) {
             )
         }
     }
+    if now.plans.all({ plan => plan.needs_key }) { return ("No limits yet.", "Save your key in Sources to see them.") }
     (
         "No limits have been read yet.",
         "They appear after an agent's next reply, or when the server next asks."
@@ -324,6 +333,29 @@ priv fn Now.unread(now: Now) -> str {
         0 => ""
         1 => "There's no current reading of ${names[0]}."
         _ => "There's no current reading of ${names.len()} plans."
+    }
+}
+
+/// Why nobody can say that every limit lasts until its reset. Nothing when the forecasts do say so.
+priv fn Now.unsure(now: Now) -> str {
+    let (untold, early): (Vec<str>, Vec<str>) = ([], [])
+    for plan in now.plans {
+        for limit in plan.limits {
+            if !(limit.state is .Fine) || limit.lasts() { continue }
+            if limit.resets_at.is_some() {
+                let pool = if limit.pool == "" { "" } else { "${pool_text(limit.pool)} " }
+                early.push("${plan.name}'s $pool${kind_text(limit.kind).lower()} limit")
+            } else if !untold.contains(plan.name) {
+                untold.push(plan.name.clone())
+            }
+        }
+    }
+    if untold.len() == 1 { return "${untold[0]} tells no reset time, so there's no forecast for it." }
+    if untold.len() > 1 { return "${untold.len()} plans tell no reset time, so there's no forecast for them." }
+    match early.len() {
+        0 => ""
+        1 => "It's too early to say how long ${early[0]} lasts."
+        _ => "It's too early to say how long ${early.len()} of the limits last."
     }
 }
 
@@ -350,18 +382,23 @@ pub fn Now.blocked(now: Now, plan: u64, pool: str) -> bool {
 
 /// How the other plans do, when one is running out. A used-up one would have been the headline itself.
 priv fn Now.others(now: Now, tightest: Spot) -> str {
-    let low: u64 = 0
+    let (low, others, all_last): (u64, u64, bool) = (0, 0, true)
     for plan in 0..now.plans.len() {
-        if plan == tightest.plan { continue }
+        // One that has no limits here, such as one that wants a key, says nothing about any.
+        if plan == tightest.plan || now.plans[plan].limits.is_empty() { continue }
+        others += 1
+        if !now.plans[plan].limits.all({ l => l.lasts() }) { all_last = false }
         for limit in now.plans[plan].limits { if limit.state is .Low { low += 1; break } }
     }
     if low == 0 {
         let unread = now.unread()
         if unread != "" { return " $unread" }
-        return match now.plans.len() {
-            0 | 1 => ""
-            2 => " Your other plan lasts until it resets."
-            _ => " Your other plans last until they reset."
+        if others == 0 { return "" }
+        if !all_last { return " Nothing else is running out." }
+        return if others == 1 {
+            " Your other plan lasts until it resets."
+        } else {
+            " Your other plans last until they reset."
         }
     }
     if low == 1 { " One other plan is running out too." } else { " $low other plans are running out too." }

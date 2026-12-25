@@ -1,6 +1,9 @@
 /// Decides what is worth interrupting for. The Mac app shows it, since only a packaged app may.
 namespace headroom.server
 
+/// What stands for the reset of a limit that tells none. It is far away, so that nothing clears it out as old.
+priv const NO_RESET: i64 = headroom.LATEST
+
 /// Alerts that are due now, each recorded so that it comes once per window.
 priv fn due_alerts(now: headroom.Now, settings: headroom.Settings, zone: headroom.Zone) -> Vec<headroom.Alert>
     needs { sql.Db } fails { sql.Error } {
@@ -8,7 +11,8 @@ priv fn due_alerts(now: headroom.Now, settings: headroom.Settings, zone: headroo
     for plan in 0..now.plans.len() {
         for index in 0..now.plans[plan].limits.len() {
             let limit = now.plans[plan].limits[index]
-            let end = limit.resets_at ?? continue
+            // Without a reset time the record of an alert goes once the limit isn't near any more.
+            let end = limit.resets_at ?? NO_RESET
             let kind = headroom.kind_text(limit.kind).lower()
             let name = "${now.name(headroom.Spot { plan, limit: index })} $kind"
             if limit.used >= 100.0 && end <= now.at {
@@ -23,6 +27,7 @@ priv fn due_alerts(now: headroom.Now, settings: headroom.Settings, zone: headroo
             }
             if limit.state is .Unknown | .Out { continue }
             let is_near = limit.used >= settings.level.to_f64()
+            if end == NO_RESET && !is_near { Store.forget_alert(limit.id, end, "near")? }
             if limit.dry_at is .Some(dry_at) {
                 if settings.alert_dry && Store.first_alert(limit.id, end, "dry")? {
                     // Says more than the level would, so that one isn't sent as well.
@@ -37,7 +42,11 @@ priv fn due_alerts(now: headroom.Now, settings: headroom.Settings, zone: headroo
             if settings.alert_near && is_near && Store.first_alert(limit.id, end, "near")? {
                 out.push(headroom.Alert {
                     title: "$name limit ${near_text(limit.used, settings)}"
-                    body: "It resets ${headroom.when_text(zone, end, now.at)}."
+                    body: if end == NO_RESET {
+                        "It tells no reset time."
+                    } else {
+                        "It resets ${headroom.when_text(zone, end, now.at)}."
+                    }
                 })
             }
         }

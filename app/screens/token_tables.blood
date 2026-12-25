@@ -36,7 +36,7 @@ priv fn row_name(zone: headroom.Zone, usage: headroom.UsageReply, row: u64) -> s
 /// Whether every word of the names over the columns fits, so that none is broken.
 priv fn heads_fit(mut v: ui.View<Msg>, s: State, usage: headroom.UsageReply, order: Vec<u64>, w: f32) -> bool {
     for group in order {
-        for word in group_name(s.by, usage.groups[group].key).split(" ") {
+        for word in group_name(usage.by, usage.groups[group].key).split(" ") {
             if v.measure_text(word, ui.Font.sized(SMALL, MEDIUM)) > w { return false }
         }
     }
@@ -55,7 +55,7 @@ priv fn token_table(
             label(mut v, "t", bucket_word(usage.bucket), SMALL, MEDIUM, pal.mute)
         }
         for group in order {
-            let name = group_name(s.by, usage.groups[group].key)
+            let name = group_name(usage.by, usage.groups[group].key)
             v.row_ix(group, ui.Box { w: .Fixed(cell_w) }) { mut v =>
                 if has_names {
                     right_label(mut v, "t", name, cell_w - 10.0, SMALL, MEDIUM, pal.mute)
@@ -103,7 +103,7 @@ priv fn totals_table(
 ) {
     let box = card(mut v, pal, "totals", ui.Insets { left: 2.0, top: 2.0, right: 2.0, bottom: 4.0 })
     let heads: [str; 6] = [
-        match s.by { .Agent => "Agent", .Model => "Model", .Project => "Project" }, "Fresh input",
+        match usage.by { .Agent => "Agent", .Model => "Model", .Project => "Project" }, "Fresh input",
         "Cache writes", "Output", "Cache reads", "Share"
     ]
     v.row("h", ui.Box { h: .Fixed(28.0), align: .Center }) { mut v =>
@@ -142,7 +142,7 @@ priv fn totals_table(
                     v.on_click(.PickGroup { key: group.key.clone() })
                     v.describe(if s.picked == .Some(group.key.clone()) { ui.SELECTED } else { 0 }, "")
                     group_mark(mut v, s, pal, group.key)
-                    paragraph(mut v, "n", group_name(s.by, group.key), BODY, SANS, pal.ink)
+                    paragraph(mut v, "n", group_name(usage.by, group.key), BODY, SANS, pal.ink)
                 }
                 for cell in 1..6u64 {
                     v.row_ix(cell, ui.Box { w: .Fixed(totals_width(cell, width)) }) { mut v =>

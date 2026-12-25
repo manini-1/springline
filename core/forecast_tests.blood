@@ -32,6 +32,13 @@ test "a used-up limit is out, and a passed reset is unknown rather than zero" {
     assert forecast(82.0, .Some(NOON), .Some(300), NOON).state == .Unknown
 }
 
+test "nearly used up is low also without a reset time to go by" {
+    assert forecast(94.9, .None, .Some(300), NOON).state == .Fine
+    assert forecast(95.0, .None, .Some(300), NOON).state == .Low
+    assert forecast(99.9, .None, .None, NOON).dry_at is .None
+    assert forecast(100.0, .None, .Some(300), NOON).state == .Out
+}
+
 test "a calendar month opens on the same day of the month before" {
     // 6 January 2027 back to 6 December 2026, 31 days.
     assert window_start(1_799_193_600, .None) == 1_799_193_600 - 31 * 86_400

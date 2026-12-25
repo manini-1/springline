@@ -8,7 +8,9 @@ pub fn State.as_text(s: State) -> str {
         let now = s.now ?? return ""
         for plan in now.plans {
             for limit in plan.limits {
-                let amount = headroom.amount_text(limit.used, s.counts_left())
+                // The figure from before a reset says nothing about now.
+                let is_over = limit.state is .Unknown || (limit.resets_at ?? s.at) < s.at
+                let amount = if is_over { "unknown" } else { headroom.amount_text(limit.used, s.counts_left()) }
                 out.push("${plan.name}\t${limit.title()}\t$amount\t${limit.when(s.zone, s.at)}")
             }
         }
@@ -18,7 +20,7 @@ pub fn State.as_text(s: State) -> str {
         let order = largest_first(usage, s.cache)
         if s.table {
             let names: Vec<str> = [bucket_word(usage.bucket)]
-            for at in order { names.push(group_name(s.by, usage.groups[at].key)) }
+            for at in order { names.push(group_name(usage.by, usage.groups[at].key)) }
             names.push("Total")
             out.push(std.text.join(names, "\t"))
             for row in 0..usage.buckets.len() {
@@ -32,7 +34,7 @@ pub fn State.as_text(s: State) -> str {
         out.push("Name\tFresh input\tCache writes\tOutput\tCache reads")
         for at in order {
             let group = usage.groups[at]
-            let (name, sum) = (group_name(s.by, group.key), group.sum)
+            let (name, sum) = (group_name(usage.by, group.key), group.sum)
             out.push("$name\t${sum.fresh}\t${sum.cache_write}\t${sum.output}\t${sum.cache_read}")
         }
     }

@@ -81,6 +81,7 @@ priv fn half_way(pool: str, state: headroom.State, used: f64) -> headroom.NowLim
     headroom.NowLimit {
         id: "agy.$pool.five_hour", kind: "five_hour", pool: pool.clone(), used, state, read_at: DAWN
         starts_at: .Some(DAWN - 9_000), resets_at: .Some(DAWN + 9_000), elapsed: .Some(0.5)
+        at_reset: .Some(used * 2.0)
     }
 }
 

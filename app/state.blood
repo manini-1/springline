@@ -51,6 +51,8 @@ pub struct State {
     /// The column under the pointer, or the one that the arrow keys are on.
     pub hover: Option<u64> = .None
     pub usage: Option<headroom.UsageReply> = .None
+    /// The period that those figures are for. Another one may be asked for already.
+    pub usage_range: Range = .Last7
     /// Which chart colour each group has. A group keeps its colour while it is on screen.
     pub group_colours: Vec<str> = []
 
@@ -108,6 +110,9 @@ pub struct State {
 pub fn State.is_first_start(s: State) -> bool { !s.settings.setup }
 pub fn State.is_up(s: State) -> bool { !(s.server is .Down { .. }) }
 pub fn State.palette(s: State) -> Palette { Palette.make(s.system) }
+
+/// How the figures on screen are grouped, which can still be another way than the one just picked.
+pub fn State.grouped_by(s: State) -> headroom.GroupBy { match s.usage { .Some(usage) => usage.by, .None => s.by } }
 
 pub fn State.source(s: State, id: headroom.Agent) -> Option<view headroom.SourceInfo> from { s } {
     for source in s.sources { if source.id == id { return .Some(source) } }

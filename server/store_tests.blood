@@ -267,7 +267,7 @@ test "figures stored before they were checked neither stop the server nor count"
         let limit = n.plans[0].limits[0]
         assert limit.used == 90.0
         assert limit.resets_at is .None
-        assert due_alerts(n, headroom.Settings {}, headroom.Zone.fixed(0))?.is_empty()
+        assert due_alerts(n, headroom.Settings {}, headroom.Zone.fixed(0))?.len() == 1
         let _ = n.say(headroom.Zone.fixed(0))
         // A second start finds nothing more to do.
         Store.set_aside()?
@@ -468,6 +468,22 @@ test "passing the level and opening again each interrupt once, and only when wan
         assert due_alerts(judged(100.0, end, end + 120, .Unknown), all, z)?.is_empty()
         // A Mac that slept through it isn't told a day later.
         assert due_alerts(judged(100.0, end + 1_000, end + 90_000, .Unknown), all, z)?.is_empty()
+    }
+}
+
+test "a limit without a reset time interrupts too, and again once it has been lower" {
+    provide {
+        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
+    } {
+        let (z, all) = (headroom.Zone.fixed(0), headroom.Settings { level: 80 })
+        for (used, told) in [(70.0f64, false), (85.0, true), (96.0, false), (100.0, false), (3.0, false), (81.0, true)] {
+            let now = judged(used, 0, T, headroom.forecast(used, .None, .Some(300), T).state)
+            now.plans[0].limits[0].resets_at = .None
+            let alerts = due_alerts(now, all, z)?
+            assert alerts.len() == (if told { 1 } else { 0 })
+            if told { assert alerts[0].body == "It tells no reset time." }
+            Store.prune(T)?
+        }
     }
 }
 

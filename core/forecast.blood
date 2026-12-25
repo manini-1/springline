@@ -1,6 +1,6 @@
 namespace headroom
 
-/// `Fine` lasts until the reset at today's pace, `Low` does not, `Out` is used up, and `Unknown`
+/// `Fine` isn't running out as far as anyone can tell, see `NowLimit.lasts`. `Low` is, `Out` is used up, and `Unknown`
 /// means the reset time has passed and nothing has been read since.
 @derive(Copy, Eq, Show, std.Json)
 pub enum State { Fine, Low, Out, Unknown }
@@ -23,10 +23,15 @@ pub fn window_start(resets_at: i64, minutes: Option<i64>) -> i64 {
     std.time.days_from_civil(back) * DAY + (resets_at - day * DAY)
 }
 
+/// So much used, in percent, is low whatever the pace says, and also where there is no pace to go by.
+priv const NEARLY_ALL: f64 = 95.0
+
 /// The average pace since the window opened, drawn forward. Nothing is predicted in the first
 /// tenth of a window, when one long reply would look like a trend.
 pub fn forecast(used: f64, resets_at: Option<i64>, minutes: Option<i64>, now: i64) -> Forecast {
-    let end = resets_at ?? return Forecast { state: if used >= 100.0 { .Out } else { .Fine } }
+    let end = resets_at ?? return Forecast {
+        state: if used >= 100.0 { .Out } else if used >= NEARLY_ALL { .Low } else { .Fine }
+    }
     if end <= now { return Forecast { state: .Unknown } }
     let start = window_start(end, minutes)
     let span = (end - start).to_f64()
@@ -34,12 +39,12 @@ pub fn forecast(used: f64, resets_at: Option<i64>, minutes: Option<i64>, now: i6
     let elapsed = if span <= 0.0 { 0.0 } else { gone / span }
     if used >= 100.0 { return Forecast { state: .Out, elapsed: .Some(elapsed), dry_at: .Some(now) } }
     if elapsed < 0.1 || used <= 0.0 {
-        return Forecast { state: if used >= 95.0 { .Low } else { .Fine }, elapsed: .Some(elapsed) }
+        return Forecast { state: if used >= NEARLY_ALL { .Low } else { .Fine }, elapsed: .Some(elapsed) }
     }
     let at_reset = used / elapsed
     let early = at_reset > 100.0
     Forecast {
-        state: if early || used >= 95.0 { .Low } else { .Fine }
+        state: if early || used >= NEARLY_ALL { .Low } else { .Fine }
         elapsed: .Some(elapsed)
         // Worked out only when it is early: after a trace of use it would lie millions of years ahead.
         dry_at: if early { .Some(start + (gone * 100.0 / used).to_i64()) } else { .None }

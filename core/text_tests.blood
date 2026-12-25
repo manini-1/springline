@@ -87,6 +87,36 @@ test "the headline only speaks for plans with a reading that still counts" {
     assert a == "No limits have been read yet."
 }
 
+/// A limit that comes without its reset time, as ZCode's do.
+priv fn untimed(used: f64) -> NowLimit {
+    NowLimit { state: forecast(used, .None, .Some(300), T).state, resets_at: .None, starts_at: .None, dry_at: .None
+        at_reset: .None, elapsed: .None, ..limit("five_hour", used, T + 9_600, 300) }
+}
+
+priv fn zcode(used: f64) -> NowPlan { NowPlan { id: .ZCode, name: "ZCode", limits: [untimed(used)] } }
+priv fn say(move plans: Vec<NowPlan>) -> (str, str) { Now { at: T, plans }.say(zone()) }
+
+test "the headline promises nothing that no forecast says" {
+    let fine = NowPlan { id: .Claude, name: "Claude", limits: [limit("weekly", 61.0, T + 100_000, 10_080)] }
+    let low = NowPlan { id: .Codex, name: "Codex", limits: [limit("five_hour", 82.0, T + 9_600, 300)] }
+    assert say([fine.clone(), zcode(40.0)])
+        == ("Nothing is running out.", "ZCode tells no reset time, so there's no forecast for it.")
+    let (head, under) = say([fine.clone(), zcode(97.0)])
+    assert head == "ZCode is almost used up."
+    assert under == "3% is left, and it tells no reset time. Your other plan lasts until it resets."
+    assert say([low.clone(), zcode(40.0)]).1 == "That assumes you keep today's pace. Nothing else is running out."
+    // The first tenth of a window is too short to go by.
+    let early = NowPlan { id: .Codex, name: "Codex", limits: [limit("five_hour", 9.0, T + 17_000, 300)] }
+    assert say([fine.clone(), early.clone()])
+        == ("Nothing is running out.", "It's too early to say how long Codex's 5-hour limit lasts.")
+    assert early.limits[0].pace(zone(), T, true) == "6% of the time has passed, too little for a forecast."
+    // A plan that waits for its key isn't one that lasts.
+    let keyless = NowPlan { id: .ZCode, name: "ZCode", needs_key: true }
+    assert say([low.clone(), keyless.clone()]).1 == "That assumes you keep today's pace."
+    assert say([low.clone(), fine.clone(), keyless.clone()]).1.ends_with(" Your other plan lasts until it resets.")
+    assert say([keyless.clone()]) == ("No limits yet.", "Save your key in Sources to see them.")
+}
+
 test "the short headline leaves out how long before the reset" {
     let pool = NowLimit { pool: "3p", ..limit("weekly", 78.0, T + 3 * DAY, 10_080) }
     let n = Now { at: T, plans: [NowPlan { id: .Antigravity, name: "Antigravity", limits: [move pool] }] }
@@ -173,7 +203,7 @@ test "an unopened five-hour window has no reset time to show" {
 
 test "a meter's tooltip compares use with the time that has passed" {
     let l = NowLimit {
-        id: "x", kind: "five_hour", used: 38.0, state: .Fine, read_at: T, elapsed: .Some(0.6)
+        id: "x", kind: "five_hour", used: 38.0, state: .Fine, read_at: T, elapsed: .Some(0.6), at_reset: .Some(63.0)
         resets_at: .Some(T + 7_200)
     }
     assert l.pace(zone(), T, false) == "38% used. An even pace would be 60% by now."

@@ -6,7 +6,7 @@ priv fn initial(agent: headroom.Agent) -> str { agent.name()[..1].clone() }
 
 /// The agent whose icon stands for a group in Tokens. Models and projects have none.
 pub fn State.icon_agent(s: State, key: str) -> Option<headroom.Agent> {
-    if s.by == .Agent { headroom.Agent.from_id(key) } else { .None }
+    if s.grouped_by() == .Agent { headroom.Agent.from_id(key) } else { .None }
 }
 
 /// How much of its picture an app's icon fills on a Mac. The rest is air and a soft shadow.

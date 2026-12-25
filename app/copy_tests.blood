@@ -33,3 +33,17 @@ test "with the table, Copy takes the days too, as they are on screen" {
     s.cache = true
     assert s.as_text().split("\n")[2] == "Thu, Dec 24\t460\t0\t460"
 }
+
+test "a figure from before a reset isn't copied as if it still held" {
+    let limit = headroom.NowLimit {
+        id: "a", kind: "weekly", used: 80.0, state: .Unknown, read_at: 1_000, resets_at: .Some(2_000)
+    }
+    let s = State { at: 3_000 }
+    for state in [headroom.State.Unknown, .Fine] {
+        limit.state = state
+        s.now = .Some(headroom.Now { at: 3_000, plans: [headroom.NowPlan { id: .Claude, name: "Claude", limits: [limit.clone()] }] })
+        assert s.as_text().starts_with("Claude\tWeekly\tunknown\t")
+    }
+    s.at = 1_500
+    assert s.as_text().contains("80%")
+}
