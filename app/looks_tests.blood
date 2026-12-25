@@ -92,6 +92,65 @@ test "the menu bar's icon lands inside the panel, in every look that has a place
     }
 }
 
+/// The first so many agents, each with its limits, also one that tells none today.
+priv fn state_of(agents: u64, look: str) -> State {
+    let s = state_in(.Low, look)
+    s.now = .Some(headroom.Now { at: 9_000, plans: [a_plan(headroom.Agent.values()[i]) for i in 0..agents] })
+    s
+}
+
+test "every look has room for one to six agents, in the window and in the panel" {
+    let shell = ui.FakeShell {}
+    for (_, look) in headroom.LOOKS {
+        for agents in 1..7u64 {
+            // The page of the smallest window, and that of the usual one.
+            for width in [520.0f32, 860.0] {
+                let stage = Stage.open(state_of(agents, look), width)
+                for _ in 0..3u64 { stage.frame() }
+                assert !stage.scene.wants_frame_now()
+            }
+            let s = state_of(agents, look)
+            let view = s.overview()
+            let size = panel_size(s, view)
+            // The smallest screen that a Mac with macOS 15 has shows 1280 by 800 points.
+            assert size.w <= 640.0 && size.h <= 768.0
+            let taken: Vec<ui.Rect> = []
+            for plan in view.plans {
+                // Classic scrolls when there are more than fit.
+                let at = panel_icon(s, view, plan.id) ?? { assert look == "classic"; continue }
+                assert at.x >= 0.0 && at.y >= 0.0 && at.x + at.w <= size.w && at.y + at.h <= size.h
+                for other in taken {
+                    assert at.x >= other.x + other.w || other.x >= at.x + at.w
+                        || at.y >= other.y + other.h || other.y >= at.y + at.h
+                }
+                taken.push(at)
+            }
+            let scene = ui.Scene.open<Msg>(1_024, size.w, size.h)
+            for _ in 0..3u64 { let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw_only_panel) }
+        }
+    }
+}
+
+test "the panel stays on its screen, wherever the menu bar item is" {
+    for (_, look) in headroom.LOOKS {
+        for agents in 1..7u64 {
+            let s = state_of(agents, look)
+            let w = panel_size(s, s.overview()).w
+            // A small screen, and one to the left of the main one.
+            for (left, right) in [(0.0f32, 1_280.0f32), (-1_920.0, 0.0)] {
+                for part in 0..21u64 {
+                    let x = left + (right - left) * part.to_f32() / 20.0
+                    let at = panel_place(s, ItemPlace { x, y: 776.0, left, right })
+                    assert at.x >= left + 8.0 && at.x + w <= right - 8.0
+                    // Under the item's middle, unless the edge is in the way.
+                    let is_free = x - w / 2.0 >= left + 8.0 && x + w / 2.0 <= right - 8.0
+                    if is_free { assert at.x == x - w / 2.0 }
+                }
+            }
+        }
+    }
+}
+
 test "every look follows the choice of used or left, moves there and comes to rest" {
     for (_, look) in headroom.LOOKS {
         for what in [Situation.Plain, .Low, .UsedUp, .Unknown] {

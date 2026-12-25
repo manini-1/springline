@@ -11,6 +11,8 @@ pub struct RowInks {
     pub beads: Option<ui.Color> = .None
 }
 
+priv const LEAST_OF_A_NAME: f32 = 60.0
+
 /// A plan's name, all of its limits, and how old its figures are. A click on a limit opens it.
 priv fn plan_rows(mut v: ui.View<Msg>, s: State, pal: Palette, m: RowInks, plan: PlanView, w: f32) {
     let pad = ui.Insets { left: 8.0, top: 0.0, right: 8.0, bottom: 3.0 }
@@ -18,7 +20,8 @@ priv fn plan_rows(mut v: ui.View<Msg>, s: State, pal: Palette, m: RowInks, plan:
         let name = fit_text(mut v, plan.name, 15.0, m.face, w - 16.0)
         label(mut v, "n", name, 15.0, m.face, m.ink)
         let free = w - 22.0 - v.measure_text(name, ui.Font.sized(15.0, m.face))
-        label(mut v, "p", fit_text(mut v, plan.plan, SMALL, SANS, free), SMALL, SANS, m.mute)
+        // A syllable of the plan's name would help nobody.
+        if free >= LEAST_OF_A_NAME { label(mut v, "p", fit_text(mut v, plan.plan, SMALL, SANS, free), SMALL, SANS, m.mute) }
     }
     for i in 0..plan.limits.len() {
         let limit = plan.limits[i]

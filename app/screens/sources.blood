@@ -25,9 +25,9 @@ priv fn source_state(s: State, source: headroom.SourceInfo) -> str {
     let ago = headroom.ago_text(std.num.max(s.at - at, 0))
     match source.id {
         .Claude | .Antigravity => "Last update $ago"
-        .OpenCode | .ZCode => (if source.has_key { "Asked $ago" } else { "Last counted reply $ago" })
+        .OpenCode | .ZCode => (if source.has_key { "Asked $ago" } else { "Last reply $ago" })
         .Codex => "Asked $ago"
-        .Devin => "Last counted reply $ago"
+        .Devin => "Last reply $ago"
     }
 }
 
@@ -83,6 +83,8 @@ priv fn key_sites(id: headroom.Agent) -> Vec<headroom.KeySite> {
     match id.facts().key { .Some(key) => key.sites.clone(), .None => [] }
 }
 
+priv const SAVE_KEY: str = "Save Key from Clipboard"
+
 priv fn key_hint(id: headroom.Agent) -> str {
     let hint = "Copy your ${key_name(id)} first. It goes to Keychain and never shows here."
     if key_sites(id).len() < 2 { hint } else { "$hint Headroom only ever sends it to the site you pick." }
@@ -114,10 +116,14 @@ priv fn details_height(mut v: ui.View<Msg>, s: State, source: headroom.SourceInf
         parts.push(24.0)
     }
     if source.id.facts().key.is_some() {
-        parts.push(24.0)
-        // With more than one button the hint goes under them.
-        if key_state(source).is_none() && key_sites(source.id).len() > 1 {
-            parts.push(paragraph_height(mut v, key_hint(source.id), BODY, SANS, w))
+        let hint = if key_state(source).is_some() { "" } else { key_hint(source.id) }
+        if key_sites(source.id).len() > 1 {
+            // With more than one button the hint goes under them.
+            parts.push(24.0)
+            if hint != "" { parts.push(paragraph_height(mut v, hint, BODY, SANS, w)) }
+        } else {
+            let beside = w - v.measure_text(SAVE_KEY, ui.Font.sized(BODY, SANS)) - 2.0 * 14.0 - 12.0
+            parts.push(std.num.max(if hint == "" { 0.0 } else { paragraph_height(mut v, hint, BODY, SANS, beside) }, 24.0))
         }
     }
     let sum: f32 = 16.0 + 10.0 * (parts.len() - 1).to_f32()
@@ -166,9 +172,9 @@ priv fn source_details(mut v: ui.View<Msg>, s: State, pal: Palette, source: head
                     if source.has_key { button(mut v, pal, "b", "Remove Key", false, .DropKey { id: source.id }) }
                 } else {
                     for i in 0..sites.len() {
-                        let from = if sites.len() < 2 { "Clipboard" } else { sites[i].id.clone() }
+                        let words = if sites.len() < 2 { SAVE_KEY.clone() } else { "Save Key from ${sites[i].id}" }
                         button(
-                            mut v, pal, if i == 0 { "b" } else { "b$i" }, "Save Key from $from", false,
+                            mut v, pal, if i == 0 { "b" } else { "b$i" }, words, false,
                             .PasteKey { id: source.id, site: sites[i].id.clone() }
                         )
                     }

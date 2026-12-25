@@ -36,9 +36,24 @@ test "Increase Contrast sets charts, bars and beads apart from what they lie on"
     for dark in [false, true] {
         let system = System { dark, contrast: true }
         let pal = Palette.make(system)
-        for ink in [pal.a1, pal.a2, pal.a3, pal.a4, pal.a5, Metal.make(pal, true).hot] {
+        for ink in [pal.a1, pal.a2, pal.a3, pal.a4, pal.a5, pal.a6, Metal.make(pal, true).hot] {
             for back in [pal.paper, pal.card, Cosy.make(dark, true).paper] { assert contrast(ink, back) >= 3.0 }
         }
         assert contrast(pal.edge, pal.card) >= 2.5
     }
+}
+
+test "the letter that stands for an agent can be read on its colour" {
+    for dark in [false, true] {
+        for contrast_wish in [false, true] {
+            let pal = Palette.make(System { dark, contrast: contrast_wish })
+            for agent in headroom.Agent.values() {
+                let back = pal.agent_tint(agent)
+                assert contrast(letter_ink(back), back) >= 3.0
+            }
+        }
+    }
+    // White wherever it can be. Antigravity's yellow is too bright for it.
+    let pal = Palette.make(System {})
+    for agent in headroom.Agent.values() { assert (letter_ink(pal.agent_tint(agent)).r > 0.5) == (agent != .Antigravity) }
 }

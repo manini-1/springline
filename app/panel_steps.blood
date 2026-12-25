@@ -6,10 +6,20 @@ namespace headroom.app
 /// the way. Once it is gone, Blood's window goes too.
 @derive(Copy, Eq) pub enum PanelStep { Closed, Empty, Drawn, Shown, Leaving, Gone }
 
-/// Where the panel goes when the middle of the menu bar item's lower edge is at `x` and `y`.
-priv fn panel_place(s: State, x: f32, y: f32) -> ui.app.Point {
+/// The menu bar item: the middle of its lower edge, and where its screen begins and ends.
+@derive(Copy) pub struct ItemPlace { x: f32, y: f32, left: f32, right: f32 }
+
+/// The air between the panel and the edge of the screen.
+priv const PANEL_AIR: f32 = 8.0
+
+/// Where the panel goes: under the middle of the item, or beside it where the screen ends too soon.
+priv fn panel_place(s: State, item: ItemPlace) -> ui.app.Point {
     let size = panel_size(s, s.overview())
-    ui.app.Point { x: x - size.w / 2.0, y: y - 6.0 - size.h }
+    let least = item.left + PANEL_AIR
+    let most = std.num.max(item.right - PANEL_AIR - size.w, least)
+    // Without a screen to go by there are no edges either.
+    let x = item.x - size.w / 2.0
+    ui.app.Point { x: if item.right > item.left { std.num.clamp(x, least, most) } else { x }, y: item.y - 6.0 - size.h }
 }
 
 /// The agent in the menu bar, whose icon comes along into the panel, and where it rests there.

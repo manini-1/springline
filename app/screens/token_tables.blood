@@ -89,10 +89,13 @@ priv fn token_table(
     }
 }
 
-/// A column's share of the table. In a narrow window the names give way first.
+/// A column's share of the table. In a narrow window the names give way first, and then the figures move closer,
+/// little by little, so that nothing jumps while someone makes the window smaller.
 priv fn totals_width(cell: u64, width: f32) -> f32 {
-    if cell > 0 && width < 520.0 { return TOTALS_TIGHT[cell] }
-    if cell > 0 { return std.num.max(width * TOTALS_SHARE[cell], TOTALS_LEAST[cell]) }
+    if cell > 0 {
+        let usual = std.num.max(width * TOTALS_SHARE[cell], TOTALS_LEAST[cell])
+        return between(TOTALS_TIGHT[cell], usual, std.num.clamp((width - 500.0) / 100.0, 0.0, 1.0))
+    }
     let rest = width
     for n in 1..6u64 { rest -= totals_width(n, width) }
     rest

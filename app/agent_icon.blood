@@ -41,10 +41,13 @@ priv fn agent_icon(mut v: ui.View<Msg>, s: State, pal: Palette, agent: headroom.
     }
 }
 
+/// The brightest colour that a white letter still stands out from by three to one, which is enough for a large one.
+priv const BRIGHTEST: f32 = 0.3
+
 /// White, or black on a colour that is too bright for that. `letter_tile` in `app/mac/menu_bar.m` does the same.
 priv fn letter_ink(back: ui.Color) -> ui.Color {
     let light = 0.2126 * back.r + 0.7152 * back.g + 0.0722 * back.b
-    ui.Color.from_rgb(if light > 0.45 { 0x000000 } else { 0xffffff }, 1.0)
+    ui.Color.from_rgb(if light > BRIGHTEST { 0x000000 } else { 0xffffff }, 1.0)
 }
 
 /// Headroom's own stand-in: a letter on the agent's colour.

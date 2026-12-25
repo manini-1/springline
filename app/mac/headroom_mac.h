@@ -26,7 +26,7 @@ enum {
 };
 // What happened since the last call. With HEADROOM_CLICKED or HEADROOM_BEGAN, x and y are the middle of the item's
 // lower edge in macOS's own screen coordinates, where y grows upwards.
-uint32_t headroom_events(float *x, float *y);
+uint32_t headroom_events(float *x, float *y, float *left, float *right);
 
 enum {
     HEADROOM_DARK = 1,

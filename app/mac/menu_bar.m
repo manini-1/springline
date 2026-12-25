@@ -296,8 +296,9 @@ NSColor *HeadroomLinearColour(NSArray<NSNumber *> *rgb) {
 
 // The same stand-in as in the window: a letter on the agent's colour, which is told in linear light.
 static NSImage *letter_tile(NSString *letter, NSArray<NSNumber *> *rgb, CGFloat side) {
+    if (rgb.count < 3) return nil;
     NSColor *colour = HeadroomLinearColour(rgb);
-    double light = rgb.count < 3 ? 0 : 0.2126 * rgb[0].doubleValue + 0.7152 * rgb[1].doubleValue + 0.0722 * rgb[2].doubleValue;
+    double light = 0.2126 * rgb[0].doubleValue + 0.7152 * rgb[1].doubleValue + 0.0722 * rgb[2].doubleValue;
     return [NSImage imageWithSize:NSMakeSize(side, side) flipped:NO drawingHandler:^BOOL(NSRect rect) {
         CGFloat seen = side * 0.8;
         NSRect tile = NSInsetRect(rect, side / 10, side / 10);
@@ -305,7 +306,7 @@ static NSImage *letter_tile(NSString *letter, NSArray<NSNumber *> *rgb, CGFloat 
         [[NSBezierPath bezierPathWithRoundedRect:tile xRadius:seen / 4 yRadius:seen / 4] fill];
         NSDictionary *look = @{
             NSFontAttributeName: [NSFont systemFontOfSize:seen * 0.62 weight:NSFontWeightSemibold],
-            NSForegroundColorAttributeName: light > 0.45 ? NSColor.blackColor : NSColor.whiteColor
+            NSForegroundColorAttributeName: light > 0.3 ? NSColor.blackColor : NSColor.whiteColor
         };
         NSSize size = [letter sizeWithAttributes:look];
         [letter drawAtPoint:NSMakePoint(NSMidX(rect) - size.width / 2, NSMidY(rect) - size.height / 2)
@@ -432,12 +433,8 @@ void HeadroomLightItem(BOOL on) {
     dispatch_async(dispatch_get_main_queue(), ^{ [g_item.button highlight:on]; });
 }
 
-// Half of the widest panel, and a little air. An item closer to the edge of its screen has the panel beside it.
-static const double PANEL_ROOM = 198;
-
-uint32_t headroom_events(float *x, float *y) {
-    *x = 0;
-    *y = 0;
+uint32_t headroom_events(float *x, float *y, float *left, float *right) {
+    *x = *y = *left = *right = 0;
     @autoreleasepool {
         take_quit();
         if (NSApp) [HeadroomMenus.shared fill];
@@ -449,7 +446,8 @@ uint32_t headroom_events(float *x, float *y) {
         for (NSScreen *screen in NSScreen.screens) {
             if (middle < NSMinX(screen.frame) || middle > NSMaxX(screen.frame)) continue;
             if (NSMinY(frame) < NSMinY(screen.frame) || NSMinY(frame) > NSMaxY(screen.frame)) continue;
-            middle = MAX(NSMinX(screen.frame) + PANEL_ROOM, MIN(NSMaxX(screen.frame) - PANEL_ROOM, middle));
+            *left = (float)NSMinX(screen.frame);
+            *right = (float)NSMaxX(screen.frame);
             break;
         }
         *x = (float)middle;

@@ -81,6 +81,14 @@ for look in air instrument companion; do
   all+=$'\n'"$look-long {\"look\":\"$look\",\"long\":true}"
   [ $look = companion ] || all+=$'\n'"$look-pop-long {\"look\":\"$look\",\"pop\":true,\"long\":true}"
 done
+# Every agent at once, where there is the least room for them.
+for look in classic air instrument companion; do
+  all+=$'\n'"six-$look {\"look\":\"$look\",\"every\":true} 720 740"
+  all+=$'\n'"six-pop-$look {\"look\":\"$look\",\"every\":true,\"pop\":true}"
+done
+all+=$'\n''six-tokens {"screen":"tokens","every":true,"table":true} 720 740'
+all+=$'\n''six-sources {"screen":"sources","every":true,"expand":"zcode"} 720 740'
+all+=$'\n''six-sources-go {"screen":"sources","every":true,"expand":"go"} 720 740'
 all+=$'\n''left {"amounts":"left","open":"codex..five_hour"}'$'\n''pop-left {"amounts":"left","pop":true}'
 while read -r name pose w h; do
   [ $# -gt 0 ] && [[ " $* " != *" $name "* ]] && continue

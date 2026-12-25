@@ -103,10 +103,10 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         s.catches_up = false
         let (was_old, had_panel) = (is_old, !(s.panel is .Closed))
         let changed = take_in(mut s, news)
-        let (x, y): (f32, f32) = (0.0, 0.0)
-        let events = Mac.events(mut x, mut y)
+        let item = ItemPlace { x: 0.0, y: 0.0, left: 0.0, right: 0.0 }
+        let events = Mac.events(mut item.x, mut item.y, mut item.left, mut item.right)
         if events & QUIT != 0 { runner.request_quit(); continue }
-        if take_clicks(mut s, mut panel_closed_at, events, x, y) { changed = true }
+        if take_clicks(mut s, mut panel_closed_at, events, item) { changed = true }
 
         let at = headroom.client.seconds_now()
         let tick = at / 10 != s.at / 10

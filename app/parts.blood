@@ -185,12 +185,31 @@ priv fn is_rested(mut v: ui.View<Msg>, s: State) -> bool {
     false
 }
 
+/// The lines of a tooltip, and a new one wherever a word would go beyond `most`.
+priv fn folded(mut v: ui.View<Msg>, text: str, most: f32) -> Vec<str> {
+    let out: Vec<str> = []
+    for line in text.split("\n") {
+        let held = ""
+        for word in line.split(" ") {
+            let longer = if held == "" { word.clone() } else { "$held $word" }
+            if held != "" && v.measure_text(longer, ui.Font.sized(SMALL, SANS)) > most {
+                out.push(held)
+                held = word.clone()
+            } else {
+                held = longer
+            }
+        }
+        out.push(held)
+    }
+    out
+}
+
 /// A tooltip of one line or more, with its middle at `mid`, but not beyond `least` or `most`, which can be wider than
 /// the group it is in. It is drawn, since Blood has none of its own, and takes no room: an overlay floats, but still
 /// counts in the group around it.
 priv fn tooltip(mut v: ui.View<Msg>, pal: Palette, text: str, mid: f32, least: f32, most: f32) {
     if text == "" { return }
-    let lines = text.split("\n")
+    let lines = folded(mut v, text, most - least - 17.0)
     let wide: f32 = 0.0
     for line in lines { wide = std.num.max(wide, v.measure_text(line, ui.Font.sized(SMALL, SANS)) + 17.0) }
     let left = std.num.clamp(mid - wide / 2.0, least, std.num.max(most - wide, least))

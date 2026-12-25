@@ -53,9 +53,10 @@ priv fn headroom_bar(
     v.stack("bar", ui.Box { w: .Fixed(width), h: .Fixed(BAR_ROW) }) { mut v =>
         bar_part(mut v, 0.0, width, track)
         if tip > 0.5 { bar_part(mut v, 0.0, std.num.max(tip, BAR_H), ink) }
-        if is_short && way < 0.99 && tip > BAR_H {
+        let calm = std.num.min(tip, mark)
+        // With less than its round end there is no part to tell apart.
+        if is_short && way < 0.99 && calm >= BAR_H {
             // The part that an even pace would have used too.
-            let calm = std.num.min(tip, mark)
             let ink = ui.Color.mix_srgb(pal.a1, pal.a3, way)
             bar_part(mut v, 0.0, calm, ink)
             let edge = ui.Rect.new(calm - BAR_H / 2.0, (BAR_ROW - BAR_H) / 2.0, BAR_H / 2.0, BAR_H)
