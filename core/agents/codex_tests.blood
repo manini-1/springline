@@ -133,3 +133,9 @@ test "a folder with a tab in its name doesn't lose the rest of a Codex file's no
     assert again.project == "a b"
     assert again.model == "gpt-6" && again.thread == "t1" && again.records && again.total == "1.2.3.4"
 }
+
+test "a tab in a name of Codex's keeps the rest of what is remembered" {
+    let f = CodexFile { project: "a\tb", model: "m\tx", thread: "t\t1", records: true, total: "9" }
+    let again = CodexFile.resume(f.note())
+    assert again.model == "m x" && again.thread == "t 1" && again.records && again.total == "9"
+}

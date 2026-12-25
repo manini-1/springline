@@ -214,7 +214,7 @@ priv fn watch_files(
                 let _ = out.send(.Looked { source: agent, look })
             }
             if looked_at.is_none() { continue }
-            let _ = out.send(.Counted { at: now, wished })
+            let _ = out.send(.Counted { at: now, wished, refreshes })
             wished = false
         }
         let _ = bells.files.recv() catch { _ => return }

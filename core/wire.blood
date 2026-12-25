@@ -185,12 +185,17 @@ pub struct Settings {
 pub const LOWEST_LEVEL: i64 = 50
 pub const HIGHEST_LEVEL: i64 = 95
 
+/// Whether the menu bar can show this: the tightest limit, or an agent that has any.
+pub fn is_tray(tray: str) -> bool {
+    tray == TIGHTEST || Agent.values().any({ a => a.id() == tray && a.has_limits() })
+}
+
 /// What is wrong with some settings, if anything is.
 pub fn Settings.problem(s: Settings) -> Option<str> {
     if s.level < LOWEST_LEVEL || s.level > HIGHEST_LEVEL {
         .Some("level goes from $LOWEST_LEVEL to $HIGHEST_LEVEL")
-    } else if s.tray != TIGHTEST && Agent.from_id(s.tray) is .None {
-        .Some("tray is $TIGHTEST or an agent's id")
+    } else if !is_tray(s.tray) {
+        .Some("tray is $TIGHTEST or the id of an agent with limits")
     } else {
         .None
     }

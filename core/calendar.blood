@@ -56,10 +56,11 @@ priv fn floor_div(a: i64, b: i64) -> i64 { if a >= 0 { a / b } else { (a - b + 1
 /// The local day a time falls in, counted from 1970.
 pub fn Zone.day(z: Zone, at: i64) -> i64 { floor_div(at + z.offset(at), DAY) }
 
-/// The moment a local day begins. A clock change at midnight is off by at most the change.
+/// The moment a local day begins. Where the clocks go forward at midnight, as in Chile, that is when they do.
 pub fn Zone.day_start(zone: Zone, day: i64) -> i64 {
     let guess = day * DAY - zone.offset(day * DAY)
-    day * DAY - zone.offset(guess)
+    let start = day * DAY - zone.offset(guess)
+    if zone.day(start) < day { guess } else { start }
 }
 
 /// What one column of the token chart covers.

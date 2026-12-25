@@ -128,3 +128,8 @@ test "no bytes stop the reader of Antigravity's files" (seed: u64) {
         assert usage.fresh <= MOST_TOKENS
     }
 }
+
+test "letters that aren't ASCII don't stop the reader of Antigravity's files" {
+    let models: Map<i64, str> = Map.new()
+    assert parse_agy_rows("s", "\u{e9}\u{e9}\nt\u{e9}|\nt|\u{e9}", 9, mut models).strange == 3
+}

@@ -3,7 +3,6 @@ namespace headroom
 priv fn codex_window(limit: std.json.Cursor, key: str, pool: str, now: i64) -> Option<Reading>
     fails { std.json.Bad } {
     let w = limit.opt_field(key)? ?? return .None
-    if w.kind()? is .Null { return .None }
     let used = w.opt_f64("usedPercent")? ?? return .None
     let minutes = w.opt_i64("windowDurationMins")?
     .Some(Reading {
@@ -49,9 +48,9 @@ pub struct CodexFile {
 
 /// All of it in one text, for going on in the middle of a file later.
 pub fn CodexFile.note(f: CodexFile) -> str {
-    // A folder's name can have a tab in it, which would end its part too early.
-    let project = f.project.replace("\t", " ")
-    "$project\t${f.model}\t${f.thread}\t${if f.records { "1" } else { "" }}\t${f.total}"
+    // A tab in one of them, as a folder's name can have, would end its part too early.
+    let parts = [f.project.clone(), f.model.clone(), f.thread.clone(), if f.records { "1" } else { "" }, f.total.clone()]
+    std.text.join([part.replace("\t", " ") for part in parts], "\t")
 }
 
 pub fn CodexFile.resume(note: str) -> CodexFile {
@@ -120,7 +119,6 @@ pub fn CodexFile.line(mut file: CodexFile, line: [u8]) -> Option<Usage> fails { 
     }
     if kind != "event_msg" || file.records || payload.str_or("type", "")? != "token_count" { return .None }
     let info = payload.opt_field("info")? ?? return .None
-    if info.kind()? is .Null { return .None }
     let last = info.opt_field("last_token_usage")? ?? fail Strange {}
     let all = info.opt_field("total_token_usage")? ?? fail Strange {}
     let total = codex_figures(all)?

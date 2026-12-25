@@ -48,10 +48,11 @@ priv fn save_found(
         if held.batch is .None { held.batch = .Some(found.try_recv() catch { _ => return news }) }
         if held.batch is .Some(batch) {
             if batch is .Asked { std.sync.Shared.with_mutex(wanted, { mut wishes => wishes.asking = false }) }
-            if batch is .Counted { at, wished } {
+            if batch is .Counted { at, wished, refreshes } {
                 std.sync.Shared.with_mutex(wanted, { mut wishes =>
                     wishes.counted_at = .Some(at)
-                    if wished { wishes.counting = false }
+                    // Someone may have wished for another look since this one began.
+                    if wished && wishes.refreshes == refreshes { wishes.counting = false }
                 })
             }
             let is_news = save(batch) catch {

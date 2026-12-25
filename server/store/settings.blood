@@ -18,7 +18,7 @@ pub fn Store.settings() -> headroom.Settings needs { sql.Db } fails { sql.Error 
         headroom.Settings { setup: true }
     } }
     // An agent that only a newer version knows. Kept, it would have every later change refused.
-    if headroom.Agent.from_id(kept.tray) is .None { kept.tray = headroom.TIGHTEST.clone() }
+    if !headroom.is_tray(kept.tray) { kept.tray = headroom.TIGHTEST.clone() }
     kept
 }
 

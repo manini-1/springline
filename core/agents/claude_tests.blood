@@ -114,3 +114,10 @@ test "a reply whose figures can't be right fails, and doesn't count as nothing" 
     }
     assert parse_claude_line(line.replace("\"model\":\"m\"", "\"model\":\"<synthetic>\""))? is .None
 }
+
+test "a part that Claude Code has as null is one that it doesn't have" {
+    let status = parse_claude_status(r#"{"workspace":null,"rate_limits":{"five_hour":null,"seven_day":{"used_percentage":40,"resets_at":null}}}"#, 9)?
+    assert status.readings.len() == 1
+    let line = r#"{"type":"assistant","requestId":"r","timestamp":"2026-12-24T05:10:00Z","message":{"model":null,"usage":{"input_tokens":2,"cache_creation_input_tokens":3,"cache_read_input_tokens":4,"output_tokens":5,"output_tokens_details":null}}}"#
+    assert parse_claude_line(line)? is .Some(_)
+}

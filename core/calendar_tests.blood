@@ -10,6 +10,17 @@ test "a day starts at local midnight across a clock change" {
     assert z.day_start(day + 1) - z.day_start(day) == 25 * 3_600
 }
 
+test "a day whose midnight the clocks skip starts when they do" {
+    // Santiago's clocks went forward at 24:00 on 5 September 2026, which is 04:00 UTC. Beirut's at 22:00 UTC.
+    for (change, before) in [(1_788_667_200i64, -14_400i64), (1_774_735_200, 7_200)] {
+        let z = Zone.scan(change + 90 * DAY, { at => if at < change { before } else { before + 3_600 } })
+        let day = z.day(change)
+        assert z.day(change - 1) == day - 1
+        assert z.day_start(day) == change
+        assert z.day_start(day) - z.day_start(day - 1) == 24 * 3_600 && z.day_start(day + 1) - change == 23 * 3_600
+    }
+}
+
 test "weeks start on Monday and months on the first" {
     let z = Zone.fixed(0)
     let day = z.day(1_798_024_800)

@@ -132,18 +132,21 @@ pub fn parse_agy_rows(session: str, rows: str, changed: i64, mut models: Map<i64
     let understood: u64 = 0
     for line in rows.split("\n") {
         if line.len() < 2 { continue }
+        // Not by a slice: one through the middle of a letter would end the program.
+        let kind = line.byte(0)
+        if line.byte(1) != '|' { out.strange += 1; continue }
         let bytes: Vec<u8> = []
         let _ = bytes.push_hex_decoded(line[2..].trim()) catch { _ => { out.strange += 1; continue } }
-        match line[0..2] {
-            "t|" => project = agy_project(bytes) catch { _ => { out.strange += 1; continue } }
-            "g|" => {
+        match kind {
+            't' => project = agy_project(bytes) catch { _ => { out.strange += 1; continue } }
+            'g' => {
                 calls += 1
                 let is_known = agy_made(bytes, mut made, mut models) catch {
                     _ => { out.strange += 1; continue }
                 }
                 if is_known { understood += 1 }
             }
-            "s|" => steps.push(move bytes)
+            's' => steps.push(move bytes)
             _ => out.strange += 1
         }
     }

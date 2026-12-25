@@ -16,7 +16,7 @@ priv enum Found {
     /// Keychain has been asked for every key.
     KeysRead
     /// Every agent's files were read to the end. `wished` when someone waits for that.
-    Counted { at: i64, wished: bool }
+    Counted { at: i64, wished: bool, refreshes: u64 }
 }
 
 /// What one look through an agent's files came to.
