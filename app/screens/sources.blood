@@ -10,7 +10,7 @@ priv fn source_about(id: headroom.Agent) -> str {
         .Claude => "The server asks Claude Code for your limits every 10 minutes. No prompt is sent, so asking costs nothing. Claude Code uses its own login. Token counts come from its session files on this Mac. The lines below are optional: they bring both in sooner while you work."
         .Codex => "The server starts Codex's own local server every 2 minutes and asks for the limits, which Codex gets from OpenAI with its own login. Token counts come from its session files on this Mac, and sooner with the lines below."
         .OpenCode => "Limits come from OpenCode's usage address with your Go key, kept in Keychain. Tokens are read from OpenCode's database on this Mac, without changing it."
-        .ZCode => "Tokens are read from ZCode's database on this Mac, without changing it. Limits come from Z.ai with the key of your GLM Coding Plan, kept in Keychain. Headroom asks the address that Z.ai's own usage plugin asks, at api.z.ai or, if that refuses the key, at open.bigmodel.cn. Z.ai doesn't document it, so it can stop working."
+        .ZCode => "Tokens are read from ZCode's database on this Mac, without changing it. Limits come from the site of your GLM Coding Plan, z.ai or bigmodel.cn, with your key from there, kept in Keychain. Headroom asks the address that Z.ai's own usage plugin asks. It isn't documented, so it can stop working."
         .Devin => "Tokens are read from the database that Devin's command line tool keeps on this Mac, without changing it. Its cloud agents leave no counts here, so theirs are missing. Devin only shows its limits itself."
         .Antigravity => "Token counts come from the conversations that the desktop app and the command line tool, agy, keep on this Mac. For the limits, Refresh in the toolbar of Limits runs agy once. With the lines below, agy also hands them over while you use it."
     }
@@ -78,8 +78,22 @@ priv fn key_name(id: headroom.Agent) -> str {
     match id.facts().key { .Some(key) => key.name.clone(), .None => "key" }
 }
 
+/// The sites that an agent's key can come from.
+priv fn key_sites(id: headroom.Agent) -> Vec<headroom.KeySite> {
+    match id.facts().key { .Some(key) => key.sites.clone(), .None => [] }
+}
+
 priv fn key_hint(id: headroom.Agent) -> str {
-    "Copy your ${key_name(id)} first. It goes to Keychain and never shows here."
+    let hint = "Copy your ${key_name(id)} first. It goes to Keychain and never shows here."
+    if key_sites(id).len() < 2 { hint } else { "$hint Headroom only ever sends it to the site you pick." }
+}
+
+/// What is known about a key when there is none to save. Nothing when there is.
+priv fn key_state(source: headroom.SourceInfo) -> Option<str> {
+    if source.key_unread { return .Some("Looking for your ${key_name(source.id)} in Keychain.") }
+    if !source.has_key { return .None }
+    let whose = if key_sites(source.id).len() < 2 { "" } else { " from ${source.key_site}" }
+    .Some("Your ${key_name(source.id)}$whose is saved in Keychain.")
 }
 
 /// How tall `source_details` is in a list that is `width` wide.
@@ -99,7 +113,13 @@ priv fn details_height(mut v: ui.View<Msg>, s: State, source: headroom.SourceInf
         parts.push(pre)
         parts.push(24.0)
     }
-    if source.id.facts().key.is_some() { parts.push(24.0) }
+    if source.id.facts().key.is_some() {
+        parts.push(24.0)
+        // With more than one button the hint goes under them.
+        if key_state(source).is_none() && key_sites(source.id).len() > 1 {
+            parts.push(paragraph_height(mut v, key_hint(source.id), BODY, SANS, w))
+        }
+    }
     let sum: f32 = 16.0 + 10.0 * (parts.len() - 1).to_f32()
     for part in parts { sum += part }
     sum
@@ -139,16 +159,24 @@ priv fn source_details(mut v: ui.View<Msg>, s: State, pal: Palette, source: head
             )
         }
         if source.id.facts().key.is_some() {
+            let sites = key_sites(source.id)
             v.row("key", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-                if source.has_key {
-                    label(mut v, "t", "Your ${key_name(source.id)} is saved in Keychain.", BODY, SANS, pal.mute)
-                    button(mut v, pal, "b", "Remove Key", false, .DropKey { id: source.id })
+                if key_state(source) is .Some(state) {
+                    label(mut v, "t", state, BODY, SANS, pal.mute)
+                    if source.has_key { button(mut v, pal, "b", "Remove Key", false, .DropKey { id: source.id }) }
                 } else {
-                    button(mut v, pal, "b", "Save Key from Clipboard", false, .PasteKey { id: source.id })
-                    paragraph(
-                        mut v, "t", key_hint(source.id), BODY, SANS, pal.mute
-                    )
+                    for i in 0..sites.len() {
+                        let from = if sites.len() < 2 { "Clipboard" } else { sites[i].id.clone() }
+                        button(
+                            mut v, pal, if i == 0 { "b" } else { "b$i" }, "Save Key from $from", false,
+                            .PasteKey { id: source.id, site: sites[i].id.clone() }
+                        )
+                    }
+                    if sites.len() < 2 { paragraph(mut v, "t", key_hint(source.id), BODY, SANS, pal.mute) }
                 }
+            }
+            if key_state(source).is_none() && sites.len() > 1 {
+                paragraph(mut v, "hint", key_hint(source.id), BODY, SANS, pal.mute)
             }
         }
     }

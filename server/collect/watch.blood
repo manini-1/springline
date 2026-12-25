@@ -38,9 +38,9 @@ priv fn ask_agent(agent: headroom.Agent, places: Places, wishes: Wanted, now: i6
     match agent {
         .Claude => ask_claude(places, now)?
         .Codex => ask_codex(places, now)?
-        .OpenCode => ask_go(places, wishes.keys.lookup(agent) ?? fail Silent { text: "OpenCode Go needs a key" }, now)?
+        .OpenCode => ask_go(places, (wishes.keys.lookup(agent) ?? fail Silent { text: "OpenCode Go needs a key" }).key, now)?
         .Antigravity => ask_agy(places, now)?
-        .ZCode => ask_zai(places, wishes.keys.lookup(agent) ?? fail Silent { text: "Z.ai needs a key" }, now)?
+        .ZCode => ask_zai(places, wishes.keys.lookup(agent) ?? fail Silent { text: "ZCode needs a key" }, now)?
         // Never asked, see `can_ask`.
         .Devin => fail Silent { text: "Devin only shows its limits itself" }
     }
@@ -65,8 +65,8 @@ priv fn watch_limits(
 ) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
     let turns: Map<headroom.Agent, Turn> = Map.new()
     let presses: u64 = 0
-    let keys: Map<headroom.Agent, str> = Map.new()
-    while !out.is_closed() {
+    let keys: Map<headroom.Agent, headroom.SavedKey> = Map.new()
+    while !out.is_closed() && !is_stopping(wanted) {
         let wishes = current_wishes(wanted)
         let pressed = wishes.presses != presses
         presses = wishes.presses
@@ -80,7 +80,8 @@ priv fn watch_limits(
             }
             let turn = turns.lookup(agent) ?? first_turn(agent)
             let now = headroom.client.seconds_now()
-            if !is_due(agent, turn, pressed, now) { continue }
+            // No program is started any more once the server is about to end.
+            if !is_due(agent, turn, pressed, now) || is_stopping(wanted) { continue }
             let answered = pass_on_limits(agent, places, wishes, now, out)
             turns.insert(agent, next_turn(agent, turn, answered, pressed, now))
         }
@@ -184,7 +185,7 @@ priv fn watch_files(
     let looked_at: Option<i64> = .None
     let refreshes: u64 = 0
     let wished = false
-    while !out.is_closed() {
+    while !out.is_closed() && !is_stopping(wanted) {
         let wishes = current_wishes(wanted)
         // Switching an agent counts as a refresh too, and clears what was stored about it.
         if wishes.refreshes != refreshes {

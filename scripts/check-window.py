@@ -257,7 +257,7 @@ def walk(log):
     check("and shows them", shows("~/.agent/settings.json"), drive("tree"))
     drive("press Codex on")
     check(
-        "a switch reaches the server", asked('PATCH /v1/sources/codex {"enabled":false,"key":null}'),
+        "a switch reaches the server", asked('PATCH /v1/sources/codex {"enabled":false,"key":null,"site":null}'),
         log.read_text()[-400:],
     )
     check("and is counted", shows("3 sources on"), drive("tree"))

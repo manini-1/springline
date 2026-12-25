@@ -260,12 +260,23 @@ priv fn patch_source(
     if patch.key.is_some() && id.facts().key.is_none() { fail Refused { why: "${id.name()} takes no key" } }
     // The key first, because Keychain can refuse it. Then nothing has changed.
     if patch.key is .Some(given) {
-        let key: Option<str> = if given.trim() == "" { .None } else { .Some(given.trim()) }
-        if !Keychain.put_key(id, key) {
-            return http.Response.error_json(500, "keychain", "Keychain didn't take the key")
+        let own = id.facts().key ?? fail Refused { why: "${id.name()} takes no key" }
+        let site = own.site(patch.site) ?? fail Refused {
+            why: "${id.name()} has no keys from that site"
+        }
+        let key: Option<headroom.SavedKey> = if given.trim() == "" { .None } else {
+            .Some(headroom.SavedKey { key: given.trim(), site: site.id.clone() })
+        }
+        if !Keychain.put_key(Keychain {}, id, key) {
+            return http.Response.error_json(500, "keychain", if key.is_some() {
+                "Keychain didn't take the key"
+            } else {
+                "Keychain didn't let go of it, so it's still there"
+            })
         }
         std.sync.Shared.with_mutex(wanted, { mut w =>
-            match key { .Some(k) => w.keys.insert(id, k), .None => { let _ = w.keys.remove(id) } }
+            Wanted.key_is_known(mut w, id)
+            match key { .Some(k) => w.keys.insert(id, k.clone()), .None => { let _ = w.keys.remove(id) } }
         })
     }
     if patch.enabled is .Some(on) { Store.set_enabled(id, on)? }
@@ -313,7 +324,8 @@ priv fn source_infos(
             error: "${row.error} ${row.token_error} ${odd_replies(row.odd)} ${if row.enabled { waits } else { "" }}".trim().clone()
             token_error: "${row.token_error} ${odd_replies(row.odd)}".trim().clone()
             first: row.first_tokens, left: row.files_left, sealed: row.sealed
-            has_key: wishes.keys.contains(row.agent()?)
+            has_key: wishes.keys.contains(row.agent()?), key_unread: wishes.keys_unread.contains(row.agent()?)
+            key_site: match wishes.keys.lookup(row.agent()?) { .Some(saved) => saved.site.clone(), .None => "" }
         })
     }
     out

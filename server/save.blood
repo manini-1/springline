@@ -96,7 +96,7 @@ priv fn save(found: Found) -> bool needs { sql.Db } fails { sql.Error } {
             Store.set_past(source, look.left, look.sealed)?
             true
         }
-        .Asked => true
+        .Asked | .KeysRead => true
         .Counted { wished, .. } => wished
         .Replies { source, usages, cursor } => {
             sql.tx_write({ mut tx: sql.Tx =>

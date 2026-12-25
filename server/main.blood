@@ -4,7 +4,8 @@ priv const HELP: str = """
     headroom now [--json]             what's left on every plan
     headroom usage [DAYS|all] [BY]    tokens by agent, model or project
     headroom sources [ID on|off]      what is being read
-    headroom key [ID]                 save an OpenCode Go key, or another agent's, read from standard input
+    headroom key [ID [SITE]]          save an OpenCode Go key, or another agent's, read from standard input
+                                      SITE is where the key comes from: headroom key zcode bigmodel.cn
     headroom connect ID               the lines an agent's settings need
     headroom serve                    run the server
     headroom statusline [--from antigravity] [-- YOUR COMMAND]
@@ -53,7 +54,9 @@ fn run(site: headroom.client.Site, args: Vec<str>) -> str
             let key = std.text.from_utf8_lossy(typed.view_of())
             let _ = ask(
                 site, tokens(site)?.client, .Patch, "/v1/sources/${if args.len() > 1 { args[1].clone() } else { "go" }}",
-                .Some(std.json.encode(headroom.SourcePatch { key: .Some(key.trim()) })), 15_000
+                .Some(std.json.encode(headroom.SourcePatch {
+                    key: .Some(key.trim()), site: if args.len() > 2 { .Some(args[2].clone()) } else { .None }
+                })), 15_000
             )?
             "Saved in Keychain.\n"
         }

@@ -14,6 +14,15 @@ priv fn lacks(agent: headroom.Agent) -> Vec<str> {
     if own.status_line.is_some() && headroom.connect_text(agent, "c", "t", 1) is .None {
         out.push("$who has a status line, but Sources shows no lines to add for it.")
     }
+    if own.key is .Some(key) {
+        if key.name == "" || key.sites.is_empty() { out.push("$who wants a key without a name or a site.") }
+        for site in key.sites {
+            // The service goes into a command for `security` as it is.
+            if site.id == "" || !site.service.starts_with("headroom.") || site.service.contains(" ") {
+                out.push("$who has a site for keys that isn't whole.")
+            }
+        }
+    }
     let pal = Palette.make(System {})
     if pal.agent_tint(agent) == pal.gone { out.push("$who has no colour. There are only $CHART_COLOURS, see Palette.tint.") }
     for other in headroom.Agent.values() {
@@ -25,6 +34,11 @@ priv fn lacks(agent: headroom.Agent) -> Vec<str> {
             ("pebble", pebble_colours(other, false).0 == pebble_colours(agent, false).0)
             ("status line", own.status_line.is_some() && its.status_line == own.status_line)
         ] { if same { out.push("$who has the same $what as ${its.name}.") } }
+        for site in key_sites(agent) {
+            if key_sites(other).any({ s => s.service == site.service }) {
+                out.push("$who would find the key of ${its.name} in Keychain.")
+            }
+        }
     }
     move out
 }

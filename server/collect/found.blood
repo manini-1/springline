@@ -13,6 +13,8 @@ priv enum Found {
     Looked { source: headroom.Agent, look: Look }
     /// Everything was asked once, as someone wished.
     Asked
+    /// Keychain has been asked for every key.
+    KeysRead
     /// Every agent's files were read to the end. `wished` when someone waits for that.
     Counted { at: i64, wished: bool }
 }
@@ -31,8 +33,10 @@ priv enum Found {
 priv struct Wanted {
     /// The agents that are switched on.
     pub on: Vec<headroom.Agent> = []
-    /// From Keychain, which is read once, when the server starts.
-    pub keys: Map<headroom.Agent, str> = Map.new()
+    /// From Keychain, which is read once, when the server starts, and beside everything else: it can take long.
+    pub keys: Map<headroom.Agent, headroom.SavedKey> = Map.new()
+    /// The agents whose key hasn't been looked for yet.
+    pub keys_unread: Vec<headroom.Agent> = []
     /// Counts the times the files should be looked through at once: after a press or a switch.
     pub refreshes: u64 = 0
     /// New replies are looked for all the time, not only then.
@@ -52,6 +56,11 @@ priv struct Wanted {
 
 /// Has the agents' files looked through at once.
 pub fn Wanted.look_now(mut w: Wanted) { w.refreshes += 1; w.counting = true }
+
+/// Nothing about this agent's key is open any more.
+pub fn Wanted.key_is_known(mut w: Wanted, agent: headroom.Agent) {
+    w.keys_unread = [other for other in w.keys_unread if other != agent]
+}
 
 /// Wakes the two loops that collect: at once when someone wants something, and otherwise every `RING_EVERY`. They
 /// sleep in between, because each time they wake costs battery.
@@ -81,14 +90,19 @@ priv fn current_wishes(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> Wante
     std.sync.Shared.with_mutex(wanted, { mut w => w.clone() })
 }
 
-/// Whether an agent still wants a key before it can be asked.
+/// Whether the server is about to end.
+priv fn is_stopping(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> bool {
+    std.sync.Shared.with_mutex(wanted, { mut w => w.stop })
+}
+
+/// Whether an agent still wants a key before it can be asked. Until Keychain has answered nobody can say that.
 priv fn needs_key(wishes: Wanted, agent: headroom.Agent) -> bool {
-    agent.facts().key.is_some() && !wishes.keys.contains(agent)
+    agent.facts().key.is_some() && !wishes.keys.contains(agent) && !wishes.keys_unread.contains(agent)
 }
 
 /// Whether an agent can be asked for its limits. Some makers want a key, and Devin has no way to ask.
 priv fn can_ask(wishes: Wanted, agent: headroom.Agent) -> bool {
-    wishes.on.contains(agent) && agent.has_limits() && !needs_key(wishes, agent)
+    wishes.on.contains(agent) && agent.has_limits() && (agent.facts().key.is_none() || wishes.keys.contains(agent))
 }
 
 /// Whether `seconds` have passed since `last`, or it never happened. Also when the clock was set back, or whatever

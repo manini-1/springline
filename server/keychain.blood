@@ -2,48 +2,69 @@
 /// reads and writes it, so the server needs no Keychain entitlement of its own.
 namespace headroom.server
 
-priv struct Keychain {}
+priv struct Keychain { tool: str = "/usr/bin/security" }
 
 /// How long `security` may take. While a key is saved nothing else is answered, and after five seconds the window
 /// takes the server for gone.
 priv const TO_READ: u64 = 10 * SECOND
 priv const TO_SAVE: u64 = 2 * SECOND
 
-priv fn security(args: Vec<str>, within: u64 = TO_SAVE) -> Option<str> needs { std.sys.Process } {
-    let cmd = std.sys.command("/usr/bin/security")
-    cmd.args = args.clone()
+/// What came of asking Keychain. `Gone` means that it has no such entry, `Failed` that nobody knows.
+priv enum Told { Done { text: str }, Gone, Failed }
+
+/// How `security` says that an entry isn't there.
+priv const NOT_FOUND: u8 = 44
+
+priv fn Keychain.ask(k: Keychain, verb: str, service: str, more: Vec<str>, within: u64) -> Told
+    needs { std.sys.Process } {
+    let cmd = std.sys.command(k.tool)
+    cmd.args = [verb.clone(), "-s", service.clone(), "-a", "headroom"]
+    for word in more { cmd.args.push(word.clone()) }
     cmd.timeout_ns = within
-    let out = std.sys.Process.run_status(cmd) ?? return .None
-    if out.status is .Code(0) { .Some(out.stdout.trim()) } else { .None }
-}
-
-pub fn Keychain.key(agent: headroom.Agent, within: u64 = TO_READ) -> Option<str> needs { std.sys.Process } {
-    let own = agent.facts().key ?? return .None
-    security(["find-generic-password", "-s", own.service, "-a", "headroom", "-w"], within)
-}
-
-/// Every key that is saved.
-pub fn Keychain.keys() -> Map<headroom.Agent, str> needs { std.sys.Process } {
-    let out: Map<headroom.Agent, str> = Map.new()
-    for agent in headroom.Agent.values() { if Keychain.key(agent) is .Some(key) { out.insert(agent, key.clone()) } }
-    out
-}
-
-/// Saves the key, or removes the one that is there. Says whether that worked.
-pub fn Keychain.put_key(agent: headroom.Agent, key: Option<str>) -> bool needs { std.sys.Process } {
-    let own = agent.facts().key ?? return false
-    let key = key ?? {
-        let _ = security(["delete-generic-password", "-s", own.service, "-a", "headroom"])
-        return true
+    let out = std.sys.Process.run_status(cmd) ?? return .Failed
+    match out.status {
+        .Code(0) => .Done { text: out.stdout.trim().clone() }
+        .Code(NOT_FOUND) => .Gone
+        _ => .Failed
     }
-    if !headroom.can_be_key(key) { return false }
+}
+
+/// The key that is saved for an agent, with the site it belongs to.
+pub fn Keychain.key(k: Keychain, agent: headroom.Agent, within: u64 = TO_READ) -> Option<headroom.SavedKey>
+    needs { std.sys.Process } {
+    let own = agent.facts().key ?? return .None
+    for site in own.sites {
+        if k.ask("find-generic-password", site.service, ["-w"], within) is .Done { text } {
+            return .Some(headroom.SavedKey { key: text.clone(), site: site.id.clone() })
+        }
+    }
+    .None
+}
+
+/// Removes an entry. Says whether it is surely gone now.
+priv fn Keychain.forget(k: Keychain, service: str) -> bool needs { std.sys.Process } {
+    !(k.ask("delete-generic-password", service, [], TO_SAVE) is .Failed)
+}
+
+/// Saves the key, or removes the one that is there. Says whether that worked. An agent has one key at a time, so
+/// one for another site goes first: with both there, nobody could tell later which one was meant.
+pub fn Keychain.put_key(k: Keychain, agent: headroom.Agent, saved: Option<headroom.SavedKey>) -> bool
+    needs { std.sys.Process } {
+    let own = agent.facts().key ?? return false
+    let service = ""
+    if saved is .Some(new) {
+        if !headroom.can_be_key(new.key) { return false }
+        service = (own.site(.Some(new.site.clone())) ?? return false).service.clone()
+    }
+    for site in own.sites { if site.service != service && !k.forget(site.service) { return false } }
+    let new = saved ?? return true
     // `security -i` takes the command on standard input, which keeps the key out of `ps`.
-    let cmd = std.sys.command("/usr/bin/security")
+    let cmd = std.sys.command(k.tool)
     cmd.args = ["-i"]
     cmd.timeout_ns = TO_SAVE
     let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch { _ => return false }
-    let _ = try child.write_all("add-generic-password -U -s ${own.service} -a headroom -w \"$key\"\n")
+    let _ = try child.write_all("add-generic-password -U -s $service -a headroom -w \"${new.key}\"\n")
     child.close_stdin()
     let out = std.sys.IoChild.close(move child) catch { _ => return false }
-    out.status is .Code(0) && Keychain.key(agent, TO_SAVE) == .Some(key.clone())
+    out.status is .Code(0) && k.key(agent, TO_SAVE) == .Some(new.clone())
 }

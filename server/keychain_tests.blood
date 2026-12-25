@@ -1,0 +1,68 @@
+namespace headroom.server
+
+/// A stand-in for macOS's tool. It only ever adds a line to its log, `SERVICE KEY`, or `SERVICE` alone once the key
+/// is gone, and the last line about a service counts. A file called `stuck` makes it refuse every change.
+priv const STAND_IN: str = """
+    #!/bin/sh
+    folder=$$(dirname "$$0")
+    if [ "$$1" = -i ]; then
+        read -r verb _ _ service _ _ _ key
+        key=$$(echo "$$key" | tr -d '"')
+    else
+        verb=$$1 service=$$3
+    fi
+    last=$$(grep "^$$service" "$$folder/log" 2>/dev/null | tail -1 | cut -s -d ' ' -f 2)
+    [ "$$verb" = find-generic-password ] || [ ! -e "$$folder/stuck" ] || exit 1
+    [ "$$verb" = add-generic-password ] || [ -n "$$last" ] || exit 44
+    case $$verb in
+        find-generic-password) echo "$$last" ;;
+        add-generic-password) echo "$$service $$key" >>"$$folder/log" ;;
+        *) echo "$$service" >>"$$folder/log" ;;
+    esac
+
+    """
+
+/// Does something with a Keychain of its own, in a folder of its own.
+priv fn with_stand_in(work: |Keychain, str| -> ()) needs { std.sys.Host } {
+    let dir = std.test.TempDir.new() catch { _ => { assert false; return } }
+    let tool = "${dir.path()}/security"
+    let _ = try std.sys.write_text(tool, STAND_IN)
+    let chmod = std.sys.command("/bin/chmod")
+    chmod.args = ["+x", tool.clone()]
+    let _ = std.sys.Process.run_status(chmod) catch { _ => { assert false; return } }
+    work(Keychain { tool }, dir.path())
+    std.test.TempDir.close_quiet(move dir)
+}
+
+priv fn saved(key: str, site: str) -> Option<headroom.SavedKey> {
+    .Some(headroom.SavedKey { key: key.clone(), site: site.clone() })
+}
+
+test "a key is kept with the site it came from, and an agent has one at a time" {
+    provide { std.sys.Host } {
+        with_stand_in({ k, _dir =>
+            assert Keychain.key(k, .ZCode) is .None
+            assert Keychain.put_key(k, .ZCode, saved("one", "z.ai"))
+            assert Keychain.key(k, .ZCode) == saved("one", "z.ai")
+            // The other site's comes later in the list, so an old one that stayed would win.
+            assert Keychain.put_key(k, .ZCode, saved("two", "bigmodel.cn"))
+            assert Keychain.key(k, .ZCode) == saved("two", "bigmodel.cn")
+            assert !Keychain.put_key(k, .ZCode, saved("three", "example.org"))
+            assert Keychain.put_key(k, .ZCode, .None)
+            assert Keychain.key(k, .ZCode) is .None
+        })
+    }
+}
+
+test "a key counts as gone only when it is" {
+    provide { std.sys.Host } {
+        with_stand_in({ k, dir =>
+            // One that was never there is gone too.
+            assert Keychain.put_key(k, .OpenCode, .None)
+            assert Keychain.put_key(k, .OpenCode, saved("one", "opencode.ai"))
+            let _ = try std.sys.write_text("$dir/stuck", "")
+            assert !Keychain.put_key(k, .OpenCode, .None)
+            assert Keychain.key(k, .OpenCode) == saved("one", "opencode.ai")
+        })
+    }
+}

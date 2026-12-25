@@ -13,8 +13,9 @@ test "each ask goes to the address the server has for it" {
     assert sent(.Now) == "GET /v1/now"
     assert sent(.Refresh) == "POST /v1/refresh"
     assert sent(.Connect { id: .Antigravity }) == "GET /v1/connect/agy"
-    assert sent(.Switch { id: .OpenCode, on: true }) == "PATCH /v1/sources/go {\"enabled\":true,\"key\":null}"
-    assert sent(.Key { id: .OpenCode, key: "k" }) == "PATCH /v1/sources/go {\"enabled\":null,\"key\":\"k\"}"
+    assert sent(.Switch { id: .OpenCode, on: true }) == "PATCH /v1/sources/go {\"enabled\":true,\"key\":null,\"site\":null}"
+    assert sent(.Key { id: .ZCode, key: "k", site: .Some("bigmodel.cn") })
+        == "PATCH /v1/sources/zcode {\"enabled\":null,\"key\":\"k\",\"site\":\"bigmodel.cn\"}"
     assert sent(.Save { settings: headroom.Settings {} }).starts_with("PUT /v1/settings {")
     assert sent(.Restart) == "nothing"
 }

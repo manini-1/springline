@@ -18,8 +18,25 @@ pub enum Agent {
 pub struct AgentKey {
     /// What it's called on the screen, after "your".
     pub name: str
-    /// What Keychain knows it by, which must stay.
+    /// The sites that give out such keys, the usual one first. A key only ever goes to the site it came from. Nobody
+    /// can tell that by looking at it, so with more than one the person says which.
+    pub sites: Vec<KeySite>
+}
+
+pub struct KeySite {
+    /// Its address, which is also its name on the screen.
+    pub id: str
+    /// What Keychain knows its key by, which must stay.
     pub service: str
+}
+
+/// A key as it was saved, with the site it belongs to.
+@derive(Eq) pub struct SavedKey { pub key: str, pub site: str }
+
+/// Where a key from this site is kept. The usual site when none is named.
+pub fn AgentKey.site(k: AgentKey, id: Option<str>) -> Option<KeySite> {
+    for site in k.sites { if id.is_none() || id == .Some(site.id.clone()) { return .Some(site.clone()) } }
+    .None
 }
 
 /// What the rest of Headroom needs to know about an agent. Everything that lists the agents goes by this.
@@ -56,7 +73,7 @@ pub fn Agent.facts(a: Agent) -> AgentFacts {
         .OpenCode => AgentFacts {
             id: "go", name: "OpenCode", plan: "OpenCode", app: "ai.opencode.desktop", colour: 2
             in_menu_bar: .Some("OpenCode Go, 5-hour"), waits_for_refresh: false, status_line: .None
-            key: .Some(AgentKey { name: "Go key", service: "headroom.opencode-go" })
+            key: .Some(AgentKey { name: "Go key", sites: [KeySite { id: "opencode.ai", service: "headroom.opencode-go" }] })
         }
         .Antigravity => AgentFacts {
             id: "agy", name: "Antigravity", plan: "Antigravity", app: "com.google.antigravity", colour: 3
@@ -70,7 +87,9 @@ pub fn Agent.facts(a: Agent) -> AgentFacts {
         .ZCode => AgentFacts {
             id: "zcode", name: "ZCode", plan: "ZCode", app: "dev.zcode.app", colour: 5
             in_menu_bar: .Some("ZCode, 5-hour"), waits_for_refresh: false, status_line: .None
-            key: .Some(AgentKey { name: "Z.ai key", service: "headroom.zai" })
+            key: .Some(AgentKey { name: "GLM key", sites: [
+                KeySite { id: "z.ai", service: "headroom.zai" }, KeySite { id: "bigmodel.cn", service: "headroom.bigmodel" }
+            ] })
         }
     }
 }

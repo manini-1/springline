@@ -317,9 +317,9 @@ priv fn why_no_limits(s: State, id: headroom.Agent) -> str {
         }
         .Codex => "Asking Codex for its limits."
         .ZCode => if s.source(.ZCode) is .Some(source) && source.has_key {
-            "Asking Z.ai for your limits."
+            "Asking for your limits."
         } else {
-            "Tokens are counted. Limits need your Z.ai key, which you can save in Sources."
+            "Tokens are counted. Limits need your GLM key, which you can save in Sources."
         }
         .Devin => "Devin only shows its limits itself."
     }

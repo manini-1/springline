@@ -1,54 +1,52 @@
 namespace headroom.server
 
-/// What comes of a made-up key when Z.ai's two addresses answer like this, and what each of them was asked.
-priv fn asked_zai(first: str, second: str) -> (Result<headroom.Status, str>, str, str) needs { std.sys.Host }
-    fails { std.sys.IoError } {
-    let dir = std.test.TempDir.new() catch { _ => { assert false; return (.Err("no folder"), "", "") } }
+/// What comes of a made-up key when its site answers like this, and what the site was asked.
+priv fn asked_glm(answer: str) -> (Result<headroom.Status, str>, str) needs { std.sys.Host } fails { std.sys.IoError } {
+    let dir = std.test.TempDir.new() catch { _ => { assert false; return (.Err("no folder"), "") } }
     defer std.test.TempDir.close_quiet(move dir)
     let places = Places { home: "/Users/ada", path: "/usr/bin", dir: dir.path().clone() }
     let port = 41_000 + (std.sys.Clock.now() / 1_000) % 10_000
-    let one = stand_in(port, http_answer(first))?
-    let two = stand_in(port + 1, http_answer(second)) catch {
-        e => { let _ = heard(move one); fail e }
-    }
-    // It takes a moment until they listen, and asking to find out would use up their one answer.
+    let site = stand_in(port, "HTTP/1.1 200 OK\r\nContent-Length: ${answer.len()}\r\n\r\n$answer")?
+    // It takes a moment until it listens, and asking to find out would use up its one answer.
     std.sys.Clock.sleep(std.time.millis(400))
-    let urls: [str; 2] = ["http://127.0.0.1:$port/limit", "http://127.0.0.1:${port + 1}/limit"]
-    let told: Result<headroom.Status, str> = try { .Ok(ask_zai(places, KEY, 1_000, urls, "=http")?) } catch {
-        silent => .Err(silent.text)
-    }
-    // Whoever wasn't asked would go on listening.
-    for url in urls { let _ = try ask_with_key(places, url, "nobody", "It", "=http") }
-    (told, heard(move one), heard(move two))
+    let saved = headroom.SavedKey { key: KEY.clone(), site: "z.ai" }
+    let told: Result<headroom.Status, str> = try {
+        .Ok(ask_glm(places, "http://127.0.0.1:$port/limit", saved, 1_000, "=http")?)
+    } catch { silent => .Err(silent.text) }
+    let out = std.sys.IoChild.close(move site)?
+    (told, out.stdout)
 }
-priv fn heard(move child: std.sys.IoChild) -> str needs { std.sys.Process } {
-    let out = std.sys.IoChild.close(move child) catch { _ => { assert false; return "" } }
-    out.stdout
-}
-priv fn http_answer(body: str) -> str { "HTTP/1.1 200 OK\r\nContent-Length: ${body.len()}\r\n\r\n$body" }
 
 priv const KEY: str = "made-up-key-0123456789"
-priv const REFUSED: str = "{\"code\": 1001, \"msg\": \"no\", \"success\": false}"
-priv const TOLD: str = "{\"code\": 200, \"success\": true, \"data\": {\"limits\": [{\"type\": \"TOKENS_LIMIT\", \"percentage\": 34}]}}"
 
-test "the second address is only asked when the first refuses the key" {
+test "a GLM key goes alone in its header, and its answer is read" {
     provide { std.sys.Host } {
-        let (told, one, two) = asked_zai(TOLD, TOLD)?
+        let (told, heard) = asked_glm(
+            "{\"code\": 200, \"success\": true, \"data\": {\"limits\": [{\"type\": \"TOKENS_LIMIT\", \"percentage\": 34}]}}"
+        )?
         assert told is .Ok(_)
         // The key alone, without `Bearer`.
-        assert one.contains("Authorization: $KEY\r\n")
-        assert !two.contains("made-up")
-        let (told, _, two) = asked_zai(REFUSED, TOLD)?
-        assert told is .Ok(_)
-        assert two.contains("Authorization: $KEY\r\n")
+        assert heard.contains("Authorization: $KEY\r\n")
     }
 }
 
-test "a key that both refuse, or an answer in a new form, is said in words" {
+test "a refused key, or an answer in a new form, is said in words" {
     provide { std.sys.Host } {
-        assert asked_zai(REFUSED, REFUSED)?.0 is .Err("Z.ai refused the key")
-        let strange = asked_zai("{\"code\": 200, \"data\": {\"limits\": []}}", TOLD)?
-        assert strange.0 is .Err("Z.ai told its limits in a form that Headroom doesn't know yet")
-        assert !strange.2.contains("made-up")
+        let (told, _) = asked_glm("{\"code\": 1001, \"msg\": \"no\", \"success\": false}")?
+        let words = match told { .Ok(_) => "", .Err(text) => text.clone() }
+        assert words.starts_with("z.ai refused the key.")
+        let (told, _) = asked_glm("{\"code\": 200, \"data\": {\"limits\": []}}")?
+        assert told is .Err("z.ai told its limits in a form that Headroom doesn't know yet")
     }
+}
+
+// One function makes the address, from the site alone, and the one that asks takes a single address. So a key can't
+// reach the other site, whatever its own answers.
+test "each site's keys have one address, on that site" {
+    let own = headroom.Agent.facts(.ZCode).key ?? { assert false; return }
+    for site in own.sites {
+        let url = glm_usage(site.id) ?? ""
+        for other in own.sites { assert url.contains(".${other.id}/") == (other.id == site.id) }
+    }
+    assert glm_usage("example.org") is .None
 }

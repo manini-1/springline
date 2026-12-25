@@ -3,25 +3,34 @@ namespace headroom.server
 
 priv fn zcode_db(p: Places) -> str { "${p.home}/.zcode/cli/db/db.sqlite" }
 
-/// Z.ai has one address for keys from its own site and one for those from its Chinese site, bigmodel.cn. A key
-/// doesn't tell which it is for, so the second is only asked when the first turns it down.
-priv const ZAI_USAGE: [str; 2] = [
-    "https://api.z.ai/api/monitor/usage/quota/limit", "https://open.bigmodel.cn/api/monitor/usage/quota/limit"
-]
-
-priv fn ask_zai(places: Places, key: str, now: i64, urls: [str; 2] = ZAI_USAGE, proto: str = "=https") -> headroom.Status
-    needs { std.sys.Fs, std.sys.Process } fails { Silent } {
-    if !headroom.can_be_key(key) { fail Silent { text: "That doesn't look like a Z.ai key" } }
-    for url in urls {
-        // The key goes alone, without `Bearer`, as in Z.ai's own plugin.
-        let (code, body) = ask_with_key(places, url, key, "Z.ai", proto)?
-        if code == "401" || (code == "200" && headroom.zai_refuses(body)) { continue }
-        if code != "200" { fail Silent { text: "Z.ai couldn't be reached" } }
-        let told = try { headroom.parse_zai_limits(body, now)? } catch { _ => headroom.Status {} }
-        if told.is_empty() { fail Silent { text: "Z.ai told its limits in a form that Headroom doesn't know yet" } }
-        return told
+/// Where the plans of each site tell their limits. A key goes to its own site and never to the other one.
+priv fn glm_usage(site: str) -> Option<str> {
+    match site {
+        "z.ai" => .Some("https://api.z.ai/api/monitor/usage/quota/limit")
+        "bigmodel.cn" => .Some("https://open.bigmodel.cn/api/monitor/usage/quota/limit")
+        _ => .None
     }
-    fail Silent { text: "Z.ai refused the key" }
+}
+
+priv fn ask_zai(places: Places, saved: headroom.SavedKey, now: i64) -> headroom.Status
+    needs { std.sys.Fs, std.sys.Process } fails { Silent } {
+    let url = glm_usage(saved.site) ?? fail Silent { text: "${saved.site} isn't a site that Headroom knows" }
+    ask_glm(places, url, saved, now)?
+}
+
+priv fn ask_glm(places: Places, url: str, saved: headroom.SavedKey, now: i64, proto: str = "=https") -> headroom.Status
+    needs { std.sys.Fs, std.sys.Process } fails { Silent } {
+    if !headroom.can_be_key(saved.key) { fail Silent { text: "That doesn't look like a GLM key" } }
+    let site = saved.site
+    // The key goes alone, without `Bearer`, as in Z.ai's own plugin.
+    let (code, body) = ask_with_key(places, url, saved.key, site, proto)?
+    if code == "401" || (code == "200" && headroom.zai_refuses(body)) {
+        fail Silent { text: "$site refused the key. If it comes from the other site, remove it and save it for that one" }
+    }
+    if code != "200" { fail Silent { text: "$site couldn't be reached" } }
+    let told = try { headroom.parse_zai_limits(body, now)? } catch { _ => headroom.Status {} }
+    if told.is_empty() { fail Silent { text: "$site told its limits in a form that Headroom doesn't know yet" } }
+    told
 }
 
 /// The finished replies from a time on. The one reply that a request led to lends its id, so that it's the same in the

@@ -22,8 +22,8 @@ pub fn Ask.question(ask: Ask, now: i64, zone: headroom.Zone) -> Option<Question>
             let body = std.json.encode(headroom.SourcePatch { enabled: .Some(on) })
             .Some(Question { method: .Patch, path: "/v1/sources/$id", body: .Some(body) })
         }
-        .Key { id, key } => {
-            let body = std.json.encode(headroom.SourcePatch { key: .Some(key.clone()) })
+        .Key { id, key, site } => {
+            let body = std.json.encode(headroom.SourcePatch { key: .Some(key.clone()), site: site.clone() })
             // Keychain can take its time.
             .Some(Question { method: .Patch, path: "/v1/sources/$id", body: .Some(body), ms: 15_000 })
         }

@@ -120,10 +120,19 @@ pub struct SourceInfo {
     pub sealed: i64 = 0
     /// Whether the key that its maker wants is saved. The key itself is never sent back.
     pub has_key: bool = false
+    /// Keychain hasn't been asked for it yet.
+    pub key_unread: bool = false
+    /// The site that the saved key belongs to.
+    pub key_site: str = ""
 }
 
 @derive(std.Json)
-pub struct SourcePatch { pub enabled: Option<bool> = .None, pub key: Option<str> = .None }
+pub struct SourcePatch {
+    pub enabled: Option<bool> = .None
+    pub key: Option<str> = .None
+    /// Where the key comes from, for an agent with more than one site. Without it, the usual one.
+    pub site: Option<str> = .None
+}
 
 /// What `Settings.tray` holds when the menu bar shows the tightest limit of all.
 pub const TIGHTEST: str = "tight"

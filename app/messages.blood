@@ -21,7 +21,7 @@ pub fn Range.days(r: Range) -> Option<i64> {
     OpenAlertSettings
     Copy { text: str }
     /// Reads an agent's key from the clipboard, so that it never shows on screen.
-    PasteKey { id: headroom.Agent }
+    PasteKey { id: headroom.Agent, site: str }
     Notify { alert: headroom.Alert }
 }
 
@@ -35,7 +35,8 @@ pub enum Ask {
     Settings
     Save { settings: headroom.Settings }
     Switch { id: headroom.Agent, on: bool }
-    Key { id: headroom.Agent, key: str }
+    /// Without a key the saved one goes. `site` is where it comes from.
+    Key { id: headroom.Agent, key: str, site: Option<str> }
     Start
     Restart
     Refresh
@@ -99,7 +100,7 @@ pub enum Msg {
     /// The window, with this limit opened.
     ShowLimit { id: str }
     /// Saves an agent's key from the clipboard, so that it never shows on screen.
-    PasteKey { id: headroom.Agent }
+    PasteKey { id: headroom.Agent, site: str }
     DropKey { id: headroom.Agent }
     /// The pointer has rested on a row for as long as a tooltip waits.
     Rested

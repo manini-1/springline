@@ -135,9 +135,9 @@ priv fn run_errands(mut s: State, mut runner: ui.app.Runner<Win, Msg>) -> bool n
             .Copy { text } => {
                 let _ = runner.with_window(.Main, { mut w => let _ = w.clipboard_write(text) })
             }
-            .PasteKey { id } => {
+            .PasteKey { id, site } => {
                 match key_from_clipboard(mut runner) {
-                    .Some(key) => s.asks.push(.Key { id, key: key.clone() })
+                    .Some(key) => s.asks.push(.Key { id, key: key.clone(), site: .Some(site.clone()) })
                     .None => s.say("Copy your ${key_name(id)} first")
                 }
                 changed = true
