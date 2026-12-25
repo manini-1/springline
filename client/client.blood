@@ -13,12 +13,22 @@ pub struct Site { pub home: str, pub dir: str, pub port: u16, pub path: str, pub
 /// Why there is no answer. `down` is false when something did answer, but not with what was asked.
 pub struct Failed { pub text: str, pub down: bool = false }
 
+/// macOS lets no ordinary program listen on it, so a server that is told to says so and ends.
+priv const NO_PORT: u16 = 1
+
+/// The port that was asked for. One that makes no sense must not lead to the real server, whose data a test
+/// would then change.
+priv fn port_from(text: str) -> u16 {
+    if text == "" { return PORT }
+    let port = std.num.parse_u64(text) catch { _ => return NO_PORT }
+    if port == 0 || port > 65_535 { NO_PORT } else { port.to_u16() }
+}
+
 pub fn Site.find() -> Site needs { std.sys.Env } {
     let home = std.sys.Env.var("HOME") ?? "/"
-    let port = try { std.num.parse_u64(std.sys.Env.var("HEADROOM_PORT") ?? "")?.to_u16() } catch { _ => PORT }
     Site {
         dir: std.sys.Env.var("HEADROOM_HOME") ?? "$home/.headroom"
-        port, path: std.sys.Env.var("PATH") ?? "", home
+        port: port_from(std.sys.Env.var("HEADROOM_PORT") ?? ""), path: std.sys.Env.var("PATH") ?? "", home
         user: std.sys.Env.var("USER") ?? "", temp: std.sys.Env.var("TMPDIR") ?? "/tmp"
     }
 }

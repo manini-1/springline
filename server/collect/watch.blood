@@ -37,7 +37,7 @@ priv fn ask_agent(agent: headroom.Agent, places: Places, wishes: Wanted, now: i6
     match agent {
         .Claude => ask_claude(places, now)?
         .Codex => ask_codex(places, now)?
-        .OpenCode => ask_go(wishes.go_key ?? fail Silent { text: "OpenCode Go needs a key" }, now)?
+        .OpenCode => ask_go(places, wishes.go_key ?? fail Silent { text: "OpenCode Go needs a key" }, now)?
         .Antigravity => ask_agy(places, now)?
     }
 }

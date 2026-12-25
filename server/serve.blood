@@ -51,7 +51,7 @@ priv layer Ticks(
 
 priv fn alert_now(now: i64) needs { sql.Db, http.SseHub, std.sys.Clock } fails { sql.Error } {
     if http.SseHub.subscriber_count("live") == 0 { return }
-    let n = Store.now(now)?
+    let n = Store.now(now, false)?
     for a in due_alerts(n, Store.settings()?, headroom.client.local_zone(now))? {
         let _ = http.SseHub.publish("live", http.SseFrame { event: "alert", data: std.json.encode(a) })
     }

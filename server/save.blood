@@ -78,11 +78,16 @@ priv fn save(found: Found) -> bool needs { sql.Db } fails { sql.Error } {
     match found {
         .Limits { source, told } => {
             if !Store.enabled(source)? { return false }
-            let news = take_limits(source, told)?
-            // With a figure left out, a limit may be missing here that the plan still has.
-            if told.odd == 0 {
-                Store.keep_windows(source, [reading.window_id() for reading in told.readings])?
-            }
+            let news = false
+            sql.tx_write({ mut tx: sql.Tx =>
+                provide { sql.InTx(tx.id()) } {
+                    news = take_limits(source, told)?
+                    // With a figure left out, a limit may be missing here that the plan still has.
+                    if told.odd == 0 {
+                        Store.keep_windows(source, [reading.window_id() for reading in told.readings])?
+                    }
+                }
+            })?
             news
         }
         .Trouble { source, text } => { Store.set_error(source, text)?; true }

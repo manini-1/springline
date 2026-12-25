@@ -72,3 +72,15 @@ test "the files are only looked at when that was wished, unless Headroom counts 
         assert is_time_to_look(.Some(T), true, T + later) == (later != 0)
     }
 }
+
+test "nothing of the server's own reaches the call that carries the Go key" {
+    provide { std.sys.Host } {
+        let dir = std.test.TempDir.new()?
+        defer std.test.TempDir.close_quiet(move dir)
+        let args = go_command(Places { home: "/Users/ada", path: "/usr/bin", dir: dir.path().clone() }).args
+        assert args[0] == "-i"
+        // curl only leaves out its settings file when it reads this first.
+        for i in 0..args.len() { if args[i] == "/usr/bin/curl" { assert args[i + 1] == "-q"; return } }
+        assert false
+    }
+}

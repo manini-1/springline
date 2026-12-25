@@ -95,7 +95,7 @@ priv fn read_conversations(
     for folder in agy_dirs(places) {
         for entry in std.sys.Fs.list("$folder/conversations") ?? continue {
             if entry.name.ends_with(".pb") { sealed += 1 }
-            if !entry.name.ends_with(".db") { continue }
+            if !(entry.kind is .File) || !entry.name.ends_with(".db") { continue }
             let path = "$folder/conversations/${entry.name}"
             let (mark, at) = file_mark(path)
             let (wal_mark, later) = file_mark("$path-wal")

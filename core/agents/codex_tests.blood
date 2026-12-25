@@ -126,3 +126,10 @@ test "a Codex reply whose figures can't be right fails too" {
     let f = CodexFile {}
     assert f.line(r#"{"type":"event_msg","payload":{"type":"token_count","info":null}}"#)? is .None
 }
+
+test "a folder with a tab in its name doesn't lose the rest of a Codex file's note" {
+    let f = CodexFile { project: "a\tb", model: "gpt-6", thread: "t1", records: true, total: "1.2.3.4" }
+    let again = CodexFile.resume(f.note())
+    assert again.project == "a b"
+    assert again.model == "gpt-6" && again.thread == "t1" && again.records && again.total == "1.2.3.4"
+}

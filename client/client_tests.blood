@@ -1,0 +1,19 @@
+namespace headroom.client
+
+test "a port that makes no sense never leads to the real server" {
+    assert port_from("") == PORT
+    assert port_from("4999") == 4_999
+    assert port_from("65535") == 65_535
+    for bad in ["0", "65536", "70000", "-1", "4 777", "x", "99999999999999999999"] {
+        assert port_from(bad) == NO_PORT
+    }
+}
+
+test "a damaged token is told of and never sent" {
+    let site = Site { home: "", dir: "", port: 4_999, path: "", user: "", temp: "" }
+    let soon = http.ClientTimeout { connect_ms: 1, headers_ms: 1, total_ms: 1 }
+    let good: Option<http.ClientRequest> = try request(site, "abc123", .Get, "/v1/now", soon)
+    assert good.is_some()
+    let bad: Option<http.ClientRequest> = try request(site, "abc\r\nX: y", .Get, "/v1/now", soon)
+    assert bad.is_none()
+}

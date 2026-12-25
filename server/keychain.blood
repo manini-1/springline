@@ -6,16 +6,21 @@ priv struct Keychain {}
 
 priv const SERVICE: str = "headroom.opencode-go"
 
-priv fn security(args: Vec<str>) -> Option<str> needs { std.sys.Process } {
+/// How long `security` may take. While a key is saved nothing else is answered, and after five seconds the window
+/// takes the server for gone.
+priv const TO_READ: u64 = 10 * SECOND
+priv const TO_SAVE: u64 = 2 * SECOND
+
+priv fn security(args: Vec<str>, within: u64 = TO_SAVE) -> Option<str> needs { std.sys.Process } {
     let cmd = std.sys.command("/usr/bin/security")
     cmd.args = args.clone()
-    cmd.timeout_ns = 10 * SECOND
+    cmd.timeout_ns = within
     let out = std.sys.Process.run_status(cmd) ?? return .None
     if out.status is .Code(0) { .Some(out.stdout.trim()) } else { .None }
 }
 
-pub fn Keychain.go_key() -> Option<str> needs { std.sys.Process } {
-    security(["find-generic-password", "-s", SERVICE.clone(), "-a", "headroom", "-w"])
+pub fn Keychain.go_key(within: u64 = TO_READ) -> Option<str> needs { std.sys.Process } {
+    security(["find-generic-password", "-s", SERVICE.clone(), "-a", "headroom", "-w"], within)
 }
 
 /// Saves the key, or removes the one that is there. Says whether that worked.
@@ -28,10 +33,10 @@ pub fn Keychain.put_go_key(key: Option<str>) -> bool needs { std.sys.Process } {
     // `security -i` takes the command on standard input, which keeps the key out of `ps`.
     let cmd = std.sys.command("/usr/bin/security")
     cmd.args = ["-i"]
-    cmd.timeout_ns = 10 * SECOND
+    cmd.timeout_ns = TO_SAVE
     let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch { _ => return false }
     let _ = try child.write_all("add-generic-password -U -s ${SERVICE} -a headroom -w \"$key\"\n")
     child.close_stdin()
     let out = std.sys.IoChild.close(move child) catch { _ => return false }
-    out.status is .Code(0) && Keychain.go_key() == .Some(key.clone())
+    out.status is .Code(0) && Keychain.go_key(TO_SAVE) == .Some(key.clone())
 }

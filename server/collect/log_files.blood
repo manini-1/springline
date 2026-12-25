@@ -68,14 +68,15 @@ priv fn find_logs(
     if all_open { known.insert(dir.clone(), move found) }
 }
 
-/// The folders and session files in one folder. Codex packs the files it is done with.
+/// The folders and session files in one folder. Codex packs the files it is done with. Only real files count:
+/// whoever opens a pipe waits until someone writes to it.
 priv fn list_folder(dir: str, updated: i64) -> Folder needs { std.sys.Fs } fails { std.sys.IoError } {
     let found = Folder { updated, folders: [], logs: [] }
     for e in std.sys.Fs.list(dir)? {
         let path = "$dir/${e.name}"
         if e.kind is .Dir {
             found.folders.push(path)
-        } else if e.name.ends_with(".jsonl") || e.name.ends_with(".jsonl.zst") {
+        } else if e.kind is .File && (e.name.ends_with(".jsonl") || e.name.ends_with(".jsonl.zst")) {
             found.logs.push(Log { path, len: 0, modified: 0 })
         }
     }
@@ -250,11 +251,13 @@ priv fn read_new_files(
     0
 }
 
-/// What is missing from an agent's session files, in words.
-priv fn gap_text(gaps: Gaps, cursors: Map<str, CursorRow>, dirs: Vec<str>, agent: str) -> str {
+/// What is missing from an agent's session files, in words. A file that is gone is no longer told of.
+priv fn gap_text(gaps: Gaps, cursors: Map<str, CursorRow>, dirs: Vec<str>, agent: str) -> str
+    needs { std.sys.Fs } {
     let strange: i64 = 0
     for c in cursors.values_view() {
-        if c.strange > 0 && dirs.any({ d => c.path.starts_with(d) }) { strange += c.strange }
+        if c.strange == 0 || !dirs.any({ d => c.path.starts_with(d) }) { continue }
+        if std.sys.Fs.exists(c.path) ?? true { strange += c.strange }
     }
     let files = trouble(gaps.damaged.len() + gaps.closed.len(), "$agent session file", "$agent session files")
     "$files ${trouble(strange.to_u64(), "line in $agent's session files", "lines in $agent's session files")}".trim().clone()

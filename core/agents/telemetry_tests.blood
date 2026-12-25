@@ -85,3 +85,17 @@ test "telemetry with a figure that can't be right is refused, not counted as not
         assert l.refused == 1
     }
 }
+
+test "a figure of another type costs only its own record" {
+    let record = r#"{"attributes":[
+        {"key":"event.name", "value":{"stringValue":"api_request"}},
+        {"key":"input_tokens", "value":{"intValue":COUNT}},
+        {"key":"request_id", "value":{"stringValue":"COUNT"}},
+        {"key":"model", "value":{"stringValue":7}},
+        {"key":"event.timestamp", "value":{"stringValue":"2026-12-24T05:10:00Z"}}
+    ]}"#
+    let both = "${record.replace("COUNT", "4")},${record.replace("COUNT", "1.5")}"
+    let l = parse_logs("{\"resourceLogs\":[{\"scopeLogs\":[{\"logRecords\":[$both]}]}]}")?
+    assert [u.id.clone() for u in l.usages] == ["claude:4"]
+    assert l.refused == 1
+}

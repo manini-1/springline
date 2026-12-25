@@ -60,6 +60,7 @@ def old_codex_lines(thread, t, replies):
 # Each of the three notes whether it was given the setting that is only meant for the server.
 FAKE_CODEX = f"""#!/bin/sh
 echo "codex ${{MallocSpaceEfficient-without}}" >> "$HOME/setting.log"
+echo "$PWD|$LEAK" >> "$HOME/codex.log"
 while read -r line; do case "$line" in *rateLimits/read*) echo '{json.dumps({"id": 2, "result": {"rateLimits": {
     "limitId": "codex", "planType": "plus",
     "primary": {"usedPercent": 82, "windowDurationMins": 300, "resetsAt": NOW + 9600},

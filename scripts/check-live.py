@@ -3,7 +3,7 @@
 
     scripts/check-live.py path/to/headroom
 """
-import json, os, pathlib, random, re, shutil, socket, sqlite3, subprocess, sys, tempfile, threading, time
+import json, os, pathlib, random, re, shutil, socket, sqlite3, subprocess, sys, tempfile, threading, time, traceback
 
 try:
     from compression import zstd
@@ -14,16 +14,23 @@ from footprint import megabytes
 from made_up import *
 
 
+def beside(work):
+    """Runs a part of the checks beside the rest. One that breaks off has failed: a thread tells nobody."""
+    def run_it():
+        try:
+            work()
+        except BaseException:
+            traceback.print_exc()
+            check(f"{work.__name__} came to its end", False, True)
+
+    thread = threading.Thread(target=run_it)
+    thread.start()
+    return thread
+
+
 def main():
-    # Beside the rest, because it takes more than a minute.
-    longer = threading.Thread(target=as_after_a_recount)
-    longer.start()
-    asked = threading.Thread(target=on_request)
-    asked.start()
-    long = threading.Thread(target=a_long_history)
-    long.start()
-    slow = threading.Thread(target=a_slow_agent)
-    slow.start()
+    # The first takes more than a minute.
+    others = [beside(work) for work in (as_after_a_recount, on_request, a_long_history, a_slow_agent, absurd_questions)]
     with tempfile.TemporaryDirectory() as d:
         home = pathlib.Path(d)
         logs = home / ".claude/projects/-Users-ada-work-storefront"
@@ -32,6 +39,8 @@ def main():
         last = claude_line("req_3", NOW - 60)
         # The first reply is written twice as it grows, and the last line is only half there.
         log.write_text(claude_line("req_1", NOW - 7200, out=1) + claude_line("req_1", NOW - 7200) + "not json\n" + claude_line("req_2", NOW - 3600) + last[:40])
+        # Whoever opens a pipe waits until someone writes to it, which here is never.
+        os.mkfifo(logs / "pipe.jsonl")
         codex = home / ".codex/sessions/2026/12/24"
         codex.mkdir(parents=True)
         (codex / "rollout.jsonl").write_text("".join(codex_lines(NOW - 1800)))
@@ -43,6 +52,7 @@ def main():
         # The desktop app's folder and the command line tool's. One call is in both, as in a fork.
         app, cli = (home / ".gemini" / n / "conversations" for n in ("antigravity", "antigravity-cli"))
         conversation(app / "a1.db", [("g1", NOW - 5000, 100, 20, 900), ("g2", NOW - 4000, 200, 30, 800)])
+        os.mkfifo(app / "pipe.db")
         conversation(cli / "a2.db", [("g2", NOW - 4000, 200, 30, 800), ("g3", NOW - 3000, 300, 40, 700)])
 
         srv = Server(home, free_port())
@@ -53,11 +63,25 @@ def main():
             srv.proc.wait()
             # An agent that the server had just started still writes into the folder for a moment.
             until(lambda: subprocess.run(["pgrep", "-f", d], capture_output=True).returncode != 0, 10)
-    longer.join()
-    asked.join()
-    long.join()
-    slow.join()
+    for other in others:
+        other.join()
     return result()
+
+
+def absurd_questions():
+    """No question ends the server, and none is told to a server that the asker didn't mean."""
+    with tempfile.TemporaryDirectory() as d:
+        srv = Server(pathlib.Path(d), free_port())
+        try:
+            most = 2**63
+            for days in (f"to={-most}", f"from=0&to={-most}", f"from={-most}&to={most - 1}", f"from=0&to={1 - most}&bucket=month", f"from={most - 1}"):
+                check(f"usage with {days}", srv.ask("GET", f"/v1/usage?{days}")[0] in (200, 400), True)
+            check("the server is still there", srv.ask("GET", "/v1/now")[0], 200)
+            for port in ("65536", "-1", "4 777", "x"):
+                r = subprocess.run([BINARY, "serve"], env={**srv.env, "HEADROOM_PORT": port}, capture_output=True, timeout=5)
+                check(f"a server with the port {port!r} doesn't start", (r.returncode, b"port 1" in r.stderr), (1, True))
+        finally:
+            srv.stop()
 
 
 def a_slow_agent():
@@ -367,6 +391,11 @@ def run(srv, home, log, last):
         "Codex's limits", (plan["plan"], [(l["kind"], l["used"]) for l in plan["limits"]]),
         ("ChatGPT Plus", [("five_hour", 82.0), ("weekly", 27.0)]),
     )
+    folder_, leak = (home / "codex.log").read_text().splitlines()[0].split("|")
+    check(
+        "Codex runs bare, in Headroom's folder",
+        (pathlib.Path(folder_).resolve() == (folder / "agents").resolve(), leak), (True, ""),
+    )
 
     plan = until(
         lambda: next((p
@@ -454,7 +483,7 @@ def antigravity(srv, home, want):
     source = lambda: next(s for s in srv.ask("GET", "/v1/sources")[1] if s["id"] == "agy")
     check(
         "reading leaves nothing beside Antigravity's files", sorted(p.name for p in app.iterdir()),
-        ["a1.db"],
+        ["a1.db", "pipe.db"],
     )
     # Antigravity is open: its newest call is only in the -wal file.
     db = conversation(app / "a1.db", [("g4", NOW - 100, 1000, 1, 0)], wal=True)

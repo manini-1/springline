@@ -44,7 +44,7 @@ test "OpenCode Go has a five-hour, weekly and calendar month limit" {
 
 test "a Go key with a quote or a line break in it is refused" {
     assert can_be_go_key("sk-go_ABC.123")
-    for bad in ["", "two words", "quote\"d", "quote'd", "back\\slash", "line\nbreak"] {
+    for bad in ["", "two words", "quote\"d", "quote'd", "back\\slash", "line\nbreak", "smart”quote"] {
         assert !can_be_go_key(bad)
     }
 }

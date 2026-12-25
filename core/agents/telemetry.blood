@@ -29,12 +29,15 @@ pub struct Logs {
 /// An OTLP attribute value as a count. Claude Code sends JSON numbers and Codex sends strings.
 priv fn any_count(v: std.json.Cursor) -> i64 fails { std.json.Bad, Strange } {
     let raw = v.opt_field("intValue")? ?? (v.opt_field("stringValue")? ?? fail Strange {})
+    // One of another type is that record's fault, not the whole request's.
     let n = if raw.kind()? is .Str {
         std.num.parse_i64(raw.as_str()?) catch {
             std.Malformed { .. } | std.Overflow { .. } => fail Strange {}
             _ => ?
         }
-    } else { raw.as_i64()? }
+    } else {
+        raw.as_i64() catch { _ => fail Strange {} }
+    }
     count(n)?
 }
 
@@ -43,7 +46,7 @@ priv fn Rec.count(mut r: Rec, v: std.json.Cursor) -> i64 fails { std.json.Bad } 
     any_count(v) catch { Strange {} => { r.odd = true; 0 }, _ => ? }
 }
 
-priv fn any_str(v: std.json.Cursor) -> str fails { std.json.Bad } { v.str_or("stringValue", "")? }
+priv fn any_str(v: std.json.Cursor) -> str { v.str_or("stringValue", "") ?? "" }
 
 priv fn read_record(attrs: std.json.Cursor) -> Rec fails { std.json.Bad } {
     let out = Rec {}
@@ -51,13 +54,13 @@ priv fn read_record(attrs: std.json.Cursor) -> Rec fails { std.json.Bad } {
     while list.next_elem()? is .Some(attr) {
         let value = attr.opt_field("value")? ?? continue
         match attr.str_or("key", "")? {
-            "event.name" => out.name = any_str(value)?
-            "event.kind" => out.kind = any_str(value)?
-            "event.timestamp" => out.at = parse_time(any_str(value)?)
-            "session.id" | "conversation.id" => out.session = any_str(value)?
-            "model" => out.model = any_str(value)?
-            "request_id" => out.request = any_str(value)?
-            "anthropic.plan" => out.plan = any_str(value)?
+            "event.name" => out.name = any_str(value)
+            "event.kind" => out.kind = any_str(value)
+            "event.timestamp" => out.at = parse_time(any_str(value))
+            "session.id" | "conversation.id" => out.session = any_str(value)
+            "model" => out.model = any_str(value)
+            "request_id" => out.request = any_str(value)
+            "anthropic.plan" => out.plan = any_str(value)
             "input_tokens" | "input_token_count" => out.input = .Some(out.count(value)?)
             "output_tokens" | "output_token_count" => out.output = out.count(value)?
             "cache_read_tokens" | "cached_token_count" => out.read = out.count(value)?

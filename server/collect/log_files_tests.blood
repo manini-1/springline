@@ -129,3 +129,31 @@ test "a link to the folder leads to it" {
         assert s.look().len() == 4
     }
 }
+
+test "only files are read, since a pipe would hold up everything" {
+    provide { std.sys.Host } {
+        let dir = std.test.TempDir.new()?
+        defer std.test.TempDir.close_quiet(move dir)
+        let s = shelf(dir.path())?
+        let pipe = std.sys.command("/usr/bin/mkfifo")
+        pipe.args = ["${s.dir}/work/pipe.jsonl"]
+        assert std.sys.Process.run_status(pipe)?.status is .Code(0)
+        std.sys.Fs.symlink("pipe.jsonl", "${s.dir}/work/to-pipe.jsonl")?
+        assert s.look() == ["work/old.jsonl 10", "work/used.jsonl 10"]
+        assert s.gaps.closed.is_empty()
+    }
+}
+
+test "strange lines are told of for as long as their file is there" {
+    provide { std.sys.Host } {
+        let dir = std.test.TempDir.new()?
+        defer std.test.TempDir.close_quiet(move dir)
+        let s = shelf(dir.path())?
+        let path = "${s.dir}/work/old.jsonl"
+        let cursors: Map<str, CursorRow> = Map.new()
+        cursors.insert(path.clone(), CursorRow { path: path.clone(), offset: 10, strange: 2 })
+        assert gap_text(s.gaps, cursors, [s.dir.clone()], "Codex").starts_with("2 lines in Codex's session files")
+        std.sys.Fs.remove(path)?
+        assert gap_text(s.gaps, cursors, [s.dir.clone()], "Codex") == ""
+    }
+}

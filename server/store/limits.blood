@@ -96,7 +96,8 @@ priv fn window_rank(w: WindowRow) -> i64 {
     pool + (w.minutes ?? 44_640)
 }
 
-pub fn Store.now(at: i64) -> headroom.Now needs { sql.Db } fails { sql.Error } {
+/// What is known about every plan. The curves are only for a window that draws them.
+pub fn Store.now(at: i64, curves: bool = true) -> headroom.Now needs { sql.Db } fails { sql.Error } {
     let rows = sql"""
         SELECT id, source_id, kind, pool, minutes, used, resets_at, read_at, origin FROM limit_window
         """.query_as<WindowRow>()?
@@ -122,7 +123,7 @@ pub fn Store.now(at: i64) -> headroom.Now needs { sql.Db } fails { sql.Error } {
                 id: window.id.clone(), kind: window.kind.clone(), pool: window.pool.clone(), used: window.used
                 read_at: window.read_at, starts_at: starts, resets_at: window.resets_at
                 state: judged.state, dry_at: judged.dry_at, at_reset: judged.at_reset, elapsed: judged.elapsed
-                points: curve(window.id, starts ?? at - 7 * headroom.DAY)?
+                points: if curves { curve(window.id, starts ?? at - 7 * headroom.DAY)? } else { [] }
             })
         }
         out.plans.push(plan)

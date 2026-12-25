@@ -43,7 +43,7 @@ priv fn query_number(req: http.Request, key: str, or: i64) -> i64 fails { Refuse
 priv layer Api(
     tokens: view AccessTokens, places: view Places, wanted: view std.sync.Shared<std.sync.Mutex<Wanted>>
 ): http.Exchange
-    needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Fs, std.sys.Process } {
+    needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         b.add(.Get, "/v1/now", R_NOW)?
         b.add(.Get, "/v1/usage", R_USAGE)?
@@ -73,8 +73,11 @@ priv layer Api(
         }
         .Reply(answer(route, req, tokens, places, wanted) catch {
             Refused { why } => http.Response.error_json(400, "question", why)
-            // The agent's telemetry sender keeps what it couldn't deliver and tries again.
-            _ => if route == R_LOGS { try_later() } else { store_failed() }
+            e => {
+                std.sys.Stdio.eprintln("headroom: the data file couldn't answer: $e")
+                // The agent's telemetry sender keeps what it couldn't deliver and tries again.
+                if route == R_LOGS { try_later() } else { store_failed() }
+            }
         })
     }
 }
@@ -133,7 +136,8 @@ priv fn answer(
 priv fn usage_answer(req: http.Request, now: i64) -> http.Response
     needs { sql.Db, std.sys.Clock } fails { sql.Error, Refused } {
     let from = query_number(req, "from", now - 7 * headroom.DAY)?
-    let to = std.num.min(query_number(req, "to", now + 1)?, now + headroom.DAY)
+    // Kept near the present, so that no sum below can overflow, which would end the server.
+    let to = std.num.clamp(query_number(req, "to", now + 1)?, 0, now + headroom.DAY)
     let zone = headroom.client.local_zone(now)
     // From 0 means everything there is.
     if from <= 0 { from = zone.day_start(zone.day(std.num.min(Store.first_reply()? ?? to - 1, to - 1))) }
@@ -220,8 +224,13 @@ priv fn bad_json() -> http.Response {
 
 priv fn take_status(source: headroom.Agent, status: headroom.Status)
     needs { sql.Db, http.SseHub } fails { sql.Error } {
-    let news = take_limits(source, status)?
-    Store.put_session(status.session, status.project)?
+    let news = false
+    sql.tx_write({ mut tx: sql.Tx =>
+        provide { sql.InTx(tx.id()) } {
+            news = take_limits(source, status)?
+            Store.put_session(status.session, status.project)?
+        }
+    })?
     if news { tell_windows() }
 }
 

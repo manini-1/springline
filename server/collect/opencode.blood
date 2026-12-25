@@ -8,14 +8,21 @@ priv fn opencode_mark(p: Places) -> str needs { std.sys.Fs } {
     "${file_mark(opencode_db(p)).0}/${file_mark("${opencode_db(p)}-wal").0}"
 }
 
+/// curl without `~/.curlrc`, which only a `-q` right at the start leaves out, and without the server's own
+/// environment, which can name a proxy. Neither may see the key.
+priv fn go_command(places: Places) -> std.sys.Command needs { std.sys.Fs } {
+    bare_command(places, [
+        "/usr/bin/curl", "-q", "--silent", "--max-time", "15", "--proto", "=https", "--write-out"
+        "\n%{http_code}", "--config", "-"
+    ])
+}
+
 /// The one call that leaves this Mac with a key. macOS's own curl makes it, because Blood's TLS is
 /// unaudited, and the key goes in through standard input so that it never shows in `ps`.
-priv fn ask_go(key: str, now: i64) -> headroom.Status needs { std.sys.Process } fails { Silent } {
+priv fn ask_go(places: Places, key: str, now: i64) -> headroom.Status
+    needs { std.sys.Fs, std.sys.Process } fails { Silent } {
     if !headroom.can_be_go_key(key) { fail Silent { text: "That doesn't look like an OpenCode Go key" } }
-    let cmd = std.sys.command("/usr/bin/curl")
-    cmd.args = [
-        "--silent", "--max-time", "15", "--proto", "=https", "--write-out", "\n%{http_code}", "--config", "-"
-    ]
+    let cmd = go_command(places)
     cmd.timeout_ns = 20 * SECOND
     let config = "url = \"https://opencode.ai/inference/go/v1/usage\"\nheader = \"Authorization: Bearer $key\"\n"
     let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch {

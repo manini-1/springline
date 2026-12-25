@@ -49,7 +49,9 @@ pub struct CodexFile {
 
 /// All of it in one text, for going on in the middle of a file later.
 pub fn CodexFile.note(f: CodexFile) -> str {
-    "${f.project}\t${f.model}\t${f.thread}\t${if f.records { "1" } else { "" }}\t${f.total}"
+    // A folder's name can have a tab in it, which would end its part too early.
+    let project = f.project.replace("\t", " ")
+    "$project\t${f.model}\t${f.thread}\t${if f.records { "1" } else { "" }}\t${f.total}"
 }
 
 pub fn CodexFile.resume(note: str) -> CodexFile {
@@ -70,6 +72,9 @@ pub struct CodexCounts {
 /// The same counts as in the other agents' replies, where nothing overlaps.
 pub fn CodexCounts.usage(c: CodexCounts, thread: str, model: str, project: str, at: i64) -> Usage
     fails { Strange } {
+    // Two replies with all of this alike would count as one. In months of real sessions there were none, since the
+    // input grows with every reply. Telemetry knows nothing better, and an id of another form would count
+    // what is stored a second time.
     Usage {
         id: "codex:$thread:${c.input}:${c.cached}:${c.output}", source: .Codex, at: moment(at)?
         session: thread.clone(), model: model.clone(), project: project.clone()

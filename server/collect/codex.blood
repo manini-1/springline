@@ -6,9 +6,7 @@ namespace headroom.server
 priv fn ask_codex(places: Places, now: i64) -> headroom.Status
     needs { std.sys.Fs, std.sys.Process } fails { Silent } {
     let program = find_program(places, "codex") ?? fail Silent { text: "Codex isn't installed" }
-    let cmd = std.sys.command("/usr/bin/env")
-    cmd.args = ["PATH=${std.text.join(search_path(places), ":")}", program, "app-server"]
-    cmd.cwd = places.home.clone()
+    let cmd = bare_command(places, [program, "app-server"])
     cmd.timeout_ns = 25 * SECOND
     let child = start_and_ask(cmd, """
         {"id":1,"method":"initialize","params":{"clientInfo":{"name":"headroom","title":"Headroom","version":"0.1.0"}}}

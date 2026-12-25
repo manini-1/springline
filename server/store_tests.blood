@@ -429,3 +429,23 @@ test "passing the level and opening again each interrupt once, and only when wan
         assert due_alerts(judged(100.0, end + 1_000, end + 90_000, .Unknown), all, z)?.is_empty()
     }
 }
+
+test "what a status line says is saved whole or not at all" {
+    provide {
+        std.sys.Clock.Fixed, http.SseHub.None, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+            migrations: Store.migrations()
+        })
+    } {
+        Store.put_reply(reply("a", T))?
+        let status = headroom.Status { readings: [reading(20.0, T)], session: "s1", project: "shop" }
+        let _ = sql"CREATE TRIGGER no BEFORE UPDATE ON usage_event BEGIN SELECT RAISE(ABORT, 'full'); END".exec()?
+        let saved: Option<()> = try take_status(.Codex, status)
+        assert saved is .None
+        assert sql"SELECT count(*) FROM session_project".scalar<i64>()? == 0
+        assert sql"SELECT count(*) FROM limit_window".scalar<i64>()? == 0
+        let _ = sql"DROP TRIGGER no".exec()?
+        // The next one has the folder for the reply too, which it wouldn't if the session were known already.
+        take_status(.Codex, status)?
+        assert sql"SELECT project FROM usage_event".scalar<str>()? == "shop"
+    }
+}
