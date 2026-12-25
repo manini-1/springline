@@ -86,6 +86,9 @@ those figures.
 Claude, Codex, OpenCode and Antigravity belong to their makers, who have nothing to do with Headroom. Their icons
 aren't in this repository: macOS gives them from the apps on your Mac. Without the app you see a letter.
 
+Headroom's own icon is `app/icon/Headroom.icon`, for light, dark, clear and tinted. Icon Composer opens it. After
+a change run `scripts/icon.sh`, which needs Xcode, and commit what it writes.
+
 The menu bar shows the icon and what is left: `+18%` means that 18% of the limit is left. A warning sign
 means that it runs low, a filled one that it is used up. The tooltip has the words.
 

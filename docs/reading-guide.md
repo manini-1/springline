@@ -236,6 +236,9 @@ The two sides exchange text: the app sends its state as JSON, and a click comes 
 One setting never crosses over: whether to start with only the menu bar icon. macOS keeps it for the app, and
 `start.m` reads it before the first window, long before the server could answer.
 
+The app's icon is no code but a drawing in `app/icon/`: three shapes and their colours. `scripts/icon.sh`
+compiles it, and `scripts/package.sh` only copies the result.
+
 ## Who may use what
 
 `pub` is for other packages. `priv` on a function or a type keeps it inside its package. A method, whose name

@@ -28,9 +28,25 @@ step() { # NAME COMMAND...
 # The menu bar, the toolbar and the like: no warnings, also about what may be nil.
 objective_c() {
     for f in app/mac/*.m; do
-        [ "$f" = app/mac/icon.m ] && continue
         clang -std=c23 -fobjc-arc -fsyntax-only -Werror -Wall -Wextra -Wnullable-to-nonnull-conversion \
             -Wno-unused-parameter "$f" || return 1
+    done
+}
+
+# The built app has its icon in every look that macOS asks for. Without them macOS shows one look, or a grey frame.
+icon() {
+    local in=build/next/Headroom.app/Contents key look looks
+    for key in CFBundleIconFile CFBundleIconName; do
+        [ "$(plutil -extract $key raw "$in/Info.plist")" = Headroom ] || { echo "$key isn't Headroom"; return 1; }
+    done
+    ! grep -l stroke app/icon/Headroom.icon/Assets/*.svg || { echo "A line in it is filled, see scripts/icon.sh"; return 1; }
+    iconutil -c iconset "$in/Resources/Headroom.icns" -o "$out/Headroom.iconset" || return 1
+    looks=$(assetutil --info "$in/Resources/Assets.car") || return 1
+    looks=$(python3 -c 'import json, sys
+for a in json.load(sys.stdin)[1:]:
+    if a.get("AssetType") == "IconImageStack" and a["Name"] == "Headroom": print(a["Appearance"])' <<<"$looks")
+    for look in NSAppearanceNameAqua NSAppearanceNameDarkAqua ISAppearanceTintable; do
+        grep -qx $look <<<"$looks" || { echo "Assets.car has no icon for $look"; return 1; }
     done
 }
 
@@ -66,6 +82,7 @@ step tests blood test
 step reading-guide guide
 # One after the other: a second build in the same folder cancels the first.
 step package scripts/package.sh build/next
+step icon icon
 step picture-tool blood build headroom.shots.main -o build/next/parts/shots --release
 [ $wrong = 0 ] || exit 1
 
