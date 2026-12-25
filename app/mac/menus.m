@@ -95,6 +95,11 @@ static void put(NSMenu *menu, NSArray<NSMenuItem *> *items) {
     NSMenu *app = main.itemArray.firstObject.submenu, *view = nil, *window = NSApp.windowsMenu;
     for (NSMenuItem *i in main.itemArray) if ([i.submenu.title isEqual:@"View"]) view = i.submenu;
 
+    // Blood names the app after its first window, which can be the panel.
+    for (NSMenuItem *i in app.itemArray) {
+        if (i.action == @selector(hide:)) i.title = @"Hide Headroom";
+        if ([i.keyEquivalent isEqual:@"q"]) i.title = @"Quit Headroom";
+    }
     NSMenuItem *services = [[NSMenuItem alloc] initWithTitle:@"Services" action:nil keyEquivalent:@""];
     services.submenu = [[NSMenu alloc] initWithTitle:@"Services"];
     NSApp.servicesMenu = services.submenu;

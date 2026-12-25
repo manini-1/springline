@@ -126,7 +126,7 @@ static HeadroomTarget *g_target;
     }
     // With the window closed there is no app menu, so quitting is here too.
     NSMenu *menu = [NSMenu new];
-    [menu addItemWithTitle:@"Open Headroom" action:@selector(active:) keyEquivalent:@""].target = self;
+    [menu addItemWithTitle:@"Open Headroom" action:@selector(open:) keyEquivalent:@""].target = self;
     [menu addItemWithTitle:@"Refresh Limits" action:@selector(refresh:) keyEquivalent:@""].target = self;
     [menu addItemWithTitle:@"Settings…" action:@selector(settings:) keyEquivalent:@""].target = self;
     [menu addItem:NSMenuItem.separatorItem];
@@ -134,7 +134,7 @@ static HeadroomTarget *g_target;
     NSStatusBarButton *button = g_item.button;
     [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, button.bounds.size.height + 5) inView:button];
 }
-- (void)active:(id)sender { HeadroomHappened(HEADROOM_OPENED); }
+- (void)open:(id)sender { HeadroomHappened(HEADROOM_OPENED); }
 - (void)outside:(NSNotification *)note { close_panel(); }
 // The panel can be open while another app is active, which then gives way to a third one.
 - (void)switched:(NSNotification *)note {
@@ -145,6 +145,12 @@ static HeadroomTarget *g_target;
 - (void)refresh:(id)sender { HeadroomDo(HeadroomRefresh); }
 - (void)settings:(id)sender { HeadroomDo(HeadroomSettingsWindow); }
 - (BOOL)validateMenuItem:(NSMenuItem *)item { return item.action != @selector(refresh:) || HeadroomCanRefresh(HeadroomRefresh); }
+// Someone opened the app again, in Finder, Spotlight or the Dock. That it became active says less: its start, the
+// panel and the settings window make it active too.
+- (void)openEvent:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply {
+    HeadroomHappened(HEADROOM_OPENED);
+    for (NSWindow *w in NSApp.windows) if (w.miniaturized) [w deminiaturize:nil];
+}
 - (void)quitEvent:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply {
     HeadroomHappened(HEADROOM_QUIT);
 }
@@ -158,8 +164,6 @@ static HeadroomTarget *g_target;
 static void prepare(void) {
     if (g_target) return;
     g_target = [HeadroomTarget new];
-    [NSNotificationCenter.defaultCenter addObserver:g_target selector:@selector(active:)
-                                               name:NSApplicationDidBecomeActiveNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:g_target selector:@selector(outside:)
                                                name:NSApplicationDidResignActiveNotification object:nil];
     NSNotificationCenter *workspace = NSWorkspace.sharedWorkspace.notificationCenter;
@@ -182,20 +186,27 @@ static void prepare(void) {
     }];
 }
 
+void HeadroomHearMac(void) {
+    prepare();
+    NSAppleEventManager *events = NSAppleEventManager.sharedAppleEventManager;
+    [events setEventHandler:g_target andSelector:@selector(quitEvent:reply:)
+              forEventClass:kCoreEventClass andEventID:kAEQuitApplication];
+    [events setEventHandler:g_target andSelector:@selector(openEvent:reply:)
+              forEventClass:kCoreEventClass andEventID:kAEReopenApplication];
+}
+
 // Blood reports quitting the app and closing its window as the same event, so the Quit menu item and
 // macOS's request to quit come here instead.
 static void take_quit(void) {
     static __weak NSMenu *seen;
     if (!NSApp || seen == NSApp.mainMenu) return;
-    prepare();
+    HeadroomHearMac();
     seen = NSApp.mainMenu;
     for (NSMenuItem *item in seen.itemArray.firstObject.submenu.itemArray) {
         if (![item.keyEquivalent isEqualToString:@"q"]) continue;
         item.target = g_target;
         item.action = @selector(quit:);
     }
-    [NSAppleEventManager.sharedAppleEventManager setEventHandler:g_target andSelector:@selector(quitEvent:reply:)
-                                                   forEventClass:kCoreEventClass andEventID:kAEQuitApplication];
 }
 
 // Headroom's own gauge, for when there is no agent to show.
@@ -371,6 +382,7 @@ void HeadroomLightItem(BOOL on) {
 
 uint32_t headroom_events(float *x, float *y) {
     take_quit();
+    if (NSApp) [HeadroomMenus.shared fill];
     uint32_t events = atomic_exchange(&g_events, 0u);
     *x = 0;
     *y = 0;
@@ -386,11 +398,11 @@ void headroom_dock(uint32_t shown) {
     if (!NSThread.isMainThread || !NSApp) return;
     @autoreleasepool {
         if (shown) {
-            [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+            HeadroomShowInDock(YES);
             [NSApp activateIgnoringOtherApps:YES];
         } else {
             [NSApp hide:nil];
-            [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+            HeadroomShowInDock(NO);
         }
     }
 }

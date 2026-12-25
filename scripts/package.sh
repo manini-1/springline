@@ -27,6 +27,8 @@ cp "$tmp/Headroom.icns" "$app/Contents/Resources/"
 # large as before, and "without its window" in scripts/check-window.py fails. malloc_zone_pressure_relief, the
 # documented way, gives nothing back on macOS 27. macOS sets it whenever it opens the app: from Finder, `open` or at
 # login. The server gets it in app/server_process.blood.
+# LSUIElement keeps macOS from showing the app in the Dock before the app has read whether it is to start with only the
+# menu bar icon. With a window it puts itself in the Dock.
 cat > "$app/Contents/Info.plist" <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -40,6 +42,7 @@ cat > "$app/Contents/Info.plist" <<'P'
 <key>CFBundleShortVersionString</key><string>0.1</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>LSEnvironment</key><dict><key>MallocSpaceEfficient</key><string>1</string></dict>
+<key>LSUIElement</key><true/>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>

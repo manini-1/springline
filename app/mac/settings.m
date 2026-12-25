@@ -19,7 +19,7 @@
 
 @interface HeadroomSettings : NSObject
 @property NSWindow *window;
-@property NSSwitch *dry, *near, *back, *count;
+@property NSSwitch *icon, *dry, *near, *back, *count;
 @property NSSlider *level;
 @property NSTextField *percent, *status, *address, *file;
 @property NSPopUpButton *tray;
@@ -125,7 +125,11 @@ static NSTextField *value(void) {
 static NSString *const COUNT_NOTE = @"Looks for them every 10 seconds. When this is off, Headroom counts when it "
                                      "starts and when you press Refresh on the Tokens page.";
 
+static NSString *const ICON_NOTE = @"Headroom then opens without its window. To see it, click the icon and choose "
+                                    "Open Headroom.";
+
 @implementation HeadroomSettings
+- (void)start:(NSSwitch *)s { HeadroomStartWithIcon(s.state == NSControlStateValueOn); }
 - (void)press:(NSButton *)b { HeadroomDo(b.tag); }
 - (void)changed:(NSControl *)c { HeadroomDoWith(c.tag, @(c.integerValue).stringValue); }
 - (void)pick:(NSPopUpButton *)p { HeadroomDoWith(HeadroomTray, p.selectedItem.representedObject ?: @""); }
@@ -146,6 +150,15 @@ static NSString *const COUNT_NOTE = @"Looks for them every 10 seconds. When this
     NSButton *b = [NSButton buttonWithTitle:title target:self action:@selector(press:)];
     b.tag = command;
     return b;
+}
+
+- (NSView *)general {
+    self.icon = [NSSwitch new];
+    self.icon.controlSize = NSControlSizeMini;
+    self.icon.target = self;
+    self.icon.action = @selector(start:);
+    self.icon.accessibilityHelp = ICON_NOTE;
+    return group(@[noted_row(@"Start with only the menu bar icon", ICON_NOTE, self.icon, YES)]);
 }
 
 - (NSView *)alerts {
@@ -238,6 +251,7 @@ static void add_section(NSStackView *all, NSString *title, NSView *group) {
     all.alignment = NSLayoutAttributeLeading;
     all.edgeInsets = NSEdgeInsetsMake(14, 20, 20, 20);
     all.spacing = 8;
+    add_section(all, @"General", self.general);
     add_section(all, @"Alerts", self.alerts);
     add_section(all, @"Display", self.display);
     add_section(all, @"Tokens", self.tokens);
@@ -270,6 +284,7 @@ static void set(NSSwitch *s, id on) {
 - (void)update {
     if (!self.window || !HeadroomIsTold()) return;
     NSDictionary *settings = HeadroomValue(@"settings");
+    set(self.icon, @(HeadroomStartsWithIcon()));
     set(self.dry, settings[@"alert_dry"]);
     set(self.near, settings[@"alert_near"]);
     set(self.back, settings[@"alert_back"]);

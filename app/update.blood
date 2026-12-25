@@ -86,6 +86,9 @@ pub fn State.hear(mut s: State, move news: News) {
         .Settings { settings } => {
             // While a change is on its way this answer is older than what is on screen.
             if s.settings == s.saved { s.settings = settings.clone() }
+            // Whoever hasn't set Headroom up would only see an icon that says nothing.
+            if s.starts_small && !settings.setup { s.shown = true }
+            s.starts_small = false
             s.saved = move settings
         }
         .Refused { ask, why } => s.undo(ask, why)

@@ -124,7 +124,7 @@ static void update_window(void) {
 }
 
 // What the app needs once, whichever window is open.
-static void start_once(void) {
+void HeadroomStartOnce(void) {
     static BOOL started;
     if (started) return;
     started = YES;
@@ -137,8 +137,7 @@ static void start_once(void) {
 uint32_t headroom_dress(void) {
     if (!NSThread.isMainThread || !NSApp) return 0;
     @autoreleasepool {
-        [HeadroomMenus.shared fill];
-        start_once();
+        HeadroomStartOnce();
         if (g_window) return 1;
         NSWindow *w = nil;
         for (NSWindow *x in NSApp.windows) if (![x isKindOfClass:NSPanel.class] && [x.title isEqual:@"Headroom"]) w = x;

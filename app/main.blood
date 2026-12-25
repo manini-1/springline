@@ -1,7 +1,7 @@
 /// The Mac app: a window, a menu bar item and its popover, on top of the server.
 namespace headroom.app
 
-@derive(Copy, Eq) priv enum Win { Main, Panel }
+@derive(Copy, Eq) priv enum Win { Main, Panel, Unseen }
 
 fn fonts() -> ui.app.FontSet {
     let set = ui.app.FontSet.new()
@@ -32,6 +32,10 @@ priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>) {
         sh.window_with(.Main, "Headroom", ui.app.WindowSpec { kind, theme, motion })
         sh.on_close(.Hide)
     }
+    if s.wants_menus {
+        let kind: ui.app.WindowKind = .Standard { initial_size: ui.app.Size { w: 100.0, h: 100.0 }, visible: false }
+        sh.window_with(.Unseen, "Headroom's menus", ui.app.WindowSpec { kind, theme })
+    }
     // Only while it is open: a second window, even a hidden one, costs time on every turn.
     if !(s.panel is .Closed) {
         let size = panel_size(s, s.overview())
@@ -54,9 +58,11 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
     defer runner.close()
     runner.set_quit_policy(.Explicit)
     runner.set_fonts(fonts())
+    let is_small = Mac.start() == 1
     let start = headroom.client.seconds_now()
     let s = State {
         at: start, zone: headroom.client.local_zone(start), address: "127.0.0.1:${site.port}", page_waits: true
+        shown: !is_small, starts_small: is_small
     }
     s.data_file = if site.dir == "${site.home}/.headroom" {
         "~/.headroom/headroom.db"
@@ -68,7 +74,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
     // What the Mac was last told, because telling it again would redraw its views each time.
     let told_item: Option<MenuBarItem> = .None
     let told_chrome = ""
-    let told_shown = true
+    let told_shown = s.shown
     let is_veiled = false
     let told_apps: Map<headroom.Agent, str> = Map.new()
     let (zone_read_at, asked_at) = (start, start)
@@ -78,7 +84,9 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
     while runner.next(
         mut s
         { s, mut sh => declare(s, mut sh) }
-        { id, s, mut v => if id == Win.Main { draw_window(mut v, s) } else { draw_panel(mut v, s) } }
+        { id, s, mut v =>
+            match id { .Main => draw_window(mut v, s), .Panel => draw_panel(mut v, s), .Unseen => {} }
+        }
         { mut s, move msg, mut cmds => State.on(mut s, move msg, mut cmds) }
     ) {
         let was_dressed = s.is_dressed
@@ -151,7 +159,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
             runner.invalidate(.Main)
         }
         runner.set_idle_wait_ms(if s.toast.is_some() { 1_000 } else { (10 - at % 10).to_u64() * 1_000 })
-        let steps_on = turns_up_or_goes || s.is_dressed != was_dressed
+        let steps_on = turns_up_or_goes || s.is_dressed != was_dressed || s.wants_menus
         if draws || steps_on || (changed && (had_panel || !(s.panel is .Closed))) {
             runner.wake_now()
         } else if s.panel is .Shown {

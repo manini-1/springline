@@ -450,14 +450,16 @@ def looks(log):
 
 def quits_while_starting(env):
     """Quit right after the start, when the app is still starting a server of its own."""
-    for wait in (60, 150):
+    for wait, icon_only in ((60, False), (150, False), (60, True), (150, True)):
         port = free_port()
+        start_with(icon_only)
         with tempfile.TemporaryDirectory(prefix="headroom-quit-") as d:
             subprocess.run(["scripts/drive.sh", "open", d, str(port)], cwd=ROOT, env=env, capture_output=True)
             pid = int((ROOT / "build/parts/app.pid").read_text())
             (ROOT / "build/parts/drive").write_text(f"quit {wait}\n")
             ended = until(lambda: not runs(pid))
-            check(f"Quit {wait} ms after the start ends the app", ended)
+            how = " with only the icon" if icon_only else ""
+            check(f"Quit {wait} ms after the start{how} ends the app", ended)
             if not ended:
                 subprocess.run(["kill", str(pid)])
                 time.sleep(1)
@@ -465,6 +467,71 @@ def quits_while_starting(env):
             check("and leaves no server behind", not left, left)
             for server in left:
                 subprocess.run(["kill", server])
+
+
+def visible(*titles):
+    """Those of the app's windows with these titles that show."""
+    now = drive("windows")
+    return [t for t in titles if f'"{t}" visible 1' in now]
+
+
+def icon_only(log):
+    """The app started with only the menu bar icon, and nothing else has been opened yet."""
+    held = lambda: megabytes(int((ROOT / "build/parts/app.pid").read_text()))
+    ours = lambda: visible("Headroom", "Headroom limits", "Headroom Settings", "Limits")
+    in_dock = lambda: "policy 0" in drive("windows")
+
+    check("the icon shows the tightest limit", until(lambda: drive("title").startswith("+18%")), drive("title"))
+    drive("active", "wait 1")
+    check("nothing else opens, and there is no Dock icon", (ours(), in_dock()) == ([], False), drive("windows"))
+    check("the app then holds less than 16 MB", until(lambda: held() < 16), held())
+    before = cpu_seconds()
+    time.sleep(10)
+    share = (cpu_seconds() - before) * 10
+    check("and takes less than 1% of a processor", share < 1, share)
+    news(used=70)
+    check("a new figure reaches the icon", until(lambda: drive("title").startswith("+30%")), drive("title"))
+    before = int(drive("alerts"))
+    news(alert={"title": "Codex runs out soon", "body": "Made up for a test"})
+    check("and an alert comes", until(lambda: int(drive("alerts")) > before), drive("alerts"))
+
+    drive("tray", "wait 1")
+    check("the first click opens the panel", ours() == ["Headroom limits"], drive("windows"))
+    check("which has the newest figure", "5-hour: 70% used" in (tree := drive("tree pop")), tree)
+    drive("tray", "wait 1")
+    check("the second closes it, still without a Dock icon", (ours(), in_dock()) == ([], False), drive("windows"))
+    check("after that the app holds less than 25 MB", until(lambda: held() < 25, 15), held())
+
+    drive("front")
+    check("opening the app again opens its window", until(lambda: ours() == ["Limits"]), drive("windows"))
+    check("and puts it in the Dock", in_dock(), drive("windows"))
+    menu = drive("app-menu")
+    check("its menu has the app's name", "Quit Headroom\n" in menu and "Hide Headroom\n" in menu, menu)
+    drive("close", "wait 1")
+    check("closing it takes it out again", (ours(), in_dock()) == ([], False), drive("windows"))
+    check("and the app holds less than 40 MB", until(lambda: held() < 40, 15), held())
+
+
+def icon_only_settings(log):
+    drive("wait 0.5", "item-menu Settings…")
+    shown = lambda: visible("Headroom's menus", "Headroom Settings", "Limits")
+    check("Settings opens from the icon's own menu", until(lambda: "Headroom Settings" in shown()), drive("windows"))
+    drive("active", "wait 1")
+    check("alone", shown() == ["Headroom Settings"], drive("windows"))
+    check("with a menu for its keys", "Quit Headroom\n" in drive("app-menu"), drive("app-menu"))
+    drive("close settings", "wait 0.5", "item-menu Open Headroom")
+    check("Open Headroom opens the window", until(lambda: shown() == ["Limits"]), drive("windows"))
+
+
+def icon_only_quit(log):
+    pid = int((ROOT / "build/parts/app.pid").read_text())
+    drive("wait 0.5", "item-menu Quit Headroom")
+    check("Quit in the icon's own menu ends the app", until(lambda: not runs(pid)))
+
+
+def set_up_first(log):
+    seen = until(lambda: '"Welcome" visible 1' in drive("windows"))
+    check("whoever hasn't set Headroom up gets the window all the same", seen, drive("windows"))
 
 
 def runs(pid):
@@ -477,7 +544,13 @@ def listens(port):
     return found.stdout.split()
 
 
-def on_a_test_copy(work):
+def start_with(icon_only):
+    """Sets the test copy's own switch for it."""
+    switch = ["defaults", "write", "local.headroom.test", "StartsWithIconOnly", "-bool", str(icon_only)]
+    subprocess.run(switch, capture_output=True)
+
+
+def on_a_test_copy(work, icon_only=False, pose={}):
     """Opens the app on a made-up day, does `work` with the log of what the app asks its server, and quits."""
     global port
     port = free_port()
@@ -485,13 +558,14 @@ def on_a_test_copy(work):
         log = pathlib.Path(d) / "asked.log"
         with log.open("w") as out:
             server = subprocess.Popen(
-                [sys.executable, "scripts/sample-server.py", d, str(port)], cwd=ROOT, stdout=out,
+                [sys.executable, "scripts/sample-server.py", d, str(port), json.dumps(pose)], cwd=ROOT, stdout=out,
             )
         until((pathlib.Path(d) / "client-token").exists)
         env = {**os.environ, "APP": str(APP)}
         # The test copy remembers a sidebar that was hidden the last time.
         saved = "NSSplitView Subview Frames Headroom Sidebar"
         subprocess.run(["defaults", "delete", "local.headroom.test", saved], capture_output=True)
+        start_with(icon_only)
         try:
             opened = subprocess.run(
                 ["scripts/drive.sh", "open", d, str(port)], cwd=ROOT, env=env, capture_output=True,
@@ -500,7 +574,8 @@ def on_a_test_copy(work):
             check("the app starts", opened.returncode == 0, opened.stdout + opened.stderr)
             pid = int((ROOT / "build/parts/app.pid").read_text())
             work(log)
-            drive("quit")
+            if runs(pid):
+                drive("quit")
             check("Quit ends the app", until(lambda: not runs(pid)))
         finally:
             if opened.returncode == 0 and runs(pid):
@@ -512,7 +587,12 @@ def on_a_test_copy(work):
 def main():
     on_a_test_copy(walk)
     on_a_test_copy(memory)
+    on_a_test_copy(icon_only, icon_only=True)
+    on_a_test_copy(icon_only_settings, icon_only=True)
+    on_a_test_copy(icon_only_quit, icon_only=True)
+    on_a_test_copy(set_up_first, icon_only=True, pose={"first": True})
     quits_while_starting({**os.environ, "APP": str(APP)})
+    start_with(False)
     print(f"\n{failures} failed" if failures else "\nall passed")
     return 1 if failures else 0
 

@@ -2,9 +2,9 @@
 // own windows. Loaded only by scripts/drive.sh. The app never loads it by itself.
 //
 // Reads one command a line from the file HEADROOM_DRIVE (a FIFO) and answers in HEADROOM_DRIVE.out:
-//   windows | item-menu (its right button's) | click X Y | down X Y | drag X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
+//   windows | app-menu | item-menu [CHOICE] (its right button's) | click X Y | down X Y | drag X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
 //   real-click [MS [eager]] (on the item, as macOS 27 tells of it) | control-press (on it)
-//   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | watch FOLDER MS (the window) | icon (where the item's is) | frames | alerts | size W H | tree | press LABEL | close [settings] | front | quit [MS] |
+//   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | watch FOLDER MS (the window) | icon (where the item's is) | frames | alerts | size W H | tree | press LABEL | close [settings] | front (opened again) | active | quit [MS] |
 //   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | subtitle | notes |
 //   other-space | other-app | back [[white|black] pop|settings] | cover [off] | minimise | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still|
 //   no-apps [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
@@ -430,8 +430,21 @@ static void watch(NSString *folder, int ms) {
     });
 }
 
-// Chooses Quit `ms` after the app has it in its menu, which can be before it has started its server.
+// What macOS tells the app when someone wants it to do this.
+static void tell(AEEventID what) {
+    [[NSAppleEventDescriptor appleEventWithEventClass:kCoreEventClass eventID:what
+                                     targetDescriptor:NSAppleEventDescriptor.currentProcessDescriptor
+                                             returnID:kAutoGenerateReturnID transactionID:kAnyTransactionID]
+        sendEventWithOptions:NSAppleEventSendNoReply timeout:1 error:nil];
+}
+
+// Chooses Quit `ms` after the app has it in its menu, which can be before it has started its server. An app that
+// started with only the menu bar icon has no menu yet, and is asked by macOS.
 static void quit(int ms) {
+    if (!NSApp.mainMenu && [NSUserDefaults.standardUserDefaults boolForKey:@"StartsWithIconOnly"]) {
+        dispatch_after(dispatch_time(0, ms * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ tell(kAEQuitApplication); });
+        return;
+    }
     for (NSMenuItem *i in NSApp.mainMenu.itemArray.firstObject.submenu.itemArray) {
         if (![i.keyEquivalent isEqual:@"q"] || !i.target) continue;
         dispatch_after(dispatch_time(0, ms * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
@@ -442,8 +455,9 @@ static void quit(int ms) {
     dispatch_after(dispatch_time(0, 5 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ quit(ms); });
 }
 
-// Lists the menu that opens next, with what can't be chosen in brackets, and closes it.
-static void list_next_menu(void) {
+// Lists the menu that opens next, with what can't be chosen in brackets, and closes it. Then does what the item named
+// `choice` does, if there is one.
+static void list_next_menu(NSString *choice) {
     __block id seen = [NSNotificationCenter.defaultCenter
         addObserverForName:NSMenuDidBeginTrackingNotification
                     object:nil
@@ -454,6 +468,11 @@ static void list_next_menu(void) {
                     for (NSMenuItem *i in m.itemArray)
                         fprintf(g_out, i.enabled ? "%s%s\n" : "%s(%s)\n", i.state ? "* " : "  ",
                                 i.separatorItem ? "-" : i.title.UTF8String);
+                    for (NSMenuItem *i in m.itemArray)
+                        if ([i.title isEqual:choice])
+                            dispatch_async(dispatch_get_main_queue(), ^{
+                                [NSApp sendAction:i.action to:i.target from:i];
+                            });
                     [NSNotificationCenter.defaultCenter removeObserver:seen];
                     [m performSelector:@selector(cancelTrackingWithoutAnimation)
                             withObject:nil
@@ -559,7 +578,7 @@ static void act(NSArray<NSString *> *a) {
         if ([c isEqual:@"real-click"]) real_click(a.count > 1 ? a[1].intValue : 60, [a.lastObject isEqual:@"eager"]);
     if ([c isEqual:@"control-press"]) press_item(NSEventTypeLeftMouseDown, NSEventModifierFlagControl);
     if ([c isEqual:@"item-menu"]) {
-        list_next_menu();
+        list_next_menu(a.count > 1 ? [[a subarrayWithRange:NSMakeRange(1, a.count - 1)] componentsJoinedByString:@" "] : nil);
         // Taken out again at once: only then does the app see it as the event that is going on.
         mouse(item().window, NSEventTypeRightMouseDown, 5, 5);
         [NSApp nextEventMatchingMask:NSEventMaskRightMouseDown untilDate:[NSDate dateWithTimeIntervalSinceNow:1]
@@ -713,7 +732,7 @@ static void act(NSArray<NSString *> *a) {
              [[a subarrayWithRange:NSMakeRange(1, a.count - 1)] componentsJoinedByString:@" "]);
     // Opens the menu of the right button, lists it and closes it.
     if ([c isEqual:@"right"]) {
-        list_next_menu();
+        list_next_menu(nil);
         mouse(to, NSEventTypeRightMouseDown, x, y);
     }
     if ([c isEqual:@"wish"]) {
@@ -726,7 +745,13 @@ static void act(NSArray<NSString *> *a) {
         fprintf(g_out, "%s\n", NSWorkspace.sharedWorkspace.frontmostApplication.localizedName.UTF8String);
     if ([c isEqual:@"full"]) [w toggleFullScreen:nil];
     if ([c isEqual:@"close"]) [to performClose:nil];
-    if ([c isEqual:@"front"])
+    if ([c isEqual:@"app-menu"])
+        for (NSMenuItem *i in NSApp.mainMenu.itemArray.firstObject.submenu.itemArray)
+            fprintf(g_out, "%s\n", i.title.UTF8String);
+    // Someone opens the app although it runs.
+    if ([c isEqual:@"front"]) tell(kAEReopenApplication);
+    // It came to the front in any other way.
+    if ([c isEqual:@"active"])
         [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidBecomeActiveNotification
                                                           object:NSApp];
     if ([c isEqual:@"quit"]) quit(a.count > 1 ? a[1].intValue : 0);

@@ -127,7 +127,10 @@ priv fn run_errands(mut s: State, mut runner: ui.app.Runner<Win, Msg>) -> bool n
     let changed = false
     for errand in std.mem.replace(mut s.errands, []) {
         match errand {
-            .OpenSettings => Mac.open_settings()
+            .OpenSettings => {
+                s.wants_menus = Mac.is_ready() == 0
+                if s.wants_menus { s.errands.push(.OpenSettings) } else { Mac.open_settings() }
+            }
             .OpenAlertSettings => Mac.open_notes()
             .Copy { text } => {
                 let _ = runner.with_window(.Main, { mut w => let _ = w.clipboard_write(text) })

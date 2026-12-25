@@ -77,6 +77,11 @@ pub struct State {
     pub copied: Option<headroom.Agent> = .None
 
     pub shown: bool = true
+    /// The app started with only the menu bar icon, and doesn't know yet whether it has been set up.
+    pub starts_small: bool = false
+    /// The settings window needs the app's menus, which come with Blood's first window. After such a start there has
+    /// been none, so an unseen one is opened for a moment.
+    pub wants_menus: bool = false
     /// The window has its toolbar and sidebar and can come up. A closed one is gone, because even unseen it would
     /// hold more memory than all the rest of the app. Each opening makes a new one.
     pub is_dressed: bool = false

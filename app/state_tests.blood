@@ -16,6 +16,18 @@ test "the server coming up asks for everything" {
     assert s.asks[3] is .Usage { .. }
 }
 
+test "with only the menu bar icon, the window comes up by itself only until Headroom is set up" {
+    let s = State { shown: false, starts_small: true }
+    s.hear(.Settings { settings: headroom.Settings { setup: false } })
+    assert s.shown
+    let ready = State { shown: false, starts_small: true }
+    ready.hear(.Settings { settings: headroom.Settings { setup: true } })
+    assert !ready.shown
+    // Only the first answer decides.
+    ready.hear(.Settings { settings: headroom.Settings { setup: false } })
+    assert !ready.shown
+}
+
 test "a setting that wasn't saved goes back, and says why" {
     let s = State {}
     s.hear(.Settings { settings: headroom.Settings { level: 80, setup: true } })

@@ -25,6 +25,8 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - Anything another program wrote goes through `core/bounds.blood` before arithmetic: overflow ends the program.
 - Lines stay under about 110 characters. Blood has no formatter.
 - See the real window with `scripts/sample-server.py` and `scripts/drive.sh`, never with someone's own numbers. Off-screen shots show no toolbar, sidebar or material.
+- With "Start with only the menu bar icon" `app/mac/start.m` sets the app up without Blood, whose first window can be
+  the panel. Until then there is no main menu, no Metal and no `with_window`. The app may take 16 MB there.
 - Blood's loop has no autorelease pool. `Mac.sweep` stands in for one, once per turn. Objective-C that Blood calls
   keeps its own `@autoreleasepool` all the same, so that nothing waits for the turn to end.
 - `scripts/drive.sh` keeps the app behind other windows. Set `HEADROOM_FRONT=1` only when the front itself is under test.

@@ -89,6 +89,9 @@ aren't in this repository: macOS gives them from the apps on your Mac. Without t
 The menu bar shows the icon and what is left: `+18%` means that 18% of the limit is left. A warning sign
 means that it runs low, a filled one that it is used up. The tooltip has the words.
 
+"Start with only the menu bar icon" in Settings opens Headroom without its window and without a Dock icon.
+To see the window, click the icon and choose Open Headroom, or open the app again.
+
 ## What is kept
 
 Counts, times, model names and folder names, in `~/.headroom/headroom.db`. Tokens stay there for good, also

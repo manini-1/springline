@@ -6,6 +6,8 @@ priv extern service Mac {
     fn item(json: [u8]) -> i32 = "headroom_item"
     fn events(mut x: f32, mut y: f32) -> u32 = "headroom_events"
     fn wishes(mut side: f32, mut accent: u32) -> u32 = "headroom_wishes"
+    fn start() -> u32 = "headroom_start"
+    fn is_ready() -> u32 = "headroom_is_ready"
     fn sweep() = "headroom_sweep"
     fn dress() -> u32 = "headroom_dress"
     fn undress() = "headroom_undress"

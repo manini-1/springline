@@ -73,7 +73,17 @@ void HeadroomTakePanel(NSWindow *panel);
 - (void)update;
 @end
 
+// start.m
+BOOL HeadroomStartsWithIcon(void);
+void HeadroomStartWithIcon(BOOL on);
+void HeadroomShowInDock(BOOL shown);
+
+// menu_bar.m
+// Takes over macOS's requests to quit and to open the app again.
+void HeadroomHearMac(void);
+
 // window.m
+void HeadroomStartOnce(void);
 BOOL HeadroomSidebarIsHidden(void);
 void HeadroomToggleSidebar(void);
 
