@@ -17,8 +17,16 @@
 }
 @end
 
+// Starts at its upper edge when it is too long for the screen.
+@interface HeadroomPage : NSStackView
+@end
+@implementation HeadroomPage
+- (BOOL)isFlipped { return YES; }
+@end
+
 @interface HeadroomSettings : NSObject
 @property NSWindow *window;
+@property HeadroomPage *page;
 @property NSSwitch *icon, *dry, *near, *back, *count;
 @property NSSlider *level;
 @property NSTextField *percent, *status, *address, *file;
@@ -245,8 +253,18 @@ static void add_section(NSStackView *all, NSString *title, NSView *group) {
     [all setCustomSpacing:18 afterView:group];
 }
 
+// As large as what is in it, or as the screen allows. Then it scrolls.
+- (NSRect)fitting {
+    NSSize size = self.page.fittingSize;
+    NSRect frame = [self.window frameRectForContentRect:(NSRect){NSZeroPoint, size}];
+    NSScreen *screen = self.window.screen ?: NSScreen.mainScreen;
+    if (screen) frame.size.height = MIN(NSHeight(frame), NSHeight(screen.visibleFrame));
+    frame.origin = NSMakePoint(NSMinX(self.window.frame), NSMaxY(self.window.frame) - NSHeight(frame));
+    return frame;
+}
+
 - (void)build {
-    NSStackView *all = [NSStackView new];
+    HeadroomPage *all = [HeadroomPage new];
     all.orientation = NSUserInterfaceLayoutOrientationVertical;
     all.alignment = NSLayoutAttributeLeading;
     all.edgeInsets = NSEdgeInsetsMake(14, 20, 20, 20);
@@ -264,15 +282,25 @@ static void add_section(NSStackView *all, NSString *title, NSView *group) {
     w.title = @"Headroom Settings";
     w.releasedWhenClosed = NO;
     w.restorable = NO;
-    w.contentView = all;
+    self.window = w;
+    self.page = all;
+    NSScrollView *scroll = [NSScrollView new];
+    scroll.drawsBackground = NO;
+    scroll.hasVerticalScroller = YES;
+    scroll.scrollerStyle = NSScrollerStyleOverlay;
+    scroll.verticalScrollElasticity = NSScrollElasticityNone;
+    scroll.documentView = all;
+    all.translatesAutoresizingMaskIntoConstraints = NO;
+    [all.topAnchor constraintEqualToAnchor:scroll.contentView.topAnchor].active = YES;
+    [all.leadingAnchor constraintEqualToAnchor:scroll.contentView.leadingAnchor].active = YES;
+    w.contentView = scroll;
     w.tabbingMode = NSWindowTabbingModeDisallowed;
     w.collectionBehavior = NSWindowCollectionBehaviorFullScreenAuxiliary;
-    [w setContentSize:all.fittingSize];
+    [w setFrame:self.fitting display:NO];
     if (![w setFrameUsingName:@"Headroom Settings"]) [w center];
     [w setFrameAutosaveName:@"Headroom Settings"];
     // The remembered place can come with the height of a time when the muted row was the other way.
-    [w setContentSize:all.fittingSize];
-    self.window = w;
+    [w setFrame:self.fitting display:NO];
 }
 
 // A switch slides only where someone can see it. In a window that is about to open it is just there.
@@ -313,9 +341,7 @@ static void set(NSSwitch *s, id on) {
     if (self.muted.hidden != muted) return;
     // The window grows or shrinks by the row, and its upper edge stays where it is.
     self.muted.hidden = !muted;
-    NSRect now = self.window.frame, content = {NSZeroPoint, self.window.contentView.fittingSize};
-    NSSize size = [self.window frameRectForContentRect:content].size;
-    [self.window setFrame:NSMakeRect(NSMinX(now), NSMaxY(now) - size.height, size.width, size.height) display:YES];
+    [self.window setFrame:self.fitting display:YES];
 }
 @end
 

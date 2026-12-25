@@ -2,7 +2,7 @@
 // own windows. Loaded only by scripts/drive.sh. The app never loads it by itself.
 //
 // Reads one command a line from the file HEADROOM_DRIVE (a FIFO) and answers in HEADROOM_DRIVE.out:
-//   windows | app-menu | item-menu [CHOICE] (its right button's) | click X Y | down X Y | drag X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
+//   windows | app-menu | low HEIGHT | item-menu [CHOICE] (its right button's) | click X Y | down X Y | drag X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
 //   real-click [MS [eager]] (on the item, as macOS 27 tells of it) | control-press (on it)
 //   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | watch FOLDER MS (the window) | icon (where the item's is) | frames | alerts | size W H | tree | press LABEL | close [settings] | front (opened again) | active | quit [MS] |
 //   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | subtitle | notes |
@@ -21,6 +21,7 @@
 // Unless HEADROOM_FRONT is set, the app stays behind whatever someone is working in: its windows open
 // at the back and never take the keyboard. `key-window` then only makes them look as if they had it.
 static BOOL g_quiet, g_active;
+static double g_low;
 static NSMutableDictionary<NSString *, NSNumber *> *g_wish;
 // How many pictures Blood has drawn so far, of either window.
 static _Atomic int g_frames;
@@ -543,7 +544,7 @@ static void act(NSArray<NSString *> *a) {
         // Fields 51, 91 and 92 hold the window's number, which ties the event to it. Its place inside
         // the window is set apart from its place on the screen.
         for (int f = 0; f < 3; f++)
-            CGEventSetIntegerValueField(e, (CGEventField[]){51, 91, 92}[f], w.windowNumber);
+            CGEventSetIntegerValueField(e, (CGEventField[]){51, 91, 92}[f], to.windowNumber);
         void (*place)(CGEventRef, CGPoint) = dlsym(RTLD_DEFAULT, "CGEventSetWindowLocation");
         if (place) place(e, CGPointMake(x, y));
         NSEvent *wheel = [NSEvent eventWithCGEvent:e];
@@ -745,6 +746,20 @@ static void act(NSArray<NSString *> *a) {
         fprintf(g_out, "%s\n", NSWorkspace.sharedWorkspace.frontmostApplication.localizedName.UTF8String);
     if ([c isEqual:@"full"]) [w toggleFullScreen:nil];
     if ([c isEqual:@"close"]) [to performClose:nil];
+    // As on a screen with room for a window of this height only.
+    if ([c isEqual:@"low"]) {
+        if (!g_low) {
+            Method m = class_getInstanceMethod(NSScreen.class, @selector(visibleFrame));
+            NSRect (*real)(id, SEL) = (NSRect (*)(id, SEL))method_getImplementation(m);
+            method_setImplementation(m, imp_implementationWithBlock(^NSRect(NSScreen *s) {
+                NSRect r = real(s, @selector(visibleFrame));
+                r.origin.y = NSMaxY(r) - MIN(g_low, NSHeight(r));
+                r.size.height = MIN(g_low, NSHeight(r));
+                return r;
+            }));
+        }
+        g_low = x;
+    }
     if ([c isEqual:@"app-menu"])
         for (NSMenuItem *i in NSApp.mainMenu.itemArray.firstObject.submenu.itemArray)
             fprintf(g_out, "%s\n", i.title.UTF8String);
