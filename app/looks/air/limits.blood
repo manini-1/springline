@@ -190,7 +190,7 @@ priv fn needs_two_lines(mut v: ui.View<Msg>, view: Overview, w: f32) -> bool {
     for plan in view.plans {
         for limit in plan.limits {
             let kind = v.measure_text(limit.kind, ui.Font.sized(BODY, SANS))
-            if kind + v.measure_text(limit.amount, ui.Font.sized(BODY, SEMIBOLD)) > w { return true }
+            if kind + v.measure_text(limit.amount, ui.Font.sized(BODY, SEMIBOLD)) + 6.0 > w { return true }
         }
     }
     false
