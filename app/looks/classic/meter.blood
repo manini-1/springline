@@ -28,10 +28,10 @@ priv fn meter_tip(
 }
 
 /// A limit's bar, which fills once its row is `there`, see `arrive.blood`. `shows_time` shows time instead of
-/// what is used or left: what has passed, what is covered, what isn't. `marks` is for the mark of an even pace.
+/// what is used or left: what has passed, what is covered, what isn't.
 priv fn meter(
     mut v: ui.View<Msg>, pal: Palette, limit: LimitView, shows_time: bool, width: f32, back: ui.Color
-    there: f32, marks: bool = true
+    there: f32
 ) {
     let gone = limit.passed ?? 0.0
     let known = limit.passed.is_some()
@@ -70,7 +70,7 @@ priv fn meter(
                 })
             }
         }
-        if known && marks {
+        if known {
             let x = std.num.clamp(width * mark, 1.0, std.num.max(width - 1.0, 1.0)) - 1.0
             if shows_time && dry < 1.0 {
                 v.row("dry", ui.Box {

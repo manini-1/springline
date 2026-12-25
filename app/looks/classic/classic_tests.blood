@@ -1,28 +1,43 @@
 /// Classic's panel. That it draws every situation and comes to rest is tested in `app/looks_tests.blood`.
 namespace headroom.app
 
-/// The grey tracks of the panel's bars, from the top.
-priv fn tracks(move s: State) -> Vec<[f32; 4]> {
+/// Everything flat in the panel once it rests, as x, y, width and height.
+priv fn flat_parts(move s: State) -> Vec<[f32; 4]> {
     let shell = ui.Window.headless(.Light)
     let size = panel_size(s, s.overview())
     let scene = ui.Scene.open<Msg>(1_024, size.w, size.h)
-    for frame in 0..120u64 {
+    for frame in 0..160u64 {
         scene.input_with(mut s, .Tick { now_ns: frame * FRAME * 1_000_000 + 1 }, draw_only_panel, step)
         let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw_only_panel)
     }
+    [std.simd.f32x4.to_array(quad.rect) for quad in shell.core.fb.quads]
+}
+
+/// The grey tracks of the bars, from the top.
+priv fn tracks(parts: Vec<[f32; 4]>) -> Vec<[f32; 4]> {
+    let long = PANEL_LINE - PANEL_USED
     let found: Vec<[f32; 4]> = []
-    let wide: f32 = 0.0
-    for quad in shell.core.fb.quads {
-        let r = std.simd.f32x4.to_array(quad.rect)
-        if r[3] == 8.0 { wide = std.num.max(wide, r[2]) }
-    }
-    for quad in shell.core.fb.quads {
-        let r = std.simd.f32x4.to_array(quad.rect)
-        // A bar that is full lies on its track and is as large.
+    for r in parts {
+        // A full bar lies on its track and is as large.
         let again = found.len() > 0 && found[found.len() - 1][1] == r[1]
-        if r[3] == 8.0 && r[2] == wide && !again { found.push(r) }
+        if r[3] == BAR_H && r[2] == long && !again { found.push(r) }
     }
     found
+}
+
+/// How wide the parts are that begin where the bar does, in parts of it: the track first.
+priv fn layers(parts: Vec<[f32; 4]>) -> Vec<f32> {
+    let bar = tracks(parts.clone())[0]
+    let found: Vec<f32> = []
+    for r in parts { if r[3] == BAR_H && r[0] == bar[0] && r[1] == bar[1] { found.push(r[2] / bar[2]) } }
+    found
+}
+
+/// The slim line of headroom, from and to, in parts of the bar.
+priv fn slim(parts: Vec<[f32; 4]>) -> Option<(f32, f32)> {
+    let bar = tracks(parts.clone())[0]
+    for r in parts { if r[3] == 3.0 { return .Some(((r[0] - bar[0]) / bar[2], (r[0] + r[2] - bar[0]) / bar[2])) } }
+    .None
 }
 
 /// A plan with this many limits.
@@ -45,17 +60,107 @@ priv fn panel_with(plans: Vec<headroom.NowPlan>) -> State {
     s
 }
 
-test "the panel has a line for every limit, and their bars stand under each other" {
+/// One limit, half of whose time has passed.
+priv fn panel_of(used: f64, state: headroom.State, amounts: headroom.Amounts) -> State {
+    let plan = plan_of_many(.Codex, 1)
+    plan.limits[0].used = used
+    plan.limits[0].state = state
+    if state is .Low { plan.limits[0].dry_at = .Some(9_000 + 1_800) }
+    let s = panel_with([move plan])
+    s.settings.amounts = amounts
+    s
+}
+
+priv fn near(a: f32, b: f32) -> bool { std.f32.abs(a - b) < 0.012 }
+
+test "the panel has a long bar for every limit, and they stand under each other" {
     let s = panel_with([
         plan_of_many(.Codex, 2), plan_of_many(.Claude, 3), plan_of_many(.OpenCode, 1), plan_of_many(.Antigravity, 4)
     ])
-    let bars = tracks(move s)
+    let bars = tracks(flat_parts(move s))
     assert bars.len() == 10
     for i in 1..bars.len() {
-        assert bars[i][0] == bars[0][0] && bars[i][2] == bars[0][2]
-        assert bars[i][1] >= bars[i - 1][1] + PLAN_LINE
+        assert bars[i][0] == bars[0][0]
+        assert bars[i][1] >= bars[i - 1][1] + LIMIT_H
     }
-    assert bars[0][2] >= 70.0
+    // They were 202 when the panel had one for each agent.
+    assert bars[0][2] >= 202.0
+}
+
+test "under an even pace a slim line goes from the bar's tip to the mark: the headroom" {
+    let parts = flat_parts(panel_of(20.0, .Fine, .Used))
+    let bar = layers(parts.clone())
+    assert bar.len() == 2 && near(bar[1], 0.2)
+    let (from, to) = slim(parts.clone()) ?? (0.0, 0.0)
+    assert near(from, 0.2) && near(to, 0.5)
+    // Of what is left the bar itself is the longer one, and the mark lies on it.
+    let parts = flat_parts(panel_of(20.0, .Fine, .Left))
+    let bar = layers(parts.clone())
+    assert bar.len() == 2 && near(bar[1], 0.8)
+    assert slim(parts.clone()).is_none()
+}
+
+test "past an even pace the bar has two parts, and only a warning is amber" {
+    let parts = flat_parts(panel_of(80.0, .Low, .Used))
+    let bar = layers(parts.clone())
+    // The whole one, and on it what an even pace would have used too.
+    assert bar.len() == 3 && near(bar[1], 0.8) && near(bar[2], 0.5)
+    assert slim(parts.clone()).is_none()
+    // At the very start of a window nobody warns yet, and then the bar stays whole.
+    let bar = layers(flat_parts(panel_of(80.0, .Fine, .Used)))
+    assert bar.len() == 2 && near(bar[1], 0.8)
+}
+
+test "the mark of an even pace shows whether there is headroom or not, in used and in left" {
+    for (used, state) in [(20.0f64, headroom.State.Fine), (80.0, .Low), (50.0, .Fine)] {
+        for amounts in [headroom.Amounts.Used, .Left] {
+            let marks = [r for r in flat_parts(panel_of(used, state, amounts)) if r[2] == 2.0 && r[3] == BAR_ROW - 2.0]
+            assert marks.len() == 1
+        }
+    }
+}
+
+test "exactly on pace, used up and beyond, and without a reading there is no headroom to draw" {
+    for (used, state) in [
+        (50.0f64, headroom.State.Fine), (100.0, .Out), (130.0, .Out), (40.0, .Unknown)
+    ] {
+        for amounts in [headroom.Amounts.Used, .Left] {
+            let parts = flat_parts(panel_of(used, state, amounts))
+            assert tracks(parts.clone()).len() == 1
+            let gap = match slim(parts.clone()) { .Some((from, to)) => to - from, .None => 0.0 }
+            assert gap < 0.012
+            for wide in layers(parts.clone()) { assert wide <= 1.0 }
+        }
+    }
+}
+
+test "only a limit that runs out has a flag, and only its row is taller" {
+    let plan = plan_of_many(.Claude, 3)
+    let s = panel_with([plan.clone()])
+    let calm = plan_height(s.overview().plans[0])
+    for i in [0u64, 2] { plan.limits[i].state = .Low; plan.limits[i].dry_at = .Some(9_600) }
+    plan.limits[1].state = .Out
+    plan.limits[1].dry_at = .Some(9_000)
+    let s = panel_with([move plan])
+    let view = s.overview()
+    assert plan_height(view.plans[0]) == calm + 2.0 * FLAG_H
+    assert view.plans[0].limits[0].runs_out == .Some("Runs out in 10 min")
+    // One that is used up already has nothing left to run out of.
+    assert view.plans[0].limits[1].runs_out.is_none()
+    assert panel_size(s, view).h == 2.0 * PANEL_PAD + PANEL_TOP + calm + 2.0 * FLAG_H + GROUP_GAP + 30.0
+}
+
+test "a flag's words are beside its line and never leave the panel" {
+    let wide: f32 = 310.0
+    for tip in [0.0f32, 1.0, 40.0, 150.0, 200.0, 236.0] {
+        for words in [70.0f32, 105.0, 150.0] {
+            let left = flag_words(tip, words, wide)
+            assert left >= 0.0 && left + words <= wide
+            assert left >= tip + 4.0 || left + words <= tip - 4.0
+        }
+    }
+    assert flag_words(40.0, 105.0, wide) > 40.0
+    assert flag_words(236.0, 105.0, wide) < 236.0
 }
 
 test "eleven limits fit a small screen, and many more scroll above buttons that stay" {
@@ -63,25 +168,27 @@ test "eleven limits fit a small screen, and many more scroll above buttons that 
         plan_of_many(.Codex, 2), plan_of_many(.Claude, 2), plan_of_many(.OpenCode, 3), plan_of_many(.Antigravity, 4)
     ])
     let size = panel_size(usual, usual.overview())
-    assert size.h < 520.0 && size.w <= 380.0
-    let many = panel_with([plan_of_many(.Codex, 20), plan_of_many(.Claude, 20)])
+    assert size.h < 660.0 && size.w <= 380.0
+    let many = panel_with([plan_of_many(.Codex, 14), plan_of_many(.Claude, 20)])
     let size = panel_size(many, many.overview())
     assert size.h == 2.0 * PANEL_PAD + PANEL_TOP + PLANS_MOST + 30.0
-    assert size.h < 680.0
+    assert size.h < 770.0
     // The menu bar's icon can only fly to a place that shows.
     assert classic_panel_icon(many.overview(), .Codex).is_some()
     assert classic_panel_icon(many.overview(), .Claude).is_some()
-    let far = panel_with([plan_of_many(.Codex, 30), plan_of_many(.Claude, 1)])
+    let far = panel_with([plan_of_many(.Codex, 20), plan_of_many(.Claude, 1)])
     assert classic_panel_icon(far.overview(), .Claude).is_none()
 }
 
-test "a plan without limits takes one line, and its place in the order" {
+test "an agent without limits takes one line, and its place in the order" {
     let none = a_plan(.Claude)
     none.limits = []
     let s = panel_with([plan_of_many(.Codex, 1), move none, plan_of_many(.OpenCode, 2)])
     let view = s.overview()
-    assert plan_height(view.plans[1]) == PLAN_HEAD
-    let ys = [(classic_panel_icon(view, id) ?? ui.Rect.new(0.0, 0.0, 0.0, 0.0)).y for id in [headroom.Agent.Claude, .OpenCode]]
-    assert ys[0] > PANEL_TOP && ys[1] - ys[0] == PLAN_HEAD + PLAN_GAP
-    assert tracks(move s).len() == 3
+    let nowhere = ui.Rect.new(0.0, 0.0, 0.0, 0.0)
+    let ids = [headroom.Agent.Claude, .OpenCode]
+    let ys = [(classic_panel_icon(view, id) ?? nowhere).y for id in ids]
+    assert ys[0] > PANEL_TOP && ys[1] - ys[0] == plan_height(view.plans[1]) + GROUP_GAP
+    assert plan_height(view.plans[1]) < 45.0
+    assert tracks(flat_parts(move s)).len() == 3
 }

@@ -197,23 +197,44 @@ test "a reset is said by how far away it is, and its exact time is one step away
     assert view.tip.ends_with("\nRuns out 1:15 AM. Resets 2:30 AM.")
 }
 
-test "in a column under `resets in` a time stands alone, and words where that wouldn't be true" {
+test "a limit says when it resets, also when it runs out before that" {
     let limits: Vec<headroom.NowLimit> = [
         half_way("gemini", .Fine, 20.0), half_way("3p", .Low, 80.0), half_way("", .Out, 100.0)
         half_way("gemini", .Unknown, 20.0), half_way("3p", .Fine, 0.0), half_way("", .Fine, 20.0)
-        half_way("gemini", .Fine, 120.0)
+        half_way("gemini", .Low, 80.0)
     ]
     limits[1].dry_at = .Some(DAWN + 4_500)
+    limits[2].dry_at = .Some(DAWN)
+    limits[3].resets_at = .Some(DAWN - 7_200)
     limits[4].elapsed = .Some(0.0)
     limits[5].resets_at = .None
+    // The server has stopped, and its last forecast is about a window that is over.
     limits[6].resets_at = .Some(DAWN - 600)
+    limits[6].dry_at = .Some(DAWN - 900)
     let view = one_plan(limits)
-    let words = ["2 hr 30 min", "out in 75 min", "2 hr 30 min", "unknown", "not started", "not given", "10 min ago"]
+    let resets = [
+        "Resets in 2 hr 30 min", "Resets in 2 hr 30 min", "Resets in 2 hr 30 min", "Reset 2 hr ago", "Not started"
+        "No reset time", "Reset 10 min ago"
+    ]
+    for i in 0..resets.len() { assert view.limits[i].resets == resets[i] }
+    for i in 0..resets.len() {
+        assert view.limits[i].runs_out == if i == 1 { .Some("Runs out in 1 hr 15 min") } else { .None }
+    }
     let names = ["Gemini 5-hour", "Claude/GPT 5-hour", "5-hour", "Gemini 5-hour", "Claude/GPT 5-hour", "5-hour"]
-    for i in 0..words.len() { assert view.limits[i].until == words[i] }
     for i in 0..names.len() { assert view.limits[i].label == names[i] }
-    // The mark for an even pace says nothing about these.
-    assert view.limits[2].even().is_none() && view.limits[3].even().is_none() && view.limits[4].even().is_none()
+    assert view.limits[1].aloud_all.ends_with("80% used. Runs out 1:15 AM. Resets 2:30 AM.")
+}
+
+test "the headroom in words, in whole points" {
+    for (used, left, words) in [
+        (20.0f64, false, "30 points of headroom.\nAn even pace would have used 50% by now.")
+        (20.0, true, "30 points of headroom.\nAn even pace would leave 50% by now.")
+        (49.0, false, "1 point of headroom.\nAn even pace would have used 50% by now.")
+        (50.0, false, "Right at an even pace.")
+        (82.4, false, "32 points ahead of an even pace.\nAn even pace would have used 50% by now.")
+        (51.0, true, "1 point ahead of an even pace.\nAn even pace would leave 50% by now.")
+    ] { assert half_way("", .Fine, used).headroom(left) == words }
+    assert half_way("", .Out, 100.0).headroom(false) == "" && half_way("", .Unknown, 40.0).headroom(false) == ""
 }
 
 test "the headline counts down too, and says when it is an estimate" {

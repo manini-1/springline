@@ -149,7 +149,7 @@ def panel():
         check("the item stays lit while the panel is open", is_lit(), drive("lit"))
     for how, does in {
         "the item": "tray", "Escape": "key esc 53 pop", "a click on the window": "click 700 60",
-        "another app": "other-app", "another Space": "other-space", "Open Headroom": "click 75 480 pop",
+        "another app": "other-app", "another Space": "other-space", "Open Headroom": "click 75 596 pop",
     }.items():
         drive(does)
         check(f"{how} closes the panel", until(lambda: not is_open()), drive("windows"))

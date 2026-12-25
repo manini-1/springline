@@ -100,6 +100,9 @@ To see the window, click the icon and choose Open Headroom, or open the app agai
 
 A limit says how far away its reset is, such as "Resets in 2 days". Point at it for the exact time, or open it.
 
+In Classic's panel the mark on a bar is where an even pace would be now. The slim line up to it is your headroom, and
+what is past it is amber. A limit that runs out before its reset says when, at the tip of its bar.
+
 ## What is kept
 
 Counts, times, model names and folder names, in `~/.headroom/headroom.db`. Tokens stay there for good, also

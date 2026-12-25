@@ -32,11 +32,13 @@ pub struct LimitView {
     /// How far away its reset is, or the moment when it runs out: the same for where there is little room, and in a
     /// few words. The exact time is in the tooltip, in the story and in what VoiceOver says.
     pub when: str, pub when_brief: str, pub when_short: str
-    /// `1 hr 40 min`, for a column that is headed `resets in`.
-    pub until: str
+    /// `Resets in 5 days`, whatever happens before it, and `Runs out in 31 min` for one that doesn't last.
+    pub resets: str, pub runs_out: Option<str>
     /// The tooltip, for a picture that shows how much and for one that shows time: how fast it is used, and the
     /// exact times.
     pub tip: str, pub tip_in_time: str
+    /// The tooltip of a picture that shows the headroom itself, and what VoiceOver says with both of its times.
+    pub room_tip: str, pub aloud_all: str
     /// The sentence that goes with its history.
     pub story: str
     /// What VoiceOver says, and the exact time in it.
@@ -222,6 +224,7 @@ priv fn limit_view(s: State, plan: headroom.NowPlan, i: u64) -> LimitView {
         when.clone()
     }
     let exactly = limit.when(s.zone, s.at)
+    let both = limit.exactly(s.zone, s.at)
     let name = "${plan.name}, ${limit.title()}"
     let figure = if unread { "unknown" } else { headroom.figure_text(limit.used, counts_left) }
     let word = headroom.amount_word(counts_left)
@@ -236,7 +239,9 @@ priv fn limit_view(s: State, plan: headroom.NowPlan, i: u64) -> LimitView {
         label: if pool == "" { kind.clone() } else { "$pool ${kind.lower()}" }
         id: limit.id.clone(), pool: limit.pool.clone(), is_short: limit.is_short(), group: pool.clone()
         brief: if pool == "" { kind.lower() } else { "${kind.lower()}, $pool" }, kind
-        until: limit.until(s.at)
+        resets: limit.resets(s.at), runs_out: limit.runs_out(s.at)
+        room_tip: tip_of(s, limit, limit.headroom(counts_left))
+        aloud_all: "$name: $amount. ${if both == "" { exactly } else { both }}"
         part: if limit.pool != "" && (i == 0 || plan.limits[i - 1].pool != limit.pool) {
             "${headroom.pool_text(limit.pool)} models"
         } else {

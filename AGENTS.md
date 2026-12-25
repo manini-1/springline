@@ -34,6 +34,8 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - Words that change go through `renewed` in `app/arrive.blood`, or they are gone for a moment.
 - `LimitView` in `app/overview.blood` already goes by "Limits show": a look draws its `fill`, `amount` and `even`, and
   turns curves with `way_round`. Never write "used" or "left" into a look. What to worry about always goes by use.
+- Words that Blood draws on glass need solid colours behind them (`Palette.module`): it mixes thin ones wrongly there,
+  and only the real panel shows that.
 - A row that listens with `v.on_input` gets a Tab stop and swallows clicks. For hover use `is_rested`.
 - `Style.animate` slides things to a new place but never grows a box. What a row opens onto goes in a `drawer`.
 - Never time anything with an animation: `v.spring` draws 120 times a second until it settles. Use `sh.every`.

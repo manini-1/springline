@@ -128,6 +128,12 @@ def used_up(plans, now):
         one.update(used=100, state="Out", dry_at=now, at_reset=None)
 
 
+def hurried(plans, now):
+    """Nearly every limit runs out before its reset, some very soon, and one is just past an even pace."""
+    for one, (used, away) in zip((one for p in plans for one in p["limits"]), HURRIED):
+        if away: one.update(used=used, state="Low", dry_at=now + away * 60, at_reset=130)
+
+
 def missing(plans, now):
     """Two plans have no limits yet, and one only its old ones."""
     for p in plans[:2]:
@@ -145,7 +151,8 @@ def none(plans, now):
     plans.clear()
 
 
-CASES = {f.__name__: f for f in (old, unused, used_up, missing, one, none)}
+HURRIED = ((99, 1), (33, 5_000), (96, 6), (77, 1_500), (0, 0), (38, 4_000), (59, 16_000), (90, 25), (0, 0), (17, 200))
+CASES = {f.__name__: f for f in (old, unused, used_up, hurried, missing, one, none)}
 
 
 def plan(id, name, kind, read_at, limits):

@@ -75,16 +75,34 @@ pub fn NowLimit.away(limit: NowLimit, now: i64, brief: bool) -> str {
     "$what in ${if brief { away_short(at - now) } else { away_text(at - now) }}"
 }
 
-/// The time alone, for a column that is headed `resets in`. Words only where that wouldn't be true.
-pub fn NowLimit.until(limit: NowLimit, now: i64) -> str {
-    if limit.unstarted() { return "not started" }
-    if limit.state is .Unknown { return "unknown" }
-    let end = limit.resets_at ?? return "not given"
-    if now - end >= MINUTE { return "${away_text(now - end)} ago" }
-    match (limit.state, limit.dry_at) {
-        (.Low | .Fine, .Some(dry_at)) => "out in ${away_short(dry_at - now)}"
-        _ => away_text(end - now)
-    }
+/// How far away its reset is, whatever else happens before it.
+pub fn NowLimit.resets(limit: NowLimit, now: i64) -> str {
+    if limit.unstarted() { return "Not started" }
+    let end = limit.resets_at ?? return "No reset time"
+    let is_over = limit.state is .Unknown || now - end >= MINUTE
+    if is_over { "Reset ${away_text(now - end)} ago" } else { "Resets in ${away_text(end - now)}" }
+}
+
+/// How long it lasts at this pace, for one that runs out before its reset.
+pub fn NowLimit.runs_out(limit: NowLimit, now: i64) -> Option<str> {
+    let dry_at = limit.dry_at ?? return .None
+    let is_over = (limit.resets_at ?? now) - now <= -MINUTE
+    if limit.state is .Out | .Unknown || is_over { .None } else { .Some("Runs out in ${away_text(dry_at - now)}") }
+}
+
+/// How far it is from an even pace, in whole points: headroom, or the lack of it, in short lines for a tooltip.
+/// Nothing while that can't be said.
+pub fn NowLimit.headroom(limit: NowLimit, of_left: bool) -> str {
+    let gone = limit.elapsed ?? return ""
+    if limit.state is .Out | .Unknown || limit.unstarted() { return "" }
+    let gone = std.num.clamp(gone, 0.0, 1.0) * 100.0
+    let even = figure_text(gone, of_left)
+    let would = "An even pace would ${if of_left { "leave" } else { "have used" }} $even by now."
+    let points = std.f64.round(gone).to_i64() - std.f64.round(limit.used).to_i64()
+    if points == 0 { return "Right at an even pace." }
+    let size = if points < 0 { -points } else { points }
+    let many = if size == 1 { "1 point" } else { "$size points" }
+    if points > 0 { "$many of headroom.\n$would" } else { "$many ahead of an even pace.\n$would" }
 }
 
 /// The exact times, for a tooltip. Nothing where there is none.

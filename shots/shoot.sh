@@ -42,6 +42,8 @@ pop {"pop":true}
 pop-dark {"pop":true,"dark":true}
 pop-down {"pop":true,"down":true}
 pop-long {"pop":true,"long":true}
+pop-hurried {"pop":true,"case":"hurried"}
+pop-hurried-left {"pop":true,"case":"hurried","amounts":"left","dark":true}
 long {"long":true}'
 # The unusual days, in the window and in the panel.
 for day in old unused used_up missing one none; do
