@@ -270,7 +270,7 @@ test "a limit without a reading since its reset claims nothing" {
     let late = half_way("", .Unknown, 80.0)
     late.resets_at = .Some(DAWN - 3 * 3_600)
     let since = one_plan([late]).limits[0].clone()
-    assert since.when == "Reset 3 hr ago, no reading since" && since.when_brief == "Not read for 3 hr"
+    assert since.when == "Not read for 3 hr" && since.resets == "Reset 3 hr ago"
     assert since.tip == "Reset yesterday 9:00 PM, no reading since."
     assert limit.aloud.ends_with("unknown. Reset at 2:30 AM, no reading since")
 }

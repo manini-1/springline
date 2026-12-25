@@ -59,7 +59,7 @@ priv fn list_row(mut v: ui.View<Msg>, s: State, pal: Palette, m: RowInks, limit:
     let ink = if hot { m.warn } else { m.mute }
     // Beside beads the time is short in every row, so that the beads stand under each other.
     let has_beads = m.beads.is_some() && w >= KIND_W + LEFT_W + BEADS_W + 100.0
-    let when = limit.when_brief.clone()
+    let when = limit.when.clone()
     if has_beads { when = short_when(mut v, limit.when_short, BODY, face, w - 2.0 * 8.0 - KIND_W - LEFT_W - BEADS_W) }
     let fits = has_beads || v.measure_text(when, ui.Font.sized(BODY, face)) <= w - 152.0
     let h = if fits { 26.0 } else { 40.0 }

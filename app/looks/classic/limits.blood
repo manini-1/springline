@@ -2,9 +2,13 @@
 namespace headroom.app
 
 priv const NAME_W: f32 = 72.0
-/// `82% used`, right beside the bar, and then the time.
-priv const USED_W: f32 = 72.0
-priv const WHEN_W: f32 = 168.0
+/// `82% used`, right beside the bar, and then its reset.
+priv const USED_W: f32 = 74.0
+priv const WHEN_W: f32 = 146.0
+/// A row, what a flag makes it taller, and where the bar begins in it.
+priv const ROW_H: f32 = 36.0
+priv const ROW_FLAG: f32 = 10.0
+priv const ROW_BAR: f32 = 12.0 + 10.0 + 12.0 + NAME_W + 12.0
 
 priv fn limit_row(
     mut v: ui.View<Msg>, s: State, pal: Palette, limit: LimitView, told: headroom.NowLimit, width: f32
@@ -13,33 +17,55 @@ priv fn limit_row(
     let open = s.opened() == .Some(limit.id.clone())
     let st = v.style(pal.ringed(ui.Style {
         bg: .Some(pal.card), pressed_bg: .Some(pal.touch), radius: 9.0, squircle: true
-        pad: ui.Insets.xy(12.0, 0.0)
     }))
     let tip = ""
-    let long = width - 24.0 - 10.0 - NAME_W - USED_W - WHEN_W - 48.0
-    v.row("row", ui.Box { style: st, min_h: 36.0, gap: 12.0, align: .Center }) { mut v =>
-        if is_rested(mut v, s) { tip = if s.shows_time { limit.tip_in_time.clone() } else { limit.tip.clone() } }
+    let long = width - ROW_BAR - USED_W - WHEN_W - 36.0
+    let in_time = s.shows_time && limit.passed.is_some()
+    // The row makes room for a flag that comes while someone looks, so that nothing jumps.
+    let flies = v.spring("flies-${limit.id}", if limit.runs_out.is_some() { 1.0 } else { 0.0 }, FILLING)
+    v.stack("row", ui.Box { style: st, w: .Fill, h: .Fixed(ROW_H + ROW_FLAG * flies) }) { mut v =>
+        if is_rested(mut v, s) { tip = if in_time { limit.tip_in_time.clone() } else { limit.room_tip.clone() } }
         v.on_click(.Open { id: limit.id.clone() })
         v.describe(if open { ui.EXPANDED } else { 0 }, "")
-        let arrow = if open { "chevron.down" } else { "chevron.right" }
-        symbol(mut v, "c", arrow, 10.0, 10.0, 12.0, pal.mute, 2)
-        v.stack("k", ui.Box { w: .Fixed(NAME_W), h: .Fixed(16.0) }) { mut v =>
-            spoken(mut v, limit.aloud, NAME_W, 16.0)
-            label(mut v, "t", limit.kind, BODY, SANS, pal.ink)
-            v.decorative()
-        }
         let there = arrival(mut v, s.page_waits, place)
-        meter(mut v, pal, limit, s.shows_time, long, pal.card, there)
-        amount_label(mut v, pal, limit, USED_W, BODY)
-        // The row says all of this in one go.
-        v.decorative()
-        let ink = match limit.state { .Out => pal.bad, .Low => pal.warn, _ => pal.mute }
-        v.row("w", ui.Box { w: .Fixed(WHEN_W) }) { mut v =>
-            paragraph(mut v, "t", limit.when, BODY, SANS, ink)
+        let (reach, dropped) = stretching(mut v, there)
+        let end: f32 = 0.0
+        let rest = tip_at_rest(limit, long)
+        let pad = ui.Insets.xy(12.0, 0.0)
+        v.row("line", ui.Box { w: .Fill, h: .Fixed(ROW_H), gap: 12.0, align: .Center, pad }) { mut v =>
+            let arrow = if open { "chevron.down" } else { "chevron.right" }
+            symbol(mut v, "c", arrow, 10.0, 10.0, 12.0, pal.mute, 2)
+            v.stack("k", ui.Box { w: .Fixed(NAME_W), h: .Fixed(16.0) }) { mut v =>
+                spoken(mut v, limit.aloud_all, NAME_W, 16.0)
+                label(mut v, "t", limit.kind, BODY, SANS, pal.ink)
+                v.decorative()
+            }
+            if in_time {
+                time_bar(mut v, pal, limit, long, pal.card)
+                // There it hangs from where nothing is left.
+                end = long * std.num.max(limit.dry, limit.passed ?? 0.0)
+                rest = end
+            } else {
+                end = headroom_bar(mut v, pal, limit, long, pal.soft, there, reach)
+            }
+            amount_label(mut v, pal, limit, USED_W)
+            // The row says all of this in one go.
             v.decorative()
+            v.row("w", ui.Box { w: .Fixed(WHEN_W) }) { mut v =>
+                label(mut v, "t", limit.resets, BODY, SANS, pal.mute)
+                v.decorative()
+            }
+        }
+        if limit.runs_out is .Some(words) {
+            let pad = ui.Insets { left: ROW_BAR, top: (ROW_H + BAR_ROW) / 2.0, right: 0.0, bottom: 0.0 }
+            v.col("under", ui.Box { w: .Fill, pad }) { mut v =>
+                flag(mut v, pal, words, end, rest, long, dropped * flies)
+                v.decorative()
+            }
         }
     }
-    meter_tip(mut v, pal, limit, s.shows_time, tip, 12.0 + 10.0 + 12.0 + NAME_W + 12.0, long)
+    let mark = if in_time { limit.passed ?? 0.5 } else { limit.even() ?? 0.5 }
+    tooltip(mut v, pal, tip, ROW_BAR + long * mark, 12.0, width - 12.0)
     drawer(
         mut v, "open", open
         { mut v => 20.0 + curve_height(told) + paragraph_height(mut v, limit.story, BODY, SANS, width - 46.0) }
@@ -53,7 +79,7 @@ priv fn limit_row(
     }
 }
 
-priv fn meter_legend(mut v: ui.View<Msg>, pal: Palette, shows_time: bool) {
+priv fn meter_legend(mut v: ui.View<Msg>, pal: Palette, shows_time: bool, counts_left: bool) {
     v.row("key", ui.Box {
         gap: 16.0, align: .Center, pad: ui.Insets { left: 12.0, top: 0.0, right: 12.0, bottom: 16.0 }
     }) { mut v =>
@@ -62,6 +88,15 @@ priv fn meter_legend(mut v: ui.View<Msg>, pal: Palette, shows_time: bool) {
             v.rect("t", ui.Box { style: mark, w: .Fixed(2.0), h: .Fixed(12.0) })
             let words = if shows_time { "Now" } else { "Where an even pace would be now" }
             label(mut v, "w", words, SMALL, SANS, pal.mute)
+        }
+        if !shows_time {
+            v.row("h", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                v.stack("t", ui.Box { w: .Fixed(24.0), h: .Fixed(BAR_ROW) }) { mut v =>
+                    // As it is drawn: up to the mark, or what the bar has beyond it.
+                    bar_part(mut v, 0.0, 24.0, pal.a1, if counts_left { BAR_H } else { SLIM })
+                }
+                label(mut v, "w", "Your headroom", SMALL, SANS, pal.mute)
+            }
         }
         if shows_time {
             v.row("d", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
@@ -86,8 +121,11 @@ priv fn classic_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, 
     limits_notices(mut v, s, pal, view)
     headline(mut v, pal, view.head, view.under)
     let .Some(now) = s.now else { return }
-    if view.has_pace {
-        meter_legend(mut v, pal, s.shows_time)
+    // A limit that is used up, or hasn't started, has no mark for its pace.
+    let is_marked = view.has_pace && s.shows_time
+    for plan in view.plans { for limit in plan.limits { if limit.even().is_some() { is_marked = true } } }
+    if is_marked {
+        meter_legend(mut v, pal, s.shows_time, s.counts_left())
     }
     let place: u64 = 0
     for p in 0..view.plans.len() {

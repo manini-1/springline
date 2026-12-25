@@ -64,7 +64,7 @@ pub fn NowLimit.away(limit: NowLimit, now: i64, brief: bool) -> str {
     if limit.unstarted() { return "Not started" }
     let end = limit.resets_at ?? return if brief { "No reset time" } else { "No reset time given" }
     let ago = away_text(now - end)
-    if limit.state is .Unknown { return if brief { "No reading" } else { "Reset $ago ago, no reading since" } }
+    if limit.state is .Unknown { return if brief { "No reading" } else { "Not read for $ago" } }
     // While the server is stopped nobody hears of the reset.
     if now - end >= MINUTE { return "Reset $ago ago" }
     let (what, at) = if limit.state is .Out { ("Back", end) } else if limit.dry_at is .Some(dry_at) {

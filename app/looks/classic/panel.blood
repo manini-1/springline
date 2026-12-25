@@ -22,12 +22,8 @@ priv const PANEL_TOP: f32 = 46.0
 priv const LIMIT_WORDS: f32 = 16.0
 priv const LIMIT_GAP: f32 = 8.0
 priv const LIMIT_H: f32 = LIMIT_WORDS + BAR_ROW + LIMIT_GAP
-/// What a limit takes more that runs out before it resets.
-priv const FLAG_H: f32 = 14.0
 /// The most that the plans take. With more of them they scroll, and the buttons under them stay.
 priv const PLANS_MOST: f32 = 660.0
-/// The size of the words beside a name.
-priv const PANEL_SMALL: f32 = 12.0
 
 priv fn limit_height(limit: LimitView) -> f32 { if limit.runs_out.is_some() { LIMIT_H + FLAG_H } else { LIMIT_H } }
 
@@ -122,7 +118,7 @@ priv fn plan_without(mut v: ui.View<Msg>, s: State, pal: Palette, plan: PlanView
         label(mut v, "n", plan.name, BODY, SEMIBOLD, pal.ink)
         v.space()
         let short = if plan.error == "" { "No limits yet" } else { "Couldn't be read" }
-        label(mut v, "w", short, PANEL_SMALL, SANS, pal.mute)
+        label(mut v, "w", short, BESIDE, SANS, pal.mute)
     }
     tooltip(mut v, pal, tip, wide / 2.0, 0.0, wide)
 }
@@ -143,10 +139,10 @@ priv fn panel_limit(mut v: ui.View<Msg>, s: State, pal: Palette, agent: str, lim
             limit_words(mut v, pal, agent, limit, wide)
             let end: f32 = 0.0
             v.row("bar", ui.Box { h: .Fixed(BAR_ROW), align: .Center }) { mut v =>
-                end = headroom_bar(mut v, pal, limit, long, there, reach)
-                panel_amount(mut v, pal, limit)
+                end = headroom_bar(mut v, pal, limit, long, pal.glass, there, reach)
+                amount_label(mut v, pal, limit, PANEL_USED)
             }
-            if limit.runs_out is .Some(words) { flag(mut v, pal, words, end, wide, dropped) }
+            if limit.runs_out is .Some(words) { flag(mut v, pal, words, end, tip_at_rest(limit, long), wide, dropped) }
         }
         v.decorative()
     }
@@ -156,27 +152,14 @@ priv fn panel_limit(mut v: ui.View<Msg>, s: State, pal: Palette, agent: str, lim
 
 /// `Codex 5-hour`, and at the other end its reset, whatever happens before it. A long name gives way.
 priv fn limit_words(mut v: ui.View<Msg>, pal: Palette, agent: str, limit: LimitView, wide: f32) {
-    let small = ui.Font.sized(PANEL_SMALL, SANS)
+    let small = ui.Font.sized(BESIDE, SANS)
     let free = wide - 20.0 - v.measure_text(limit.resets, small) - v.measure_text(limit.label, small)
     // Smaller words alone would stand a little higher above their bar than those beside a name.
     let pad = ui.Insets { left: 0.0, top: if agent == "" { 1.0 } else { 0.0 }, right: 0.0, bottom: 0.0 }
     v.row("w", ui.Box { w: .Fill, h: .Fixed(LIMIT_WORDS), gap: 5.0, align: .Baseline, pad }) { mut v =>
         if agent != "" { label(mut v, "n", fit_text(mut v, agent, BODY, SEMIBOLD, free), BODY, SEMIBOLD, pal.ink) }
-        label(mut v, "k", limit.label, PANEL_SMALL, SANS, pal.mute)
+        label(mut v, "k", limit.label, BESIDE, SANS, pal.mute)
         v.space()
-        label(mut v, "r", limit.resets, PANEL_SMALL, SANS, pal.mute)
-    }
-}
-
-/// `82% used` at the bar's end.
-priv fn panel_amount(mut v: ui.View<Msg>, pal: Palette, limit: LimitView) {
-    let known = !(limit.state is .Unknown)
-    let ink = match limit.state { .Out => pal.bad, .Low => pal.warn, .Fine => pal.ink, .Unknown => pal.mute }
-    let figure = rolled_figure(mut v, limit)
-    v.row("amount", ui.Box { w: .Fixed(PANEL_USED), gap: 3.0, align: .Baseline }) { mut v =>
-        v.space()
-        label(mut v, "f", figure, if known { BODY } else { PANEL_SMALL }, if known { SEMIBOLD } else { SANS }, ink)
-        let word = if limit.state is .Fine { pal.mute } else { ink }
-        if known { label(mut v, "w", limit.word, PANEL_SMALL, SANS, word) }
+        label(mut v, "r", limit.resets, BESIDE, SANS, pal.mute)
     }
 }

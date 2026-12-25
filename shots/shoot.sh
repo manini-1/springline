@@ -42,6 +42,9 @@ pop {"pop":true}
 pop-dark {"pop":true,"dark":true}
 pop-down {"pop":true,"down":true}
 pop-long {"pop":true,"long":true}
+hurried {"case":"hurried"}
+hurried-left {"case":"hurried","amounts":"left","dark":true} 800 740
+hurried-last {"case":"hurried","last":true}
 pop-hurried {"pop":true,"case":"hurried"}
 pop-hurried-left {"pop":true,"case":"hurried","amounts":"left","dark":true}
 long {"long":true}'

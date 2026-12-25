@@ -232,8 +232,8 @@ priv fn air_row(mut v: ui.View<Msg>, s: State, pal: Palette, limit: LimitView, w
             }
             let hot = limit.state is .Low | .Out
             let face = if hot { MEDIUM } else { SANS }
-            let fits = v.measure_text(limit.when_brief, ui.Font.sized(SMALL, face)) <= w - 16.0
-            let when = if fits { limit.when_brief } else { limit.when_short }
+            let fits = v.measure_text(limit.when, ui.Font.sized(SMALL, face)) <= w - 16.0
+            let when = if fits { limit.when } else { limit.when_short }
             label(mut v, "w", when, SMALL, face, if hot { pal.warn } else { pal.mute })
         }
         v.decorative()

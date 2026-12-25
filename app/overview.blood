@@ -29,9 +29,9 @@ pub struct LimitView {
     pub fill: f32
     /// `82%` with `used`, or `18%` with `left`, and both in one. Without a reading that still counts it is `unknown`.
     pub figure: str, pub word: str, pub amount: str
-    /// How far away its reset is, or the moment when it runs out: the same for where there is little room, and in a
-    /// few words. The exact time is in the tooltip, in the story and in what VoiceOver says.
-    pub when: str, pub when_brief: str, pub when_short: str
+    /// How far away its reset is, or the moment when it runs out, and the same in a few words. The exact time is in
+    /// the tooltip, in the story and in what VoiceOver says.
+    pub when: str, pub when_short: str
     /// `Resets in 5 days`, whatever happens before it, and `Runs out in 31 min` for one that doesn't last.
     pub resets: str, pub runs_out: Option<str>
     /// The tooltip, for a picture that shows how much and for one that shows time: how fast it is used, and the
@@ -218,11 +218,6 @@ priv fn limit_view(s: State, plan: headroom.NowPlan, i: u64) -> LimitView {
     let pool = headroom.pool_short(limit.pool)
     let counts_left = s.counts_left()
     let when = limit.away(s.at, false)
-    let when_brief = if unread {
-        "Not read for ${headroom.away_text(s.at - (limit.resets_at ?? limit.read_at))}"
-    } else {
-        when.clone()
-    }
     let exactly = limit.when(s.zone, s.at)
     let both = limit.exactly(s.zone, s.at)
     let name = "${plan.name}, ${limit.title()}"
@@ -250,7 +245,7 @@ priv fn limit_view(s: State, plan: headroom.NowPlan, i: u64) -> LimitView {
         state: limit.state, used, left, counts_left
         fill: if unread { 0.0 } else if counts_left { left } else { used }
         aloud: "$name: $amount. $exactly", exactly, figure, word, amount, when_short: limit.away(s.at, true)
-        passed, dry: dry_part(limit, passed ?? 0.0), when, when_brief
+        passed, dry: dry_part(limit, passed ?? 0.0), when
         tip: tip_of(s, limit, limit.pace(s.zone, s.at, false, counts_left))
         tip_in_time: tip_of(s, limit, limit.pace(s.zone, s.at, true))
         story: limit.explain(s.zone, s.at, counts_left)

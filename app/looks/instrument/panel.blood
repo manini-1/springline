@@ -163,7 +163,7 @@ priv fn hero_words(
     let limit = plan.limits[i]
     let w = PLATE_W - 36.0
     let fits = paragraph_height(mut v, view.glance, 14.0, SEMIBOLD, w) <= 2.1 * line_height(14.0)
-    let when = if limit.state is .Fine { ". ${limit.when_brief}" } else { "" }
+    let when = if limit.state is .Fine { ". ${limit.when}" } else { "" }
     renewed(mut v, view.glance, waits, 3.0) { mut v =>
         middle_text(mut v, "h", if fits { view.glance } else { view.glance_brief }, 14.0, SEMIBOLD, m.ink, w)
         if plan.mate(i) is .Some(k) {
@@ -220,7 +220,7 @@ priv fn limit_line(
 ) {
     let is_hot = limit.state is .Low | .Out
     let face = if leads || is_hot { MEDIUM } else { SANS }
-    let words = "$who: ${limit.amount}. ${limit.when_brief}"
+    let words = "$who: ${limit.amount}. ${limit.when}"
     // Better without the hour than with its end cut off.
     let is_wide = v.measure_text(words, ui.Font.sized(SMALL, face)) > w
     if is_wide { words = "$who: ${limit.amount}. ${limit.when_short}" }

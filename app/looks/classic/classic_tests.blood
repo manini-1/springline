@@ -150,17 +150,16 @@ test "only a limit that runs out has a flag, and only its row is taller" {
     assert panel_size(s, view).h == 2.0 * PANEL_PAD + PANEL_TOP + calm + 2.0 * FLAG_H + GROUP_GAP + 30.0
 }
 
-test "a flag's words are beside its line and never leave the panel" {
+test "a flag's words are on the right of its line, and on the left only where that alone has room" {
     let wide: f32 = 310.0
+    assert !goes_left(40.0, 105.0, wide) && goes_left(236.0, 105.0, wide)
     for tip in [0.0f32, 1.0, 40.0, 150.0, 200.0, 236.0] {
         for words in [70.0f32, 105.0, 150.0] {
-            let left = flag_words(tip, words, wide)
-            assert left >= 0.0 && left + words <= wide
-            assert left >= tip + 4.0 || left + words <= tip - 4.0
+            if goes_left(tip, words, wide) { assert tip - words >= FLAG_X } else { assert tip + FLAG_X + words <= wide }
         }
     }
-    assert flag_words(40.0, 105.0, wide) > 40.0
-    assert flag_words(236.0, 105.0, wide) < 236.0
+    // In a narrow window there may be no room on either side: then they go on past the bar.
+    assert !goes_left(100.0, 130.0, 200.0)
 }
 
 test "eleven limits fit a small screen, and many more scroll above buttons that stay" {
@@ -191,4 +190,43 @@ test "an agent without limits takes one line, and its place in the order" {
     assert ys[0] > PANEL_TOP && ys[1] - ys[0] == plan_height(view.plans[1]) + GROUP_GAP
     assert plan_height(view.plans[1]) < 45.0
     assert tracks(flat_parts(move s)).len() == 3
+}
+
+/// Classic's page with these plans, once it rests.
+priv fn page_with(plans: Vec<headroom.NowPlan>, amounts: headroom.Amounts, shows_time: bool) -> Stage {
+    let s = panel_with(plans)
+    s.panel = .Closed
+    s.settings.amounts = amounts
+    s.shows_time = shows_time
+    let stage = Stage.open(move s)
+    for _ in 0..3u64 { stage.frame() }
+    stage
+}
+
+test "in the window too a limit that runs out has a flag, and its row makes room for it without a jump" {
+    for (amounts, shows_time) in [(headroom.Amounts.Used, false), (.Left, false), (.Used, true)] {
+        let plan = plan_of_many(.Codex, 2)
+        let calm = page_with([plan.clone()], amounts, shows_time)
+        let row = "codex/1/row"
+        assert calm.at(row).h == ROW_H
+        plan.limits[1].used = 80.0
+        plan.limits[1].state = .Low
+        plan.limits[1].dry_at = .Some(9_600)
+        assert page_with([plan.clone()], amounts, shows_time).at(row).h == ROW_H + ROW_FLAG
+        // While someone looks it grows little by little.
+        calm.s.now = .Some(headroom.Now { at: 9_000, plans: [move plan] })
+        calm.scene.invalidate()
+        let last = ROW_H
+        let frames: u64 = 0
+        loop {
+            calm.frame()
+            let h = calm.at(row).h
+            assert h >= last && h - last < 3.0
+            last = h
+            frames += 1
+            assert frames < 200
+            if !calm.scene.wants_frame_now() { break }
+        }
+        assert last == ROW_H + ROW_FLAG
+    }
 }

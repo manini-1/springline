@@ -1,4 +1,4 @@
-/// The bar in Classic's panel, which draws the headroom itself: from its tip to the mark of an even pace.
+/// The bar in Classic's window and panel. It draws the headroom itself: from its tip to the mark of an even pace.
 ///
 /// While it shows what is used, a slim line fills that gap, and what is past the mark is amber. While it shows
 /// what is left, the mark lies on the bar, and what is missing up to it is hatched. Without a warning nothing is
@@ -8,6 +8,14 @@ namespace headroom.app
 /// How thick the bar is, and how high the row that its mark stands in.
 priv const BAR_H: f32 = 8.0
 priv const BAR_ROW: f32 = 16.0
+/// How thick the line of headroom is.
+priv const SLIM: f32 = 3.0
+/// The row of the flag under it.
+priv const FLAG_H: f32 = 14.0
+/// How far its words are from its line.
+priv const FLAG_X: f32 = 6.0
+/// The size of the words beside a name or a figure.
+priv const BESIDE: f32 = 12.0
 
 /// A bar comes first, then its headroom stretches out, and last its flag drops: how far each of the two has come.
 /// Both follow one clock, so that a new figure never starts them again.
@@ -24,12 +32,18 @@ priv fn bar_part(mut v: ui.View<Msg>, from: f32, to: f32, ink: ui.Color, thick: 
     let _ = v.paint_rect(ui.PaintRect { at, fill: ink, radius: thick / 2.0 })
 }
 
-/// The bar, `width` wide, and where its tip is now.
+/// Where the bar's tip comes to rest.
+priv fn tip_at_rest(limit: LimitView, width: f32) -> f32 {
+    width * if limit.counts_left { limit.left } else { limit.used }
+}
+
+/// The bar, `width` wide, on its `track`, and where its tip is now.
 priv fn headroom_bar(
-    mut v: ui.View<Msg>, pal: Palette, limit: LimitView, width: f32, there: f32, reach: f32
+    mut v: ui.View<Msg>, pal: Palette, limit: LimitView, width: f32, track: ui.Color, there: f32, reach: f32
 ) -> f32 {
-    let value = if limit.counts_left { limit.left } else { limit.used }
-    let tip = width * filling(mut v, "fill", value, there)
+    // Before the first layout there may be no room at all.
+    let width = std.num.max(width, 2.0 * BAR_H)
+    let tip = width * filling(mut v, "fill", tip_at_rest(limit, 1.0), there)
     let way = way_round(mut v, limit.counts_left)
     let passed = limit.passed ?? 0.0
     let marked = limit.even().is_some()
@@ -37,7 +51,7 @@ priv fn headroom_bar(
     let is_short = marked && limit.state is .Low && limit.used > passed
     let ink = match limit.state { .Out => pal.red, .Low => pal.a3, .Fine => pal.a1, .Unknown => pal.gone }
     v.stack("bar", ui.Box { w: .Fixed(width), h: .Fixed(BAR_ROW) }) { mut v =>
-        bar_part(mut v, 0.0, width, pal.glass)
+        bar_part(mut v, 0.0, width, track)
         if tip > 0.5 { bar_part(mut v, 0.0, std.num.max(tip, BAR_H), ink) }
         if is_short && way < 0.99 && tip > BAR_H {
             // The part that an even pace would have used too.
@@ -48,7 +62,7 @@ priv fn headroom_bar(
             if tip > mark { let _ = v.paint_rect(ui.PaintRect { at: edge, fill: ink }) }
         }
         if marked && !is_short && mark > tip {
-            bar_part(mut v, std.num.max(tip - 2.0, 0.0), between(tip, mark, reach * (1.0 - way)), ink, 3.0)
+            bar_part(mut v, std.num.max(tip - 2.0, 0.0), between(tip, mark, reach * (1.0 - way)), ink, SLIM)
         }
         if marked {
             let at = ui.Rect.new(mark - 1.0, 1.0, 2.0, BAR_ROW - 2.0)
@@ -79,16 +93,21 @@ priv fn hatch(mut v: ui.View<Msg>, pal: Palette, from: f32, to: f32) {
     }
 }
 
-/// Where a flag's words begin that are so wide: to the right of its line, or to the left where they don't fit.
-priv fn flag_words(at: f32, words: f32, wide: f32) -> f32 {
-    if at + 6.0 + words <= wide { at + 6.0 } else { std.num.max(at - 6.0 - words, 0.0) }
+/// Whether a flag's words that are so wide go to the left of its line: only where they don't fit on the right.
+priv fn goes_left(at: f32, words: f32, wide: f32) -> bool {
+    at + FLAG_X + words > wide && at - FLAG_X - words >= 0.0
 }
 
-/// How long it lasts, on a short line that hangs from the bar's tip. Near the right end the words are on its left.
-priv fn flag(mut v: ui.View<Msg>, pal: Palette, words: str, tip: f32, wide: f32, dropped: f32) {
+/// How long it lasts, on a short line that hangs from the bar's tip. Its words are on the side that has room once
+/// the tip is at `rest`, so that they don't change sides on the way there.
+priv fn flag(
+    mut v: ui.View<Msg>, pal: Palette, words: str, tip: f32, rest: f32, wide: f32, dropped: f32
+) {
+    let size = v.measure_text(words, ui.Font.sized(SMALL, MEDIUM))
+    let side = v.spring("side", if goes_left(rest, size, wide) { 1.0 } else { 0.0 }, FILLING)
     if dropped < 0.01 { return }
     let at = std.num.max(tip - 1.0, 1.0)
-    let left = flag_words(at, v.measure_text(words, ui.Font.sized(SMALL, MEDIUM)), wide)
+    let left = between(at + FLAG_X, at - FLAG_X - size, side)
     let st = v.style(ui.Style { opacity: dropped })
     v.stack("flag", ui.Box { style: st, w: .Fill, h: .Fixed(FLAG_H) }) { mut v =>
         // It hangs from the bar itself, which ends above this row.
@@ -98,5 +117,18 @@ priv fn flag(mut v: ui.View<Msg>, pal: Palette, words: str, tip: f32, wide: f32,
         v.row("w", ui.Box { pad }) { mut v =>
             label(mut v, "t", words, SMALL, MEDIUM, pal.warn)
         }
+    }
+}
+
+/// `82% used` at the bar's end.
+priv fn amount_label(mut v: ui.View<Msg>, pal: Palette, limit: LimitView, w: f32) {
+    let known = !(limit.state is .Unknown)
+    let ink = match limit.state { .Out => pal.bad, .Low => pal.warn, .Fine => pal.ink, .Unknown => pal.mute }
+    let figure = rolled_figure(mut v, limit)
+    v.row("amount", ui.Box { w: .Fixed(w), gap: 3.0, align: .Baseline }) { mut v =>
+        v.space()
+        label(mut v, "f", figure, if known { BODY } else { BESIDE }, if known { SEMIBOLD } else { SANS }, ink)
+        let word = if limit.state is .Fine { pal.mute } else { ink }
+        if known { label(mut v, "w", limit.word, BESIDE, SANS, word) }
     }
 }

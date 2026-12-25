@@ -1,4 +1,5 @@
-/// A limit as a bar, with its tooltip and the stripes that mean that nothing is left.
+/// A limit's time as a bar, and the stripes that mean that nothing is left. `headroom_bar.blood` has the one for
+/// how much is used.
 namespace headroom.app
 
 /// Slanted red stripes: the part of a window with nothing left.
@@ -18,75 +19,36 @@ priv fn stripes(mut v: ui.View<Msg>, pal: Palette, key: str, w: f32) {
 
 priv fn meter_bar(x: f32, wide: f32) -> ui.Rect { ui.Rect.new(x, 6.0, wide, 8.0) }
 
-/// The tooltip under the mark of a limit's bar, which begins at `from` and is `width` wide.
-priv fn meter_tip(
-    mut v: ui.View<Msg>, pal: Palette, limit: LimitView, shows_time: bool, text: str, from: f32, width: f32
-) {
-    let passed = limit.passed ?? 0.0
-    let at = if limit.counts_left && !shows_time { 1.0 - passed } else { passed }
-    tooltip(mut v, pal, text, from + width * at, 0.0, from + width)
-}
-
-/// A limit's bar, which fills once its row is `there`, see `arrive.blood`. `shows_time` shows time instead of
-/// what is used or left: what has passed, what is covered, what isn't.
-priv fn meter(
-    mut v: ui.View<Msg>, pal: Palette, limit: LimitView, shows_time: bool, width: f32, back: ui.Color
-    there: f32
-) {
+/// A limit's time as a bar: what has passed, what is covered and what isn't, with a mark for now.
+priv fn time_bar(mut v: ui.View<Msg>, pal: Palette, limit: LimitView, width: f32, back: ui.Color) {
     let gone = limit.passed ?? 0.0
-    let known = limit.passed.is_some()
-    let fill = match limit.state {
-        .Out => pal.red
-        .Low => pal.a3
-        .Fine => pal.a1
-        .Unknown => pal.gone
-    }
-    // Without a reading since its reset it shows the last one, in grey.
-    let shown = filling(mut v, "fill", if limit.counts_left { limit.left } else { limit.used }, there)
-    // The mark for an even pace, or for now.
-    let mark = between(gone, 1.0 - gone, way_round(mut v, limit.counts_left && !shows_time))
-    let dry = limit.dry
-    let track = if back == ui.Color.clear() { pal.glass } else { pal.soft }
+    let dry = std.num.max(limit.dry, gone)
     v.stack("meter", ui.Box { w: .Fixed(width), h: .Fixed(20.0) }) { mut v =>
-        if shows_time && known {
-            let _ = v.paint_rect(ui.PaintRect { at: meter_bar(0.0, width), fill: track, radius: 4.0 })
-            let _ = v.paint_rect(ui.PaintRect {
-                at: meter_bar(0.0, width * gone), fill: pal.gone, radius: 4.0
-            })
-            let until = std.num.clamp(dry, gone, 1.0)
-            let round: f32 = if until >= 1.0 { 4.0 } else { 0.0 }
-            let from = width * gone
-            let _ = v.paint_rect(ui.PaintRect {
-                at: meter_bar(from, width * until - from), fill: pal.a1, radius: round
-            })
-            if round > 0.0 && width * until - from > 4.0 {
-                let _ = v.paint_rect(ui.PaintRect { at: meter_bar(from, 4.0), fill: pal.a1 })
-            }
-        } else {
-            let _ = v.paint_rect(ui.PaintRect { at: meter_bar(0.0, width), fill: track, radius: 4.0 })
-            if shown > 0.001 {
-                let _ = v.paint_rect(ui.PaintRect {
-                    at: meter_bar(0.0, std.num.max(width * shown, 8.0)), fill, radius: 4.0
-                })
+        let _ = v.paint_rect(ui.PaintRect { at: meter_bar(0.0, width), fill: pal.soft, radius: 4.0 })
+        let _ = v.paint_rect(ui.PaintRect { at: meter_bar(0.0, width * gone), fill: pal.gone, radius: 4.0 })
+        let until = std.num.min(dry, 1.0)
+        let round: f32 = if until >= 1.0 { 4.0 } else { 0.0 }
+        let from = width * gone
+        let _ = v.paint_rect(ui.PaintRect {
+            at: meter_bar(from, width * until - from), fill: pal.a1, radius: round
+        })
+        if round > 0.0 && width * until - from > 4.0 {
+            let _ = v.paint_rect(ui.PaintRect { at: meter_bar(from, 4.0), fill: pal.a1 })
+        }
+        if limit.dry < 1.0 {
+            let pad = ui.Insets { left: width * dry, top: 6.0, right: 0.0, bottom: 0.0 }
+            v.row("dry", ui.Box { pad }) { mut v =>
+                stripes(mut v, pal, "s", width * (1.0 - dry))
             }
         }
-        if known {
-            let x = std.num.clamp(width * mark, 1.0, std.num.max(width - 1.0, 1.0)) - 1.0
-            if shows_time && dry < 1.0 {
-                v.row("dry", ui.Box {
-                    pad: ui.Insets { left: width * std.num.max(dry, gone), top: 6.0, right: 0.0, bottom: 0.0 }
-                }) { mut v =>
-                    stripes(mut v, pal, "s", width * (1.0 - std.num.max(dry, gone)))
-                }
-            }
-            v.stack("tick", ui.Box { w: .Fixed(width), h: .Fixed(20.0) }) { mut v =>
-                let _ = v.paint_rect(ui.PaintRect {
-                    at: ui.Rect.new(x - 1.5, 2.0, 5.0, 16.0), fill: back, radius: 2.5
-                })
-                let _ = v.paint_rect(ui.PaintRect {
-                    at: ui.Rect.new(x, 3.0, 2.0, 14.0), fill: pal.ink, radius: 1.0
-                })
-            }
+        let x = std.num.clamp(from, 1.0, std.num.max(width - 1.0, 1.0)) - 1.0
+        v.stack("tick", ui.Box { w: .Fixed(width), h: .Fixed(20.0) }) { mut v =>
+            let _ = v.paint_rect(ui.PaintRect {
+                at: ui.Rect.new(x - 1.5, 2.0, 5.0, 16.0), fill: back, radius: 2.5
+            })
+            let _ = v.paint_rect(ui.PaintRect {
+                at: ui.Rect.new(x, 3.0, 2.0, 14.0), fill: pal.ink, radius: 1.0
+            })
         }
     }
 }
@@ -103,14 +65,4 @@ priv fn swatch(mut v: ui.View<Msg>, pal: Palette, key: str) {
             }
         }
     }
-}
-
-/// How much of a limit is used or left, beside its bar.
-priv fn amount_label(mut v: ui.View<Msg>, pal: Palette, limit: LimitView, w: f32, size: f32) {
-    let known = !(limit.state is .Unknown)
-    let figure = rolled_figure(mut v, limit)
-    let words = if known { "$figure ${limit.word}" } else { figure }
-    right_label(
-        mut v, "p", words, w, size, if known { SEMIBOLD } else { SANS }, if known { pal.ink } else { pal.mute }
-    )
 }
