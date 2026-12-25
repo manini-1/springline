@@ -10,6 +10,7 @@ try:
 except ImportError:
     sys.exit("check-live.py needs Python 3.14 or newer, for its Zstandard packer")
 
+from footprint import megabytes
 from made_up import *
 
 
@@ -19,6 +20,8 @@ def main():
     longer.start()
     asked = threading.Thread(target=on_request)
     asked.start()
+    long = threading.Thread(target=a_long_history)
+    long.start()
     with tempfile.TemporaryDirectory() as d:
         home = pathlib.Path(d)
         logs = home / ".claude/projects/-Users-ada-work-storefront"
@@ -50,7 +53,30 @@ def main():
             until(lambda: subprocess.run(["pgrep", "-f", d], capture_output=True).returncode != 0, 10)
     longer.join()
     asked.join()
+    long.join()
     return result()
+
+
+def a_long_history():
+    """However long the history is, the server keeps little of it in memory."""
+    with tempfile.TemporaryDirectory() as d:
+        home = pathlib.Path(d)
+        for i in range(30):
+            p = home / f".claude/projects/p{i}/s.jsonl"
+            p.parent.mkdir(parents=True)
+            p.write_text("".join(claude_line(f"r{i}-{k}", NOW - 30 * 86400 + k * 1000 + i) for k in range(2000)))
+        install_agents(home)
+        srv = Server(home, free_port())
+        try:
+            srv.ask("PATCH", "/v1/sources/claude", {"enabled": True})
+            # Each of them has ten new tokens.
+            replies = lambda: srv.totals(every=True).get("claude", (0,))[0] // 10
+            until(lambda: replies() == 60_000, 40)
+            check("a history of 60,000 replies is counted", replies(), 60_000)
+            held = megabytes(srv.proc.pid)
+            check("and the server holds less than 20 MB after it", held if held >= 20 else "less", "less")
+        finally:
+            srv.stop()
 
 
 def on_request():

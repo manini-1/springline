@@ -9,6 +9,8 @@ server stay as they are.
 """
 import json, os, pathlib, platform, re, socket, subprocess, sys, tempfile, time, urllib.request
 
+from footprint import megabytes
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 APP = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "build/next/Headroom.app").resolve()
 failures = 0
@@ -116,6 +118,23 @@ def cpu_seconds():
     text = subprocess.run(["ps", "-o", "time=", "-p", pid], capture_output=True, text=True).stdout.strip()
     minutes, seconds = text.split(":")[-2:]
     return int(minutes) * 60 + float(seconds)
+
+
+def memory(log):
+    """Needs an app of its own: filming the window, as the other checks do, takes hundreds of MB in the app itself.
+    macOS takes a while to free what is let go."""
+    held = lambda: megabytes(int((ROOT / "build/parts/app.pid").read_text()))
+    for look in ("Air", "Instrument", "Companion", "Classic"):
+        drive("menu Settings…", "wait 0.6", f"use {look}", "wait 0.4", "close settings", "wait 0.4")
+    drive("behind", "wait 1")
+    check("a window that is still holds less than 100 MB", until(lambda: held() < 100, 15), held())
+    drive("close", "wait 1")
+    check("without its window the app holds less than 80 MB", until(lambda: held() < 80, 15), held())
+    before = held()
+    for _ in range(4):
+        drive("menu Limits", "wait 0.6", "close", "wait 0.4", "tray", "wait 0.6", "tray", "wait 0.6")
+    grown = lambda: held() - before
+    check("opening everything again and again adds less than 15 MB", until(lambda: grown() < 15, 15), grown())
 
 
 def panel():
@@ -457,7 +476,8 @@ def listens(port):
     return found.stdout.split()
 
 
-def main():
+def on_a_test_copy(work):
+    """Opens the app on a made-up day, does `work` with the log of what the app asks its server, and quits."""
     global port
     port = free_port()
     with tempfile.TemporaryDirectory(prefix="headroom-window-") as d:
@@ -478,7 +498,7 @@ def main():
             )
             check("the app starts", opened.returncode == 0, opened.stdout + opened.stderr)
             pid = int((ROOT / "build/parts/app.pid").read_text())
-            walk(log)
+            work(log)
             drive("quit")
             check("Quit ends the app", until(lambda: not runs(pid)))
         finally:
@@ -486,7 +506,12 @@ def main():
                 subprocess.run(["kill", str(pid)])
             server.kill()
             server.wait()
-    quits_while_starting(env)
+
+
+def main():
+    on_a_test_copy(walk)
+    on_a_test_copy(memory)
+    quits_while_starting({**os.environ, "APP": str(APP)})
     print(f"\n{failures} failed" if failures else "\nall passed")
     return 1 if failures else 0
 
