@@ -4,9 +4,9 @@
 // Reads one command a line from the file HEADROOM_DRIVE (a FIFO) and answers in HEADROOM_DRIVE.out:
 //   windows | app-menu | low HEIGHT | item-menu [CHOICE] (its right button's) | click X Y | down X Y | drag X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
 //   real-click [MS [eager]] (on the item, as macOS 27 tells of it) | control-press (on it)
-//   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | watch FOLDER MS (the window) | icon (where the item's is) | frames | alerts | states | size W H | tree | press LABEL | close [settings] | front (opened again) | active | quit [MS] | quit-event |
-//   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | subtitle | notes |
-//   other-space | other-app | back [[white|black] pop|settings] | cover [off] | minimise | behind | key-window | menu TITLE | menus | right X Y | wish contrast|solid|still|
+//   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | watch FOLDER MS (the window) | icon (where the item's is) | frames | alerts | states | size W H | tree | press LABEL | close | front (opened again) | active | quit [MS] | quit-event |
+//   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | status | beside | notes |
+//   other-space | other-app | back [[white|black] pop|settings] | cover [off] | minimise | behind | key-window | menu TITLE | menus | right X Y | pull X Y [CHOICE] | wish contrast|solid|still|
 //   no-apps [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
@@ -122,9 +122,10 @@ static NSWindow *window(BOOL pop) {
     return found;
 }
 
-static NSWindow *settings(void) {
-    for (NSWindow *w in NSApp.windows)
-        if ([w.title isEqual:@"Headroom Settings"]) return w;
+// The settings in the main window, while they are there.
+static NSView *settings(void) {
+    for (NSView *v in window(NO).contentView.subviews)
+        if ([v isKindOfClass:NSClassFromString(@"HeadroomSettings")]) return v;
     return nil;
 }
 
@@ -254,7 +255,8 @@ static BOOL use(NSView *v, NSString *label) {
             s.selectedSegment = i;
             return [s sendAction:s.action to:s.target];
         }
-    } else if ([v isKindOfClass:NSControl.class] && [v.accessibilityLabel isEqual:label]) {
+    } else if ([v isKindOfClass:NSControl.class] && ([v.accessibilityLabel isEqual:label] ||
+               ([v isKindOfClass:NSButton.class] && [((NSButton *)v).title isEqual:label]))) {
         [(NSControl *)v performClick:nil];
         return YES;
     }
@@ -458,8 +460,8 @@ static void watch(NSString *folder, int ms) {
             size_t wide = CGImageGetWidth(image), high = CGImageGetHeight(image), row = CGImageGetBytesPerRow(image);
             if (shows && wide > 700 && high > 500) {
                 FILE *f = fopen([folder stringByAppendingString:@"/ink.txt"].UTF8String, "a");
-                if (f) fprintf(f, "%d %d %d\n", now, ink(seen.bytes, row, NSMakeRect(215, 70, wide - 240, 62)),
-                        ink(seen.bytes, row, NSMakeRect(215, 140, wide - 240, high - 160)));
+                if (f) fprintf(f, "%d %d %d\n", now, ink(seen.bytes, row, NSMakeRect(20, 70, wide - 40, 62)),
+                        ink(seen.bytes, row, NSMakeRect(20, 140, wide - 40, high - 160)));
                 if (f) fclose(f);
             }
             NSBitmapImageRep *rep = [seen isEqual:before] ? nil : [[NSBitmapImageRep alloc] initWithCGImage:image];
@@ -557,7 +559,7 @@ static void act(NSArray<NSString *> *a) {
         fprintf(g_out, "hidden %d settings %s least %.0fx%.0f watches %lu\n", NSApp.hidden, look.UTF8String,
                 w.contentMinSize.width, w.contentMinSize.height, (unsigned long)g_watching.count);
     }
-    NSWindow *to = [a.lastObject isEqual:@"pop"] ? pop : [a.lastObject isEqual:@"settings"] ? settings() : w;
+    NSWindow *to = [a.lastObject isEqual:@"pop"] ? pop : w;
     if ([c isEqual:@"back"]) backdrop(to, a.count > 2 ? a[1] : nil);
     if ([c isEqual:@"behind"] && g_quiet) {
         g_active = NO;
@@ -635,7 +637,11 @@ static void act(NSArray<NSString *> *a) {
                        charactersIgnoringModifiers:chars
                                          isARepeat:NO
                                            keyCode:(unsigned short)a[2].intValue];
-            [NSApp postEvent:e atStart:NO];
+            // macOS hands keys only to the window in front, which a quiet test never has.
+            NSResponder *has = to.firstResponder;
+            BOOL inside = settings() && [has isKindOfClass:NSView.class] && [(NSView *)has isDescendantOf:settings()];
+            if (g_quiet && inside && !(e.modifierFlags & NSEventModifierFlagCommand)) [to sendEvent:e];
+            else [NSApp postEvent:e atStart:NO];
         }
     if ([c isEqual:@"tray"]) click_item(item());
     if (@available(macOS 27.0, *))
@@ -658,7 +664,15 @@ static void act(NSArray<NSString *> *a) {
                                userInfo:finder ? @{NSWorkspaceApplicationKey: finder} : @{}];
     }
     g_by_check = NO;
-    if ([c isEqual:@"subtitle"]) fprintf(g_out, "%s\n", window(NO).subtitle.UTF8String);
+    if ([c isEqual:@"status"])
+        for (NSToolbarItem *i in w.toolbar.items)
+            if ([i.label isEqual:@"Status"]) fprintf(g_out, "%s\n", i.view.subviews[0].accessibilityLabel.UTF8String);
+    // Where the settings are in the window, from its left, and what has the keyboard.
+    if ([c isEqual:@"beside"]) {
+        NSRect f = settings() ? settings().frame : NSZeroRect;
+        fprintf(g_out, "settings %.0f at %.0f of %.0f keys %s\n", f.size.width, f.origin.x, w.contentView.frame.size.width,
+                NSStringFromClass(w.firstResponder.class).UTF8String);
+    }
     if ([c isEqual:@"title"]) fprintf(g_out, "%s\n", item().title.UTF8String);
     if ([c isEqual:@"lit"]) lit(item().window, a.count > 1 ? a[1] : nil);
     if ([c isEqual:@"film"]) film(a[1], a[2].intValue);
@@ -779,10 +793,11 @@ static void act(NSArray<NSString *> *a) {
                         j.enabled ? "" : "-");
             fprintf(g_out, "\n");
         }
-    if ([c isEqual:@"tree"]) walk(a.count > 1 && [a[1] isEqual:@"all"] ? to : to.contentView, 0, nil);
+    if ([c isEqual:@"tree"]) walk([a.lastObject isEqual:@"settings"] ? settings() :
+                                        a.count > 1 && [a[1] isEqual:@"all"] ? to : to.contentView, 0, nil);
     if ([c isEqual:@"use"]) {
         NSString *label = [[a subarrayWithRange:NSMakeRange(1, a.count - 1)] componentsJoinedByString:@" "];
-        BOOL used = settings() && use(settings().contentView, label);
+        BOOL used = settings() && use(settings(), label);
         for (NSToolbarItem *i in window(NO).toolbar.items) {
             if (used) break;
             used = i.view ? use(i.view, label) : i.enabled && [i.label isEqual:label] && [NSApp sendAction:i.action to:i.target from:i];
@@ -793,6 +808,12 @@ static void act(NSArray<NSString *> *a) {
     if ([c isEqual:@"press"])
         walk(to.contentView, 0,
              [[a subarrayWithRange:NSMakeRange(1, a.count - 1)] componentsJoinedByString:@" "]);
+    // Opens a pull-down menu in the page by a click there, lists it and makes the choice, or closes it.
+    if ([c isEqual:@"pull"]) {
+        list_next_menu(a.count > 3 ? [[a subarrayWithRange:NSMakeRange(3, a.count - 3)] componentsJoinedByString:@" "] : nil);
+        mouse(to, NSEventTypeLeftMouseDown, x, y);
+        mouse(to, NSEventTypeLeftMouseUp, x, y);
+    }
     // Opens the menu of the right button, lists it and closes it.
     if ([c isEqual:@"right"]) {
         list_next_menu(nil);

@@ -14,12 +14,13 @@ A pose says what shots/main.blood should draw. These keys change the day itself:
     reading  the agents' files aren't read to the end yet
     long     names that are longer than usual
     every    every agent is on this Mac, not only the first four
+    wrong    the id of an agent that gave no answer
     case     one of the unusual days below, such as "old"
 """
 import datetime, json, math, os, sys, time
 
 # These only change the day. The rest of a pose is passed on to the picture.
-DAY_ONLY = ("first", "out", "asking", "reading", "long", "case", "amounts", "every")
+DAY_ONLY = ("first", "out", "asking", "reading", "long", "case", "amounts", "every", "wrong")
 
 NAMES = {
     "agent": ["claude", "codex", "go", "agy"],
@@ -283,7 +284,8 @@ def sources(pose, clock):
     def source(id, name, ago, first_day, limits="official", sealed=0, here=True):
         return {
             "id": id, "name": name, "enabled": here, "found": here, "last_seen": clock.now - ago if here else None,
-            "last_limits": None, "last_tokens": None, "limits": limits, "tokens": "local" if here else "none", "error": "",
+            "last_limits": None, "last_tokens": None, "limits": limits, "tokens": "local" if here else "none",
+            "error": "It didn't answer within 20 seconds." if pose.get("wrong") == id else "",
             "first": clock.window(*first_day) if here else None, "left": 412 if here and pose.get("reading") else 0,
             "sealed": sealed, "has_key": False,
         }

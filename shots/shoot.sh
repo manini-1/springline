@@ -19,9 +19,6 @@ tokens-all {"screen":"tokens","days":0}
 tokens-all-table {"screen":"tokens","days":0,"table":true,"reading":true}
 tokens-all-tip {"screen":"tokens","days":0,"hover":40}
 tokens-tip {"screen":"tokens","hover":5}
-sources {"screen":"sources","expand":"claude"}
-sources-agy {"screen":"sources","expand":"agy"}
-sources-reading {"screen":"sources","expand":"agy","reading":true}
 first {"first":true}
 down {"down":true}
 limit {"out":true}
@@ -37,9 +34,7 @@ wide {} 1600 900
 contrast {"contrast":true}
 contrast-dark {"contrast":true,"dark":true,"screen":"tokens"}
 first-dark {"first":true,"dark":true}
-sources-dark {"dark":true,"screen":"sources","expand":"go"}
 last-dark {"dark":true,"last":true,"out":true}
-narrow-sources {"screen":"sources","expand":"claude"} 800 740
 pop {"pop":true}
 pop-dark {"pop":true,"dark":true}
 pop-down {"pop":true,"down":true}
@@ -86,9 +81,15 @@ for look in classic air instrument companion; do
   all+=$'\n'"six-$look {\"look\":\"$look\",\"every\":true} 720 740"
   all+=$'\n'"six-pop-$look {\"look\":\"$look\",\"every\":true,\"pop\":true}"
 done
+# The page beside the settings, which aren't drawn here, and with as little room as they ever leave it.
+for look in classic air instrument companion; do
+  all+=$'\n'"beside-$look {\"look\":\"$look\",\"side\":344}"
+  all+=$'\n'"least-$look {\"look\":\"$look\",\"every\":true,\"side\":344} 864 740"
+done
+all+=$'\n''beside-tokens {"screen":"tokens","side":344}'
+all+=$'\n''least-tokens {"screen":"tokens","every":true,"side":344} 864 740'
+all+=$'\n''least-table {"screen":"tokens","every":true,"table":true,"side":344} 864 740'
 all+=$'\n''six-tokens {"screen":"tokens","every":true,"table":true} 720 740'
-all+=$'\n''six-sources {"screen":"sources","every":true,"expand":"zcode"} 720 740'
-all+=$'\n''six-sources-go {"screen":"sources","every":true,"expand":"go"} 720 740'
 all+=$'\n''left {"amounts":"left","open":"codex..five_hour"}'$'\n''pop-left {"amounts":"left","pop":true}'
 while read -r name pose w h; do
   [ $# -gt 0 ] && [[ " $* " != *" $name "* ]] && continue

@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
 """Checks the packaged app itself: its window, menus, menu bar item and what it asks the server.
 
-    python3 scripts/check-window.py [build/next/Headroom.app]
+    python3 scripts/check-window.py [build/next/Headroom.app [PART...]]
+
+The parts are named in PART below. All of them run unless some are named, two at a time.
 
 The app runs on a made-up day from sample-server.py, behind other windows and without taking the
-keyboard. A second menu bar item shows for the few seconds that it takes. The app in build/ and its
+keyboard. One or two more menu bar items show meanwhile. The app in build/ and its
 server stay as they are.
 """
-import json, os, pathlib, platform, re, socket, subprocess, sys, tempfile, time, urllib.request
+import concurrent.futures, json, os, pathlib, platform, re, shutil, socket, subprocess, sys, tempfile, time, urllib.request
 
 from footprint import megabytes
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 APP = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "build/next/Headroom.app").resolve()
+ONLY = sys.argv[2:]
+# What belongs to the copy of the app that this process has open.
+PARTS = ROOT / os.environ.get("HEADROOM_PARTS", "build/parts")
 failures = 0
 port = 0  # where the made-up server listens
 
@@ -114,7 +119,7 @@ def motion(is_open, look):
 
 def cpu_seconds():
     """How long the app has kept a processor busy so far."""
-    pid = (ROOT / "build/parts/app.pid").read_text().strip()
+    pid = (PARTS / "app.pid").read_text().strip()
     text = subprocess.run(["ps", "-o", "time=", "-p", pid], capture_output=True, text=True).stdout.strip()
     minutes, seconds = text.split(":")[-2:]
     return int(minutes) * 60 + float(seconds)
@@ -123,11 +128,13 @@ def cpu_seconds():
 def memory(log):
     """Needs an app of its own: filming the window, as the other checks do, takes hundreds of MB in the app itself.
     macOS takes a while to free what is let go."""
-    held = lambda: megabytes(int((ROOT / "build/parts/app.pid").read_text()))
+    held = lambda: megabytes(int((PARTS / "app.pid").read_text()))
     for look in ("Air", "Instrument", "Companion", "Classic"):
-        drive("menu Settings…", "wait 0.6", f"use {look}", "wait 0.4", "close settings", "wait 0.4")
+        drive("menu Settings…", "wait 0.6", f"use {look}", "wait 0.4", "use Done", "wait 0.6")
     drive("behind", "wait 1")
     check("a window that is still holds less than 90 MB", until(lambda: held() < 90, 15), held())
+    drive("menu Settings…", "wait 1")
+    check("and less than 100 MB with its settings open", until(lambda: held() < 100, 15), held())
     drive("close", "wait 1")
     # About 28. It is 50 when macOS no longer heeds the setting in scripts/package.sh.
     check("without its window the app holds less than 40 MB", until(lambda: held() < 40, 15), held())
@@ -194,11 +201,12 @@ def real_clicks(is_open, is_lit):
 def walk(log):
     asked = lambda what: until(lambda: what in log.read_text().splitlines())
     sent = lambda part: until(lambda: part in log.read_text())
-    says = lambda words: until(lambda: drive("subtitle").strip() == words)
+    says = lambda words: until(lambda: drive("status").strip() == words)
     shows = lambda *words: until(lambda: all(w in (tree := drive("tree")) for w in words) and tree)
 
     check(
-        "the window opens on Limits", shows("Codex, 5-hour: 82% used", "4 sources on"), drive("tree"),
+        "the window opens on Limits", shows("Codex, 5-hour: 82% used") and says("Updated 40 seconds ago"),
+        drive("tree", "status"),
     )
     screens_are_full()
     said = "Codex, 18% left, running low, 5-hour limit"
@@ -225,12 +233,12 @@ def walk(log):
         until(lambda: re.search(r"GET /v1/usage\?from=\d+&to=\d+&by=agent&bucket=day", log.read_text())),
     )
     check("Tokens shows its chart", shows("Tokens over time", "Written by models"), drive("tree"))
-    check("and how old they are", says("Updated 3 hours ago"), drive("subtitle"))
+    check("and how old they are", says("Updated 3 hours ago"), drive("status"))
     drive("use Refresh")
     check("the toolbar's Refresh counts the tokens", asked("POST /v1/refresh/tokens"), log.read_text()[-400:])
-    check("it says so meanwhile", says("Counting new tokens…"), drive("subtitle"))
+    check("it says so meanwhile", says("Counting new tokens…"), drive("status"))
     drive("menu Refresh Tokens")
-    check("and then that they are new", says("Updated just now"), drive("subtitle"))
+    check("and then that they are new", says("Updated just now"), drive("status"))
     lines = log.read_text().splitlines()
     check(
         "a second press meanwhile does nothing, and no agent was asked for its limits",
@@ -242,34 +250,34 @@ def walk(log):
         drive("tree"),
     )
 
-    drive("use All", "use Show as Chart")
-    check("the toolbar's period reaches the server", sent("from=0&"), log.read_text()[-400:])
+    page_controls(log)
+    drive("press All", "press Show as Chart")
+    check("the page's period reaches the server", sent("from=0&"), log.read_text()[-400:])
     check("and its view shows the chart again", shows("Tokens over time"), drive("tree"))
 
-    drive("menu Sources")
-    row = until(lambda: re.search(r'AXButton "(Claude Code .*?)" =', drive("tree")))
+    drive("menu Agents")
+    row = until(lambda: re.search(r'AXButton "(Claude Code, .*?)" =', drive("tree settings")))
     drive(f"press {row[1]}" if row else "tree")
     # The letter that stands in for a missing icon is a picture too, so VoiceOver doesn't read it.
     drive("wish no-apps", "key-window", "wait 0.5")
-    check("a source's name is read without its icon", 'AXButton "Claude Code' in drive("tree"), drive("tree"))
+    tree = drive("tree settings")
+    check("an agent's name is read without its icon", 'AXButton "Claude Code, ' in tree and "AXImage" not in tree, tree)
     drive("wish no-apps off", "behind")
-    check("an opened source asks for its lines", asked("GET /v1/connect/claude"), log.read_text()[-400:])
-    check("and shows them", shows("~/.agent/settings.json"), drive("tree"))
-    drive("press Codex on")
+    check("an opened agent asks for its lines", asked("GET /v1/connect/claude"), log.read_text()[-400:])
+    check("and shows them", until(lambda: "~/.agent/settings.json" in drive("tree settings")), drive("tree settings"))
+    drive("use Codex on")
     check(
         "a switch reaches the server", asked('PATCH /v1/sources/codex {"enabled":false,"key":null,"site":null}'),
         log.read_text()[-400:],
     )
-    check("and is counted", shows("3 sources on"), drive("tree"))
-
-    glass()
-    panel()
+    switch = lambda: re.search(r'"Codex on" =(\d)', drive("tree settings"))
+    check("and shows where it stands", until(lambda: (s := switch()) and s[1] == "0"), drive("tree settings"))
+    drive("use Done", "wait 0.6")
 
     drive("menu Settings…")
     check(
         "Settings opens and the panel closes",
-        until(lambda: '"Headroom Settings" visible 1' in (w := drive("windows")) and '"Headroom limits" visible 1' not in w),
-        drive("windows"),
+        until(lambda: is_beside() and '"Headroom limits" visible 1' not in drive("windows")), drive("windows", "beside"),
     )
 
     drive("use Dark")
@@ -280,11 +288,7 @@ def walk(log):
     drive("use Count new tokens automatically")
     check("and the one for the tokens", sent('"counts_by_itself":true'), log.read_text()[-400:])
 
-    drive("use Auto")
-    clicks_on_looks()
-    looks(log)
-
-    drive("menu Refresh Limits")
+    drive("use Auto", "use Done", "menu Limits", "menu Refresh Limits")
     # The menu is open for a moment, as when someone reads it.
     items = lambda: drive("item-menu", "wait 0.5")
     busy = items()
@@ -293,6 +297,11 @@ def walk(log):
     check("and shows all of its items", "all shown" in busy, busy)
     again = until(lambda: "  Refresh Limits" in items())
     check("and can again after it", again, items())
+
+
+def all_of_panel(log):
+    glass()
+    panel()
 
 
 def filmed(ms, *commands):
@@ -361,28 +370,83 @@ def alerts_while_closed():
     drive("menu Limits", "wait 1")
 
 
-def settings_alone():
-    """The settings window stays when the main one closes, and takes the appearance that is chosen in it."""
+def beside():
+    """How wide the settings are, where they begin, how wide the window is and what has the keyboard."""
+    found = re.search(r"settings (-?\d+) at (-?\d+) of (\d+) keys (\w+)", drive("beside"))
+    return (*map(int, found.groups()[:3]), found[4])
+
+
+def is_beside():
+    """The settings are all there."""
+    wide, left, window, _ = beside()
+    return wide == 344 and left + wide == window
+
+
+def settings_beside():
+    """Every way to open the settings and to put them away, and where they leave the page and the keyboard."""
     states = lambda: drive("states")
-    drive("behind", "menu Settings…", "wait 0.5")
+    page = lambda: int(re.search(r'AXButton "Codex, 5-hour: [^"]*".*?\(-?\d+,-?\d+ (\d+)x', drive("tree"))[1])
+    drive("key-window", "wait 0.5")
+    whole = page()
+    for opens, closes in (
+        ("use Settings", "use Settings"), ("menu Settings…", "menu Settings…"), ("key , 43 cmd", "key , 43 cmd"),
+        ("menu Agents", "use Done"), ("menu Settings…", "key esc 53"),
+    ):
+        drive(opens)
+        check(f"'{opens}' opens the settings", until(is_beside), beside())
+        check("which take the keyboard", beside()[3] == "HeadroomSettings", beside())
+        # Beside them it is 716 wide with 20 at each side.
+        check("and the page makes room", until(lambda: page() == 676), (whole, page()))
+        drive("key-window", closes)
+        check(f"'{closes}' puts them away", until(lambda: beside()[0] == 0), beside())
+        check("the page has the keyboard again, and its whole width", until(lambda: page() == whole) and "Metal" in beside()[3], beside())
+    # The page has the keyboard after a click on it.
+    drive("use Settings", "wait 0.6", "click 300 90", "key esc 53")
+    check("Escape puts them away from the page too", until(lambda: beside()[0] == 0), beside())
+    drive("use Settings", "wait 0.12", "use Settings")
+    check("a second click on the gear turns them round halfway", until(lambda: beside()[0] == 0), beside())
+    drive("wish still", "use Settings")
+    check("with Reduce Motion they are there at once", is_beside(), beside())
+    drive("use Settings", "wish still off", "wait 0.3", "behind", "menu Settings…", "wait 0.6")
     for choice, name in (("Dark", "NSAppearanceNameDarkAqua"), ("Light", "NSAppearanceNameAqua")):
         drive(f"use {choice}")
-        check(f"{choice} is for the settings window too", until(lambda: f"settings {name} " in states()), states())
-    drive("use Auto", "close", "wait 0.8")
-    check(
-        "it stays open when the main window closes",
-        '"Headroom Settings" visible 1' in drive("windows") and "hidden 0" in states(), drive("windows", "states"),
-    )
-    drive("close settings", "wait 0.3", "front", "wait 1")
+        check(f"{choice} is for the settings too", until(lambda: f"settings {name} " in states()), states())
+    drive("use Auto", "close", "wait 0.8", "front", "wait 1")
+    check("a window that opens again has none", beside()[0] == 0, beside())
     check("the main window can't be made too narrow for its page", "least 720x400" in states(), states())
     drive("size 560 420", "wait 0.4", "close", "wait 0.8", "front", "wait 1")
     check("one that was left narrower opens wide enough", " visible 1 720x" in drive("windows"), drive("windows"))
-    drive("size 1060 740", "wait 0.4")
+    whole = page()
+    drive("menu Settings…", "wait 0.8")
+    check("in a narrow window the settings lie over the page", is_beside() and page() == whole, (beside(), whole, page()))
+    last_row = lambda: int(re.search(r"Restart if something looks stuck \(-?\d+,(-?\d+)", drive("tree settings"))[1])
+    low = int(re.search(r" visible 1 720x\d+ at -?\d+,(-?\d+)", drive("windows"))[1])
+    drive("scroll 600 300 -3000", "wait 0.5")
+    check("and scroll to their last row", last_row() > low, (last_row(), low))
+    drive("use Done", "size 1060 740", "wait 0.6")
+
+
+def page_controls(log):
+    """The controls that moved from the toolbar onto the page of the tokens."""
+    tree = drive("tree")
+    check("the page says which period and view hold", '"7 Days" = selected' in tree and '"Show as Table" = selected' in tree, tree)
+    high, left, low = map(int, re.search(r"visible 1 \d+x(\d+) at (-?\d+),(-?\d+)", drive("windows")).groups())
+    found = re.search(r'AXButton "By Agent\. Group tokens by agent, model or project" = \((-?\d+),(-?\d+) (\d+)x(\d+)\)', tree)
+    check("the table's first heading is a menu", found, tree)
+    if found:
+        x, y, wide, tall = map(int, found.groups())
+        at = f"{x + wide // 2 - left} {high - (y + tall // 2 - low)}"
+        said = drive(f"pull {at} By Model", "wait 0.6")
+        check("which offers every grouping", all(w in said for w in ("By Agent", "By Model", "By Project")), said)
+        check("and asks for the chosen one", until(lambda: "by=model" in log.read_text()), log.read_text()[-400:])
+        # A menu keeps the mouse button's release to itself, and the page mustn't wait for it.
+        check("the page takes the next press", "pressed 1" in drive("press Today", "wait 0.3"), drive("tree"))
+    drive("menu By Agent")
 
 
 def screens_are_full():
     """No screen is empty for a moment, not even the first time."""
-    for screen in ("Tokens", "Sources", "Limits"):
+    for screen in ("Tokens", "Limits"):
         seen = filmed(900, f"menu {screen}")
         empty = [ms for ms, _, page in seen if page < 300]
         check(f"{screen} is there at once", len(seen) > 30 and not empty, (len(seen), empty))
@@ -396,17 +460,14 @@ def tiles():
 
 def clicks_on_looks():
     """A look is chosen by a click anywhere on its tile, however quick, slow or unsteady the hand is."""
-    drive("menu Settings…", "wait 0.6")
-    size = r'"Headroom Settings" visible 1 \d+x(\d+) at (-?\d+),(-?\d+)'
-    frame = until(lambda: re.search(size, drive("windows")))
-    high, left, top = map(int, frame.groups())
-    high -= 32  # its title bar
+    drive("menu Settings…", "wait 0.8")
+    high, left, top = map(int, re.search(r"visible 1 \d+x(\d+) at (-?\d+),(-?\d+)", drive("windows")).groups())
     all_tiles = tiles()
     missed = []
     ways = {
-        "quick": "down {x} {y} settings|up {x} {y} settings",
-        "slow": "down {x} {y} settings|wait 0.4|up {x} {y} settings",
-        "unsteady": "down {x} {y} settings|wait 0.05|drag {x2} {y2} settings|wait 0.05|up {x2} {y2} settings",
+        "quick": "down {x} {y}|up {x} {y}",
+        "slow": "down {x} {y}|wait 0.4|up {x} {y}",
+        "unsteady": "down {x} {y}|wait 0.05|drag {x2} {y2}|wait 0.05|up {x2} {y2}",
     }
     for name in ("Air", "Instrument", "Companion"):
         _, x, y, wide, tall = all_tiles[name]
@@ -421,67 +482,68 @@ def clicks_on_looks():
             if not tiles()[name][0]:
                 missed.append((name, across, up, way))
     check("a click anywhere on a look chooses it", not missed, missed)
-    drive("close settings")
+    drive("use Done", "wait 0.6")
 
 
-def looks(log):
-    """The look can be changed at once, and the panel and the page of the others work like Classic's."""
-    shows = lambda *words: until(lambda: all(w in drive("tree") for w in words))
+def settings(log):
+    """The gear, the tiles of the looks, and every way in and out."""
+    until(lambda: "Codex, 5-hour" in drive("tree"))
+    drive("size 1060 740", "wait 0.3")
     gear = re.search(r'AXButton "Settings" =.*\((-?\d+),(-?\d+) (\d+)x(\d+)\)', drive("tree all"))
-    check("the sidebar has a button for Settings", gear, drive("tree all"))
+    check("the toolbar has a button for Settings", gear, drive("tree all"))
     if gear:
         left, low, wide, tall = map(int, gear.groups())
         high, x, y = map(int, re.search(r'visible 1 \d+x(\d+) at (-?\d+),(-?\d+)', drive("windows")).groups())
         # In a window behind others the first click only brings it forward, as everywhere on the Mac.
         drive("key-window", f"click {left + wide // 2 - x} {high - (low + tall // 2 - y)}")
-        opened = until(lambda: '"Headroom Settings" visible 1' in drive("windows"))
-        check("a click on it opens them", opened, drive("windows"))
-        drive("close settings", "behind")
-    drive("menu Limits", "use Air")
-    saved = until(lambda: '"look":"air"' in log.read_text())
-    check("another look is saved", saved, log.read_text()[-400:])
-    check("and is there at once", until(lambda: "5-hour: 18% left" in drive("tree")), drive("tree"))
-    check("it has no use for Classic's two ways", "Used So Far" not in drive("tree all"), drive("tree all"))
-    limit = re.search(r'AXButton "(Claude, Weekly: 39% left[^"]*)"', drive("tree"))
-    drive(f"press {limit[1]}" if limit else "tree", "wait 1")
-    check("a limit shows its way through the sky", "At this pace" in drive("tree"), drive("tree"))
-    is_open = lambda: '"Headroom limits" visible 1' in drive("windows")
-    motion(is_open, "Air")
-    drive("tray")
-    until(lambda: not is_open())
+        check("a click on it opens them", until(is_beside), beside())
+        drive("behind")
+    clicks_on_looks()
+    choose("Classic")
+    alerts_while_closed()
+    settings_beside()
 
-    drive("use Instrument")
-    limit = re.search(r'AXButton "(Codex, Weekly: 73% left[^"]*)"', drive("tree"))
-    drive(f"press {limit[1]}" if limit else "tree")
-    check("Instrument turns its large gauge to another limit", shows("Codex, weekly"), drive("tree"))
-    motion(is_open, "Instrument")
-    drive("tray")
-    until(lambda: not is_open())
 
-    drive("use Companion")
-    limit = re.search(r'AXButton "(Claude, 5-hour: 62% left[^"]*)"', drive("tree"))
-    drive(f"press {limit[1]}" if limit else "tree")
-    check("Companion tells the story of another limit", shows("Claude, 5-hour"), drive("tree"))
-    motion(is_open, "Companion")
-    drive("tray")
-    until(lambda: not is_open())
+# A limit of the made-up day that isn't picked at first, and what the look tells once it is.
+PICKS = {
+    "Air": (r"Claude, Weekly: 39% left", "At this pace", "a limit shows its way through the sky"),
+    "Instrument": (r"Codex, Weekly: 73% left", "Codex, weekly", "it turns its large gauge to another limit"),
+    "Companion": (r"Claude, 5-hour: 62% left", "Claude, 5-hour", "it tells the story of another limit"),
+}
 
-    for look in ("Air", "Instrument", "Companion", "Classic"):
+
+def in_look(look):
+    """The panel and the page of a look work like Classic's."""
+    def work(log):
+        drive("size 1060 740")
         choose(look)
+        if look in PICKS:
+            limit, told, name = PICKS[look]
+            saved = until(lambda: f'"look":"{look.lower()}"' in log.read_text())
+            check(f"{look} is saved", saved, log.read_text()[-400:])
+            check("and is there at once", until(lambda: "5-hour: 18% left" in drive("tree")), drive("tree"))
+            check("it has no use for Classic's two ways", "Used So Far" not in drive("tree all"), drive("tree all"))
+            button = re.search(rf'AXButton "({limit}[^"]*)"', drive("tree"))
+            drive(f"press {button[1]}" if button else "tree", "wait 1")
+            check(name, until(lambda: told in drive("tree")), drive("tree"))
+            is_open = lambda: '"Headroom limits" visible 1' in drive("windows")
+            motion(is_open, look)
+            drive("tray")
+            until(lambda: not is_open())
         drive("wait 1.5")
         steady(look)
         unseen(look)
         used_or_left(look, log)
-    alerts_while_closed()
-    settings_alone()
+
+    return work
 
 
 def choose(choice):
     """Makes a choice in Settings, which has to be open for it."""
-    drive("behind", "menu Settings…", "wait 0.5")
+    drive("behind", "menu Settings…", "wait 0.6")
     said = drive(f"use {choice}")
     check(f"Settings offers {choice}", "no control" not in said, said)
-    drive("close settings", "behind", "wait 0.3")
+    drive("use Done", "behind", "wait 0.6")
 
 
 def used_or_left(look, log):
@@ -505,8 +567,8 @@ def quits_while_starting(env):
         start_with(icon_only)
         with tempfile.TemporaryDirectory(prefix="headroom-quit-") as d:
             subprocess.run(["scripts/drive.sh", "open", d, str(port)], cwd=ROOT, env=env, capture_output=True)
-            pid = int((ROOT / "build/parts/app.pid").read_text())
-            (ROOT / "build/parts/drive").write_text(f"quit {wait}\n")
+            pid = int((PARTS / "app.pid").read_text())
+            (PARTS / "drive").write_text(f"quit {wait}\n")
             ended = until(lambda: not runs(pid))
             how = " with only the icon" if icon_only else ""
             check(f"Quit {wait} ms after the start{how} ends the app", ended)
@@ -527,8 +589,8 @@ def visible(*titles):
 
 def icon_only(log):
     """The app started with only the menu bar icon, and nothing else has been opened yet."""
-    held = lambda: megabytes(int((ROOT / "build/parts/app.pid").read_text()))
-    ours = lambda: visible("Headroom", "Headroom limits", "Headroom Settings", "Limits")
+    held = lambda: megabytes(int((PARTS / "app.pid").read_text()))
+    ours = lambda: visible("Headroom", "Headroom limits", "Limits")
     in_dock = lambda: "policy 0" in drive("windows")
 
     check("the icon shows the tightest limit", until(lambda: drive("title").startswith("+18%")), drive("title"))
@@ -564,27 +626,13 @@ def icon_only(log):
 
 def icon_only_settings(log):
     drive("wait 0.5", "item-menu Settings…")
-    shown = lambda: visible("Headroom's menus", "Headroom Settings", "Limits")
-    check("Settings opens from the icon's own menu", until(lambda: "Headroom Settings" in shown()), drive("windows"))
+    check("Settings opens the window from the icon's own menu", until(lambda: visible("Limits")), drive("windows"))
+    check("with the settings in it", until(is_beside), beside())
     drive("active", "wait 1")
-    check("alone", shown() == ["Headroom Settings"], drive("windows"))
-    check("with a menu for its keys", "Quit Headroom\n" in drive("app-menu"), drive("app-menu"))
-    height = lambda: int(re.search(r'"Headroom Settings" visible 1 \d+x(\d+)', drive("windows"))[1])
-    last_row = lambda: int(re.search(r"Restart if something looks stuck \(\d+,(-?\d+)", drive("tree settings"))[1])
-
-    def scrolled():
-        before = last_row()
-        drive("scroll 260 300 -2000 settings", "wait 0.5")
-        return last_row() - before
-
-    # This Mac's own screen can be too low for all of it, too.
-    full = height() + scrolled()
-    drive("close settings", "wait 0.5", "low 600", "item-menu Settings…", "wait 1")
-    check("on a low screen it is only as tall as that", height() <= 600 < full, (height(), full))
-    moved = scrolled()
-    check("and scrolls to its last row", abs(moved - (full - height())) < 3, (moved, full, height()))
-    drive("close settings", "wait 0.5", "item-menu Open Headroom")
-    check("Open Headroom opens the window", until(lambda: shown() == ["Limits"]), drive("windows"))
+    check("and a menu for its keys", "Quit Headroom\n" in drive("app-menu"), drive("app-menu"))
+    drive("close", "wait 1", "item-menu Open Headroom")
+    check("Open Headroom opens the window", until(lambda: visible("Limits")), drive("windows"))
+    check("without them", beside()[0] == 0, beside())
 
 
 ICON_QUIT = "item-menu Quit Headroom"
@@ -604,13 +652,19 @@ QUITS = [
 ]
 
 
+def on_bar(case):
+    """Whether it opens the menu bar item's panel or menu."""
+    how, steps, _ = case
+    return any(word.startswith(("tray", "item-menu")) for word in (how, *steps))
+
+
 def quits_in_time(how, steps, icon_only):
     """The menu keeps the release of the mouse button to itself. An app that waits for it hangs for good."""
     def work(log):
-        pid = int((ROOT / "build/parts/app.pid").read_text())
+        pid = int((PARTS / "app.pid").read_text())
         drive("wait 0.5", *steps)
         # Not with drive(), which would wait for an app that has gone.
-        (ROOT / "build/parts/drive").write_text(how + "\n")
+        (PARTS / "drive").write_text(how + "\n")
         began = time.time()
         ended = until(lambda: not runs(pid), 5)
         took = time.time() - began
@@ -638,7 +692,7 @@ def listens(port):
 
 def start_with(icon_only):
     """Sets the test copy's own switch for it."""
-    switch = ["defaults", "write", "local.headroom.test", "StartsWithIconOnly", "-bool", str(icon_only)]
+    switch = ["defaults", "write", f"local.headroom.test{PARTS.name.removeprefix('parts').replace('-', '.')}", "StartsWithIconOnly", "-bool", str(icon_only)]
     subprocess.run(switch, capture_output=True)
 
 
@@ -654,9 +708,6 @@ def on_a_test_copy(work, icon_only=False, pose={}):
             )
         until((pathlib.Path(d) / "client-token").exists)
         env = {**os.environ, "APP": str(APP)}
-        # The test copy remembers a sidebar that was hidden the last time.
-        saved = "NSSplitView Subview Frames Headroom Sidebar"
-        subprocess.run(["defaults", "delete", "local.headroom.test", saved], capture_output=True)
         start_with(icon_only)
         try:
             opened = subprocess.run(
@@ -664,7 +715,7 @@ def on_a_test_copy(work, icon_only=False, pose={}):
                 text=True,
             )
             check("the app starts", opened.returncode == 0, opened.stdout + opened.stderr)
-            pid = int((ROOT / "build/parts/app.pid").read_text())
+            pid = int((PARTS / "app.pid").read_text())
             work(log)
             if runs(pid):
                 drive("quit")
@@ -676,15 +727,60 @@ def on_a_test_copy(work, icon_only=False, pose={}):
             server.wait()
 
 
-def main():
-    on_a_test_copy(walk)
-    on_a_test_copy(memory)
+def on_icon():
     on_a_test_copy(icon_only, icon_only=True)
     on_a_test_copy(icon_only_settings, icon_only=True)
-    for case in QUITS:
+
+
+def quits(cases):
+    for case in cases:
         quits_in_time(*case)
+
+
+def starts():
     on_a_test_copy(set_up_first, icon_only=True, pose={"first": True})
     quits_while_starting({**os.environ, "APP": str(APP)})
+
+
+PART = {
+    "panel": lambda: on_a_test_copy(all_of_panel),
+    "settings": lambda: on_a_test_copy(settings),
+    "walk": lambda: on_a_test_copy(walk),
+    **{look.lower(): lambda look=look: on_a_test_copy(in_look(look)) for look in (*PICKS, "Classic")},
+    "memory": lambda: on_a_test_copy(memory),
+    "icon": on_icon,
+    "quits": lambda: quits([case for case in QUITS if not on_bar(case)]),
+    "quits-on-icon": lambda: quits([case for case in QUITS if on_bar(case)]),
+    "starts": starts,
+}
+
+
+# macOS lets only one item of the menu bar be open. So the parts that open one take turns, and these go beside them.
+ASIDE = ("settings", "starts", "quits")
+
+
+def all_parts(names):
+    """Each part in a process and with a copy of the app of its own, two at a time."""
+    def run(name):
+        env = {**os.environ, "HEADROOM_PARTS": f"build/parts-{name}"}
+        return subprocess.run([sys.executable, __file__, str(APP), name], env=env, capture_output=True, text=True)
+
+    wrong = 0
+    with concurrent.futures.ThreadPoolExecutor(1) as bar, concurrent.futures.ThreadPoolExecutor(1) as aside:
+        work = [(name, (aside if name in ASIDE else bar).submit(run, name)) for name in names]
+        for name, done in ((name, job.result()) for name, job in work):
+            print(f"# {name}\n{done.stdout}{done.stderr}", flush=True)
+            wrong += done.returncode != 0
+            shutil.rmtree(ROOT / f"build/parts-{name}", ignore_errors=True)
+    print(f"{wrong} parts failed" if wrong else "all parts passed")
+    return wrong
+
+
+def main():
+    names = ONLY or list(PART)
+    if len(names) > 1:
+        return 1 if all_parts(names) else 0
+    PART[names[0]]()
     start_with(False)
     print(f"\n{failures} failed" if failures else "\nall passed")
     return 1 if failures else 0
