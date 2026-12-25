@@ -2,8 +2,13 @@
 namespace headroom.app
 
 /// How full Classic's bars are, from the top, in the picture that was just shown. A bar lies on the left end
-/// of its grey track and is as high.
-priv fn bars(shell: ui.Window, track_w: f32) -> Vec<f32> {
+/// of its grey track and is as high. The tracks are all as wide, and nothing that high is wider.
+priv fn bars(shell: ui.Window) -> Vec<f32> {
+    let track_w: f32 = 0.0
+    for quad in shell.core.fb.quads {
+        let r = std.simd.f32x4.to_array(quad.rect)
+        if r[3] == 8.0 { track_w = std.num.max(track_w, r[2]) }
+    }
     let found: Vec<f32> = []
     let at: Option<(f32, f32)> = .None
     for quad in shell.core.fb.quads {
@@ -14,8 +19,6 @@ priv fn bars(shell: ui.Window, track_w: f32) -> Vec<f32> {
     }
     found
 }
-
-priv const PANEL_TRACK: f32 = PANEL_W - 2.0 * PANEL_PAD - PANEL_WORDS - PANEL_USED
 
 /// Classic's panel without a screen.
 priv struct PanelStage { s: State, scene: ui.Scene<Msg>, shell: ui.Window, now: u64 = 1 }
@@ -29,8 +32,17 @@ priv fn three_plans(used: [f64; 3]) -> State {
     s
 }
 
+/// The same with one limit each, so that there is one bar for each plan.
+priv fn three_bars(used: [f64; 3]) -> State {
+    let s = three_plans(used)
+    let plans = [a_plan(.Claude), a_plan(.Codex), a_plan(.OpenCode)]
+    for p in 0..3u64 { plans[p].limits = [plans[p].limits[0].clone()]; plans[p].limits[0].used = used[p] }
+    s.now = .Some(headroom.Now { at: 9_000, plans: [plans[0].clone(), plans[1].clone(), plans[2].clone()] })
+    s
+}
+
 priv fn PanelStage.open(pref: ui.MotionPref) -> PanelStage {
-    let s = three_plans([40.0, 82.0, 20.0])
+    let s = three_bars([40.0, 82.0, 20.0])
     s.panel = .Drawn
     s.panel_waits = true
     let size = panel_size(s, s.overview())
@@ -46,7 +58,7 @@ pub fn PanelStage.frame(mut t: PanelStage) -> Vec<f32> {
     t.scene.input_with(mut t.s, .Tick { now_ns: t.now * 1_000_000 }, draw_only_panel, step)
     let _ = t.scene.step_with(t.s, mut t.shell, ui.OutlineText {}, draw_only_panel)
     t.now += FRAME
-    bars(t.shell, PANEL_TRACK)
+    bars(t.shell)
 }
 
 priv fn PanelStage.show(mut t: PanelStage) {
@@ -95,7 +107,7 @@ test "a new figure in the open panel glides, and a panel that turns round keeps 
     t.s.panel = .Drawn
     t.scene.invalidate()
     assert close_to(t.frame()[1], 0.82)
-    let fuller = three_plans([40.0, 90.0, 20.0])
+    let fuller = three_bars([40.0, 90.0, 20.0])
     t.s.now = fuller.now.clone()
     t.scene.invalidate()
     let first = t.frame()[1]
@@ -140,12 +152,12 @@ test "a new time in the same words is no reason to fade" {
 
 test "a changed figure is glided to in every look, and then nothing moves" {
     for (_, look) in headroom.LOOKS {
-        let s = three_plans([40.0, 82.0, 20.0])
+        let s = three_bars([40.0, 82.0, 20.0])
         s.settings.look = look.clone()
         s.page_waits = false
         let t = Stage.open(move s)
         while t.scene.wants_frame_now() { t.frame() }
-        t.s.now = three_plans([40.0, 10.0, 20.0]).now
+        t.s.now = three_bars([40.0, 10.0, 20.0]).now
         t.send(.Tick)
         let frames: u64 = 0
         while t.scene.wants_frame_now() { t.frame(); frames += 1; assert frames < 300 }
@@ -156,7 +168,7 @@ test "a changed figure is glided to in every look, and then nothing moves" {
 test "answers in which only the time has moved on hardly make anything glide, in every look" {
     for (_, look) in headroom.LOOKS {
         for open in [Opened.Nothing, Opened.Limit { id: "codex..five_hour" }] {
-            let s = three_plans([40.0, 82.0, 20.0])
+            let s = three_bars([40.0, 82.0, 20.0])
             s.settings.look = look.clone()
             s.page_waits = false
             s.open = open.clone()
@@ -165,7 +177,7 @@ test "answers in which only the time has moved on hardly make anything glide, in
             // Ten seconds of five hours, eight times. A mark may take one small step meanwhile, and no more.
             let glides: u64 = 0
             for i in 1..9u64 {
-                let now = three_plans([40.0, 82.0, 20.0]).now ?? continue
+                let now = three_bars([40.0, 82.0, 20.0]).now ?? continue
                 for p in 0..now.plans.len() {
                     for k in 0..now.plans[p].limits.len() {
                         let before = now.plans[p].limits[k].elapsed ?? 0.5

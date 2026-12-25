@@ -16,5 +16,7 @@ test "the panel's text can be read over any screen" {
         for back in [rgb_color(low), rgb_color(high)] {
             for ink in [pal.ink, pal.mute, pal.warn, pal.bad] { assert contrast(ink, back) >= 4.5 }
         }
+        let on = pal.for_module()
+        for ink in [on.ink, on.mute, on.warn, on.bad] { assert contrast(ink, on.module) >= 4.5 }
     }
 }

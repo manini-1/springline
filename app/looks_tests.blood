@@ -63,7 +63,7 @@ test "every look's panel draws every situation in the room it asks for, and come
             let s = state_in(what, look)
             let size = panel_size(s, s.overview())
             assert size.w >= 300.0 && size.w <= 480.0
-            assert size.h >= 100.0 && size.h <= 480.0
+            assert size.h >= 100.0 && size.h <= 520.0
             let scene = ui.Scene.open<Msg>(1_024, size.w, size.h)
             for frame in 0..200u64 {
                 scene.input_with(mut s, .Tick { now_ns: frame * FRAME * 1_000_000 + 1 }, draw_only_panel, step)

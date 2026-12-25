@@ -1,0 +1,87 @@
+/// Classic's panel. That it draws every situation and comes to rest is tested in `app/looks_tests.blood`.
+namespace headroom.app
+
+/// The grey tracks of the panel's bars, from the top.
+priv fn tracks(move s: State) -> Vec<[f32; 4]> {
+    let shell = ui.Window.headless(.Light)
+    let size = panel_size(s, s.overview())
+    let scene = ui.Scene.open<Msg>(1_024, size.w, size.h)
+    for frame in 0..120u64 {
+        scene.input_with(mut s, .Tick { now_ns: frame * FRAME * 1_000_000 + 1 }, draw_only_panel, step)
+        let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw_only_panel)
+    }
+    let found: Vec<[f32; 4]> = []
+    let wide: f32 = 0.0
+    for quad in shell.core.fb.quads {
+        let r = std.simd.f32x4.to_array(quad.rect)
+        if r[3] == 8.0 { wide = std.num.max(wide, r[2]) }
+    }
+    for quad in shell.core.fb.quads {
+        let r = std.simd.f32x4.to_array(quad.rect)
+        // A bar that is full lies on its track and is as large.
+        let again = found.len() > 0 && found[found.len() - 1][1] == r[1]
+        if r[3] == 8.0 && r[2] == wide && !again { found.push(r) }
+    }
+    found
+}
+
+/// A plan with this many limits.
+priv fn plan_of_many(id: headroom.Agent, count: u64) -> headroom.NowPlan {
+    let plan = a_plan(id)
+    let one = plan.limits[0].clone()
+    plan.limits = []
+    for i in 0..count {
+        let limit = one.clone()
+        limit.id = "${id.id()}.$i"
+        plan.limits.push(move limit)
+    }
+    plan
+}
+
+priv fn panel_with(plans: Vec<headroom.NowPlan>) -> State {
+    let s = still_state()
+    s.panel = .Shown
+    s.now = .Some(headroom.Now { at: 9_000, plans: plans.clone() })
+    s
+}
+
+test "the panel has a line for every limit, and their bars stand under each other" {
+    let s = panel_with([
+        plan_of_many(.Codex, 2), plan_of_many(.Claude, 3), plan_of_many(.OpenCode, 1), plan_of_many(.Antigravity, 4)
+    ])
+    let bars = tracks(move s)
+    assert bars.len() == 10
+    for i in 1..bars.len() {
+        assert bars[i][0] == bars[0][0] && bars[i][2] == bars[0][2]
+        assert bars[i][1] >= bars[i - 1][1] + PLAN_LINE
+    }
+    assert bars[0][2] >= 70.0
+}
+
+test "eleven limits fit a small screen, and many more scroll above buttons that stay" {
+    let usual = panel_with([
+        plan_of_many(.Codex, 2), plan_of_many(.Claude, 2), plan_of_many(.OpenCode, 3), plan_of_many(.Antigravity, 4)
+    ])
+    let size = panel_size(usual, usual.overview())
+    assert size.h < 520.0 && size.w <= 380.0
+    let many = panel_with([plan_of_many(.Codex, 20), plan_of_many(.Claude, 20)])
+    let size = panel_size(many, many.overview())
+    assert size.h == 2.0 * PANEL_PAD + PANEL_TOP + PLANS_MOST + 30.0
+    assert size.h < 680.0
+    // The menu bar's icon can only fly to a place that shows.
+    assert classic_panel_icon(many.overview(), .Codex).is_some()
+    assert classic_panel_icon(many.overview(), .Claude).is_some()
+    let far = panel_with([plan_of_many(.Codex, 30), plan_of_many(.Claude, 1)])
+    assert classic_panel_icon(far.overview(), .Claude).is_none()
+}
+
+test "a plan without limits takes one line, and its place in the order" {
+    let none = a_plan(.Claude)
+    none.limits = []
+    let s = panel_with([plan_of_many(.Codex, 1), move none, plan_of_many(.OpenCode, 2)])
+    let view = s.overview()
+    assert plan_height(view.plans[1]) == PLAN_HEAD
+    let ys = [(classic_panel_icon(view, id) ?? ui.Rect.new(0.0, 0.0, 0.0, 0.0)).y for id in [headroom.Agent.Claude, .OpenCode]]
+    assert ys[0] > PANEL_TOP && ys[1] - ys[0] == PLAN_HEAD + PLAN_GAP
+    assert tracks(move s).len() == 3
+}

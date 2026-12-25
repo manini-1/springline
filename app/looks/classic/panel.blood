@@ -1,86 +1,162 @@
-/// Classic's panel: the headline and, for each plan, the limit to worry about first.
+/// Classic's panel: the headline, and under it every limit of every plan, one line each.
 namespace headroom.app
 
-priv const PANEL_W: f32 = 340.0
-priv const PANEL_ROW: f32 = 48.0
+priv const PANEL_W: f32 = 380.0
 priv const PANEL_PAD: f32 = 14.0
-priv const PANEL_ICON: f32 = 28.0
-/// Where a row's words and its bar begin, beside the icon.
-priv const PANEL_WORDS: f32 = 38.0
-/// How wide `82% used` is, at the end of the bar.
-priv const PANEL_USED: f32 = 72.0
+priv const PANEL_ICON: f32 = 18.0
 /// The headline and the space after it.
 priv const PANEL_TOP: f32 = 46.0
+/// A plan's name, the lines on its card, what the card adds around them, and the space after it.
+priv const PLAN_HEAD: f32 = 24.0
+priv const PLAN_LINE: f32 = 22.0
+priv const PLAN_EDGE: f32 = 4.0
+priv const PLAN_GAP: f32 = 8.0
+/// What a card adds at the sides of its lines.
+priv const CARD_SIDE: f32 = 10.0
+/// The most that the plans take. With more of them they scroll, and the buttons under them stay.
+priv const PLANS_MOST: f32 = 560.0
+
+priv fn plan_height(plan: PlanView) -> f32 {
+    if plan.limits.is_empty() { return PLAN_HEAD }
+    PLAN_HEAD + 2.0 * PLAN_EDGE + plan.limits.len().to_f32() * PLAN_LINE
+}
+
+priv fn plans_height(view: Overview) -> f32 {
+    let h: f32 = 0.0
+    for plan in view.plans { h += plan_height(plan) + PLAN_GAP }
+    h
+}
 
 priv fn classic_panel_size(view: Overview) -> ui.app.Size {
-    let rows = view.plans.filter({ p => p.first.is_some() }).len()
-    ui.app.Size { w: PANEL_W, h: 2.0 * PANEL_PAD + PANEL_TOP + rows.to_f32() * PANEL_ROW + 30.0 }
+    ui.app.Size {
+        w: PANEL_W, h: 2.0 * PANEL_PAD + PANEL_TOP + std.num.min(plans_height(view), PLANS_MOST) + 30.0
+    }
 }
 
 priv fn classic_panel_icon(view: Overview, agent: headroom.Agent) -> Option<ui.Rect> {
-    let y = PANEL_PAD + PANEL_TOP
+    let y: f32 = 0.0
     for plan in view.plans {
-        if plan.first.is_none() { continue }
-        if plan.id == agent { return .Some(ui.Rect.new(PANEL_PAD, y + 4.0, PANEL_ICON, PANEL_ICON)) }
-        y += PANEL_ROW
+        if y + PLAN_HEAD > PLANS_MOST { return .None }
+        if plan.id == agent {
+            let top = PANEL_PAD + PANEL_TOP + y + (PLAN_HEAD - PANEL_ICON) / 2.0
+            return .Some(ui.Rect.new(PANEL_PAD, top, PANEL_ICON, PANEL_ICON))
+        }
+        y += plan_height(plan) + PLAN_GAP
     }
     .None
 }
 
+/// How wide the columns are: as wide as their longest words, and the bars take the rest. So they stand under
+/// each other on every card.
+priv struct PanelColumns { name: f32, bar: f32, figure: f32, until: f32 }
+
+priv fn PanelColumns.fit(mut v: ui.View<Msg>, view: Overview) -> PanelColumns {
+    let (name, figure, until): (f32, f32, f32) = (0.0, 0.0, v.measure_text("resets in", ui.Font.sized(SMALL, SANS)))
+    for plan in view.plans {
+        for limit in plan.limits {
+            name = std.num.max(name, v.measure_text(limit.label, ui.Font.sized(BODY, SANS)))
+            figure = std.num.max(figure, v.measure_text("100%", ui.Font.sized(BODY, SEMIBOLD)))
+            until = std.num.max(until, v.measure_text(limit.until, ui.Font.sized(SMALL, MEDIUM)))
+        }
+    }
+    let (name, figure, until) = (name + 12.0, figure + 10.0, until + 14.0)
+    PanelColumns { name, figure, until, bar: PANEL_W - 2.0 * (PANEL_PAD + CARD_SIDE) - name - figure - until }
+}
+
 priv fn classic_panel(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview) {
+    let pal = pal.for_module()
     v.col("limits", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets.all(PANEL_PAD) }) { mut v =>
         v.col("head", ui.Box { h: .Fixed(38.0), justify: .Center }) { mut v =>
             let fits = paragraph_height(mut v, view.glance, 14.0, SEMIBOLD, PANEL_W - 28.0) <= 38.0
             paragraph(mut v, "h", if fits { view.glance } else { view.glance_brief }, 14.0, SEMIBOLD, pal.ink)
         }
-        v.spacer("s", .Fill, .Fixed(8.0))
-        let place: u64 = 0
-        for plan in view.plans {
-            let limit = plan.limits[plan.first ?? continue]
-            let there = arrival(mut v, s.panel_waits, place)
-            place += 1
-            let down = (1.0 - there) * 12.0
-            let st = v.style(pal.ringed(ui.Style { radius: 8.0, opacity: seen_at(there) }))
-            v.stack(plan.id.id(), ui.Box { style: st, h: .Fixed(PANEL_ROW) }) { mut v =>
-                v.on_click(.ShowLimit { id: limit.id.clone() })
-                let tip = if is_rested(mut v, s) { limit.tip.clone() } else { "" }
-                spoken(mut v, limit.aloud, 200.0, 16.0)
-                if !s.is_flying(view, plan.id) {
-                    let pad = ui.Insets { left: 0.0, top: 4.0 + down, right: 0.0, bottom: 0.0 }
-                    v.row("who", ui.Box { pad }) { mut v =>
-                        agent_icon(mut v, s, pal, plan.id, PANEL_ICON)
-                    }
-                    v.decorative()
-                }
-                v.col("words", ui.Box {
-                    pad: ui.Insets { left: PANEL_WORDS, top: down, right: 0.0, bottom: 0.0 }
-                }) { mut v =>
-                    let wide = PANEL_W - 2.0 * PANEL_PAD - PANEL_WORDS
-                    row_names(mut v, pal, plan, limit, wide)
-                    v.row("bar", ui.Box { align: .Center }) { mut v =>
-                        meter(mut v, pal, limit, false, wide - PANEL_USED, ui.Color.clear(), there)
-                        amount_label(mut v, pal, limit, PANEL_USED, SMALL)
-                    }
-                    v.decorative()
-                    meter_tip(mut v, pal, limit, false, tip, 0.0, wide - PANEL_USED)
-                }
-            }
+        v.spacer("s", .Fill, .Fixed(PANEL_TOP - 38.0))
+        if plans_height(view) <= PLANS_MOST {
+            panel_plans(mut v, s, pal, view)
+        } else {
+            v.scroll("plans", ui.Box { w: .Fill, h: .Fixed(PLANS_MOST) }) { mut v => panel_plans(mut v, s, pal, view) }
         }
     }
 }
 
-/// The agent, which of its limits this is, and when that resets. The time always shows whole, and long
-/// names give way to it.
-priv fn row_names(mut v: ui.View<Msg>, pal: Palette, plan: PlanView, limit: LimitView, wide: f32) {
-    let ink = match limit.state { .Out => pal.bad, .Low => pal.warn, _ => pal.mute }
-    let free = wide - 16.0 - v.measure_text(limit.when_brief, ui.Font.sized(SMALL, SANS))
-    let name = fit_text(mut v, plan.name, BODY, SEMIBOLD, free * 0.7)
-    let left = free - v.measure_text(name, ui.Font.sized(BODY, SEMIBOLD))
-    v.row("w", ui.Box { h: .Fixed(18.0), gap: 5.0, align: .Baseline }) { mut v =>
-        label(mut v, "n", name, BODY, SEMIBOLD, pal.ink)
-        label(mut v, "k", fit_text(mut v, limit.brief, SMALL, SANS, left), SMALL, SANS, pal.mute)
-        v.space()
-        label(mut v, "w", limit.when_brief, SMALL, SANS, ink)
+priv fn panel_plans(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview) {
+    let wide = PanelColumns.fit(mut v, view)
+    let headed = false
+    for p in 0..view.plans.len() {
+        let plan = view.plans[p]
+        let there = arrival(mut v, s.panel_waits, p)
+        let st = v.style(ui.Style { opacity: seen_at(there) })
+        v.col(plan.id.id(), ui.Box { style: st, w: .Fill, h: .Fixed(plan_height(plan) + PLAN_GAP) }) { mut v =>
+            let down = (1.0 - there) * 12.0
+            if down > 0.0 { v.spacer("down", .Fill, .Fixed(down)) }
+            plan_heading(mut v, s, pal, view, plan, wide, !headed && !plan.limits.is_empty())
+            if !plan.limits.is_empty() {
+                let card = v.style(ui.Style { bg: .Some(pal.module), radius: 9.0, squircle: true })
+                v.col("card", ui.Box { style: card, w: .Fill, pad: ui.Insets.xy(0.0, PLAN_EDGE) }) { mut v =>
+                    for limit in plan.limits { panel_line(mut v, s, pal, limit, wide, there) }
+                }
+            }
+        }
+        if !plan.limits.is_empty() { headed = true }
     }
-    v.decorative()
+}
+
+/// The agent and its plan. The first one with limits also has the names of the columns, and one without says so.
+priv fn plan_heading(
+    mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview, plan: PlanView, wide: PanelColumns, names: bool
+) {
+    let tip = ""
+    v.row("who", ui.Box { w: .Fill, h: .Fixed(PLAN_HEAD), gap: 6.0, align: .Center }) { mut v =>
+        if plan.limits.is_empty() && is_rested(mut v, s) { tip = plan.why_none.clone() }
+        if s.is_flying(view, plan.id) {
+            v.spacer("icon", .Fixed(PANEL_ICON), .Fixed(PANEL_ICON))
+        } else {
+            agent_icon(mut v, s, pal, plan.id, PANEL_ICON)
+        }
+        let taken = v.measure_text(plan.name, ui.Font.sized(BODY, SEMIBOLD)) + PANEL_ICON + 18.0
+        label(mut v, "n", plan.name, BODY, SEMIBOLD, pal.ink)
+        // Where it doesn't fit it isn't needed: the window has it.
+        let ends = if names || plan.limits.is_empty() { wide.until + wide.figure + CARD_SIDE } else { 0.0 }
+        let room = PANEL_W - 2.0 * PANEL_PAD - taken - ends
+        if v.measure_text(plan.plan, ui.Font.sized(SMALL, SANS)) <= room {
+            label(mut v, "p", plan.plan, SMALL, SANS, pal.mute)
+        }
+        v.space()
+        if plan.limits.is_empty() {
+            let short = if plan.error == "" { "no limits yet" } else { "couldn't be read" }
+            label(mut v, "none", short, SMALL, SANS, pal.mute)
+        } else if names {
+            right_label(mut v, "u", plan.limits[0].word, wide.figure, SMALL, SANS, pal.mute)
+            right_label(mut v, "r", "resets in", wide.until - 6.0, SMALL, SANS, pal.mute)
+            v.spacer("e", .Fixed(CARD_SIDE - 6.0), .Fixed(1.0))
+        }
+    }
+    tooltip(mut v, pal, tip, PANEL_W / 2.0, 0.0, PANEL_W - 2.0 * PANEL_PAD)
+}
+
+/// A limit: which one, its bar, how much, and until when. A click opens it in the window.
+priv fn panel_line(
+    mut v: ui.View<Msg>, s: State, pal: Palette, limit: LimitView, wide: PanelColumns, there: f32
+) {
+    let ink: Option<ui.Color> = match limit.state { .Out => .Some(pal.bad), .Low => .Some(pal.warn), _ => .None }
+    let known = !(limit.state is .Unknown)
+    let tip = ""
+    let st = v.style(pal.ringed(ui.Style { radius: 7.0 }))
+    v.stack(limit.id, ui.Box { style: st, w: .Fill, h: .Fixed(PLAN_LINE) }) { mut v =>
+        if is_rested(mut v, s) { tip = limit.tip.clone() }
+        v.on_click(.ShowLimit { id: limit.id.clone() })
+        spoken(mut v, limit.aloud, 200.0, 16.0)
+        v.row("t", ui.Box { h: .Fill, pad: ui.Insets.xy(CARD_SIDE, 0.0), align: .Center }) { mut v =>
+            v.row("k", ui.Box { w: .Fixed(wide.name) }) { mut v =>
+                label(mut v, "t", limit.label, BODY, SANS, pal.ink)
+            }
+            meter(mut v, pal, limit, false, wide.bar, ui.Color.clear(), there, limit.even().is_some())
+            let figure = if known { rolled_figure(mut v, limit) } else { "" }
+            right_label(mut v, "f", figure, wide.figure, BODY, SEMIBOLD, ink ?? pal.ink)
+            let face = if ink is .Some(_) { MEDIUM } else { SANS }
+            right_label(mut v, "u", limit.until, wide.until, SMALL, face, ink ?? pal.mute)
+        }
+        v.decorative()
+    }
+    meter_tip(mut v, pal, limit, false, tip, CARD_SIDE + wide.name, wide.bar)
 }

@@ -197,6 +197,25 @@ test "a reset is said by how far away it is, and its exact time is one step away
     assert view.tip.ends_with("\nRuns out 1:15 AM. Resets 2:30 AM.")
 }
 
+test "in a column under `resets in` a time stands alone, and words where that wouldn't be true" {
+    let limits: Vec<headroom.NowLimit> = [
+        half_way("gemini", .Fine, 20.0), half_way("3p", .Low, 80.0), half_way("", .Out, 100.0)
+        half_way("gemini", .Unknown, 20.0), half_way("3p", .Fine, 0.0), half_way("", .Fine, 20.0)
+        half_way("gemini", .Fine, 120.0)
+    ]
+    limits[1].dry_at = .Some(DAWN + 4_500)
+    limits[4].elapsed = .Some(0.0)
+    limits[5].resets_at = .None
+    limits[6].resets_at = .Some(DAWN - 600)
+    let view = one_plan(limits)
+    let words = ["2 hr 30 min", "out in 75 min", "2 hr 30 min", "unknown", "not started", "not given", "10 min ago"]
+    let names = ["Gemini 5-hour", "Claude/GPT 5-hour", "5-hour", "Gemini 5-hour", "Claude/GPT 5-hour", "5-hour"]
+    for i in 0..words.len() { assert view.limits[i].until == words[i] }
+    for i in 0..names.len() { assert view.limits[i].label == names[i] }
+    // The mark for an even pace says nothing about these.
+    assert view.limits[2].even().is_none() && view.limits[3].even().is_none() && view.limits[4].even().is_none()
+}
+
 test "the headline counts down too, and says when it is an estimate" {
     let view = State { now: .Some(low_plan()) }.overview()
     assert view.head == "Codex runs out in about 40 minutes, two hours before it resets."

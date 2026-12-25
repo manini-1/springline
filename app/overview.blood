@@ -11,6 +11,8 @@ pub struct LimitView {
     pub group: str = ""
     /// `5-hour`, then `5-hour, Gemini` for where there is little room.
     pub kind: str, pub brief: str
+    /// `Gemini 5-hour`, where a plan's limits stand in one list.
+    pub label: str
     /// `Gemini models`, for the first of a plan's limits that share one. Most plans have no such parts.
     pub part: str = ""
     pub state: headroom.State
@@ -30,6 +32,8 @@ pub struct LimitView {
     /// How far away its reset is, or the moment when it runs out: the same for where there is little room, and in a
     /// few words. The exact time is in the tooltip, in the story and in what VoiceOver says.
     pub when: str, pub when_brief: str, pub when_short: str
+    /// `1 hr 40 min`, for a column that is headed `resets in`.
+    pub until: str
     /// The tooltip, for a picture that shows how much and for one that shows time: how fast it is used, and the
     /// exact times.
     pub tip: str, pub tip_in_time: str
@@ -229,8 +233,10 @@ priv fn limit_view(s: State, plan: headroom.NowPlan, i: u64) -> LimitView {
         .None => .None
     }
     LimitView {
+        label: if pool == "" { kind.clone() } else { "$pool ${kind.lower()}" }
         id: limit.id.clone(), pool: limit.pool.clone(), is_short: limit.is_short(), group: pool.clone()
         brief: if pool == "" { kind.lower() } else { "${kind.lower()}, $pool" }, kind
+        until: limit.until(s.at)
         part: if limit.pool != "" && (i == 0 || plan.limits[i - 1].pool != limit.pool) {
             "${headroom.pool_text(limit.pool)} models"
         } else {

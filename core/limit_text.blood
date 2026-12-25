@@ -75,6 +75,18 @@ pub fn NowLimit.away(limit: NowLimit, now: i64, brief: bool) -> str {
     "$what in ${if brief { away_short(at - now) } else { away_text(at - now) }}"
 }
 
+/// The time alone, for a column that is headed `resets in`. Words only where that wouldn't be true.
+pub fn NowLimit.until(limit: NowLimit, now: i64) -> str {
+    if limit.unstarted() { return "not started" }
+    if limit.state is .Unknown { return "unknown" }
+    let end = limit.resets_at ?? return "not given"
+    if now - end >= MINUTE { return "${away_text(now - end)} ago" }
+    match (limit.state, limit.dry_at) {
+        (.Low | .Fine, .Some(dry_at)) => "out in ${away_short(dry_at - now)}"
+        _ => away_text(end - now)
+    }
+}
+
 /// The exact times, for a tooltip. Nothing where there is none.
 pub fn NowLimit.exactly(limit: NowLimit, zone: Zone, now: i64) -> str {
     let end = limit.resets_at ?? return ""

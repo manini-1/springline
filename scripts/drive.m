@@ -354,7 +354,7 @@ static void film(NSString *folder, int ms) {
     if (!camera) camera = dispatch_queue_create("camera", DISPATCH_QUEUE_SERIAL);
     FromArray shot = (FromArray)dlsym(RTLD_DEFAULT, "CGWindowListCreateImageFromArray");
     NSStatusBarButton *button = item();
-    CGRect place = CGRectMake(round(NSMidX(button.window.frame)) - 220, 0, 440, 480);
+    CGRect place = CGRectMake(round(NSMidX(button.window.frame)) - 220, 0, 440, 700);
     NSArray<NSString *> *titles = @[@"Headroom icon", @"Headroom limits", @"Headroom shadow"];
     CFTimeInterval start = CACurrentMediaTime();
     dispatch_async(camera, ^{
