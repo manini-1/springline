@@ -134,8 +134,10 @@ static HeadroomTarget *g_target;
     [menu addItem:NSMenuItem.separatorItem];
     [menu addItemWithTitle:@"Quit Headroom" action:@selector(quit:) keyEquivalent:@""].target = self;
     NSStatusBarButton *button = g_item.button;
+    // On the screen, not in the button: a menu that would begin inside the menu bar loses its first item.
+    NSRect bar = button.window.frame;
     [button highlight:YES];
-    [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, button.bounds.size.height + 5) inView:button];
+    [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(NSMinX(bar), NSMinY(bar) - 6) inView:nil];
     [button highlight:NO];
 }
 - (void)open:(id)sender { HeadroomHappened(HEADROOM_OPENED); }

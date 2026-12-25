@@ -287,6 +287,7 @@ def walk(log):
     busy = items()
     check("Refresh asks once", asked("POST /v1/refresh"), log.read_text()[-400:])
     check("the item's own menu can't refresh meanwhile", "(Refresh Limits)" in busy, busy)
+    check("and shows all of its items", "all shown" in busy, busy)
     again = until(lambda: "  Refresh Limits" in items())
     check("and can again after it", again, items())
 

@@ -479,6 +479,15 @@ static void list_next_menu(NSString *choice) {
                                 [NSApp sendAction:i.action to:i.target from:i];
                             });
                     [NSNotificationCenter.defaultCenter removeObserver:seen];
+                    // Whether all of it can be seen. What doesn't fit where it opens is cut off behind an arrow.
+                    NSTimer *look = [NSTimer timerWithTimeInterval:0.15 repeats:NO block:^(NSTimer *t) {
+                        for (NSWindow *v in NSApp.windows)
+                            if (v.visible && [v isKindOfClass:NSClassFromString(@"NSPopupMenuWindow")])
+                                // Its size is a point more than its window ever is.
+                                fprintf(g_out, "%s\n", NSHeight(v.frame) < m.size.height - 1 ? "cut off" : "all shown");
+                        fflush(g_out);
+                    }];
+                    [NSRunLoop.currentRunLoop addTimer:look forMode:NSEventTrackingRunLoopMode];
                     // Open for a moment, as when someone reads it, so that it takes the release of the button.
                     mouse(item().window, NSEventTypeRightMouseUp, 20, 10);
                     [m performSelector:@selector(cancelTrackingWithoutAnimation)
