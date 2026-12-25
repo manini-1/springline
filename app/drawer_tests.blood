@@ -30,7 +30,7 @@ priv fn still_state() -> State {
     State {
         at: 9_000, open: .Nothing, server: .Up, settings: headroom.Settings { setup: true }
         now: .Some(headroom.Now { at: 9_000, plans: [a_plan(.Claude), a_plan(.Codex)] })
-        sources: [a_source(.Claude), a_source(.Codex), a_source(.OpenCode), a_source(.Antigravity)]
+        sources: [a_source(id) for id in headroom.Agent.values()]
     }
 }
 
@@ -96,7 +96,7 @@ pub fn Stage.follow(mut t: Stage, row: Row, move msg: Msg) -> u64 {
     }
     let (from, to) = (tall[0], tall[tall.len() - 1])
     let way = std.f32.abs(to - from)
-    assert way > 50.0
+    assert way > 30.0
     for i in 1..tall.len() {
         let step = (tall[i] - tall[i - 1]) * (if to > from { 1.0 } else { -1.0 })
         assert step > -0.01

@@ -30,9 +30,8 @@ priv fn lacks(agent: headroom.Agent) -> Vec<str> {
 }
 
 test "no agent lacks anything" {
-    let all: Vec<str> = []
-    for agent in headroom.Agent.values() { for sentence in lacks(agent) { all.push(sentence.clone()) } }
-    assert std.text.join(all, " ") == ""
+    // One at a time, because a long text would be cut short.
+    for agent in headroom.Agent.values() { for sentence in lacks(agent) { assert sentence == "" } }
 }
 
 test "the welcome page counts as many agents as there are" {

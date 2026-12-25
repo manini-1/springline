@@ -100,11 +100,11 @@ test "the first run turns on only what was picked" {
     let s = State {}
     told(mut s, .Choose { id: .Codex, on: false })
     told(mut s, .Begin)
-    let on = ""
-    for a in s.asks { if a is .Switch { id, on: true } { on = "$on ${id.id()}" } }
-    assert on == " claude go agy"
+    let on: Vec<headroom.Agent> = []
+    for a in s.asks { if a is .Switch { id, on: true } { on.push(id) } }
+    assert on == headroom.Agent.values().filter({ id => id != .Codex })
     assert s.settings.setup
-    assert s.asks[4] is .Save { .. }
+    assert s.asks[headroom.Agent.values().len()] is .Save { .. }
 }
 
 test "an agent that isn't on this Mac isn't picked" {

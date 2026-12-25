@@ -67,10 +67,14 @@ test "the item has the agent's app, or else its letter and colour" {
 test "every choice in Settings shows the agent it names" {
     let plans: Vec<headroom.NowPlan> = []
     let used = 10.0
+    let titles: Vec<str> = [""]
     for agent in headroom.Agent.values() {
         let pool = if agent == .Antigravity { "gemini" } else { "" }
         let limit = headroom.NowLimit { pool, ..limit_of(used, .Fine) }
         plans.push(headroom.NowPlan { id: agent, name: agent.name(), limits: [move limit] })
+        // The last one is also the tightest.
+        titles.push("+${100 - used.to_i64()}%")
+        titles[0] = "+${100 - used.to_i64()}%"
         used += 10.0
     }
     let s = State { now: .Some(headroom.Now { at: 1, plans }) }
@@ -81,7 +85,7 @@ test "every choice in Settings shows the agent it names" {
         State.on(mut s, move msg, mut cmds)
         seen.push(s.menu_bar_item().title.clone())
     }
-    assert seen == ["+60%", "+90%", "+80%", "+70%", "+60%"]
+    assert seen == titles
 }
 
 /// Claude is shown, with `its` limits. Codex has `limits`.
