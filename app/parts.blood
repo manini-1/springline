@@ -185,23 +185,25 @@ priv fn is_rested(mut v: ui.View<Msg>, s: State) -> bool {
     false
 }
 
-/// A tooltip with its middle at `mid`, but not beyond `least` or `most`. It is drawn, since Blood has none of
-/// its own, and takes no room: an overlay floats, but still counts in the group around it.
+/// A tooltip of one line or more, with its middle at `mid`, but not beyond `least` or `most`, which can be wider than
+/// the group it is in. It is drawn, since Blood has none of its own, and takes no room: an overlay floats, but still
+/// counts in the group around it.
 priv fn tooltip(mut v: ui.View<Msg>, pal: Palette, text: str, mid: f32, least: f32, most: f32) {
     if text == "" { return }
-    let wide = v.measure_text(text, ui.Font.sized(SMALL, SANS)) + 17.0
+    let lines = text.split("\n")
+    let wide: f32 = 0.0
+    for line in lines { wide = std.num.max(wide, v.measure_text(line, ui.Font.sized(SMALL, SANS)) + 17.0) }
     let left = std.num.clamp(mid - wide / 2.0, least, std.num.max(most - wide, least))
     v.col("hint", ui.Box { h: .Fixed(0.0) }) { mut v =>
         let float = v.style(ui.Style { overlay: true, blocks_input: false, fade_enter: true })
-        v.row("f", ui.Box {
-            style: float, w: .Hug, pad: ui.Insets { left, top: 0.0, right: 0.0, bottom: 0.0 }
-        }) { mut v =>
+        // From its right end, since a tooltip can begin to the left of its group.
+        v.row("f", ui.Box { style: float, w: .Fixed(left + wide), justify: .End }) { mut v =>
             let st = v.style(pal.shadow(
                 ui.Style { bg: .Some(pal.raise), radius: 6.0, border_w: 0.5, border: .Some(pal.line) },
                 2.0, 10.0, 0.18, 0.5
             ))
-            v.row("b", ui.Box { style: st, w: .Hug, pad: ui.Insets.xy(8.0, 4.0) }) { mut v =>
-                label(mut v, "t", text, SMALL, SANS, pal.ink)
+            v.col("b", ui.Box { style: st, w: .Fixed(wide), pad: ui.Insets.xy(8.0, 4.0), gap: 2.0 }) { mut v =>
+                for i in 0..lines.len() { label(mut v, "t$i", lines[i], SMALL, SANS, pal.ink) }
                 v.decorative()
             }
         }

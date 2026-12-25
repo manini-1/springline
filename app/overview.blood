@@ -27,14 +27,16 @@ pub struct LimitView {
     pub fill: f32
     /// `82%` with `used`, or `18%` with `left`, and both in one. Without a reading that still counts it is `unknown`.
     pub figure: str, pub word: str, pub amount: str
-    /// When it resets or runs out, the same for where there is little room, and in two or three words.
-    pub when: str, pub when_brief: str, pub when_day: str
-    /// A sentence on how fast it is used, for a picture that shows that and for one that shows time.
-    pub pace: str, pub pace_in_time: str
+    /// How far away its reset is, or the moment when it runs out: the same for where there is little room, and in a
+    /// few words. The exact time is in the tooltip, in the story and in what VoiceOver says.
+    pub when: str, pub when_brief: str, pub when_short: str
+    /// The tooltip, for a picture that shows how much and for one that shows time: how fast it is used, and the
+    /// exact times.
+    pub tip: str, pub tip_in_time: str
     /// The sentence that goes with its history.
     pub story: str
-    /// What VoiceOver says.
-    pub aloud: str
+    /// What VoiceOver says, and the exact time in it.
+    pub aloud: str, pub exactly: str
 }
 
 /// How full the picture would be now at an even pace, for a mark.
@@ -78,7 +80,7 @@ pub fn PlanView.aloud_both(plan: PlanView, i: u64) -> str {
     let first = plan.limits[i].aloud.clone()
     let k = plan.mate(i) ?? return first
     let other = plan.limits[k]
-    "$first. ${other.kind}: ${other.amount}. ${other.when}"
+    "$first. ${other.kind}: ${other.amount}. ${other.exactly}"
 }
 
 pub struct Overview {
@@ -113,7 +115,7 @@ pub fn State.overview(s: State) -> Overview {
             head, under: "They appear here as soon as the server has them.", glance, glance_brief
         }
     }
-    let (head, under) = now.say(s.zone, s.says_left())
+    let (head, under) = now.say(s.zone, s.says_left(), true)
     let (glance, glance_brief) = glances(s, now)
     Overview {
         head, under, glance, glance_brief, cheer: cheer(s, now), warm: warm(s, now)
@@ -132,8 +134,8 @@ priv fn hero(now: headroom.Now) -> Option<u64> {
 priv fn glances(s: State, now: headroom.Now) -> (str, str) {
     if s.is_first_start() { return ("Nothing is being read yet.", "Nothing is being read yet.") }
     if !s.is_up() { return (STOPPED.clone(), STOPPED.clone()) }
-    let (head, _) = now.say(s.zone)
-    (head, now.say_briefly(s.zone))
+    let (head, _) = now.say(s.zone, true, true)
+    (head, now.say_briefly(s.zone, true))
 }
 
 /// The plan and the place in it of the limit that is opened.
@@ -209,12 +211,13 @@ priv fn limit_view(s: State, plan: headroom.NowPlan, i: u64) -> LimitView {
     let kind = headroom.kind_text(limit.kind)
     let pool = headroom.pool_short(limit.pool)
     let counts_left = s.counts_left()
-    let when = limit.when(s.zone, s.at)
+    let when = limit.away(s.at, false)
     let when_brief = if unread {
-        "Not read since ${headroom.when_text(s.zone, limit.resets_at ?? limit.read_at, s.at)}"
+        "Not read for ${headroom.away_text(s.at - (limit.resets_at ?? limit.read_at))}"
     } else {
         when.clone()
     }
+    let exactly = limit.when(s.zone, s.at)
     let name = "${plan.name}, ${limit.title()}"
     let figure = if unread { "unknown" } else { headroom.figure_text(limit.used, counts_left) }
     let word = headroom.amount_word(counts_left)
@@ -235,11 +238,18 @@ priv fn limit_view(s: State, plan: headroom.NowPlan, i: u64) -> LimitView {
         }
         state: limit.state, used, left, counts_left
         fill: if unread { 0.0 } else if counts_left { left } else { used }
-        aloud: "$name: $amount. $when", figure, word, amount, when_day: limit.when_day(s.zone, s.at)
+        aloud: "$name: $amount. $exactly", exactly, figure, word, amount, when_short: limit.away(s.at, true)
         passed, dry: dry_part(limit, passed ?? 0.0), when, when_brief
-        pace: limit.pace(s.zone, s.at, false, counts_left), pace_in_time: limit.pace(s.zone, s.at, true)
+        tip: tip_of(s, limit, limit.pace(s.zone, s.at, false, counts_left))
+        tip_in_time: tip_of(s, limit, limit.pace(s.zone, s.at, true))
         story: limit.explain(s.zone, s.at, counts_left)
     }
+}
+
+/// How fast a limit is used, and under it the exact times.
+priv fn tip_of(s: State, limit: headroom.NowLimit, pace: str) -> str {
+    let times = limit.exactly(s.zone, s.at)
+    if pace == "" || times == "" { "$pace$times" } else { "$pace\n$times" }
 }
 
 /// How much of a limit's time will have passed when it runs out.

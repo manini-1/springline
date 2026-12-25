@@ -43,7 +43,7 @@ priv fn classic_panel(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overvie
             let st = v.style(pal.ringed(ui.Style { radius: 8.0, opacity: seen_at(there) }))
             v.stack(plan.id.id(), ui.Box { style: st, h: .Fixed(PANEL_ROW) }) { mut v =>
                 v.on_click(.ShowLimit { id: limit.id.clone() })
-                let tip = if is_rested(mut v, s) { limit.pace.clone() } else { "" }
+                let tip = if is_rested(mut v, s) { limit.tip.clone() } else { "" }
                 spoken(mut v, limit.aloud, 200.0, 16.0)
                 if !s.is_flying(view, plan.id) {
                     let pad = ui.Insets { left: 0.0, top: 4.0 + down, right: 0.0, bottom: 0.0 }

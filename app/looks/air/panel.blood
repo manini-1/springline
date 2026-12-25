@@ -105,7 +105,7 @@ priv fn air_column(
     let st = v.style(pal.ringed(ui.Style { radius: 10.0 }))
     v.stack("one", ui.Box { style: st, w: .Fixed(w), h: .Fixed(h) }) { mut v =>
         v.on_click(.ShowLimit { id: limit.id.clone() })
-        if is_rested(mut v, s) { tip = limit.pace.clone() }
+        if is_rested(mut v, s) { tip = limit.tip.clone() }
         let near = v.hover_within(v.scope_id())
         spoken(mut v, limit.aloud, w, h)
         let how = Hanging {
@@ -117,7 +117,7 @@ priv fn air_column(
         centred(mut v, "n", plan.name, 16.0, w, 12.0, SEMIBOLD, pal.ink)
         centred(mut v, "k", limit.brief, 33.0, w, SMALL, SANS, pal.mute)
         centred(
-            mut v, "w", limit.when_day, 48.0, w, SMALL, if is_hot { MEDIUM } else { SANS }
+            mut v, "w", limit.when_short, 48.0, w, SMALL, if is_hot { MEDIUM } else { SANS }
             if is_hot { pal.warn } else { pal.mute }
         )
         v.decorative()

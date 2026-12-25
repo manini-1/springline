@@ -70,6 +70,31 @@ pub fn gap_text(seconds: i64) -> str {
     if h < 6 { words[h.to_u64()].clone() } else { "$h hours" }
 }
 
+/// How far away a moment is: `40 min`, `5 hr 20 min`, `1 day 4 hr` or `3 days`. Less than a minute is `a moment`.
+pub fn away_text(seconds: i64) -> str {
+    let m = round_div(std.num.max(seconds, 0), 60)
+    if m < 1 { return "a moment" }
+    if m < 60 { return "$m min" }
+    if m < 24 * 60 { return two_units(m / 60, "hr", m % 60, "min") }
+    let h = round_div(m, 60)
+    if h == 24 { return "1 day" }
+    if h < 48 { return "1 day ${h - 24} hr" }
+    "${round_div(m, 24 * 60)} days"
+}
+
+priv fn two_units(large: i64, its: str, small: i64, own: str) -> str {
+    if small == 0 { "$large $its" } else { "$large $its $small $own" }
+}
+
+/// The same with one unit, where there is little room: `40 min`, `75 min`, `5 hr`, `28 hr` or `3 days`.
+pub fn away_short(seconds: i64) -> str {
+    let m = round_div(std.num.max(seconds, 0), 60)
+    if m < 60 { return away_text(seconds) }
+    if m < 90 { return "$m min" }
+    let h = round_div(m, 60)
+    if h < 36 { "$h hr" } else { "${round_div(m, 24 * 60)} days" }
+}
+
 /// Counts in steps of ten seconds. Each new text means drawing again, and nobody needs a stopwatch here.
 pub fn ago_text(seconds: i64) -> str {
     if seconds < 10 { return "just now" }

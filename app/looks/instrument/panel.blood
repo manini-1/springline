@@ -120,7 +120,7 @@ priv fn instrument_panel(mut v: ui.View<Msg>, s: State, pal: Palette, view: Over
     }) { mut v =>
         v.stack("one", ui.Box { style: st, w: .Fill, h: .Fill }) { mut v =>
             v.on_click(.ShowLimit { id: limit.id.clone() })
-            if is_rested(mut v, s) { tip = limit.pace.clone() }
+            if is_rested(mut v, s) { tip = limit.tip.clone() }
             spoken(mut v, plan.aloud_both(first), 300.0, 16.0)
             let there = arrival(mut v, s.panel_waits, 0)
             let side = (PLATE_W - 20.0 - 2.0 * HERO_R) / 2.0
@@ -185,7 +185,7 @@ priv fn small_gauge(
     let st = v.style(pal.ringed(ui.Style { radius: 10.0 }))
     v.stack("one", ui.Box { style: st, w: .Fixed(w), h: .Fixed(h) }) { mut v =>
         v.on_click(.ShowLimit { id: limit.id.clone() })
-        if is_rested(mut v, s) { tip = limit.pace.clone() }
+        if is_rested(mut v, s) { tip = limit.tip.clone() }
         spoken(mut v, plan.aloud_both(i), w, 16.0)
         let there = arrival(mut v, s.panel_waits, place)
         let pad = ui.Insets { left: w / 2.0 - SMALL_R, top: 0.0, right: 0.0, bottom: 0.0 }
@@ -223,7 +223,7 @@ priv fn limit_line(
     let words = "$who: ${limit.amount}. ${limit.when_brief}"
     // Better without the hour than with its end cut off.
     let is_wide = v.measure_text(words, ui.Font.sized(SMALL, face)) > w
-    if is_wide { words = "$who: ${limit.amount}. ${limit.when_day}" }
+    if is_wide { words = "$who: ${limit.amount}. ${limit.when_short}" }
     let ink = if is_hot { m.warn } else if leads { m.ink } else { m.mute }
     middle_text(mut v, key, fit_text(mut v, words, SMALL, face, w), SMALL, face, ink, w)
 }
@@ -244,5 +244,5 @@ priv fn small_line(mut v: ui.View<Msg>, m: Metal, limit: LimitView, leads: bool,
 priv fn small_when(mut v: ui.View<Msg>, m: Metal, limit: LimitView, w: f32) {
     let is_hot = limit.state is .Low | .Out
     let (face, ink) = if is_hot { (MEDIUM, m.warn) } else { (SANS, m.mute) }
-    middle_text(mut v, "w", fit_text(mut v, limit.when_day, SMALL, face, w - 2.0), SMALL, face, ink, w)
+    middle_text(mut v, "w", fit_text(mut v, limit.when_short, SMALL, face, w - 2.0), SMALL, face, ink, w)
 }

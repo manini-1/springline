@@ -85,7 +85,7 @@ priv fn pebbles(
                 let side = 2.0 * p.r * k
                 v.stack("one", ui.Box { style: st, w: .Fixed(side), h: .Fixed(side) }) { mut v =>
                     v.on_click(press(stones[i].limit.id))
-                    if is_rested(mut v, s) { tip = .Some((stones[i].limit.pace.clone(), p.x * k, (p.y + p.r) * k)) }
+                    if is_rested(mut v, s) { tip = .Some((stones[i].limit.tip.clone(), p.x * k, (p.y + p.r) * k)) }
                     spoken(mut v, stones[i].limit.aloud, side, 16.0)
                     // The icon that flew here from the menu bar has landed where the pebble will rest, while that
                     // may still swing. It stays there and joins the pebble without a jump.
@@ -132,7 +132,7 @@ priv fn pebble_words(
     }
     let small = std.num.clamp(rest * 0.165, 10.0, 14.0)
     let top = rest * 1.29
-    let when = short_when(mut v, limit.when_day, small, ROUND, chord(rest, top + small))
+    let when = short_when(mut v, limit.when_short, small, ROUND, chord(rest, top + small))
     pebble_line(mut v, "w", when, rest, top, small, grown, ink)
     // Which part of the plan it is has less room further down, and is in the list and the tooltip too.
     let brief = limit.brief.clone()

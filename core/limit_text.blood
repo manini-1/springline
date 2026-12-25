@@ -59,7 +59,35 @@ pub fn NowLimit.title(limit: NowLimit) -> str {
     if limit.pool == "" { kind } else { "${pool_text(limit.pool)} $kind" }
 }
 
-/// The text beside a meter.
+/// The text beside a meter, by how far away it is. `brief` is for little room.
+pub fn NowLimit.away(limit: NowLimit, now: i64, brief: bool) -> str {
+    if limit.unstarted() { return "Not started" }
+    let end = limit.resets_at ?? return if brief { "No reset time" } else { "No reset time given" }
+    let ago = away_text(now - end)
+    if limit.state is .Unknown { return if brief { "No reading" } else { "Reset $ago ago, no reading since" } }
+    // While the server is stopped nobody hears of the reset.
+    if now - end >= MINUTE { return "Reset $ago ago" }
+    let (what, at) = if limit.state is .Out { ("Back", end) } else if limit.dry_at is .Some(dry_at) {
+        ("Runs out", dry_at)
+    } else {
+        ("Resets", end)
+    }
+    "$what in ${if brief { away_short(at - now) } else { away_text(at - now) }}"
+}
+
+/// The exact times, for a tooltip. Nothing where there is none.
+pub fn NowLimit.exactly(limit: NowLimit, zone: Zone, now: i64) -> str {
+    let end = limit.resets_at ?? return ""
+    if limit.unstarted() { return "" }
+    match (limit.state, limit.dry_at) {
+        (.Low | .Fine, .Some(dry_at)) => {
+            "Runs out ${when_text(zone, dry_at, now)}. Resets ${when_text(zone, end, now)}."
+        }
+        _ => "${limit.when(zone, now)}."
+    }
+}
+
+/// The same by the clock, for VoiceOver and for text that is read later.
 pub fn NowLimit.when(limit: NowLimit, zone: Zone, now: i64) -> str {
     if limit.unstarted() { return "Not started" }
     let end = limit.resets_at ?? return "No reset time given"
@@ -70,20 +98,6 @@ pub fn NowLimit.when(limit: NowLimit, zone: Zone, now: i64) -> str {
         .Low | .Fine => match limit.dry_at {
             .Some(dry_at) => "Runs out ${when_text(zone, dry_at, now)}"
             .None => "Resets $at"
-        }
-    }
-}
-
-/// The same in two or three words, for under a name.
-pub fn NowLimit.when_day(limit: NowLimit, zone: Zone, now: i64) -> str {
-    if limit.unstarted() { return "Not started" }
-    let end = limit.resets_at ?? return "No reset time"
-    match limit.state {
-        .Out => "Back ${day_text(zone, end, now)}"
-        .Unknown => "No reading"
-        .Low | .Fine => match limit.dry_at {
-            .Some(dry_at) => "Runs out ${day_text(zone, dry_at, now)}"
-            .None => "Resets ${day_text(zone, end, now)}"
         }
     }
 }
@@ -178,8 +192,9 @@ pub fn Now.name(now: Now, spot: Spot) -> str {
     if pool == "" { plan.name.clone() } else { "${plan.name} ($pool)" }
 }
 
-/// The headline and the line under it. A figure in it is about what is left, or else about what is used.
-pub fn Now.say(now: Now, zone: Zone, of_left: bool = true) -> (str, str) {
+/// The headline and the line under it. A figure in it is about what is left, or else about what is used. The time
+/// is by the clock, or how far `away` it is.
+pub fn Now.say(now: Now, zone: Zone, of_left: bool = true, away: bool = false) -> (str, str) {
     if now.plans.is_empty() { return ("No sources are on.", "Turn one on in Sources to see its limits.") }
     let tightest = now.tightest() ?? return now.say_unread()
     let limit = now.at_spot(tightest)
@@ -187,7 +202,11 @@ pub fn Now.say(now: Now, zone: Zone, of_left: bool = true) -> (str, str) {
     match limit.state {
         .Out => {
             let until = match limit.resets_at {
-                .Some(end) => " until ${when_text(zone, end, now.at)}"
+                .Some(end) => if away {
+                    " for another ${away_text(end - now.at)}"
+                } else {
+                    " until ${when_text(zone, end, now.at)}"
+                }
                 .None => ""
             }
             let elsewhere = match now.most_room(tightest.plan) {
@@ -203,7 +222,7 @@ pub fn Now.say(now: Now, zone: Zone, of_left: bool = true) -> (str, str) {
             .Some(dry_at) => {
                 let early = gap_text((limit.resets_at ?? dry_at) - dry_at)
                 (
-                    "$name runs out ${around_text(zone, dry_at, now.at)}, $early before it resets.",
+                    "$name runs out ${now.around(zone, dry_at, away)}, $early before it resets.",
                     "That assumes you keep today's pace.${now.others(tightest)}"
                 )
             }
@@ -223,14 +242,24 @@ pub fn Now.say(now: Now, zone: Zone, of_left: bool = true) -> (str, str) {
     }
 }
 
+/// When an estimate says that something happens: `around 5:00 PM`, or `in about two hours`.
+priv fn Now.around(now: Now, zone: Zone, at: i64, away: bool) -> str {
+    if !away { return around_text(zone, at, now.at) }
+    let gap = at - now.at
+    if gap < MINUTE { return "any moment now" }
+    // Nobody can tell to the minute.
+    let step = if gap < 10 * MINUTE { MINUTE } else { 5 * MINUTE }
+    "in about ${gap_text((gap + step / 2) / step * step)}"
+}
+
 /// The headline where there is little room: without how long before the reset a limit runs out.
-pub fn Now.say_briefly(now: Now, zone: Zone) -> str {
-    let (head, _) = now.say(zone)
+pub fn Now.say_briefly(now: Now, zone: Zone, away: bool = false) -> str {
+    let (head, _) = now.say(zone, true, away)
     let spot = now.tightest() ?? return head
     let limit = now.at_spot(spot)
     if !(limit.state is .Low) { return head }
     let dry_at = limit.dry_at ?? return head
-    "${now.name(spot)} runs out ${around_text(zone, dry_at, now.at)}."
+    "${now.name(spot)} runs out ${now.around(zone, dry_at, away)}."
 }
 
 /// The headline when no limit has a reading that still counts.

@@ -66,8 +66,10 @@ for look in air instrument companion; do
 -open "open":"codex..five_hour" 1060 740
 -open-dark "open":"agy.3p.weekly","dark":true 1060 740
 -narrow "open":"claude..weekly" 800 560
--wide "days":7 1600 900'
+-wide "days":7 1600 900
+-used "amounts":"used","open":"codex..five_hour"'
 done
+all+=$'\n''left {"amounts":"left","open":"codex..five_hour"}'$'\n''pop-left {"amounts":"left","pop":true}'
 while read -r name pose w h; do
   [ $# -gt 0 ] && [[ " $* " != *" $name "* ]] && continue
   shot "$name" "$pose" ${w:-} ${h:-} &

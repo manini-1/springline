@@ -420,14 +420,10 @@ def run(srv, home, log, last):
     check("the same telemetry twice counts once", srv.totals(), after)
     check("telemetry that isn't JSON", srv.ask("POST", "/v1/logs", b"\x00\x01", srv.ingest)[0], 400)
 
-    check(
-        "settings are kept",
-        (
-            srv.ask("PUT", "/v1/settings", {**srv.ask("GET", "/v1/settings")[1], "level": 65})[0],
-            srv.ask("GET", "/v1/settings")[1]["level"],
-        ),
-        (200, 65),
-    )
+    chosen = lambda: [srv.ask("GET", "/v1/settings")[1][key] for key in ("level", "amounts")]
+    check("limits show what each look chooses at first", chosen()[1], "auto")
+    changed = {**srv.ask("GET", "/v1/settings")[1], "level": 65, "amounts": "left"}
+    check("settings are kept", (srv.ask("PUT", "/v1/settings", changed)[0], chosen()), (200, [65, "left"]))
     code, lines = srv.ask("GET", "/v1/connect/claude")
     check(
         "the lines to add for Claude",
@@ -450,6 +446,7 @@ def run(srv, home, log, last):
     check("a command with no server says so", srv.cli("now")[0], 1)
     srv.start()
     check("everything is still there after a restart", srv.totals(), after)
+    check("the settings too", chosen(), [65, "left"])
 
 
 def antigravity(srv, home, want):

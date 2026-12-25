@@ -18,7 +18,7 @@ priv fn limit_row(
     let tip = ""
     let long = width - 24.0 - 10.0 - NAME_W - USED_W - WHEN_W - 48.0
     v.row("row", ui.Box { style: st, min_h: 36.0, gap: 12.0, align: .Center }) { mut v =>
-        if is_rested(mut v, s) { tip = if s.shows_time { limit.pace_in_time.clone() } else { limit.pace.clone() } }
+        if is_rested(mut v, s) { tip = if s.shows_time { limit.tip_in_time.clone() } else { limit.tip.clone() } }
         v.on_click(.Open { id: limit.id.clone() })
         v.describe(if open { ui.EXPANDED } else { 0 }, "")
         let arrow = if open { "chevron.down" } else { "chevron.right" }
@@ -35,9 +35,7 @@ priv fn limit_row(
         v.decorative()
         let ink = match limit.state { .Out => pal.bad, .Low => pal.warn, _ => pal.mute }
         v.row("w", ui.Box { w: .Fixed(WHEN_W) }) { mut v =>
-            // A time stays on one line when the words don't fit beside it.
-            let when = limit.when.replace(" AM", "\u{a0}AM").replace(" PM", "\u{a0}PM")
-            paragraph(mut v, "t", when, BODY, SANS, ink)
+            paragraph(mut v, "t", limit.when, BODY, SANS, ink)
             v.decorative()
         }
     }

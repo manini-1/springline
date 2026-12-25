@@ -68,7 +68,7 @@ priv fn low_plan() -> headroom.Now {
 test "the panel's headline gets shorter when it doesn't fit" {
     let view = State { now: .Some(low_plan()) }.overview()
     assert view.glance.ends_with("two hours before it resets.")
-    assert view.glance_brief == "Codex runs out around 12:40 AM."
+    assert view.glance_brief == "Codex runs out in about 40 minutes."
 }
 
 test "the panel says that the server has stopped, not what will happen" {
@@ -141,8 +141,8 @@ test "the mark for an even pace is on the same side of the figure either way" {
     assert std.f32.abs(used - 0.3) < 0.001 && std.f32.abs(left - 0.7) < 0.001
     // Ahead of the pace: more is used than would be, and less is left.
     assert a.fill > used && b.fill < left
-    assert a.pace == "41% used. An even pace would be 30% by now."
-    assert b.pace == "59% left. An even pace would leave 70% by now."
+    assert a.tip.split("\n")[0] == "41% used. An even pace would be 30% by now."
+    assert b.tip.split("\n")[0] == "59% left. An even pace would leave 70% by now."
     // What to worry about doesn't depend on how it is shown.
     assert a.state == b.state && a.dry == b.dry && a.passed == b.passed
 }
@@ -176,15 +176,37 @@ test "the looks that count what is left never say how much is used" {
     assert left.story == "At this pace about 18% is left when it resets."
 }
 
-test "a narrow place gets the day of a reset, and its time only for today" {
-    for (end, words) in [
-        (DAWN + 9_000, "Resets 2:30 AM"), (DAWN + 90_000, "Resets tomorrow")
-        (DAWN + 3 * 86_400, "Resets Sun"), (DAWN + 14 * 86_400, "Resets Jan 7")
+test "a reset is said by how far away it is, and its exact time is one step away" {
+    for (away, words, few, exact) in [
+        (9_000i64, "Resets in 2 hr 30 min", "Resets in 3 hr", "Resets 2:30 AM")
+        (90_000, "Resets in 1 day 1 hr", "Resets in 25 hr", "Resets tomorrow 1:00 AM")
+        (3 * 86_400, "Resets in 3 days", "Resets in 3 days", "Resets Sun 12:00 AM")
+        (14 * 86_400, "Resets in 14 days", "Resets in 14 days", "Resets Jan 7")
     ] {
         let limit = half_way("", .Fine, 20.0)
-        limit.resets_at = .Some(end)
-        assert one_plan([limit]).limits[0].when_day == words
+        limit.resets_at = .Some(DAWN + away)
+        let view = one_plan([limit]).limits[0].clone()
+        assert view.when == words && view.when_short == few
+        assert view.aloud.ends_with(exact)
+        assert view.tip == "20% used. An even pace would be 50% by now.\n$exact."
     }
+    let low = half_way("", .Low, 80.0)
+    low.dry_at = .Some(DAWN + 4_500)
+    let view = one_plan([low]).limits[0].clone()
+    assert view.when == "Runs out in 1 hr 15 min"
+    assert view.tip.ends_with("\nRuns out 1:15 AM. Resets 2:30 AM.")
+}
+
+test "the headline counts down too, and says when it is an estimate" {
+    let view = State { now: .Some(low_plan()) }.overview()
+    assert view.head == "Codex runs out in about 40 minutes, two hours before it resets."
+    let now = low_plan()
+    now.plans[0].limits[0].dry_at = .Some(DAWN + 31 * 60)
+    assert State { now: .Some(now.clone()) }.overview().glance_brief == "Codex runs out in about 30 minutes."
+    now.plans[0].limits[0].dry_at = .Some(DAWN + 20)
+    assert State { now: .Some(now.clone()) }.overview().glance_brief == "Codex runs out any moment now."
+    now.plans[0].limits[0].state = .Out
+    assert State { now: .Some(move now) }.overview().head == "Codex is used up for another 2 hr 40 min."
 }
 
 test "the panel cheers up only when the other plans allow it" {
@@ -205,13 +227,16 @@ test "a limit without a reading since its reset claims nothing" {
     let limit = one_plan([half_way("", .Unknown, 80.0)]).limits[0].clone()
     assert limit.amount == "unknown"
     assert limit.passed == .None
-    assert limit.pace == ""
-    assert limit.when == "Reset at 2:30 AM, no reading since"
+    let late = half_way("", .Unknown, 80.0)
+    late.resets_at = .Some(DAWN - 3 * 3_600)
+    let since = one_plan([late]).limits[0].clone()
+    assert since.when == "Reset 3 hr ago, no reading since" && since.when_brief == "Not read for 3 hr"
+    assert since.tip == "Reset yesterday 9:00 PM, no reading since."
     assert limit.aloud.ends_with("unknown. Reset at 2:30 AM, no reading since")
 }
 
 test "a used-up limit has been dry since now" {
     let limit = one_plan([half_way("", .Out, 100.0)]).limits[0].clone()
     assert limit.dry == 0.5
-    assert limit.when == "Back at 2:30 AM"
+    assert limit.when == "Back in 2 hr 30 min" && limit.exactly == "Back at 2:30 AM"
 }

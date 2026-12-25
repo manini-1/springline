@@ -60,10 +60,12 @@ priv fn list_row(mut v: ui.View<Msg>, s: State, pal: Palette, m: RowInks, limit:
     // Beside beads the time is short in every row, so that the beads stand under each other.
     let has_beads = m.beads.is_some() && w >= KIND_W + LEFT_W + BEADS_W + 100.0
     let when = limit.when_brief.clone()
-    if has_beads { when = short_when(mut v, limit.when_day, BODY, face, w - 2.0 * 8.0 - KIND_W - LEFT_W - BEADS_W) }
+    if has_beads { when = short_when(mut v, limit.when_short, BODY, face, w - 2.0 * 8.0 - KIND_W - LEFT_W - BEADS_W) }
     let fits = has_beads || v.measure_text(when, ui.Font.sized(BODY, face)) <= w - 152.0
     let h = if fits { 26.0 } else { 40.0 }
+    let tip = ""
     v.stack("row", ui.Box { style: st, w: .Fixed(w), h: .Fixed(h) }) { mut v =>
+        if is_rested(mut v, s) { tip = limit.tip.clone() }
         v.on_click(.Open { id: limit.id.clone() })
         v.describe(if open { ui.EXPANDED } else { 0 }, "")
         spoken(mut v, limit.aloud, w, 16.0)
@@ -84,9 +86,10 @@ priv fn list_row(mut v: ui.View<Msg>, s: State, pal: Palette, m: RowInks, limit:
         }
         v.decorative()
     }
+    tooltip(mut v, pal, tip, w / 2.0, 0.0, w)
 }
 
-/// `Runs out tomorrow`, or `Out tomorrow` where that is too long.
+/// `Runs out in 5 hr`, or `Out in 5 hr` where that is too long.
 priv fn short_when(mut v: ui.View<Msg>, when: str, size: f32, face: u8, w: f32) -> str {
     if v.measure_text(when, ui.Font.sized(size, face)) <= w { return when.clone() }
     when.replace("Runs out ", "Out ")

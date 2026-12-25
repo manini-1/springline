@@ -445,10 +445,34 @@ def looks(log):
     until(lambda: not is_open())
 
     for look in ("Air", "Instrument", "Companion", "Classic"):
-        drive(f"use {look}", "wait 1.5")
+        choose(look)
+        drive("wait 1.5")
         steady(look)
         unseen(look)
+        used_or_left(look, log)
     alerts_while_closed()
+
+
+def choose(choice):
+    """Makes a choice in Settings, which has to be open for it."""
+    drive("behind", "menu Settings…", "wait 0.5")
+    said = drive(f"use {choice}")
+    check(f"Settings offers {choice}", "no control" not in said, said)
+    drive("close settings", "behind", "wait 0.3")
+
+
+def used_or_left(look, log):
+    """"Limits show" holds at once in the window, the panel and the menu bar. Leaves it at Auto."""
+    for way, title, word, other in (("Used", "82%", "82% used", "% left"), ("Left", "+18%", "18% left", "% used")):
+        choose(f"Limits show: {way}")
+        drive("tray", "wait 0.6")
+        follows = lambda t: f"5-hour: {word}" in t and not re.search(rf": \d+{other}", t)
+        for place in ("tree", "tree pop"):
+            check(f"{look} shows what is {way.lower()} in {place}", until(lambda: follows(drive(place))), drive(place))
+        check("and so does the menu bar", until(lambda: drive("title").startswith(title)), drive("title"))
+        drive("tray", "wait 0.4")
+    check("the choice is saved", '"amounts":"used"' in log.read_text(), log.read_text()[-400:])
+    choose("Limits show: Auto")
 
 
 def quits_while_starting(env):

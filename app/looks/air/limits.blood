@@ -67,9 +67,10 @@ priv fn air_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, view
     limits_notices(mut v, s, pal, view)
     air_words(mut v, pal, view, opened)
     v.row("plans", ui.Box { pad: ui.Insets { left: f.left, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-        for plan in view.plans {
+        for p in 0..view.plans.len() {
+            let plan = view.plans[p]
             v.col(plan.id.id(), ui.Box { w: .Fixed(f.w), pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
-                plan_on_ground(mut v, s, pal, plan, f.w - 8.0)
+                plan_on_ground(mut v, s, pal, plan, f.w - 8.0, f.middle(p) - f.w / 2.0 + 4.0, f.whole)
             }
         }
     }
@@ -176,8 +177,8 @@ priv fn sky_scale(mut v: ui.View<Msg>, sky: Sky, f: Field, counts_left: bool) {
     v.decorative()
 }
 
-/// A plan's name and its limits.
-priv fn plan_on_ground(mut v: ui.View<Msg>, s: State, pal: Palette, plan: PlanView, w: f32) {
+/// A plan's name and its limits, in a column that begins at `x` on a page that is `whole` wide.
+priv fn plan_on_ground(mut v: ui.View<Msg>, s: State, pal: Palette, plan: PlanView, w: f32, x: f32, whole: f32) {
     v.col("name", ui.Box { pad: ui.Insets { left: 8.0, top: 0.0, right: 8.0, bottom: 4.0 }, gap: 1.0 }) { mut v =>
         label(mut v, "n", fit_text(mut v, plan.name, 15.0, SEMIBOLD, w - 16.0), 15.0, SEMIBOLD, pal.ink)
         // Also when it is empty, so that the rows of all plans line up.
@@ -193,7 +194,7 @@ priv fn plan_on_ground(mut v: ui.View<Msg>, s: State, pal: Palette, plan: PlanVi
                     paragraph(mut v, "t", limit.part, SMALL, SEMIBOLD, pal.mute)
                 }
             }
-            air_row(mut v, s, pal, limit, w)
+            air_row(mut v, s, pal, limit, w, x, whole)
         }
     }
     v.col("foot", ui.Box { pad: ui.Insets.xy(8.0, 6.0), gap: 3.0 }) { mut v =>
@@ -207,13 +208,15 @@ priv fn plan_on_ground(mut v: ui.View<Msg>, s: State, pal: Palette, plan: PlanVi
 }
 
 /// A limit in words. A click shows its way through the sky, and another one brings the others back.
-priv fn air_row(mut v: ui.View<Msg>, s: State, pal: Palette, limit: LimitView, w: f32) {
+priv fn air_row(mut v: ui.View<Msg>, s: State, pal: Palette, limit: LimitView, w: f32, x: f32, whole: f32) {
     let open = s.opened() == .Some(limit.id.clone())
     let st = v.style(pal.ringed(ui.Style {
         bg: .Some(if open { pal.touch } else { ui.Color.clear() }), pressed_bg: .Some(pal.touch), radius: 8.0
         squircle: true
     }))
+    let tip = ""
     v.stack("row", ui.Box { style: st, w: .Fixed(w) }) { mut v =>
+        if is_rested(mut v, s) { tip = limit.tip.clone() }
         v.on_click(.Open { id: limit.id.clone() })
         v.describe(if open { ui.EXPANDED } else { 0 }, "")
         spoken(mut v, limit.aloud, w, 16.0)
@@ -230,9 +233,11 @@ priv fn air_row(mut v: ui.View<Msg>, s: State, pal: Palette, limit: LimitView, w
             let hot = limit.state is .Low | .Out
             let face = if hot { MEDIUM } else { SANS }
             let fits = v.measure_text(limit.when_brief, ui.Font.sized(SMALL, face)) <= w - 16.0
-            let when = if fits { limit.when_brief } else { limit.when_day }
+            let when = if fits { limit.when_brief } else { limit.when_short }
             label(mut v, "w", when, SMALL, face, if hot { pal.warn } else { pal.mute })
         }
         v.decorative()
     }
+    // It is wider than the column, but not than the page.
+    tooltip(mut v, pal, tip, w / 2.0, -x, whole - x)
 }

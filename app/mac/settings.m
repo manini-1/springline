@@ -184,11 +184,11 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
     self.level.numberOfTickMarks = 10;
     self.level.allowsTickMarkValuesOnly = YES;
     self.level.accessibilityLabel = self.level.cell.accessibilityLabel = @"Level";
-    self.percent = label(@"80%");
+    self.percent = label(@"80% used");
     self.percent.font = [NSFont monospacedDigitSystemFontOfSize:NSFont.systemFontSize weight:NSFontWeightRegular];
     self.percent.alignment = NSTextAlignmentRight;
     [self.level.widthAnchor constraintEqualToConstant:170].active = YES;
-    [self.percent.widthAnchor constraintEqualToConstant:36].active = YES;
+    [self.percent.widthAnchor constraintEqualToConstant:66].active = YES;
     return group(@[
         self.muted,
         row(@"When a limit will run out before it resets", self.dry, NO),
@@ -329,7 +329,8 @@ static void set(NSSwitch *s, id on) {
     NSInteger level = [settings[@"level"] integerValue];
     if (self.level.integerValue != level) self.level.integerValue = level;
     self.level.enabled = [settings[@"alert_near"] boolValue];
-    self.percent.stringValue = [NSString stringWithFormat:@"%ld%%", (long)level];
+    // Always of use, whatever "Limits show" says: it is about when to worry.
+    self.percent.stringValue = [NSString stringWithFormat:@"%ld%% used", (long)level];
     if (!self.tray.numberOfItems) for (NSArray<NSString *> *choice in HeadroomValue(@"trays")) {
         [self.tray addItemWithTitle:choice[1]];
         self.tray.lastItem.representedObject = choice[0];

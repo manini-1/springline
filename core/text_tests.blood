@@ -93,6 +93,42 @@ test "the short headline leaves out how long before the reset" {
     assert none.say_briefly(zone()) == "No sources are on."
 }
 
+test "how far away a moment is, with as much precision as helps" {
+    let (min, hour, day) = (60i64, 3_600i64, 86_400i64)
+    for (seconds, words, few) in [
+        (-500i64, "a moment", "a moment"), (0, "a moment", "a moment"), (29, "a moment", "a moment")
+        (30, "1 min", "1 min"), (59 * min, "59 min", "59 min"), (59 * min + 29, "59 min", "59 min")
+        (59 * min + 30, "1 hr", "60 min"), (hour, "1 hr", "60 min"), (hour + 20 * min, "1 hr 20 min", "80 min")
+        (5 * hour + 20 * min, "5 hr 20 min", "5 hr"), (day - min, "23 hr 59 min", "24 hr")
+        (day, "1 day", "24 hr"), (day + 4 * hour, "1 day 4 hr", "28 hr"), (2 * day - hour, "1 day 23 hr", "2 days")
+        (2 * day - min, "2 days", "2 days"), (2 * day, "2 days", "2 days"), (2 * day + 11 * hour, "2 days", "2 days")
+        (2 * day + 13 * hour, "3 days", "3 days"), (30 * day, "30 days", "30 days")
+    ] {
+        assert away_text(seconds) == words
+        assert away_short(seconds) == few
+    }
+}
+
+test "a clock change moves the exact time of a reset, not how far away it is" {
+    // Berlin goes from 1:00 to 2:00 hours ahead on 28 March 2027 at 1:00 UTC.
+    let change: i64 = 1_806_195_600
+    let zone = Zone.scan(change - DAY, { at => if at < change { 3_600 } else { 7_200 } })
+    let now = change - HOUR
+    let l = NowLimit { id: "x", kind: "five_hour", used: 38.0, state: .Fine, read_at: now, resets_at: .Some(now + 2 * HOUR) }
+    assert l.away(now, false) == "Resets in 2 hr"
+    assert time_text(zone, now) == "1:00 AM" && l.when(zone, now) == "Resets 4:00 AM"
+}
+
+test "a reset that has passed is never said to be ahead" {
+    let l = NowLimit { id: "x", kind: "five_hour", used: 38.0, state: .Fine, read_at: T, resets_at: .Some(T) }
+    assert l.away(T - 20, false) == "Resets in a moment"
+    assert l.away(T + 59, false) == "Resets in a moment"
+    assert l.away(T + 600, false) == "Reset 10 min ago"
+    // Whoever has stopped the server sees old figures.
+    l.dry_at = .Some(T - 3_600)
+    assert l.away(T + 600, true) == "Reset 10 min ago"
+}
+
 test "a limit never runs out 0 minutes before its reset" {
     assert gap_text(5) == "moments"
     assert gap_text(60) == "a minute"

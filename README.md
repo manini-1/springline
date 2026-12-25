@@ -98,6 +98,8 @@ says `82%`, without the plus. "Auto" lets each look choose, and the menu bar sho
 "Start with only the menu bar icon" in Settings opens Headroom without its window and without a Dock icon.
 To see the window, click the icon and choose Open Headroom, or open the app again.
 
+A limit says how far away its reset is, such as "Resets in 2 days". Point at it for the exact time, or open it.
+
 ## What is kept
 
 Counts, times, model names and folder names, in `~/.headroom/headroom.db`. Tokens stay there for good, also

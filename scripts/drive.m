@@ -235,12 +235,15 @@ static void choose(NSMenu *m, NSString *title) {
     }
 }
 
-// Uses one of the system's own controls by its label, the way a click would.
+// Uses one of the system's own controls by its label, the way a click would. Where two have the same segments,
+// `Appearance: Auto` says which.
 static BOOL use(NSView *v, NSString *label) {
     if ([v isKindOfClass:NSSegmentedControl.class]) {
         NSSegmentedControl *s = (id)v;
         for (NSInteger i = 0; i < s.segmentCount; i++) {
-            if (![label isEqual:[s labelForSegment:i]] && ![label isEqual:[s toolTipForSegment:i]]) continue;
+            NSString *full = [NSString stringWithFormat:@"%@: %@", s.accessibilityLabel, [s labelForSegment:i]];
+            if (![label isEqual:[s labelForSegment:i]] && ![label isEqual:[s toolTipForSegment:i]] &&
+                ![label isEqual:full]) continue;
             s.selectedSegment = i;
             return [s sendAction:s.action to:s.target];
         }
