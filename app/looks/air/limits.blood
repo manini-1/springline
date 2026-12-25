@@ -71,11 +71,13 @@ priv fn air_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, view
     air_words(mut v, pal, view, opened)
     let is_tight = needs_two_lines(mut v, view, f.w - 8.0 - 16.0)
     let size = name_size(mut v, view, f.w - 8.0)
+    let is_marked = names_marked(mut v, view, size, f.w - 16.0)
     v.row("plans", ui.Box { pad: ui.Insets { left: f.left, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
         for p in 0..view.plans.len() {
             let plan = view.plans[p]
             v.col(plan.id.id(), ui.Box { w: .Fixed(f.w), pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
-                plan_on_ground(mut v, s, pal, plan, f.w - 8.0, f.middle(p) - f.w / 2.0 + 4.0, f.whole, is_tight, size)
+                let x = f.middle(p) - f.w / 2.0 + 4.0
+                plan_on_ground(mut v, s, pal, plan, f.w - 8.0, x, f.whole, is_tight, size, is_marked)
             }
         }
     }
@@ -207,18 +209,27 @@ priv fn name_size(mut v: ui.View<Msg>, view: Overview, w: f32) -> f32 {
     if size < 10.0 { 15.0 } else { std.num.min(size, 14.5) }
 }
 
+/// Whether every name that is `size` large has room for the mark that it opens something. Side by side, a single one
+/// without it would look as if it did nothing.
+priv fn names_marked(mut v: ui.View<Msg>, view: Overview, size: f32, room: f32) -> bool {
+    let font = ui.Font.sized(size, SEMIBOLD)
+    for plan in view.plans { if v.measure_text(plan.name, font) + LINK_MARK > room { return false } }
+    true
+}
+
 /// A plan's name and its limits, in a column that begins at `x` on a page that is `whole` wide.
 priv fn plan_on_ground(
     mut v: ui.View<Msg>, s: State, pal: Palette, plan: PlanView, w: f32, x: f32, whole: f32, is_tight: bool,
-    size: f32
+    size: f32, is_marked: bool
 ) {
     let right: f32 = if size < 15.0 { 0.0 } else { 8.0 }
-    let pad = ui.Insets { left: 8.0 - LINK_AIR, top: 0.0, right: std.num.max(right - LINK_AIR, 0.0), bottom: 4.0 }
+    let pad = ui.Insets { left: 8.0 - LINK_AIR, top: 0.0, right: 0.0, bottom: 4.0 }
     v.col("name", ui.Box { pad }) { mut v =>
         let name = fit_text(mut v, plan.name, size, SEMIBOLD, w - 8.0 - right)
-        agent_link(mut v, pal, plan.id, name, size, SEMIBOLD, pal.ink, w - 8.0 - right)
+        // The mark may use the air at the right too.
+        agent_link_as(mut v, pal, plan.id, name, size, SEMIBOLD, pal.ink, w - 8.0, is_marked)
         // Also when it is empty, so that the rows of all plans line up.
-        let inside = ui.Insets { left: LINK_AIR, top: 0.0, right: std.num.min(right, LINK_AIR), bottom: 0.0 }
+        let inside = ui.Insets { left: LINK_AIR, top: 0.0, right, bottom: 0.0 }
         v.col("p", ui.Box { h: .Fixed(14.0), pad: inside }) { mut v =>
             label(mut v, "t", fit_text(mut v, plan.plan, SMALL, SANS, w - 8.0 - right), SMALL, SANS, pal.mute)
         }

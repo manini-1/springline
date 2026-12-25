@@ -108,7 +108,8 @@ says `82%`, without the plus. "Auto" lets each look choose, and the menu bar sho
 To see the window, click the icon and choose Open Headroom, or open the app again.
 
 An agent's name opens a page of its own: its limits, its tokens by project or model, and where those numbers come from,
-with the switch and the key. The arrow in the toolbar, Command-[ or Escape leads back.
+with the switch and the key. That last part comes first when the agent is off or something is wrong. The arrow in the
+toolbar, Command-[ or Escape leads back.
 
 A limit says how far away its reset is, such as "Resets in 2 days". Point at it for the exact time, or open it.
 

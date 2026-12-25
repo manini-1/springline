@@ -113,11 +113,19 @@ priv const LINK_MARK: f32 = 12.0
 priv fn agent_link(
     mut v: ui.View<Msg>, pal: Palette, id: headroom.Agent, name: str, size: f32, face: u8, ink: ui.Color, room: f32
 ) {
+    let is_marked = v.measure_text(name, ui.Font.sized(size, face)) + LINK_MARK <= room
+    agent_link_as(mut v, pal, id, name, size, face, ink, room, is_marked)
+}
+
+/// The same where the names stand side by side, and either all of them have the mark or none.
+priv fn agent_link_as(
+    mut v: ui.View<Msg>, pal: Palette, id: headroom.Agent, name: str, size: f32, face: u8, ink: ui.Color, room: f32,
+    is_marked: bool
+) {
     let st = v.style(pal.ringed(ui.Style {
         bg: .Some(ui.Color.clear()), hover_bg: .Some(pal.touch), pressed_bg: .Some(pal.press), radius: 5.0
     }))
     let text = v.measure_text(name, ui.Font.sized(size, face))
-    let is_marked = text + LINK_MARK <= room
     // The air at its right is the first to go, or a name that just fits would break into two lines.
     let spare = room - text - if is_marked { LINK_MARK } else { 0.0 }
     let right = std.num.clamp(spare, 0.0, LINK_AIR)

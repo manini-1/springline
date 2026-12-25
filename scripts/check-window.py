@@ -569,6 +569,14 @@ def agent_page(log):
     check("the status says who needs a look", "Claude Code needs a look" in drive("status"), drive("status"))
     drive("use Claude Code needs a look")
     check("and leads to that agent", title("Claude Code") and there("It didn't answer within 20 seconds."), drive("tree"))
+    # On the screen a larger y is higher up.
+    high = lambda words, tree: int(re.search(re.escape(words) + r'[^\n]*\(-?\d+,(-?\d+) ', tree)[1])
+    tree = drive("tree")
+    check(
+        "whose page begins with what is wrong and the switch",
+        "Needs a look · Last answer 4 min ago" in tree
+        and high("It didn't answer within 20 seconds.", tree) > high("Claude, 5-hour", tree), tree,
+    )
     drive("close", "wait 0.8", "front", "wait 1")
     check("a window that opens again shows the overview", title("Limits"), drive("windows"))
     drive("wish still", "press Codex", "wait 0.1")

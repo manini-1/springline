@@ -152,6 +152,60 @@ test "an agent's page has no part for what the agent doesn't have" {
     assert t.on_agent("origin").h > 0.0 && t.on_agent("tokens-name").h == 0.0 && t.on_agent("s-limits").h == 0.0
 }
 
+/// Opens an agent's page and waits until it has come in.
+priv fn Stage.show_agent(mut t: Stage, id: headroom.Agent) {
+    t.send(.OpenAgent { id })
+    for _ in 0..60u64 { t.frame() }
+}
+
+/// Whether the switch is drawn over the tokens.
+priv fn Stage.is_source_first(t: Stage) -> bool { t.on_agent("origin").y < t.on_agent("tokens-name").y }
+
+test "what someone can do comes first where an agent is off or needs a look, and nothing jumps meanwhile" {
+    let t = Stage.open(with_agents())
+    t.show_agent(.Claude)
+    assert !t.is_source_first()
+    // It is switched off, and an error comes in, while the page is open.
+    t.send(.Switch { id: .Claude, on: false })
+    t.frame()
+    assert !t.is_source_first()
+    t.send(.Switch { id: .Claude, on: true })
+    t.s.sources[0].error = "It gave no answer."
+    t.frame()
+    assert !t.is_source_first() && t.s.agent_words().1.starts_with("Needs a look")
+    // The next visit begins with it, and keeps it there when all is well again.
+    t.send(.Back)
+    t.show_agent(.Claude)
+    assert t.is_source_first()
+    let at = t.on_agent("origin").y
+    t.s.sources[0].error = ""
+    t.frame()
+    assert t.is_source_first() && t.on_agent("origin").y == at
+    // The same for an agent that is off.
+    t.s.sources[1].enabled = false
+    t.show_agent(.Codex)
+    let at = t.on_agent("origin").y
+    assert t.is_source_first()
+    t.send(.Switch { id: .Codex, on: true })
+    t.frame()
+    assert t.is_source_first() && t.on_agent("origin").y == at
+}
+
+test "the line under the sentence says that an agent needs a look, and the sentence stays" {
+    let s = with_agents()
+    let plan = a_plan(.Claude)
+    plan.read_at = .Some(s.at - 240)
+    s.now = .Some(headroom.Now { at: s.at, plans: [plan] })
+    s.agent_page.id = .Claude
+    let (head, _) = s.agent_words()
+    s.sources[0].error = "It gave no answer."
+    let (still, under) = s.agent_words()
+    assert head == still && under.starts_with("Needs a look · ") && under.ends_with("4 min ago")
+    // One that is off needs nothing else.
+    s.sources[0].enabled = false
+    assert !s.agent_words().1.starts_with("Needs a look")
+}
+
 /// The place of a part of the agent's page.
 priv fn Stage.on_agent(t: Stage, part: str) -> ui.Rect {
     let page = t.s.agent_page

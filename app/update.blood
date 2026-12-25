@@ -148,7 +148,6 @@ priv fn State.undo(mut s: State, ask: Ask, why: str) {
     }
 }
 
-/// They are a part of the window, so it opens with them.
 /// The page of one agent, over the one that shows.
 priv fn State.open_agent(mut s: State, id: headroom.Agent) {
     if s.on_agent && s.agent_page.id == id { return }
@@ -164,6 +163,7 @@ priv fn State.open_agent(mut s: State, id: headroom.Agent) {
     s.agent_page.id = id
     s.agent_page.visit += 1
     s.agent_page.limit = limit
+    s.agent_page.is_source_first = s.wants_source_first(id)
     s.agent_page.counts.range = range
     s.agent_page.counts.picked = .None
     s.on_agent = true
@@ -175,6 +175,7 @@ priv fn State.open_agent(mut s: State, id: headroom.Agent) {
     s.want_usage()
 }
 
+/// They are a part of the window, so it opens with them.
 priv fn State.open_settings(mut s: State) {
     s.settings_open = true
     s.panel_open = false

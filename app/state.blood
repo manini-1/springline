@@ -28,6 +28,9 @@ pub struct AgentPage {
     pub visit: u64 = 0
     pub limit: Opened = .Tightest
     pub counts: Counts = Counts { by: .Project }
+    /// Whether the switch, the error and the key come before the limits and tokens. Decided when the page opens and
+    /// kept until someone leaves it, so that nothing jumps under the pointer that flips the switch.
+    pub is_source_first: bool = false
 }
 
 pub struct State {
@@ -116,6 +119,16 @@ pub fn State.palette(s: State) -> Palette { Palette.make(s.system) }
 pub fn State.source(s: State, id: headroom.Agent) -> Option<view headroom.SourceInfo> from { s } {
     for source in s.sources { if source.id == id { return .Some(source) } }
     .None
+}
+
+/// Whether something is wrong with an agent that is on.
+pub fn State.needs_a_look(s: State, id: headroom.Agent) -> bool {
+    if s.source(id) is .Some(source) { source.enabled && source.error != "" } else { false }
+}
+
+/// Whether an agent's page should begin with what someone can do about it: it is off, or something is wrong.
+pub fn State.wants_source_first(s: State, id: headroom.Agent) -> bool {
+    if s.source(id) is .Some(source) { !source.enabled || source.error != "" } else { false }
 }
 
 pub fn State.count_on(s: State) -> u64 {

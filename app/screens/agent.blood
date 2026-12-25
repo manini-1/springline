@@ -4,9 +4,24 @@ namespace headroom.app
 /// The picture beside the sentence at the top.
 priv const AGENT_ICON: f32 = 44.0
 
-/// How an agent is, in a sentence, and what else there is to say at once.
+/// How an agent is, in a sentence, and what else there is to say at once. The last known limits still hold when
+/// something is wrong, so the sentence stays and the line under it says so.
 pub fn State.agent_words(s: State) -> (str, str) {
     let id = s.agent_page.id
+    let (head, under) = s.agent_as_known(id)
+    if !s.needs_a_look(id) || head.ends_with(" needs a look.") { return (head, under) }
+    if s.now is .Some(now) {
+        for plan in now.plans {
+            if plan.id != id || plan.limits.is_empty() { continue }
+            let at = plan.read_at ?? continue
+            if !s.is_up() || !plan.was_asked() { return (head, "Needs a look · ${read_when(s, plan)}") }
+            return (head, "Needs a look · Last answer ${headroom.ago_text(std.num.max(s.at - at, 0))}")
+        }
+    }
+    (head, "Needs a look")
+}
+
+priv fn State.agent_as_known(s: State, id: headroom.Agent) -> (str, str) {
     let .Some(source) = s.source(id) else { return ("Reading ${id.name()}.", "") }
     if !source.enabled {
         if !source.found { return ("${id.name()} isn't on this Mac.", "") }
@@ -24,7 +39,7 @@ pub fn State.agent_words(s: State) -> (str, str) {
         let parts: Vec<str> = [words.clone() for words in [plan.plan.clone(), read] if words != ""]
         return (now.say_of(plan, s.zone, s.says_left()), std.text.join(parts, " · "))
     }
-    ("${id.name()} shows no limits yet.", "")
+    ("${id.name()} shows no limits yet.", why_no_limits(s, id, "below"))
 }
 
 priv fn draw_agent(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
@@ -37,19 +52,36 @@ priv fn draw_agent(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
             renewed(mut v, head, false, 4.0) { mut v =>
                 let (size, face) = headline_font(s.look())
                 title_text(mut v, head, size, face, pal.ink, room.w - 24.0 - AGENT_ICON - 14.0)
-                if under != "" { paragraph(mut v, "sub", under, BODY, SANS, pal.mute) }
+                // Where the switch stands right under it the line keeps its room, or the switch would move when flipped.
+                if under != "" || s.agent_page.is_source_first {
+                    let ink = if s.needs_a_look(id) { pal.warn } else { pal.mute }
+                    paragraph(mut v, "sub", if under == "" { " " } else { under }, BODY, SANS, ink)
+                }
             }
         }
     }
     v.spacer("t2", .Fill, .Fixed(22.0))
+    let is_source_first = s.agent_page.is_source_first
+    if is_source_first {
+        agent_source(mut v, s, pal, id)
+        v.spacer("s-source", .Fill, .Fixed(28.0))
+    }
     agent_limits(mut v, s, pal, room.w)
+    agent_tokens(mut v, s, pal, id, room)
+    if !is_source_first { agent_source(mut v, s, pal, id) }
+}
+
+priv fn agent_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, id: headroom.Agent, room: Room) {
     let source = s.source(id) ?? return
     // Without a single reply there is nothing to count.
-    if source.first.is_some() {
-        section_name(mut v, pal, "tokens-name", "Tokens")
-        v.col("tokens", ui.Box {}) { mut v => token_part(mut v, s, s.agent_page.counts, .Some(id), pal, room) }
-        v.spacer("s-tokens", .Fill, .Fixed(28.0))
-    }
+    if source.first is .None { return }
+    section_name(mut v, pal, "tokens-name", "Tokens")
+    v.col("tokens", ui.Box {}) { mut v => token_part(mut v, s, s.agent_page.counts, .Some(id), pal, room) }
+    v.spacer("s-tokens", .Fill, .Fixed(28.0))
+}
+
+priv fn agent_source(mut v: ui.View<Msg>, s: State, pal: Palette, id: headroom.Agent) {
+    let source = s.source(id) ?? return
     section_name(mut v, pal, "from-name", "Where these numbers come from")
     agent_origin(mut v, s, pal, source)
 }

@@ -122,7 +122,9 @@ priv fn totals_table(
         "Cache writes", "Output", "Cache reads", "Share"
     ]
     v.row("h", ui.Box { h: .Fixed(34.0), align: .Center }) { mut v =>
-        v.row("k", ui.Box { w: .Fixed(totals_width(0, width)), pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
+        // The menu's own air reaches 2 points to the left of the names under it. A plain word has none.
+        let edge: f32 = if c.only_models { 10.0 } else { 8.0 }
+        v.row("k", ui.Box { w: .Fixed(totals_width(0, width)), pad: ui.Insets.xy(edge, 0.0) }) { mut v =>
             if c.only_models {
                 label(mut v, "by", "Model", SMALL, MEDIUM, pal.mute)
             } else {
