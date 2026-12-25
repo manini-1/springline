@@ -261,9 +261,10 @@ static void add_section(NSStackView *all, NSString *title, NSView *group) {
     self.window = w;
 }
 
+// A switch slides only where someone can see it. In a window that is about to open it is just there.
 static void set(NSSwitch *s, id on) {
     NSControlStateValue state = [on boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
-    if (s.state != state) s.animator.state = state;
+    if (s.state != state) (s.window.visible ? s.animator : s).state = state;
 }
 
 - (void)update {
@@ -305,6 +306,15 @@ static void set(NSSwitch *s, id on) {
 
 static HeadroomSettings *g_settings;
 
+// Kept, the window would hold 4 MB although it is seldom open. While it closes, macOS is still busy with it.
+static id let_go_when_closed(void) {
+    return [NSNotificationCenter.defaultCenter addObserverForName:NSWindowWillCloseNotification object:nil queue:nil
+                                                       usingBlock:^(NSNotification *n) {
+        if (n.object != g_settings.window) return;
+        dispatch_async(dispatch_get_main_queue(), ^{ if (!g_settings.window.visible) g_settings = nil; });
+    }];
+}
+
 void HeadroomUpdateSettings(void) { [g_settings update]; }
 
 void headroom_open_settings(void) {
@@ -312,6 +322,8 @@ void headroom_open_settings(void) {
         if (!g_settings) {
             g_settings = [HeadroomSettings new];
             [g_settings build];
+            static id closing;
+            if (!closing) closing = let_go_when_closed();
         }
         [g_settings update];
         // The app may have no Dock icon while its main window is closed.
