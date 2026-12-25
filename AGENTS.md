@@ -42,3 +42,6 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - A spring on anything that follows the clock needs steps, or it draws for half a second with every answer.
 - What fills or rises when the panel or the window opens goes through `app/arrive.blood`, in every look.
 - One canvas takes a few hundred lines and triangles and silently drops the rest: give each larger drawing its own.
+- A wait with an end (`Semaphore.acquire_timeout`) wakes 20 times a second in Blood. `Channel.recv` really sleeps, so
+  the server's loops wait for a ring, see `Bells` in `server/collect/found.blood`.
+- What two looks need goes into `app/looks/drawing.blood`, not from one look's folder into another's.

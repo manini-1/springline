@@ -1,11 +1,6 @@
 /// A figure on drums, like a mileage counter's: a digit rolls on while the one after it goes from nine to nought.
 namespace headroom.app
 
-/// How the drums roll to a new figure. The first one is there at once.
-priv const ROLL: ui.motion.Token = ui.motion.Token {
-    enter: ui.motion.Spring { duration: 0.7, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.7, bounce: 0.0 }
-}
-
 priv fn drum_width(h: f32) -> f32 { h * 0.68 }
 
 /// How far the drum for `unit` has turned at `n`. The tens only move in the last tenth of the ones.

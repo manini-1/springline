@@ -162,9 +162,6 @@ priv fn draw_shadow(mut c: ui.canvas.Ctx, pal: Palette, p: Place, left: f32, lea
     }
 }
 
-/// The three edges of a triangle that touches others like it, so none of them is softened.
-priv const SHARP: u32 = 8 | 16 | 32
-
 /// A point on a flat round, whose middle is the corner of `r`. `reach` is how far out it is, up to 1.
 priv fn on_rim(r: ui.Rect, turn: f32, reach: f32) -> ui.canvas.Pt {
     ui.canvas.Pt.new(r.x + std.f32.cos(turn) * r.w * reach, r.y + std.f32.sin(turn) * r.h * reach)

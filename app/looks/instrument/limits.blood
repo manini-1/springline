@@ -41,13 +41,6 @@ priv fn instrument_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Roo
     }
 }
 
-/// The limit that the large gauge shows: the opened one, or the one to worry about first.
-pub fn State.hero_limit(s: State, view: Overview) -> Option<(u64, u64)> {
-    if s.opened_in(view) is .Some(spot) { return .Some(spot) }
-    let p = view.hero ?? return .None
-    .Some((p, view.plans[p].first ?? return .None))
-}
-
 priv fn hero_gauge(
     mut v: ui.View<Msg>, s: State, pal: Palette, m: Metal, plan: PlanView, i: u64
     told: headroom.NowLimit, w: f32

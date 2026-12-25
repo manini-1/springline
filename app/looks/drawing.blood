@@ -1,0 +1,17 @@
+/// Small helpers for drawing that more than one look uses.
+namespace headroom.app
+
+/// `part` of the way from one value to another.
+priv fn between(from: f32, to: f32, part: f32) -> f32 { from + (to - from) * part }
+
+/// Every size of letters is drawn once and kept. In steps of half a point there are few of them.
+priv fn half_point(size: f32) -> f32 { std.num.max(std.f32.round(size * 2.0) / 2.0, 1.0) }
+
+/// The three edges of a triangle that touches others like it, so none of them is softened.
+priv const SHARP: u32 = 8 | 16 | 32
+
+/// A line or two in the middle of `w`.
+priv fn middle_text(mut v: ui.View<Msg>, key: str, s: str, size: f32, face: u8, ink: ui.Color, w: f32) {
+    let st = v.style(ui.Style { font: ui.Font.aligned(size, face, .Center), color: .Some(ink) })
+    v.text_box(key, s, .Fixed(w), .Hug, st)
+}

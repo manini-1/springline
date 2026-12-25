@@ -29,6 +29,11 @@ priv fn way_round(mut v: ui.View<Msg>, counts_left: bool) -> f32 {
     v.spring("way", if counts_left { 1.0 } else { 0.0 }, FILLING)
 }
 
+/// How a figure rolls to a new one. The first one is there at once.
+priv const ROLL: ui.motion.Token = ui.motion.Token {
+    enter: ui.motion.Spring { duration: 0.7, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.7, bounce: 0.0 }
+}
+
 /// `18%`. A new figure is counted to.
 priv fn rolled_figure(mut v: ui.View<Msg>, limit: LimitView) -> str {
     if limit.state is .Unknown { return limit.figure.clone() }

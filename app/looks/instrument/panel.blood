@@ -73,12 +73,6 @@ priv fn instrument_plate(mut v: ui.View<Msg>, m: Metal, h: ui.Sizing) {
     v.decorative()
 }
 
-/// A line or two in the middle of `w`.
-priv fn middle_text(mut v: ui.View<Msg>, key: str, s: str, size: f32, face: u8, ink: ui.Color, w: f32) {
-    let st = v.style(ui.Style { font: ui.Font.aligned(size, face, .Center), color: .Some(ink) })
-    v.text_box(key, s, .Fixed(w), .Hug, st)
-}
-
 /// The figure on the lower part of a large gauge's face, or both of them.
 priv fn gauge_figure(mut v: ui.View<Msg>, m: Metal, plan: PlanView, i: u64, r: f32, waits: bool) {
     if plan.both(i) is .Some(pair) { half_figures(mut v, m, plan, pair, i, r, waits); return }

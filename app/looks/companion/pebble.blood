@@ -147,9 +147,6 @@ priv fn chord(r: f32, y: f32) -> f32 {
     2.0 * std.f32.sqrt(std.num.max(r * r - off * off, 0.0)) - r * 0.08
 }
 
-/// Every size of letters is drawn once and kept. In steps of half a point there are few of them.
-priv fn half_point(size: f32) -> f32 { std.num.max(std.f32.round(size * 2.0) / 2.0, 1.0) }
-
 /// A line `top` below the top of a pebble that rests with the radius `r`, which is `grown` as far as this.
 priv fn pebble_line(
     mut v: ui.View<Msg>, key: str, s: str, r: f32, top: f32, size: f32, grown: f32, ink: ui.Color

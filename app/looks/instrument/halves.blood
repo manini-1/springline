@@ -45,8 +45,6 @@ pub struct Half {
 
 @derive(Copy) pub struct Dial { pub halves: [Half; 2], pub split: f32 }
 
-priv fn between(from: f32, to: f32, part: f32) -> f32 { from + (to - from) * part }
-
 /// Where the needle of a half points for a part from 0 to 1.
 priv fn half_angle(left: f32, is_right: bool) -> f32 { turn_of(left, is_right, HALF_SWEEP) }
 
