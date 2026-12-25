@@ -155,10 +155,13 @@ uint32_t headroom_dress(void) {
         w.collectionBehavior |= NSWindowCollectionBehaviorFullScreenPrimary;
         w.tabbingMode = NSWindowTabbingModeDisallowed;
         // With less, the sidebar would leave a page too narrow for its columns.
-        w.contentMinSize = NSMakeSize(SIDE_WIDTH + 425, 400);
+        w.contentMinSize = NSMakeSize(SIDE_WIDTH + 520, 400);
         // Its place is remembered below, and the app opens this window itself.
         w.restorable = NO;
         if (![w setFrameUsingName:@"Headroom Main"]) [w center];
+        // An older Headroom let it be narrower.
+        NSSize had = [w contentRectForFrameRect:w.frame].size;
+        [w setContentSize:NSMakeSize(MAX(had.width, w.contentMinSize.width), MAX(had.height, w.contentMinSize.height))];
         [w setFrameAutosaveName:@"Headroom Main"];
         update_window();
         return 1;

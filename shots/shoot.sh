@@ -29,6 +29,8 @@ asking {"asking":true}
 limits-dark {"dark":true}
 tokens-dark {"dark":true,"screen":"tokens"}
 narrow {} 800 740
+smallest {} 720 740
+smallest-tokens {"screen":"tokens"} 720 740
 narrow-tokens {"screen":"tokens"} 800 740
 narrow-all {"screen":"tokens","days":0} 800 740
 wide {} 1600 900
@@ -70,6 +72,7 @@ for look in air instrument companion; do
 -open "open":"codex..weekly" 1060 740
 -open-dark "open":"agy.3p.weekly","dark":true 1060 740
 -narrow "open":"claude..weekly" 800 560
+-smallest "days":7 720 740
 -wide "days":7 1600 900
 -used "amounts":"used","open":"codex..five_hour"'
 done

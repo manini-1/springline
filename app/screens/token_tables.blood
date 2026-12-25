@@ -74,6 +74,7 @@ priv fn token_table(
 
 /// A column's share of the table. In a narrow window the names give way first.
 priv fn totals_width(cell: u64, width: f32) -> f32 {
+    if cell > 0 && width < 520.0 { return TOTALS_TIGHT[cell] }
     if cell > 0 { return std.num.max(width * TOTALS_SHARE[cell], TOTALS_LEAST[cell]) }
     let rest = width
     for n in 1..6u64 { rest -= totals_width(n, width) }

@@ -61,3 +61,18 @@ test "a limit without a known window has no way to show, and its icon stays in i
     assert Course.make(a_field(), limit, 1.0) is .None
     assert flight_now(still_state(), a_field(), limit) is .None
 }
+
+test "in the smallest window a limit's name and figure stand under each other, and in a wide one side by side" {
+    for (width, is_tight) in [(720.0f32, true), (1_060.0, false)] {
+        let s = still_state()
+        s.settings.look = "air"
+        s.now = .Some(headroom.Now { at: 9_000, plans: [a_plan(id) for id in headroom.AGENTS] })
+        let t = Stage.open(move s, width)
+        let row = "plans/claude/0/row/t"
+        let (one, both) = (t.at("$row/a"), t.at(row))
+        assert one.h > 0.0
+        assert (both.h > one.h * 3.0) == is_tight
+        // No line in it is taller than one line, so no word is broken.
+        assert one.h < 1.5 * line_height(BODY)
+    }
+}

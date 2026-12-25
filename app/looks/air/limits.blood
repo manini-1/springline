@@ -69,11 +69,12 @@ priv fn air_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, view
     }
     limits_notices(mut v, s, pal, view)
     air_words(mut v, pal, view, opened)
+    let is_tight = needs_two_lines(mut v, view, f.w - 8.0 - 16.0)
     v.row("plans", ui.Box { pad: ui.Insets { left: f.left, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
         for p in 0..view.plans.len() {
             let plan = view.plans[p]
             v.col(plan.id.id(), ui.Box { w: .Fixed(f.w), pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
-                plan_on_ground(mut v, s, pal, plan, f.w - 8.0, f.middle(p) - f.w / 2.0 + 4.0, f.whole)
+                plan_on_ground(mut v, s, pal, plan, f.w - 8.0, f.middle(p) - f.w / 2.0 + 4.0, f.whole, is_tight)
             }
         }
     }
@@ -182,8 +183,22 @@ priv fn sky_scale(mut v: ui.View<Msg>, sky: Sky, f: Field, counts_left: bool) {
     v.decorative()
 }
 
+/// Whether some limit's name and figure are too long to stand beside each other in `w`. Then no limit has them so,
+/// because a word that doesn't fit would break in the middle.
+priv fn needs_two_lines(mut v: ui.View<Msg>, view: Overview, w: f32) -> bool {
+    for plan in view.plans {
+        for limit in plan.limits {
+            let kind = v.measure_text(limit.kind, ui.Font.sized(BODY, SANS))
+            if kind + v.measure_text(limit.amount, ui.Font.sized(BODY, SEMIBOLD)) > w { return true }
+        }
+    }
+    false
+}
+
 /// A plan's name and its limits, in a column that begins at `x` on a page that is `whole` wide.
-priv fn plan_on_ground(mut v: ui.View<Msg>, s: State, pal: Palette, plan: PlanView, w: f32, x: f32, whole: f32) {
+priv fn plan_on_ground(
+    mut v: ui.View<Msg>, s: State, pal: Palette, plan: PlanView, w: f32, x: f32, whole: f32, is_tight: bool
+) {
     v.col("name", ui.Box { pad: ui.Insets { left: 8.0, top: 0.0, right: 8.0, bottom: 4.0 }, gap: 1.0 }) { mut v =>
         label(mut v, "n", fit_text(mut v, plan.name, 15.0, SEMIBOLD, w - 16.0), 15.0, SEMIBOLD, pal.ink)
         // Also when it is empty, so that the rows of all plans line up.
@@ -199,7 +214,7 @@ priv fn plan_on_ground(mut v: ui.View<Msg>, s: State, pal: Palette, plan: PlanVi
                     paragraph(mut v, "t", limit.part, SMALL, SEMIBOLD, pal.mute)
                 }
             }
-            air_row(mut v, s, pal, limit, w, x, whole)
+            air_row(mut v, s, pal, limit, w, x, whole, is_tight)
         }
     }
     v.col("foot", ui.Box { pad: ui.Insets.xy(8.0, 6.0), gap: 3.0 }) { mut v =>
@@ -213,7 +228,9 @@ priv fn plan_on_ground(mut v: ui.View<Msg>, s: State, pal: Palette, plan: PlanVi
 }
 
 /// A limit in words. A click shows its way through the sky, and another one brings the others back.
-priv fn air_row(mut v: ui.View<Msg>, s: State, pal: Palette, limit: LimitView, w: f32, x: f32, whole: f32) {
+priv fn air_row(
+    mut v: ui.View<Msg>, s: State, pal: Palette, limit: LimitView, w: f32, x: f32, whole: f32, is_tight: bool
+) {
     let open = s.opened() == .Some(limit.id.clone())
     let st = v.style(pal.ringed(ui.Style {
         bg: .Some(if open { pal.touch } else { ui.Color.clear() }), pressed_bg: .Some(pal.touch), radius: 8.0
@@ -226,14 +243,12 @@ priv fn air_row(mut v: ui.View<Msg>, s: State, pal: Palette, limit: LimitView, w
         v.describe(if open { ui.EXPANDED } else { 0 }, "")
         spoken(mut v, limit.aloud, w, 16.0)
         v.col("t", ui.Box { pad: ui.Insets.xy(8.0, 5.0), gap: 1.0 }) { mut v =>
+            let known = !(limit.state is .Unknown)
+            let (bold, ink) = if known { (SEMIBOLD, pal.ink) } else { (SANS, pal.mute) }
+            if is_tight { label(mut v, "k", fit_text(mut v, limit.kind, BODY, SANS, w - 16.0), BODY, SANS, pal.ink) }
             v.row("a", ui.Box { align: .Baseline }) { mut v =>
-                let known = !(limit.state is .Unknown)
-                label(mut v, "k", limit.kind, BODY, SANS, pal.ink)
-                v.space()
-                label(
-                    mut v, "p", limit.amount, BODY, if known { SEMIBOLD } else { SANS }
-                    if known { pal.ink } else { pal.mute }
-                )
+                if !is_tight { label(mut v, "k", limit.kind, BODY, SANS, pal.ink); v.space() }
+                label(mut v, "p", limit.amount, BODY, bold, ink)
             }
             let hot = limit.state is .Low | .Out
             let face = if hot { MEDIUM } else { SANS }
