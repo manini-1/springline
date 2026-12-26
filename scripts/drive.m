@@ -64,7 +64,10 @@ static void quiet(void) {
     SEL seen = @selector(occlusionState);
     NSWindowOcclusionState (*state)(id, SEL) = (void *)class_getMethodImplementation(NSWindow.class, seen);
     swap(NSWindow.class, @"occlusionState", ^NSWindowOcclusionState(NSWindow *w) {
-        if (g_no_item && [NSStringFromClass(w.class) hasPrefix:@"NSStatusBar"]) return (NSWindowOcclusionState)0;
+        BOOL is_item = [NSStringFromClass(w.class) hasPrefix:@"NSStatusBar"];
+        if (g_no_item && is_item) return (NSWindowOcclusionState)0;
+        // Also where the windows of whoever uses this Mac leave a part of it free.
+        if (g_covered && !is_item) return state(w, seen) & ~NSWindowOcclusionStateVisible;
         return state(w, seen) | (g_covered || !w.visible ? 0 : NSWindowOcclusionStateVisible);
     });
     BOOL (^looks)(NSWindow *) = ^BOOL(NSWindow *w) { return g_active && ![w.title isEqual:@"Backdrop"]; };
