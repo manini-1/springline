@@ -103,6 +103,9 @@ priv fn chart_card(mut v: ui.View<Msg>, s: State, pal: Palette, there: f32, w: f
     if s.table && !is_hours { chart_table(mut v, s, pal, chart, w - 24.0) } else {
         chart_plot(mut v, s, pal, chart, before, there, w - 24.0)
     }
+    if sums.until.is_some() && !sums.compares {
+        missing_part(mut v, pal, .Minutes, "The days before couldn't be loaded for a comparison.")
+    }
     v.end(move box)
 }
 

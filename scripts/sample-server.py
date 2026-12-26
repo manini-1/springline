@@ -108,7 +108,11 @@ class Answers(http.server.BaseHTTPRequestHandler):
         url = urllib.parse.urlsplit(self.path)
         _, _, what, *rest = url.path.split("/") + [""]
         id = rest[0]
-        if what == "now":
+        if what in POSE.get("failing", []):
+            self.send_response(500)
+            self.send_header("content-length", "0")
+            self.end_headers()
+        elif what == "now":
             on = [source["id"] for source in DAY["sources"] if source["enabled"]]
             self.send({**DAY["now"], "plans": [plan for plan in DAY["now"]["plans"] if plan["id"] in on]})
         elif what == "usage":

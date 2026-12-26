@@ -97,6 +97,9 @@ priv fn day_card(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
             top += count.to_f32() * BLOCK_STEP + 9.0
         }
     }
+    if p.minutes_of(day).is_none() && p.failed.contains(.Minutes) {
+        missing_part(mut v, pal, .Minutes, "The pauses within sessions couldn't be loaded.")
+    }
     v.end(move box)
 }
 
