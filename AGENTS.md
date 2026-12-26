@@ -55,6 +55,11 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - The Tokens page (`app/tokens/`) adds up everything from the ledger in memory. Never ask the server while someone drags.
 - Lines (`app/tokens/lines.blood`) keep one place for each colour, so that they move when what they show changes. What
   gives them other days sets `draws_in`. A part of the page that names a line says so with `names_line`.
+- Before the choice in the first minute (`app/first/`) nothing of an agent is opened, not even a folder, and no program of
+  one is started. The server's loops wait for `Wanted.begun`. `scripts/check-first.py` fails when something runs early.
+- Try the first minute with `scripts/first_minute.py`, which makes a test app with a home of its own. Whoever has data or
+  settings never sees it, so it can't be seen in the real app.
+- While the history is read the newest files go first. The order must never change a total.
 - `v.paint_rect` has no limit like a canvas has, and `v.tris` takes any number: use them for squares and bands.
 - `priv` reaches the item's own folder and the folders below it, and a `priv` method only its own file.
 - Whose tokens and which days are made up comes from `scripts/sample_tokens.py`, for the pictures and the sample server.

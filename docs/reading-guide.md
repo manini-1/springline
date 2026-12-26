@@ -219,6 +219,11 @@ is asked for day by day, and `minutes.blood` keeps it: the timeline, a day's hou
 the days before up to the same time as now. `curve.blood` puts a smooth line through values without inventing
 a hill or a dip, and is short enough to read first.
 
+The first minute with Headroom has a folder too, `app/first/`. `first.blood` holds its steps, `found.blood` draws whom
+Headroom found, `reading.blood` the first reading and the look back, `arch.blood` the mark that fills, and `words.blood`
+says it all. Before the choice on its first page the server only looks whether folders and apps are there.
+`scripts/check-first.py` watches the made-up files to prove it.
+
 ### 11. `app/overview.blood`, `app/looks.blood` and `app/looks/`: one content, several looks
 
 ```blood
@@ -251,7 +256,8 @@ The two sides exchange text: the app sends its state as JSON, and a click comes 
 `app/mac/commands.h`. `scripts/check-bridge.py` fails when one side knows a line that the other doesn't.
 
 One setting never crosses over: whether to start with only the menu bar icon. macOS keeps it for the app, and
-`start.m` reads it before the first window, long before the server could answer.
+`start.m` reads it before the first window, long before the server could answer. Opening at login is kept by macOS too:
+`login.m` asks for it and says how it stands. `flight.m` is the arch's way up to the menu bar, in a window of its own.
 
 The app's icon is no code but a drawing in `app/icon/`: three shapes and their colours. `scripts/icon.sh`
 compiles it, and `scripts/package.sh` only copies the result.

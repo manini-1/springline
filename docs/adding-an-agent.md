@@ -27,9 +27,9 @@ entry, and the compiler or a test tells you what is still missing.
    reasoning, and what a reply that broke off looks like. Then count a private copy of your own data with a few lines
    of Python: both have to come to exactly the same.
 3. **Give it an entry.** In `core/agent.blood` it goes to the end of `Agent` and into `Agent.facts`: its id, names,
-   app, colour and how it can be asked. The id stands in people's data files, so choose it for good.
+   app, colour, how it can be asked, and what the first minute says about it. The id stands in people's data files, so choose it for good.
 4. **Run `blood check`** and answer each question. The compiler names every place where agents really differ: how it
-   is asked and how often, how its lines are read, when its figures are old, and what its own page and the welcome page say.
+   is asked and how often, how its lines are read, when its figures are old, and what its own page says.
 5. **Run `blood test`.** "no agent lacks anything" says in plain words what the entry lacks or shares with another
    agent. A test in `core/wire_tests.blood` wants the new id written down.
 6. **Add it to the made-up data:** a home folder with its files in `scripts/made_up.py`, what they should add up to in

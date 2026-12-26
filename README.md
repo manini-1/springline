@@ -22,6 +22,9 @@ open build/Headroom.app
 The app starts the server it carries and ends it on quitting. A server that already runs is used and
 left alone. With the window closed the menu bar item stays; click it with the right button to quit.
 
+The first time, Headroom shows which agents it found on this Mac and waits. It opens none of their files before you
+choose what it may read. Then it reads this week first and the rest of your history after that.
+
 ## Checking a change
 
 ```sh
@@ -35,10 +38,13 @@ Python 3.14 or newer and Xcode's command line tools. While you work, `blood chec
 | --- | --- |
 | `blood test` | The rules, the store and the app's state |
 | `scripts/check-live.py` | The real server on a made-up home folder |
+| `scripts/check-first.py` | The first minute: nothing is opened before the choice, and the order changes no total |
 | `scripts/check-faults.py` | Damaged files, a full disk, a locked database |
 | `scripts/check-bridge.py` | Whether Blood and `app/mac/` know the same commands, values and numbers |
 | `scripts/check-window.py` | The real app: its window, menus and what it asks the server |
 | `shots/shoot.sh` | Pictures of every screen. `check-all.sh --accept` takes new ones for right |
+
+To try the first minute, `scripts/first_minute.py` makes a test app with made-up agents in `build/first-minute-test/`.
 
 To look at the app yourself without anyone's own numbers, build it into another folder and drive it:
 
@@ -128,6 +134,7 @@ bar.
 
 ## What is kept
 
-Counts, times, model names and folder names, in `~/.headroom/headroom.db`. Tokens stay there for good, also
+Counts, times, plan names, model names and folder names, in `~/.headroom/headroom.db`, with each session's id and how
+far each file has been read. Tokens stay there for good, also
 when an agent deletes its own files. Readings of the limits go after 40 days. Prompts, replies and
 email addresses are dropped on arrival. The keys you save are in Keychain.
