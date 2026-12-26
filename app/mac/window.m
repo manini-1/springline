@@ -177,14 +177,20 @@ void headroom_sweep(void) {
 
 void headroom_settle(void) {
     static NSTimer *still;
+    static int left;
     if (!NSThread.isMainThread || !g_window) return;
     @autoreleasepool {
         if (!still) {
             still = [NSTimer timerWithTimeInterval:DBL_MAX repeats:YES block:^(NSTimer *t) {
                 HeadroomDropSpares(g_window);
+                // The system hears the first call only in part: of four pictures three or all are still there.
+                // The second leaves one or two, and the fourth has never left more than the one on screen.
+                t.fireDate = --left > 0 ? [NSDate dateWithTimeIntervalSinceNow:0.4] : NSDate.distantFuture;
             }];
             [NSRunLoop.mainRunLoop addTimer:still forMode:NSRunLoopCommonModes];
         }
+        // Where nobody can see the window nothing is drawn, so one call is enough.
+        left = g_window.occlusionState & NSWindowOcclusionStateVisible ? 4 : 1;
         still.fireDate = [NSDate dateWithTimeIntervalSinceNow:1];
     }
 }

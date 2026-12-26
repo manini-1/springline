@@ -22,6 +22,7 @@ NSView *HeadroomDrawing(NSWindow *window) {
 // Blood lets the system keep three pictures as large as the window, so that motion never waits for a free one.
 // Here that's 12 MB each, and while nothing moves only the one on screen is of use. The system lets go of the
 // others when their size changes, if only for a moment, and makes new ones for the next motion in 2 ms.
+// It rarely lets go of all of them at once, so call this a few times: see `headroom_settle`.
 void HeadroomDropSpares(NSWindow *window) {
     CALayer *layer = HeadroomDrawing(window).layer;
     if (![layer isKindOfClass:CAMetalLayer.class]) return;
