@@ -36,7 +36,7 @@ pub fn draw_found(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     }
     v.end(move box)
     v.spacer("s-word", .Fill, .Fixed(16.0))
-    v.col("word", ui.Box { gap: 3.0, max_w: 640.0, pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
+    v.col("word", ui.Box { gap: 3.0, max_w: 800.0, pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
         paragraph(mut v, "keeps", KEEPS, BODY, MEDIUM, pal.ink)
         paragraph(mut v, "stays", STAYS, BODY, SANS, pal.mute)
         if s.first.shows_folders { paragraph(mut v, "more", more_kept(), SMALL, SANS, pal.mute) }
