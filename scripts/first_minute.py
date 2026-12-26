@@ -6,7 +6,8 @@ data folder and agents of its own, all of them made up.
     With --home only the made-up home folder is written, for a check that brings its own app.
 
 `Headroom Test.app` goes on where it stopped, and `Start Over.app` forgets everything first. Neither can reach the
-real Headroom or a real agent: HOME, PATH, the data folder and the port are the test's own.
+real Headroom or a real agent: HOME, PATH, the data folder and the port are the test's own. Whoever switches
+on "Open when I log in" there has it switched off again by `Start Over.app`, and by making a new test app.
 """
 import collections, datetime, json, os, pathlib, plistlib, random, shutil, sqlite3, subprocess, sys, time
 
@@ -132,7 +133,8 @@ def make_home(home):
 
 
 # Sets what the copy needs before Blood starts, whichever way it is opened. `FRESH` forgets the last time.
-STARTER = """#include <mach-o/dyld.h>
+STARTER = """#import <ServiceManagement/ServiceManagement.h>
+#include <mach-o/dyld.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -147,6 +149,8 @@ int main(int argc, char **argv) {
 #ifdef FRESH
     // The copy that is still open, and its server, would only write everything down again.
     snprintf(text, sizeof text, "/usr/bin/pkill -f '^%s/Headroom Test.app/'; sleep 1", base); system(text);
+    // Only the app itself can take back that it opens at login.
+    snprintf(text, sizeof text, "'%s/Headroom Test.app/Contents/MacOS/start' --forget", base); system(text);
     const char *gone[] = {"headroom.db", "headroom.db-wal", "headroom.db-shm", "server.log"};
     for (int i = 0; i < 4; i++) { snprintf(text, sizeof text, "%s/made-up/data/%s", base, gone[i]); unlink(text); }
     snprintf(text, sizeof text, "%s/Headroom Test.app", base);
@@ -157,6 +161,15 @@ int main(int argc, char **argv) {
     snprintf(text, sizeof text, "%s/made-up/home/bin:/usr/bin:/bin", base); setenv("PATH", text, 1);
     snprintf(text, sizeof text, "%s/made-up/data", base); setenv("HEADROOM_HOME", text, 1);
     setenv("HEADROOM_PORT", "PORT", 1); setenv("USER", "ada", 1);
+    if (argc > 1 && !strcmp(argv[1], "--forget")) @autoreleasepool {
+        SMAppService *own = SMAppService.mainAppService;
+        BOOL was = own.status == SMAppServiceStatusEnabled || own.status == SMAppServiceStatusRequiresApproval;
+        NSError *error;
+        if (was && ![own unregisterAndReturnError:&error]) { NSLog(@"it still opens at login: %@", error); return 1; }
+        [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSBundle.mainBundle.bundleIdentifier];
+        printf("opens at login: %s before, %s now\\n", was ? "yes" : "no", own.status == SMAppServiceStatusEnabled ? "yes" : "no");
+        return 0;
+    }
     snprintf(text, sizeof text, "%s/headroom-app", dirname(real));
     argv[0] = text;
     execv(text, argv);
@@ -177,9 +190,9 @@ def bundle(folder, name, id, source, fresh):
         info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
     info |= {"CFBundleIdentifier": id, "CFBundleName": name, "CFBundleDisplayName": name, "CFBundleExecutable": "start"}
     (app / "Contents/Info.plist").write_bytes(plistlib.dumps(info))
-    code = folder / "start.c"
+    code = folder / "start.m"
     code.write_text(STARTER.replace('"PORT"', f'"{PORT}"'))
-    subprocess.run(["clang", "-O1", "-Wall", *(["-DFRESH"] if fresh else []), "-Wno-unused", str(code), "-o", str(app / "Contents/MacOS/start")], check=True)
+    subprocess.run(["clang", "-O1", "-Wall", "-fobjc-arc", "-framework", "Foundation", "-framework", "ServiceManagement", *(["-DFRESH"] if fresh else []), "-Wno-unused", str(code), "-o", str(app / "Contents/MacOS/start")], check=True)
     code.unlink()
     for part in (*(p for p in (app / "Contents/MacOS").iterdir()), app):
         subprocess.run(["codesign", "--force", "--sign", "-", str(part)], check=True, capture_output=True)
@@ -195,6 +208,9 @@ def main():
     folder = ROOT / "build/first-minute-test"
     if subprocess.run(["pgrep", "-f", f"^{folder}/"], capture_output=True).returncode == 0:
         sys.exit("The test app is open. Quit it first.")
+    old = folder / "Headroom Test.app/Contents/MacOS/start"
+    if old.exists() and b"--forget" in old.read_bytes():
+        subprocess.run([old, "--forget"], check=True)
     shutil.rmtree(folder, ignore_errors=True)
     (folder / "made-up/home").mkdir(parents=True)
     (folder / "made-up/data").mkdir()
