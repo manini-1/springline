@@ -43,7 +43,7 @@ test "what someone chose for the menu bar is read from older settings and writte
     let ids: [str; 5] = ["tight", "claude", "codex", "go", "agy"]
     for i in 0..5u64 {
         // As version 0.1 wrote them, with every field.
-        let old = r#"{"alert_dry":true,"alert_near":false,"alert_back":true,"level":85,"tray":"ID","appearance":"dark","look":"air","amounts":"left","counts_by_itself":true,"reads_history":false,"setup":true}"#
+        let old = r#"{"alert_dry":true,"alert_near":false,"alert_back":true,"level":85,"tray":"ID","appearance":"dark","look":"air","amounts":"left","counts_by_itself":true,"cache_reads":false,"reads_history":false,"setup":true}"#
             .replace("ID", ids[i])
         let read = std.json.decode<Settings>(old)?
         assert Agent.from_id(read.tray) == agents[i]
@@ -62,6 +62,13 @@ test "older settings know nothing of counting by itself, so it's off" {
     let old = std.json.decode<Settings>(r#"{"alert_dry":true,"level":80,"look":"air","setup":true}"#)?
     assert !old.counts_by_itself && old == Settings { look: "air", setup: true }
     assert std.json.encode(old).contains(r#""counts_by_itself":false"#)
+}
+
+test "older settings don't count cache reads, and a new choice is kept" {
+    let old = std.json.decode<Settings>(r#"{"level":80,"setup":true}"#)?
+    assert !old.cache_reads
+    let kept = std.json.encode(Settings { cache_reads: true, ..old })
+    assert kept.contains(r#""cache_reads":true"#) && std.json.decode<Settings>(kept)?.cache_reads
 }
 
 test "older settings leave it to each place whether it shows what is used or left" {

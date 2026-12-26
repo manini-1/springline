@@ -70,11 +70,11 @@ priv fn token_table(
                 }
                 for group in order {
                     v.row_ix(group, ui.Box { w: .Fixed(cell_w) }) { mut v =>
-                        let tokens = headroom.num_text(usage.cells[group][row].total(s.cache))
+                        let tokens = headroom.num_text(usage.cells[group][row].total(s.settings.cache_reads))
                         right_label(mut v, "t", tokens, cell_w - 10.0, BODY, FIGURES, pal.ink)
                     }
                 }
-                let total = headroom.num_text(bucket_total(usage, row, s.cache))
+                let total = headroom.num_text(bucket_total(usage, row, s.settings.cache_reads))
                 right_label(mut v, "sum", total, cell_w - 10.0, BODY, FIGURES, pal.ink)
             }
         }
@@ -125,7 +125,7 @@ priv fn totals_table(
     for at in order {
         let group = usage.groups[at]
         let sum = group.sum
-        let share = if all > 0 { (sum.total(s.cache) * 100 + all / 2) / all } else { 0 }
+        let share = if all > 0 { (sum.total(s.settings.cache_reads) * 100 + all / 2) / all } else { 0 }
         let cells: [str; 6] = [
             "", headroom.num_text(sum.fresh), headroom.num_text(sum.cache_write)
             headroom.num_text(sum.output), headroom.num_text(sum.cache_read)

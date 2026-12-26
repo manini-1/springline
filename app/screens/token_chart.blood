@@ -75,14 +75,14 @@ priv fn draw_column(
     column: u64
 ) {
     let x = columns.mid(column) - columns.wide / 2.0
-    let part = grown(mut v, usage, columns, column, s.cache)
+    let part = grown(mut v, usage, columns, column, s.settings.cache_reads)
     let last: Option<u64> = .None
     for group in 0..usage.groups.len() {
-        if usage.cells[group][column].total(s.cache) > 0 { last = .Some(group) }
+        if usage.cells[group][column].total(s.settings.cache_reads) > 0 { last = .Some(group) }
     }
     let sum: i64 = 0
     for group in 0..usage.groups.len() {
-        let tokens = usage.cells[group][column].total(s.cache)
+        let tokens = usage.cells[group][column].total(s.settings.cache_reads)
         if tokens <= 0 { continue }
         let gap: f32 = if sum == 0 { 0.0 } else { 2.0 }
         let lower = CHART_LOW - (CHART_LOW - chart_y(sum, columns.top)) * part
@@ -131,7 +131,7 @@ priv fn token_chart(
     mut v: ui.View<Msg>, s: State, c: Counts, pal: Palette, usage: headroom.UsageReply, width: f32
 ) {
     if usage.buckets.is_empty() { return }
-    let columns = Columns.of(usage, s.cache, width)
+    let columns = Columns.of(usage, s.settings.cache_reads, width)
     let on: Option<u64> = match c.hover {
         .Some(column) => if column < columns.n { .Some(column) } else { .None }
         .None => .None
@@ -171,13 +171,13 @@ priv fn token_chart(
 priv fn column_in_words(s: State, usage: headroom.UsageReply, column: u64) -> str {
     let parts: Vec<str> = []
     for group in 0..usage.groups.len() {
-        let tokens = usage.cells[group][column].total(s.cache)
+        let tokens = usage.cells[group][column].total(s.settings.cache_reads)
         if tokens > 0 {
             parts.push("${group_name(usage.by, usage.groups[group].key)} ${headroom.num_text(tokens)}")
         }
     }
     let when = headroom.span_text(s.zone, usage.buckets[column], usage.bucket)
-    let total = headroom.num_text(bucket_total(usage, column, s.cache))
+    let total = headroom.num_text(bucket_total(usage, column, s.settings.cache_reads))
     "$when: $total tokens. ${std.text.join(parts, ", ")}"
 }
 
@@ -201,7 +201,7 @@ priv fn column_tip(
         }) { mut v =>
             v.row("sum", ui.Box { gap: 6.0 }) { mut v =>
                 label(
-                    mut v, "n", headroom.num_text(bucket_total(usage, column, s.cache)), SMALL, SEMIBOLD,
+                    mut v, "n", headroom.num_text(bucket_total(usage, column, s.settings.cache_reads)), SMALL, SEMIBOLD,
                     pal.ink
                 )
                 label(
@@ -210,7 +210,7 @@ priv fn column_tip(
                 )
             }
             for group in 0..usage.groups.len() {
-                let tokens = usage.cells[group][column].total(s.cache)
+                let tokens = usage.cells[group][column].total(s.settings.cache_reads)
                 if tokens <= 0 { continue }
                 v.row_ix(group, ui.Box { gap: 7.0, align: .Center }) { mut v =>
                     colour_dot(mut v, c.tint(pal, usage.groups[group].key))

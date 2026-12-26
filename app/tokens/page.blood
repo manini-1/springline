@@ -20,7 +20,9 @@ pub fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
         return
     }
     let there = v.spring("sweep", if s.tokens_wait { 0.0 } else { 1.0 }, SWEEP)
-    let sums = p.sums(p.looked_at(s.zone), s.zone, s.at)
+    // While someone switches, everything here is worked out for each picture, as it is while they drag over days.
+    let measure = Measure { part: v.spring("measure", s.measure().part, FILLING), ..s.measure() }
+    let sums = p.sums(p.looked_at(s.zone), s.zone, s.at, measure)
     let (head, under) = s.token_words(sums)
     token_head(mut v, s, pal, head, under, note, room.w)
     token_tools(mut v, s, pal, room.w)
@@ -33,7 +35,7 @@ pub fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     }
     chart_head(mut v, s, pal, room.w)
     if p.days.len() == 1 && p.day_way is .Sessions {
-        day_card(mut v, s, pal, room.w)
+        day_card(mut v, s, pal, measure, room.w)
     } else {
         chart_card(mut v, s, pal, there, room.w)
     }
@@ -43,7 +45,7 @@ pub fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
         v.spacer("s6", .Fill, .Fixed(PART_GAP))
     }
     if p.days.has(s.zone.day(s.at)) { limit_shares(mut v, s, pal, room.w) }
-    session_list(mut v, s, pal, room.w)
+    session_list(mut v, s, pal, measure, room.w)
     habits(mut v, s, pal, sums, room.w)
 }
 
@@ -111,7 +113,7 @@ priv fn token_head(mut v: ui.View<Msg>, s: State, pal: Palette, head: str, under
 priv fn token_tools(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
     let p = s.tokens
     let today = s.zone.day(s.at)
-    let names: [str; 4] = ["Day", "7 Days", "30 Days", "Year"]
+    let names = [length.name() for length in LENGTHS]
     let at = names.len()
     if p.period() is .Some(period) { for i in 0..LENGTHS.len() { if LENGTHS[i] == period { at = i } } }
     let when = days_text(p.looked_at(s.zone), today)
@@ -129,9 +131,27 @@ priv fn token_tools(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
     } else {
         0.0
     }
-    let is_one_line = taken + others + open <= w - 12.0
+    let (words, reads_w) = ("Count cache reads", switch_width(mut v, "Count cache reads"))
+    if taken + 20.0 + reads_w > w { words = "Cache reads"; reads_w = switch_width(mut v, words) }
+    // With hardly any room, as beside the settings, the periods are a menu. The switch always stays.
+    let is_menu = taken + 20.0 + reads_w > w
+    let period = if at < names.len() { names[at].clone() } else { "Period" }
+    if is_menu { taken += pull_width(mut v, period) - segments_width(mut v, names) }
+    if taken + 20.0 + reads_w > w {
+        let short = without_years(when)
+        let font = ui.Font.sized(BODY, SEMIBOLD)
+        taken += v.measure_text(short, font) - v.measure_text(when, font)
+        when = short
+    }
+    let is_one_line = taken + others + open + 20.0 + reads_w <= w
     v.row("tools", ui.Box { gap: 10.0, align: .Center, h: .Fixed(28.0) }) { mut v =>
-        segments(mut v, pal, "period", names, at, []) { i => tokens(.Period { length: LENGTHS[i] }) }
+        if is_menu {
+            pull_down(mut v, pal, "periods", period, "Choose how many days show") { under =>
+                tokens(.PeriodMenu { under })
+            }
+        } else {
+            segments(mut v, pal, "period", names, at, []) { i => tokens(.Period { length: LENGTHS[i] }) }
+        }
         v.row("steps", ui.Box { w: .Hug, gap: 2.0 }) { mut v =>
             step_button(
                 mut v, pal, "earlier", "chevron.left", "Earlier", p.days.from > p.first_day(today),
@@ -142,6 +162,11 @@ priv fn token_tools(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
         label(mut v, "when", when, BODY, SEMIBOLD, pal.ink)
         if is_past { button(mut v, pal, "today", "Today", false, tokens(.Today)) }
         if is_one_line { filter_chips(mut v, s, pal, chips) }
+        v.space()
+        v.row("reads", ui.Box { w: .Fixed(reads_w), gap: 8.0, align: .Center }) { mut v =>
+            label(mut v, "t", words, BODY, SANS, pal.ink)
+            toggle(mut v, pal, "s", "Count cache reads", s.settings.cache_reads, .Cache)
+        }
     }
     if !is_one_line && !chips.is_empty() {
         v.spacer("s-chips", .Fill, .Fixed(8.0))
@@ -149,6 +174,17 @@ priv fn token_tools(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
             "chips", ui.Box { gap: 10.0, align: .Center, h: .Fixed(28.0) }
         ) { mut v => filter_chips(mut v, s, pal, chips) }
     }
+}
+
+/// `Dec 25 to Jan 7` for `Dec 25, 2025 to Jan 7`. The year above the chart shows which one it is.
+pub fn without_years(when: str) -> str {
+    let words = when.replace(",", "").split(" ")
+    std.text.join([word.clone() for word in words if (std.num.parse_i64(word) ?? 0) < 100], " ")
+}
+
+/// How wide the switch at the end of the row is with its words.
+priv fn switch_width(mut v: ui.View<Msg>, words: str) -> f32 {
+    std.f32.ceil(v.measure_text(words, ui.Font.sized(BODY, SANS))) + 8.0 + 36.0
 }
 
 /// One of the two arrows. At the end of the days it stays in its place and does nothing.
@@ -219,6 +255,7 @@ priv fn figure_row(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, w: f
             let f = figures[i].clone()
             let wide = (w - 24.0) * shares[i]
             if i == 3 && is_tight { f.name = "From cache" }
+            if i == 2 && is_tight { f.name = f.name.replace(" tokens per", " per") }
             let hint = ""
             v.col_ix(
                 i,

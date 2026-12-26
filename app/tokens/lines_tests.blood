@@ -1,7 +1,7 @@
 /// The chart as lines: honest curves, no line into the future, and the same numbers as everywhere else.
 namespace headroom.app
 
-priv fn chart_now(s: State) -> Chart { s.tokens.chart(s.tokens.sums(s.tokens.days, s.zone, s.at), s.zone) }
+priv fn chart_now(s: State) -> Chart { s.tokens.chart(sums_of(s), s.zone) }
 
 /// Values that go up and down like real days do, some of them nothing, the same ones each time.
 priv fn made_up(seed: u64, many: u64) -> Vec<f32> {
@@ -77,12 +77,13 @@ test "the lines have the same numbers as the bars and the list, whatever is coun
         Used { ago: 5, session: 4, agent: .Devin, fresh: 7, is_mini: true }
     ]
     for facet in FACETS {
-        for unit in [Unit.New, .WithCache, .Replies] {
+        for (unit, reads) in [(Unit.Tokens, false), (Unit.Tokens, true), (Unit.Replies, false)] {
             let s = on_wednesday(used.clone())
+            s.settings.cache_reads = reads
             told(mut s, .Tokens { what: .Facet { facet } })
             told(mut s, .Tokens { what: .Unit { unit } })
             let (chart, plot) = (chart_now(s), Plot.of(chart_now(s), 900.0))
-            let groups = s.tokens.sums(s.tokens.days, s.zone, s.at).groups(s.tokens.ledger, s.tokens.facet, unit)
+            let groups = sums_of(s).groups(s.tokens.ledger, s.tokens.facet, unit)
             for row in 0..chart.series.len() {
                 let sum: i64 = 0
                 for n in chart.cells[row] {
@@ -107,7 +108,7 @@ test "a line ends now, and only a day or an hour that goes on is unfinished" {
     assert year.reach(s.zone, s.at) == (year.columns.len() - 1, true)
     // It is 2 PM.
     s.tokens.days = Days { from: WEDNESDAY, to: WEDNESDAY }
-    let hours = s.tokens.chart(s.tokens.sums(s.tokens.days, s.zone, s.at), s.zone, true)
+    let hours = s.tokens.chart(sums_of(s), s.zone, true)
     assert hours.reach(s.zone, s.at) == (14, true)
     assert hours.reach(s.zone, WEDNESDAY * headroom.DAY) == (0, true)
     assert hours.reach(s.zone, (WEDNESDAY + 1) * headroom.DAY) == (23, false)

@@ -80,6 +80,8 @@ void headroom_show_agents(void);
 void headroom_group_menu(float x, float y);
 // The same for what the Tokens page counts.
 void headroom_unit_menu(float x, float y);
+// And for its periods, where there is no room for them beside each other.
+void headroom_period_menu(float x, float y);
 // How someone set macOS to write dates: the day that a week begins with, where 0 is Monday, and 8 more when times
 // are written as 17:00.
 uint32_t headroom_habits(void);

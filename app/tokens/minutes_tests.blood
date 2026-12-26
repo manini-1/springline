@@ -1,7 +1,6 @@
 /// The days that the page knows by the minute.
 namespace headroom.app
 
-priv fn sums_of(s: State) -> Sums { s.tokens.sums(s.tokens.days, s.zone, s.at) }
 
 /// Replies as (session, model, moment, fresh input), one minute each, as the server sends them for some days.
 priv fn minutes_in(zone: headroom.Zone, replies: Vec<(i64, i64, i64, i64)>) -> headroom.LedgerReply {
@@ -131,7 +130,7 @@ test "an opened session says which models it used, and in which blocks" {
         Used { ago: 0, session: 1, agent: .Claude, fresh: 10 }, Used { ago: 0, session: 2, agent: .Codex, fresh: 5 }
     ])
     let mine = [e for e in s.tokens.ledger.entries if e.session == 0]
-    assert models_of(mine) == [(1, 60), (0, 40)]
+    assert models_of(mine, Measure {}) == [(1, 60), (0, 40)]
     // Its days are asked for with it, and until both are here there are no blocks.
     s.asks = []
     told(mut s, .Tokens { what: .Session { id: 1 } })

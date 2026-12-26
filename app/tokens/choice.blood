@@ -16,20 +16,45 @@ pub fn Days.between(a: i64, b: i64) -> Days { Days { from: std.num.min(a, b), to
 priv const YEAR: i64 = 365
 priv const LENGTHS: [Length; 4] = [.Day, .Week, .Month, .Year]
 
+/// The word the menus and the toolbar use for it.
+pub fn Length.id(l: Length) -> str { match l { .Day => "day", .Week => "week", .Month => "month", .Year => "year" } }
+pub fn Length.name(l: Length) -> str {
+    match l { .Day => "Day", .Week => "7 Days", .Month => "30 Days", .Year => "Year" }
+}
 pub fn Length.days(l: Length) -> i64 { match l { .Day => 1, .Week => 7, .Month => 30, .Year => YEAR } }
 
 /// What the tokens are told apart by.
 @derive(Copy, Eq) pub enum Facet { Agent, Project, Model, Kind }
 
 /// What is counted.
-@derive(Copy, Eq) pub enum Unit { New, WithCache, Sessions, Replies }
+@derive(Copy, Eq) pub enum Unit { Tokens, Sessions, Replies }
+
+/// What counts as a token, for the whole page: only the new ones, or also what the models read from their cache.
+/// `part` is how much of those reads is in the numbers right now, since the page moves from the one to the other.
+@derive(Copy) pub struct Measure { pub reads: bool = false, pub part: f32 = 0.0 }
+
+pub fn Measure.new(reads: bool) -> Measure { Measure { reads, part: if reads { 1.0 } else { 0.0 } } }
+
+/// Where the numbers stop when nothing moves any more. What has a motion of its own goes there by itself.
+pub fn Measure.end(m: Measure) -> Measure { Measure.new(m.reads) }
+
+pub fn Measure.of(m: Measure, t: headroom.Tokens) -> i64 { t.new_total() + m.of_reads(t.cache_read) }
+pub fn Measure.of_reads(m: Measure, n: i64) -> i64 {
+    if m.part >= 1.0 { n } else if m.part <= 0.0 { 0 } else { (n.to_f64() * m.part.to_f64()).to_i64() }
+}
+
+/// `New tokens`, and what follows a number. That cache reads count is said once, at the top.
+pub fn Measure.name(m: Measure) -> str { if m.reads { "Tokens" } else { "New tokens" } }
+pub fn Measure.noun(m: Measure) -> str { if m.reads { "tokens" } else { "new tokens" } }
+/// The same for a table that leaves the page, where nothing else says it.
+pub fn Measure.full_name(m: Measure) -> str { if m.reads { "Tokens, cache reads included" } else { "New tokens" } }
 
 /// Named as in the menus' commands.
 pub fn Facet.id(f: Facet) -> str {
     match f { .Agent => "agent", .Project => "project", .Model => "model", .Kind => "kind" }
 }
 pub fn Unit.id(u: Unit) -> str {
-    match u { .New => "new", .WithCache => "cache", .Sessions => "sessions", .Replies => "replies" }
+    match u { .Tokens => "tokens", .Sessions => "sessions", .Replies => "replies" }
 }
 
 /// How the list of agents, projects or models shows.
@@ -55,12 +80,26 @@ priv const TOKEN_COLUMNS: [str; 7] = [
     "Name", "Fresh input", "Cache writes", "Output", "Cache reads", "From cache", "New tokens"
 ]
 priv const COUNT_COLUMNS: [str; 7] = [
-    "Name", "Sessions", "Replies", "Replies per session", "Tokens per session", "From cache", "New tokens"
+    "Name", "Sessions", "Replies", "Replies per session", "New per session", "From cache", "New tokens"
 ]
-pub fn Unit.columns(unit: Unit) -> [str; 7] { if unit.has_kinds() { TOKEN_COLUMNS } else { COUNT_COLUMNS } }
+/// The same where there is less room.
+priv const TOKEN_TIGHT: [str; 7] = ["Name", "Fresh", "Writes", "Output", "Reads", "Cached", "New"]
+priv const COUNT_TIGHT: [str; 7] = ["Name", "Sessions", "Replies", "Replies each", "New each", "Cached", "New"]
+
+pub fn Unit.columns(unit: Unit, m: Measure, is_tight: bool) -> [str; 7] {
+    let out = match (unit.has_kinds(), is_tight) {
+        (true, false) => TOKEN_COLUMNS, (true, true) => TOKEN_TIGHT
+        (false, false) => COUNT_COLUMNS, (false, true) => COUNT_TIGHT
+    }
+    if m.reads {
+        if !unit.has_kinds() { out[4] = if is_tight { "Tokens each" } else { "Tokens per session" } }
+        out[6] = m.name()
+    }
+    out
+}
 
 /// The column that a unit's own amounts are in.
-priv fn Unit.column(unit: Unit) -> u64 { match unit { .New | .WithCache => 6, .Sessions => 1, .Replies => 2 } }
+priv fn Unit.column(unit: Unit) -> u64 { match unit { .Tokens => 6, .Sessions => 1, .Replies => 2 } }
 
 pub struct TokenPage {
     pub ledger: headroom.Ledger = headroom.Ledger {}
@@ -74,7 +113,7 @@ pub struct TokenPage {
     /// How many times 52 weeks before today the year ends that is drawn.
     pub years_back: i64 = 0
     pub only: headroom.Only = headroom.Only {}
-    pub unit: Unit = .New
+    pub unit: Unit = .Tokens
     pub facet: Facet = .Agent
     pub listing: Listing = .Bars
     /// The column that all the numbers are sorted by, and whether the smallest comes first.
@@ -142,6 +181,7 @@ pub enum TokenMsg {
     Facet { facet: Facet }
     Unit { unit: Unit }
     UnitMenu { under: ui.Rect }
+    PeriodMenu { under: ui.Rect }
     Listing { listing: Listing }
     Sort { column: u64 }
     Order { order: Order }
@@ -206,7 +246,7 @@ priv fn TokenPage.next_facet(p: TokenPage, but: Facet) -> Facet {
 
 /// Only tokens are of a kind. A session or a reply has some of each.
 pub fn Unit.has_kinds(unit: Unit) -> bool {
-    match unit { .New | .WithCache => true, .Sessions | .Replies => false }
+    match unit { .Tokens => true, .Sessions | .Replies => false }
 }
 
 /// The first day there is, or today.
@@ -367,7 +407,7 @@ priv fn TokenPage.carry_out(mut p: TokenPage, msg: TokenMsg, today: i64, zone: h
         .Facet { facet } => {
             p.facet = facet
             // Whoever wants to see the kinds means tokens.
-            if facet is .Kind && !p.unit.has_kinds() { p.unit = .New }
+            if facet is .Kind && !p.unit.has_kinds() { p.unit = .Tokens }
             p.all_groups = false
         }
         .Unit { unit } => {
@@ -376,7 +416,7 @@ priv fn TokenPage.carry_out(mut p: TokenPage, msg: TokenMsg, today: i64, zone: h
             p.unit = unit
             if p.facet is .Kind && !unit.has_kinds() { p.facet = p.next_facet(.Kind) }
         }
-        .UnitMenu { .. } | .Again { .. } => {}
+        .UnitMenu { .. } | .PeriodMenu { .. } | .Again { .. } => {}
         .Listing { listing } => p.listing = listing
         .Sort { column } => if p.sort == column { p.is_rising = !p.is_rising } else {
             p.sort = column

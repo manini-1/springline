@@ -1,5 +1,5 @@
 /// What fills the limits that are running now: each limit's bar in the colours of the projects. The makers
-/// don't say how much each kind of token counts, so these are shares of the tokens.
+/// don't say how much each kind of token counts, so these are shares of the new tokens.
 namespace headroom.app
 
 /// How many projects have a part of their own.
@@ -86,7 +86,7 @@ priv fn limit_shares(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
     v.spacer("foot-gap", .Fill, .Fixed(8.0))
     v.col("foot", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
         let why = "The makers don't say how much each kind of token counts towards a limit"
-        let words = "Shares are counted from tokens. $why, so read them as a good guess."
+        let words = "Shares are counted from new tokens. $why, so read them as a good guess."
         paragraph(mut v, "t", words, SMALL, SANS, pal.mute)
     }
     v.spacer("s5", .Fill, .Fixed(PART_GAP))
@@ -212,14 +212,14 @@ priv fn step_bars(mut v: ui.View<Msg>, s: State, pal: Palette, shares: headroom.
 priv fn limit_story(s: State, plan: headroom.NowPlan, shares: headroom.LimitShares) -> str {
     let first = shares.projects[0]
     let share = share_text(first.sum, sum_of(shares))
-    let words = "${facet_name(.Project, first.project)} took $share of the tokens that ${plan.id.name()} used here."
+    let words = "${facet_name(.Project, first.project)} took $share of the new tokens that ${plan.id.name()} used here."
     let big = shares.largest ?? return words
     let when = headroom.on_text(s.zone, big.from, s.at)
     let sum = headroom.num_text(big.tokens.new_total())
     "$words The biggest session was ${facet_name(.Project, big.project)} $when, with $sum new tokens."
 }
 
-/// Each project with its share of the tokens.
+/// Each project with its share of the new tokens.
 priv fn share_names(mut v: ui.View<Msg>, s: State, pal: Palette, shares: headroom.LimitShares, w: f32) {
     let used: f32 = 0.0
     v.row("names", ui.Box { gap: 18.0 }) { mut v =>

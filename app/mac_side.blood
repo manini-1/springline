@@ -139,6 +139,7 @@ priv fn run_errands(mut s: State, mut runner: ui.app.Runner<Win, Msg>) -> bool n
             .ShowAgents => Mac.show_agents()
             .GroupMenu { under } => Mac.group_menu(under.x, under.y + under.h + 4.0)
             .UnitMenu { under } => Mac.unit_menu(under.x, under.y + under.h + 4.0)
+            .PeriodMenu { under } => Mac.period_menu(under.x, under.y + under.h + 4.0)
             .OpenAlertSettings => Mac.open_notes()
             .Copy { text } => {
                 let _ = runner.with_window(.Main, { mut w => let _ = w.clipboard_write(text) })

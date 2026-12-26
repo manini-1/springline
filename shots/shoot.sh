@@ -26,7 +26,7 @@ lines-left {"screen":"tokens","days":30,"every":true,"tokens":{"column_under":0}
 lines-right {"screen":"tokens","days":30,"every":true,"dark":true,"tokens":{"column_under":29}}
 lines-one {"screen":"tokens","days":30,"tokens":{"only":["agent=codex"],"facet":"agent","column_under":14}}
 lines-two {"screen":"tokens","tokens":{"pick":[1,0]}}
-lines-kinds {"screen":"tokens","days":30,"tokens":{"facet":"kind","unit":"cache","drag":[8,15]}}
+lines-kinds {"screen":"tokens","days":30,"cache":true,"tokens":{"facet":"kind","drag":[8,15]}}
 lines-contrast {"screen":"tokens","contrast":true,"every":true}
 smallest-lines {"screen":"tokens","days":30,"every":true,"tokens":{"facet":"project","column_under":20}} 720 900
 tokens-table {"screen":"tokens","table":true,"tokens":{"facet":"project","listing":"numbers"}} 1060 2200
@@ -34,7 +34,14 @@ tokens-year {"screen":"tokens","days":0,"tokens":{"way":"bars","column_under":30
 tokens-year-table {"screen":"tokens","days":0,"table":true,"reading":true}
 tokens-tip {"screen":"tokens","tokens":{"way":"bars","column_under":5}}
 tokens-day-tip {"screen":"tokens","tokens":{"day_under":40}}
-tokens-range {"screen":"tokens","tokens":{"way":"bars","pick":[40,12],"facet":"kind","unit":"cache"}} 1060 2000
+tokens-range {"screen":"tokens","cache":true,"tokens":{"way":"bars","pick":[40,12],"facet":"kind"}} 1060 2000
+reads {"screen":"tokens","cache":true} 1060 2200
+reads-dark {"screen":"tokens","cache":true,"dark":true,"every":true,"tokens":{"session":1}} 1060 2700
+reads-day {"screen":"tokens","cache":true,"days":1,"every":true,"tokens":{"way":"sessions","pick":[1,1],"session":1}} 1060 2000
+reads-year {"screen":"tokens","cache":true,"days":0,"tokens":{"listing":"numbers","day_under":40}} 1060 2200
+reads-flow {"screen":"tokens","cache":true,"days":30,"every":true,"tokens":{"listing":"flow","unit":"sessions"}} 1060 2300
+reads-smallest {"screen":"tokens","cache":true,"every":true,"tokens":{"pick":[12,2],"only":["agent=codex"],"listing":"numbers"}} 720 2300
+reads-agent {"agent":"codex","by":"project","cache":true} 1060 1500
 tokens-drag {"screen":"tokens","days":30,"tokens":{"way":"bars","drag":[8,15],"unit":"sessions"}}
 tokens-codex {"screen":"tokens","days":30,"tokens":{"only":["agent=codex"],"facet":"project","session":1,"limit":"codex..weekly"}} 1060 2700
 tokens-flow {"screen":"tokens","days":30,"every":true,"tokens":{"listing":"flow"}} 1060 2300
@@ -123,6 +130,8 @@ for look in classic air instrument companion; do
 done
 all+=$'\n''beside-tokens {"screen":"tokens","tokens":{"way":"bars"},"side":344}'
 all+=$'\n''least-tokens {"screen":"tokens","every":true,"side":344} 864 2300'
+all+=$'\n''least-reads {"screen":"tokens","cache":true,"every":true,"side":344,"tokens":{"pick":[12,2]}} 864 2300'
+all+=$'\n''least-far {"screen":"tokens","every":true,"side":344,"tokens":{"pick":[363,350],"unit":"sessions","listing":"numbers","sort":4,"only":["agent=claude"]}} 864 1500'
 all+=$'\n''least-table {"screen":"tokens","every":true,"table":true,"side":344,"tokens":{"listing":"numbers"}} 864 2300'
 all+=$'\n''six-tokens {"screen":"tokens","every":true,"days":1,"tokens":{"way":"sessions","listing":"flow","pick":[2,2]}} 720 2300'
 # The page of each agent, all of it.

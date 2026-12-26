@@ -139,7 +139,7 @@ priv fn lines_plot(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, w:
             let so_far = if is_open && column == last { "So far, " } else { "" }
             "$so_far${column_aloud(s, Chart { was: [0 for _ in chart.was], ..chart.clone() }, column)}"
         }
-        .None => plot_words(p, chart)
+        .None => plot_words(s, chart)
     })
     listen_on_plot(mut v, chosen.is_some(), p.column_under, plot, last)
 }

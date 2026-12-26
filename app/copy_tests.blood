@@ -28,9 +28,9 @@ test "with the table, Copy takes the days too, as they are on screen" {
     assert lines[14] == "Tuesday, Dec 22\t0\t6\t6"
     assert lines[15] == "Wednesday, Dec 23\t60\t0\t60"
     assert lines[16] == "" && lines[18] == "Codex\t60\t91%"
-    told(mut s, .Tokens { what: .Unit { unit: .WithCache } })
+    told(mut s, .Cache)
     let lines = s.as_text().split("\n")
-    assert lines[8].starts_with("With cache reads\t") && lines[15] == "Wednesday, Dec 23\t240\t0\t240"
+    assert lines[8].starts_with("Tokens, cache reads included\t") && lines[15] == "Wednesday, Dec 23\t240\t0\t240"
 }
 
 test "Copy goes by what is counted, and by how the list shows" {
@@ -41,7 +41,7 @@ test "Copy goes by what is counted, and by how the list shows" {
     assert lines[8] == "Sessions\tCodex\tClaude Code\tTogether" && lines[15] == "Wednesday, Dec 23\t1\t0\t1"
     assert lines[17] == "Agent\tSessions\tShare" && lines[18] == "Codex\t1\t50%"
     s.table = false
-    told(mut s, .Tokens { what: .Unit { unit: .New } })
+    told(mut s, .Tokens { what: .Unit { unit: .Tokens } })
     told(mut s, .Tokens { what: .Facet { facet: .Kind } })
     // The kinds add up to the same as everything else.
     assert s.as_text().ends_with("Kind\tNew tokens\tShare\nFresh input\t66\t100%")

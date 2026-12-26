@@ -160,9 +160,9 @@ pub struct Block {
 /// A session that says nothing for longer than this has paused, in seconds.
 pub const PAUSE: i64 = 30 * MINUTE
 
-/// New tokens for each hour of the week, Monday's first, over the last twelve weeks.
+/// New tokens for each hour of the week, Monday's first, over the last twelve weeks, and the cache reads beside them.
 @derive(Eq, Show, std.Json)
-pub struct WeekReply { pub hours: Vec<i64> = [] }
+pub struct WeekReply { pub hours: Vec<i64> = [], pub reads: Vec<i64> = [] }
 
 pub const WEEK_DAYS: i64 = 84
 
@@ -172,7 +172,7 @@ pub const WEEK_DAYS: i64 = 84
 pub struct ProjectShare { pub project: str, pub sum: i64, pub steps: Vec<i64> = [] }
 
 /// A limit's window with the projects in it, largest first. The makers don't say how much each kind of token counts
-/// towards a limit, so these are shares of the tokens and never of the limit.
+/// towards a limit, so these are shares of the new tokens and never of the limit.
 @derive(Eq, Show, std.Json)
 pub struct LimitShares {
     /// The limit's id, as in `Now`.

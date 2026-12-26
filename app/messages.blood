@@ -24,6 +24,7 @@ pub fn Range.days(r: Range) -> Option<i64> {
     /// this place in the window.
     GroupMenu { under: ui.Rect }
     UnitMenu { under: ui.Rect }
+    PeriodMenu { under: ui.Rect }
     /// The page of System Settings where macOS keeps alerts back or lets them through.
     OpenAlertSettings
     Copy { text: str }

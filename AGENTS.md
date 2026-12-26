@@ -53,6 +53,8 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
   the page that shows: `State.on_counts`, `State.opened_here`. Two parts with one key in one box mix up their order.
 - White words on the Mac's accent colour need `Palette.deep`, and `deep_accent` in `app/mac/settings.m`.
 - The Tokens page (`app/tokens/`) adds up everything from the ledger in memory. Never ask the server while someone drags.
+- Whether cache reads count is one setting, and only `State.measure()` reads it for the Tokens page. Every sum and every
+  word there takes that `Measure`. Its `part` moves while someone switches: `end()` is where it goes.
 - Lines (`app/tokens/lines.blood`) keep one place for each colour, so that they move when what they show changes. What
   gives them other days sets `draws_in`. A part of the page that names a line says so with `names_line`.
 - Before the choice in the first minute (`app/first/`) nothing of an agent is opened, not even a folder, and no program of

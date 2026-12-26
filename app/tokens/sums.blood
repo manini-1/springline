@@ -25,10 +25,11 @@ pub struct Sums {
     pub compares: bool
     /// The moment today up to which the days before are counted too, when today is in it. It is a whole minute.
     pub until: Option<i64> = .None
+    pub measure: Measure
 }
 
 /// Adds up `days`. Those before them end at the same time on the clock, when that is today.
-pub fn TokenPage.sums(p: TokenPage, days: Days, zone: headroom.Zone, at: i64) -> Sums {
+pub fn TokenPage.sums(p: TokenPage, days: Days, zone: headroom.Zone, at: i64, measure: Measure) -> Sums {
     let today = zone.day(at)
     let all = p.ledger.held(p.only)
     let earlier = days.moved(-days.len())
@@ -55,7 +56,7 @@ pub fn TokenPage.sums(p: TokenPage, days: Days, zone: headroom.Zone, at: i64) ->
             }
         }
     }
-    Sums { days, now: [e for e in all if days.has(e.day)], before, compares, until, all }
+    Sums { days, now: [e for e in all if days.has(e.day)], before, compares, until, all, measure }
 }
 
 /// What an entry had used up by a moment, as if it had used its tokens evenly.
@@ -99,8 +100,8 @@ pub fn cached_share(t: headroom.Tokens) -> i64 {
 }
 
 /// What a unit counts of an entry. Sessions are counted otherwise, since one has many entries.
-pub fn Unit.of(unit: Unit, e: headroom.Entry) -> i64 {
-    match unit { .New | .Sessions => e.tokens.new_total(), .WithCache => e.tokens.total(true), .Replies => e.replies }
+pub fn Unit.of(unit: Unit, e: headroom.Entry, m: Measure) -> i64 {
+    match unit { .Tokens | .Sessions => m.of(e.tokens), .Replies => e.replies }
 }
 
 /// The four kinds of tokens, in the order they are listed.
@@ -109,8 +110,8 @@ pub fn kind_of(t: headroom.Tokens, i: u64) -> i64 {
     match i { 0 => t.output, 1 => t.fresh, 2 => t.cache_write, _ => t.cache_read }
 }
 
-/// The kinds that a unit counts. Without the cache reads the others can be told apart.
-priv fn kinds_in(unit: Unit) -> u64 { if unit is .WithCache { 4 } else { 3 } }
+/// The kinds that count. Without the cache reads the others can be told apart.
+priv fn kinds_in(m: Measure) -> u64 { if m.reads { 4 } else { 3 } }
 
 /// Puts the ledger's entries into groups: each agent, project or model.
 pub struct Groups { pub keys: Vec<str>, priv facet: Facet, priv places: Vec<u64> }
@@ -142,18 +143,18 @@ priv fn Groups.place_of(groups: Groups, session: u64, model: u64) -> u64 {
 }
 
 /// What each group has. A session counts once, for the model that it used the most.
-pub fn Groups.values(groups: Groups, entries: Vec<headroom.Entry>, unit: Unit) -> Vec<i64> {
+pub fn Groups.values(groups: Groups, entries: Vec<headroom.Entry>, unit: Unit, m: Measure) -> Vec<i64> {
     let out: Vec<i64> = [0 for _ in groups.keys]
     if groups.facet is .Kind {
         let sum = total_of(entries)
-        for i in 0..kinds_in(unit) { out[i] = kind_of(sum, i) }
+        for i in 0..kinds_in(m) { out[i] = kind_of(sum, i) }
         return out
     }
     if unit is .Sessions {
         for one in session_sums(entries) { out[groups.place_of(one.at, one.model)] += 1 }
         return out
     }
-    for e in entries { out[groups.place(e)] += unit.of(e) }
+    for e in entries { out[groups.place(e)] += unit.of(e, m) }
     out
 }
 
@@ -190,10 +191,11 @@ pub struct GroupSum {
 
 @derive(Copy) pub struct SessionShare { pub tokens: i64 = 0, pub replies: i64 = 0 }
 
-/// Every group that has something now, largest first.
+/// Every group that has something now, largest first, as it is when nothing moves any more.
 pub fn Sums.groups(sums: Sums, ledger: headroom.Ledger, facet: Facet, unit: Unit) -> Vec<GroupSum> {
     let groups = Groups.of(ledger, facet)
-    let (now, was) = (groups.values(sums.now, unit), groups.values(sums.before, unit))
+    let m = sums.measure.end()
+    let (now, was) = (groups.values(sums.now, unit, m), groups.values(sums.before, unit, m))
     let tokens: Vec<headroom.Tokens> = [headroom.Tokens {} for _ in groups.keys]
     if !(facet is .Kind) { for e in sums.now { tokens[groups.place(e)].add(e.tokens) } }
     let beside = if unit is .Sessions { groups.beside(sums.now) } else { [0 for _ in groups.keys] }
@@ -211,13 +213,13 @@ pub fn Sums.groups(sums: Sums, ledger: headroom.Ledger, facet: Facet, unit: Unit
         for one in session_sums(sums.now) {
             let at = places.lookup(groups.keys[groups.place_of(one.at, one.model)]) ?? continue
             out[at].sessions += 1
-            out[at].in_sessions.tokens += one.tokens.new_total()
+            out[at].in_sessions.tokens += m.of(one.tokens)
             out[at].in_sessions.replies += one.replies
         }
     }
     // Many have as many sessions. Then the one that used more comes first.
     out.sort_by { a, b =>
-        if a.value != b.value { b.value.cmp(a.value) } else { b.tokens.new_total().cmp(a.tokens.new_total()) }
+        if a.value != b.value { b.value.cmp(a.value) } else { m.of(b.tokens).cmp(m.of(a.tokens)) }
     }
     out
 }
@@ -242,6 +244,7 @@ pub fn Chart.total(c: Chart, column: u64) -> i64 {
 
 /// `is_hours` is for the sums that `hour_sums` gives.
 pub fn TokenPage.chart(p: TokenPage, sums: Sums, zone: headroom.Zone, is_hours: bool = false) -> Chart {
+    let m = sums.measure.end()
     let columns = if is_hours { [sums.days for _ in 0..24u64] } else { columns_of(sums.days, zone) }
     // Which column each of the days is in.
     let place: Vec<u64> = []
@@ -268,7 +271,7 @@ pub fn TokenPage.chart(p: TokenPage, sums: Sums, zone: headroom.Zone, is_hours: 
     for e in sums.now {
         let column = if is_hours { hour_of(zone, e) } else { place[(e.day - sums.days.from).to_u64()] }
         if p.facet is .Kind {
-            for i in 0..kinds_in(p.unit) {
+            for i in 0..kinds_in(m) {
                 if rows.lookup(KINDS[i]) is .Some(row) { cells[row][column] += kind_of(e.tokens, i) }
             }
             continue
@@ -279,7 +282,7 @@ pub fn TokenPage.chart(p: TokenPage, sums: Sums, zone: headroom.Zone, is_hours: 
         if p.unit is .Sessions {
             if e.is_known && seen.insert((e.session, column)) { cells[row][column] += 1 }
         } else {
-            cells[row][column] += p.unit.of(e)
+            cells[row][column] += p.unit.of(e, m)
         }
     }
     let seen_before: Set<(u64, u64)> = Set.new()
@@ -290,7 +293,7 @@ pub fn TokenPage.chart(p: TokenPage, sums: Sums, zone: headroom.Zone, is_hours: 
         if p.unit is .Sessions && !(p.facet is .Kind) {
             if e.is_known && seen_before.insert((e.session, column)) { was[column] += 1 }
         } else {
-            was[column] += p.unit.of(e)
+            was[column] += p.unit.of(e, m)
         }
     }
     let chart = Chart { is_hours, columns, series: named, rest, cells, was, top: 1 }
@@ -364,7 +367,7 @@ pub fn session_sums(entries: Vec<headroom.Entry>) -> Vec<SessionSum> {
 }
 
 /// The sessions that `find` names, in their order.
-pub fn TokenPage.sessions(p: TokenPage, entries: Vec<headroom.Entry>) -> Vec<SessionSum> {
+pub fn TokenPage.sessions(p: TokenPage, entries: Vec<headroom.Entry>, m: Measure) -> Vec<SessionSum> {
     let words = p.find.trim().lower()
     let models: Map<u64, str> = Map.new()
     if words != "" {
@@ -378,7 +381,7 @@ pub fn TokenPage.sessions(p: TokenPage, entries: Vec<headroom.Entry>) -> Vec<Ses
         s for s in session_sums(entries) if words == "" || p.has_words(s, models.lookup(s.at) ?? "", words)
     ]
     match p.order {
-        .Biggest => out.sort_by { a, b => b.tokens.new_total().cmp(a.tokens.new_total()) }
+        .Biggest => out.sort_by { a, b => m.of(b.tokens).cmp(m.of(a.tokens)) }
         .Latest => out.sort_by { a, b => b.to.cmp(a.to) }
         .Longest => out.sort_by { a, b => b.long.cmp(a.long) }
     }
@@ -395,15 +398,15 @@ priv fn TokenPage.has_words(p: TokenPage, s: SessionSum, models: str, words: str
 /// What each day of the drawn year has: in all, and for each agent in the order of `Agent.values()`.
 pub struct DaySum { pub sum: i64 = 0, pub agents: Vec<i64> = [] }
 
-pub fn TokenPage.day_sums(p: TokenPage, entries: Vec<headroom.Entry>, days: Days) -> Vec<DaySum> {
+pub fn TokenPage.day_sums(p: TokenPage, entries: Vec<headroom.Entry>, days: Days, m: Measure) -> Vec<DaySum> {
     let agents = headroom.Agent.values()
     let out = [DaySum { agents: [0 for _ in agents] } for _ in days.from..=days.to]
     let places = [place_of(agents, s.agent) for s in p.ledger.sessions]
     for e in entries {
         if !days.has(e.day) { continue }
         let at = (e.day - days.from).to_u64()
-        out[at].sum += e.tokens.new_total()
-        out[at].agents[places[e.session]] += e.tokens.new_total()
+        out[at].sum += m.of(e.tokens)
+        out[at].agents[places[e.session]] += m.of(e.tokens)
     }
     out
 }

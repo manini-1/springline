@@ -195,6 +195,8 @@ pub struct Settings {
     pub amounts: Amounts = .Auto
     /// New tokens are looked for every few seconds. Otherwise only at the start and when someone asks for it.
     pub counts_by_itself: bool = false
+    /// Tokens that a model read from its cache count too, on the Tokens page and on an agent's own page.
+    pub cache_reads: bool = false
     /// The agents' own files are read for their tokens. Without that there are only the limits.
     pub reads_history: bool = true
     pub setup: bool = false

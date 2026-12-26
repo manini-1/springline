@@ -35,7 +35,7 @@ pub fn TokenPage.hour_sums(p: TokenPage, sums: Sums, zone: headroom.Zone) -> Opt
     if sums.until is .Some(moment) {
         before = [e for e in before if clock_at(zone, e.from) < clock_at(zone, moment)]
     }
-    .Some(Sums { days: sums.days, now, before, compares, until: sums.until, all: [] })
+    .Some(Sums { days: sums.days, now, before, compares, until: sums.until, all: [], measure: sums.measure })
 }
 
 /// The days that something on the page needs by the minute.

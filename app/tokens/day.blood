@@ -60,7 +60,7 @@ priv fn rows_of(d: DayPlan, blocks: Vec<headroom.Block>) -> (Vec<u64>, u64) {
     (out, ends.len())
 }
 
-priv fn day_card(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
+priv fn day_card(mut v: ui.View<Msg>, s: State, pal: Palette, m: Measure, w: f32) {
     let p = s.tokens
     let blocks = day_blocks(p)
     if blocks.is_empty() { return }
@@ -75,7 +75,7 @@ priv fn day_card(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
     // Each day comes in calmly, whichever one was there before.
     let comes = v.style(ui.Style { fade_enter: !s.tokens_wait })
     v.stack("lanes-$day", ui.Box { style: comes, h: .Fixed(tall + 22.0) }) { mut v =>
-        hour_lines(mut v, s, pal, plan, day, tall)
+        hour_lines(mut v, s, pal, plan, day, m, tall)
         let top: f32 = 0.0
         for i in 0..agents.len() {
             let (rows, count) = places[i]
@@ -90,7 +90,7 @@ priv fn day_card(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
                     "rail", ui.Box { w: .Fixed(plan.width), h: .Fixed(count.to_f32() * BLOCK_STEP + 9.0) }
                 ) { mut v =>
                     for k in 0..lanes[i].len() {
-                        draw_block(mut v, s, pal, lanes[i][k], k, plan, 5.0 + rows[k].to_f32() * BLOCK_STEP)
+                        draw_block(mut v, s, pal, lanes[i][k], k, plan, m, 5.0 + rows[k].to_f32() * BLOCK_STEP)
                     }
                 }
             }
@@ -103,7 +103,7 @@ priv fn day_card(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
     v.end(move box)
 }
 
-priv fn hour_lines(mut v: ui.View<Msg>, s: State, pal: Palette, plan: DayPlan, day: i64, tall: f32) {
+priv fn hour_lines(mut v: ui.View<Msg>, s: State, pal: Palette, plan: DayPlan, day: i64, m: Measure, tall: f32) {
     let font = ui.Font.aligned(SMALL, SANS, .Center)
     let every: i64 = if plan.width < 460.0 { 6 } else { 3 }
     for step in 0..(24 / every) {
@@ -116,6 +116,10 @@ priv fn hour_lines(mut v: ui.View<Msg>, s: State, pal: Palette, plan: DayPlan, d
             headroom.hour_text(s.zone, step * every), ui.PaintText { at: words, color: pal.mute, font }
         )
     }
+    // What the numbers in the blocks are, left of the hours.
+    let _ = v.paint_text(m.name(), ui.PaintText {
+        at: ui.Rect.new(0.0, tall + 5.0, LANE_NAMES - 8.0, 18.0), color: pal.mute, font: ui.Font.sized(SMALL, SANS)
+    })
     if s.at >= plan.from && s.at < plan.to {
         let at = ui.Rect.new(LANE_NAMES + plan.x(s.at / 60 * 60), 0.0, 1.5, tall)
         fill_rect(mut v, at, pal.red, 0.0)
@@ -123,15 +127,15 @@ priv fn hour_lines(mut v: ui.View<Msg>, s: State, pal: Palette, plan: DayPlan, d
 }
 
 /// `shop, GPT Codex +1, 9:36 AM, 38 min, 806K new tokens`
-priv fn block_aloud(block: headroom.Block, zone: headroom.Zone) -> str {
+priv fn block_aloud(block: headroom.Block, zone: headroom.Zone, m: Measure) -> str {
     let more = if block.others > 0 { " +${block.others}" } else { "" }
     let when = "${headroom.time_text(zone, block.from)}, ${headroom.length_text(block.to - block.from)}"
     let what = "${facet_name(.Project, block.project)}, ${facet_name(.Model, block.model)}$more"
-    "$what, $when, ${headroom.num_text(block.tokens.new_total())} new tokens"
+    "$what, $when, ${headroom.num_text(m.of(block.tokens))} ${m.noun()}"
 }
 
 priv fn draw_block(
-    mut v: ui.View<Msg>, s: State, pal: Palette, block: headroom.Block, k: u64, plan: DayPlan, top: f32
+    mut v: ui.View<Msg>, s: State, pal: Palette, block: headroom.Block, k: u64, plan: DayPlan, m: Measure, top: f32
 ) {
     let ink = pal.agent_tint(block.agent)
     let on = s.tokens.session == .Some(block.session)
@@ -158,8 +162,8 @@ priv fn draw_block(
             }
         ) { mut v =>
             v.on_click(tokens(.Seek { id: block.session }))
-            v.describe(if on { ui.SELECTED } else { 0 }, "${block_aloud(block, s.zone)}. Opens the session below")
-            let (name, sum) = (facet_name(.Project, block.project), headroom.num_text(block.tokens.new_total()))
+            v.describe(if on { ui.SELECTED } else { 0 }, "${block_aloud(block, s.zone, m)}. Opens the session below")
+            let (name, sum) = (facet_name(.Project, block.project), headroom.num_text(m.of(block.tokens)))
             let (a, b) = (
                 v.measure_text(name, ui.Font.sized(SMALL, MEDIUM)),
                 v.measure_text(sum, ui.Font.sized(SMALL, SANS))

@@ -15,10 +15,13 @@
     line(HeadroomByModel, "by model")            \
     line(HeadroomByProject, "by project")        \
     line(HeadroomByKind, "by kind")              \
-    line(HeadroomUnitNew, "unit new")            \
-    line(HeadroomUnitCache, "unit cache")        \
+    line(HeadroomUnitTokens, "unit tokens")      \
     line(HeadroomUnitSessions, "unit sessions")  \
     line(HeadroomUnitReplies, "unit replies")    \
+    line(HeadroomDay, "period day")              \
+    line(HeadroomWeek, "period week")            \
+    line(HeadroomMonth, "period month")          \
+    line(HeadroomYear, "period year")            \
     line(HeadroomViewLines, "view lines")        \
     line(HeadroomViewBars, "view bars")          \
     line(HeadroomViewTable, "view table")        \

@@ -40,6 +40,9 @@ priv fn a_ledger(used: Vec<Used>, from_ago: i64 = 400) -> headroom.LedgerReply {
     }
 }
 
+/// What the page adds up for the days it shows.
+priv fn sums_of(s: State) -> Sums { s.tokens.sums(s.tokens.days, s.zone, s.at, s.measure()) }
+
 /// The Tokens page on that Wednesday, with the week before it chosen.
 priv fn on_wednesday(used: Vec<Used>) -> State {
     let s = still_state()

@@ -146,12 +146,13 @@ def minutes(told, now, days):
 
 
 def week(told, now, only):
-    hours, today = [0] * (7 * 24), day_of(now)
+    hours, reads, today = [0] * (7 * 24), [0] * (7 * 24), day_of(now)
     for at, *_, tokens in held(told, only):
         if day_of(at) > today - WEEK_DAYS:
             when = datetime.datetime.fromtimestamp(at)
             hours[when.weekday() * 24 + when.hour] += new(tokens)
-    return {"hours": hours}
+            reads[when.weekday() * 24 + when.hour] += tokens[KINDS.index("cache_read")]
+    return {"hours": hours, "reads": reads}
 
 
 def shares(told, plans):

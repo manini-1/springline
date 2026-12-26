@@ -19,7 +19,7 @@ pub fn State.as_text(s: State) -> str {
     if s.on_agent {
         let usage = s.agent_page.counts.usage ?? return std.text.join(out, "\n")
         if !out.is_empty() { out.push("") }
-        let order = largest_first(usage, s.cache)
+        let order = largest_first(usage, s.settings.cache_reads)
         if s.table {
             let names: Vec<str> = [bucket_word(usage.bucket)]
             for at in order { names.push(group_name(usage.by, usage.groups[at].key)) }
@@ -27,8 +27,8 @@ pub fn State.as_text(s: State) -> str {
             out.push(std.text.join(names, "\t"))
             for row in 0..usage.buckets.len() {
                 let line: Vec<str> = [row_name(s.zone, usage, row)]
-                for at in order { line.push("${usage.cells[at][row].total(s.cache)}") }
-                line.push("${bucket_total(usage, row, s.cache)}")
+                for at in order { line.push("${usage.cells[at][row].total(s.settings.cache_reads)}") }
+                line.push("${bucket_total(usage, row, s.settings.cache_reads)}")
                 out.push(std.text.join(line, "\t"))
             }
             out.push("")
@@ -49,7 +49,7 @@ priv fn State.tokens_as_text(s: State) -> str {
     let p = s.tokens
     if p.is_empty() { return "" }
     let today = s.zone.day(s.at)
-    let sums = p.sums(p.days, s.zone, s.at)
+    let sums = p.sums(p.days, s.zone, s.at, s.measure())
     let (head, under) = s.token_words(sums)
     let out: Vec<str> = [days_text(p.days, today), "$head $under".trim().clone(), ""]
     for figure in sums.figures(s.zone) { out.push("${figure.name}\t${figure.number}\t${figure.change}".trim_end().clone()) }
@@ -84,7 +84,7 @@ pub fn State.token_sheets(s: State, sums: Sums) -> Vec<Vec<Vec<str>>> {
 
 priv fn State.chart_sheet(s: State, chart: Chart) -> Vec<Vec<str>> {
     let p = s.tokens
-    let head: Vec<str> = [p.unit.name()]
+    let head: Vec<str> = [p.unit.full_name(s.measure())]
     for row in 0..chart.series.len() { head.push(p.series_name(chart, row)) }
     head.push("Together")
     let out: Vec<Vec<str>> = [head]
@@ -102,7 +102,7 @@ priv fn TokenPage.bar_sheet(p: TokenPage, sums: Sums, before: str) -> Vec<Vec<st
     let groups = sums.groups(p.ledger, p.facet, p.unit)
     let all: i64 = 0
     for group in groups { all += group.value }
-    let head: Vec<str> = [p.facet.one(), p.unit.name(), "Share"]
+    let head: Vec<str> = [p.facet.one(), p.unit.full_name(sums.measure), "Share"]
     if sums.compares { head.push(before.clone()) }
     let out: Vec<Vec<str>> = [head]
     for group in groups {
@@ -115,17 +115,19 @@ priv fn TokenPage.bar_sheet(p: TokenPage, sums: Sums, before: str) -> Vec<Vec<st
 
 /// All the numbers of each one, in the order that is chosen.
 priv fn TokenPage.number_sheet(p: TokenPage, sums: Sums) -> Vec<Vec<str>> {
-    let out: Vec<Vec<str>> = [[if i == 0 { p.facet.one() } else { p.unit.columns()[i].clone() } for i in 0..7u64]]
+    let names = p.unit.columns(sums.measure, false)
+    names[0] = p.facet.one()
+    let out: Vec<Vec<str>> = [[name.clone() for name in names]]
     let groups = sums.groups(p.ledger, p.facet, p.unit)
-    for at in p.sorted(groups) {
+    for at in p.sorted(groups, sums.measure) {
         let line: Vec<str> = [facet_name(p.facet, groups[at].key)]
-        for i in 1..7u64 { line.push(groups[at].number_text(p.unit, i, true)) }
+        for i in 1..7u64 { line.push(groups[at].number_text(p.unit, sums.measure, i, true)) }
         out.push(line)
     }
     out
 }
 
-/// What went from each project through an agent to a model, the largest first. The flow is always in new tokens.
+/// What went from each project through an agent to a model, the largest first. The flow is always in tokens.
 priv fn TokenPage.flow_sheet(p: TokenPage, sums: Sums) -> Vec<Vec<str>> {
     let places: Map<(str, str, str), u64> = Map.new()
     let found: Vec<((str, str, str), i64)> = []
@@ -141,10 +143,10 @@ priv fn TokenPage.flow_sheet(p: TokenPage, sums: Sums) -> Vec<Vec<str>> {
             found.push((key.clone(), 0))
             next
         }
-        found[at].1 += e.tokens.new_total()
+        found[at].1 += sums.measure.of(e.tokens)
     }
     found.sort_by { a, b => b.1.cmp(a.1) }
-    let out: Vec<Vec<str>> = [["Project", "Agent", "Model", Unit.New.name()]]
+    let out: Vec<Vec<str>> = [["Project", "Agent", "Model", sums.measure.full_name()]]
     for ((project, agent, model), sum) in found { out.push([project.clone(), agent.clone(), model.clone(), "$sum"]) }
     out
 }

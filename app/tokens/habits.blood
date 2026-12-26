@@ -2,8 +2,10 @@
 namespace headroom.app
 
 priv fn habits(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, w: f32) {
+    let m = sums.measure
+    let hours = s.tokens.week_hours(m)
     let most: i64 = 0
-    for n in s.tokens.week.hours { most = std.num.max(most, n) }
+    for n in hours { most = std.num.max(most, n) }
     // Hours that are for someone else are worse than none.
     let is_missing = s.tokens.failed.contains(.Week) && s.tokens.week_of != .Some(s.tokens.only.clone())
     let today = s.zone.day(s.at)
@@ -15,24 +17,35 @@ priv fn habits(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, w: f32) 
     v.row("habits", ui.Box { gap: 20.0 }) { mut v =>
         if is_missing {
             v.col("week", ui.Box { w: .Fixed(left) }) { mut v =>
-                v.row("top", PART_ROW) { mut v => part_name(mut v, pal, "Your week", "Last 12 weeks") }
+                v.row("top", PART_ROW) { mut v => part_name(mut v, pal, "Your week", week_words(m)) }
                 v.spacer("gap", .Fill, .Fixed(8.0))
                 let box = card(mut v, pal, "card", ui.Insets.all(2.0))
                 missing_part(mut v, pal, .Week, "Your week couldn't be loaded.")
                 v.end(move box)
             }
         } else if most > 0 {
-            v.col("week", ui.Box { w: .Fixed(left) }) { mut v => week_card(mut v, s, pal, most, left) }
+            v.col("week", ui.Box { w: .Fixed(left) }) { mut v => week_card(mut v, s, pal, hours, most, m, left) }
         }
-        v.col("records", ui.Box {}) { mut v => records(mut v, s, pal, entries, year) }
+        v.col("records", ui.Box {}) { mut v => records(mut v, s, pal, entries, year, m) }
     }
 }
 
 priv const WEEK_ROW: f32 = 21.0
+priv fn week_words(m: Measure) -> str { "${m.name()}, last 12 weeks" }
+
+/// What each hour of the week had, from Monday on.
+pub fn TokenPage.week_hours(p: TokenPage, m: Measure) -> Vec<i64> {
+    let week = p.week
+    [
+        week.hours[i] + (if i < week.reads.len() { m.of_reads(week.reads[i]) } else { 0 })
+        for i in 0..week.hours.len()
+    ]
+}
 
 /// The hours of the week, over the last twelve weeks: the more tokens the larger.
-priv fn week_card(mut v: ui.View<Msg>, s: State, pal: Palette, most: i64, w: f32) {
-    let hours = s.tokens.week.hours
+priv fn week_card(
+    mut v: ui.View<Msg>, s: State, pal: Palette, hours: Vec<i64>, most: i64, m: Measure, w: f32
+) {
     if hours.len() != 7 * 24 { return }
     let best: u64 = 0
     for i in 0..hours.len() { if hours[i] > hours[best] { best = i } }
@@ -41,7 +54,7 @@ priv fn week_card(mut v: ui.View<Msg>, s: State, pal: Palette, most: i64, w: f32
     let strongest = "Strongest on ${headroom.weekday_name(4 + day)} at ${headroom.hour_text(s.zone, hour)}"
     v.row("top", PART_ROW) { mut v =>
         part_name(
-            mut v, pal, "Your week", if w > 420.0 { "Last 12 weeks. $strongest." } else { "Last 12 weeks" }
+            mut v, pal, "Your week", if w > 460.0 { "${week_words(m)}. $strongest." } else { week_words(m) }
         )
     }
     v.spacer("gap", .Fill, .Fixed(8.0))
@@ -78,7 +91,7 @@ priv fn week_card(mut v: ui.View<Msg>, s: State, pal: Palette, most: i64, w: f32
             )
         }
     }
-    v.describe(0, "$strongest, over the last 12 weeks")
+    v.describe(0, "${week_words(m)}. $strongest")
     v.end(move box)
 }
 
@@ -91,10 +104,12 @@ priv fn week_ink(s: State, pal: Palette) -> ui.Color {
     pal.a1
 }
 
-priv fn records(mut v: ui.View<Msg>, s: State, pal: Palette, entries: Vec<headroom.Entry>, year: Days) {
+priv fn records(
+    mut v: ui.View<Msg>, s: State, pal: Palette, entries: Vec<headroom.Entry>, year: Days, m: Measure
+) {
     let p = s.tokens
     let today = year.to
-    let by_day = [d.sum for d in p.day_sums(entries, year)]
+    let by_day = [d.sum for d in p.day_sums(entries, year, m)]
     let best: u64 = 0
     for i in 0..by_day.len() { if by_day[i] >= by_day[best] { best = i } }
     let day = year.from + best.to_i64()
@@ -107,7 +122,7 @@ priv fn records(mut v: ui.View<Msg>, s: State, pal: Palette, entries: Vec<headro
     let run_end = if run.to == today { "Until today" } else { "Until ${headroom.date_near(run.to, today)}" }
     let list: Vec<(str, str, str, Days)> = [
         (
-            "Busiest day", headroom.num_text(by_day[best])
+            "Busiest day", "${headroom.num_text(by_day[best])} ${m.noun()}"
             "${headroom.weekday_name(day)}, ${headroom.date_near(day, today)}"
             Days { from: day, to: day }
         )

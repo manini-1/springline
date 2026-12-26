@@ -58,6 +58,8 @@ test "the days around a clock change have all their replies once" {
         let all: i64 = 0
         for sum in week.hours { all += sum }
         assert all == 146 * 13
+        // The cache reads beside them, for whoever counts those too.
+        assert week.reads.len() == week.hours.len()
     }
 }
 

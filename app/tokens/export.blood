@@ -5,7 +5,7 @@ namespace headroom.app
 /// that had something then. The page's days, filter and measure hold. Numbers are whole, dates are `2026-12-23`.
 pub fn State.tokens_as_csv(s: State) -> str {
     let p = s.tokens
-    let sums = p.sums(p.days, s.zone, s.at)
+    let sums = p.sums(p.days, s.zone, s.at, s.measure())
     let hours: Option<Sums> = if p.shows_hours() { p.hour_sums(sums, s.zone) } else { .None }
     let is_hours = hours.is_some()
     let entries = if hours is .Some(by_minute) { by_minute.now } else { sums.now }
@@ -17,12 +17,13 @@ pub fn State.tokens_as_csv(s: State) -> str {
     }
     let head: Vec<str> = if is_hours { ["Date", "Hour"] } else { ["Date"] }
     head.push(p.facet.one())
-    head.push(p.unit.name())
+    head.push(p.unit.full_name(sums.measure))
     let out: Vec<str> = [csv_line(head)]
     for i in 0..count {
         let day = if is_hours { sums.days.from } else { sums.days.from + i.to_i64() }
         let part = Sums {
             days: Days { from: day, to: day }, all: [], now: parts[i].clone(), before: [], compares: false
+            measure: sums.measure
         }
         for group in part.groups(p.ledger, p.facet, p.unit) {
             // A session that also used this one counts where it used the most.

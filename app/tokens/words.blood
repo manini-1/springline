@@ -55,7 +55,7 @@ priv fn compared(now: i64, was: i64, before: str) -> str {
 
 /// The largest of some groups, with its share of all of them.
 priv fn leading(sums: Sums, ledger: headroom.Ledger, facet: Facet) -> Option<(str, i64)> {
-    let groups = sums.groups(ledger, facet, .New)
+    let groups = sums.groups(ledger, facet, .Tokens)
     if groups.is_empty() { return .None }
     let all: i64 = 0
     for group in groups { all += group.value }
@@ -97,22 +97,24 @@ pub fn State.token_words(s: State, sums: Sums) -> (str, str) {
         return ("A day without agents.", "")
     }
     if days.len() >= YEAR && is_all { return s.year_words(sums, today) }
-    let total = total_of(sums.now).new_total()
+    let (m, now) = (sums.measure, total_of(sums.now))
     let before = before_text(days, today)
-    let change = if sums.compares { compared(total, total_of(sums.before).new_total(), before) } else { "" }
-    let head = "$name used ${headroom.num_text(total)} new tokens${if change == "" { "" } else { ", $change" }}."
-    let pace = pace_of(sums.now)
-    let why = if sums.compares { why_text(pace, pace_of(sums.before), before) } else {
+    let change = if sums.compares { compared(m.end().of(now), m.end().of(total_of(sums.before)), before) } else { "" }
+    let head = "$name used ${headroom.num_text(m.of(now))} ${m.noun()}${if change == "" { "" } else { ", $change" }}."
+    let pace = pace_of(sums.now, m.end())
+    let why = if sums.compares { why_text(pace, pace_of(sums.before, m.end()), before) } else {
         pace_text(pace, days_in(sums.now), days.len())
     }
     let filling = if days.has(today) && is_all { s.filling() } else { "" }
     let more = if filling != "" { filling } else if p.only.project.is_none()
         && leading(sums, p.ledger, .Project) is .Some((project, share)) && project != "" {
-        "$project took $share% of the tokens."
+        "$project took $share% of the ${m.noun()}."
     } else {
         ""
     }
-    (head, "$why $more".trim().clone())
+    // Only here, or it would stand at every number.
+    let included = if m.reads { "Cache reads included." } else { "" }
+    (head, "$included $why $more".trim().clone())
 }
 
 /// Below this many percent a size counts as the same.
@@ -151,7 +153,7 @@ priv fn pace_text(pace: Pace, used: i64, days: i64) -> str {
 
 /// How steadily someone worked in the last twelve months, or in the twelve before.
 priv fn State.year_words(s: State, sums: Sums, today: i64) -> (str, str) {
-    let by_day = [d.sum for d in s.tokens.day_sums(sums.now, sums.days)]
+    let by_day = [d.sum for d in s.tokens.day_sums(sums.now, sums.days, sums.measure.end())]
     let (longest, run) = runs(by_day, sums.days, today)
     let count = days_in(sums.now)
     let worked = "${count} ${if count == 1 { "day" } else { "days" }}"
@@ -162,8 +164,9 @@ priv fn State.year_words(s: State, sums: Sums, today: i64) -> (str, str) {
     } else {
         "You worked on $worked in these 12 months."
     }
-    let total = headroom.num_text(total_of(sums.now).new_total())
-    let under = "$total new tokens on $worked."
+    let m = sums.measure
+    let included = if m.reads { ", cache reads included" } else { "" }
+    let under = "${headroom.num_text(m.of(total_of(sums.now)))} ${m.noun()} on $worked$included."
     let best = if longest.days < 2 {
         ""
     } else if run.days >= longest.days {
@@ -190,16 +193,17 @@ pub fn change_mark(now: i64, was: i64) -> str {
 @derive(Copy) pub struct Pace { pub sessions: i64 = 0, pub each: i64 = 0 }
 
 /// Only replies that name their session are in the average.
-pub fn pace_of(entries: Vec<headroom.Entry>) -> Pace {
+pub fn pace_of(entries: Vec<headroom.Entry>, m: Measure) -> Pace {
     let sessions = sessions_in(entries)
     if sessions == 0 { return Pace {} }
-    let sum = total_of([e for e in entries if e.is_known]).new_total()
+    let sum = m.of(total_of([e for e in entries if e.is_known]))
     Pace { sessions, each: sum / sessions }
 }
 
 pub fn Sums.figures(sums: Sums, zone: headroom.Zone) -> Vec<Figure> {
     let (now, was) = (total_of(sums.now), total_of(sums.before))
-    let (pace, pace_was) = (pace_of(sums.now), pace_of(sums.before))
+    let m = sums.measure
+    let (pace, pace_was) = (pace_of(sums.now, m.end()), pace_of(sums.before, m.end()))
     let (replies, replies_was, nameless): (i64, i64, i64) = (0, 0, 0)
     for e in sums.now { replies += e.replies; if !e.is_known { nameless += e.replies } }
     for e in sums.before { replies_was += e.replies }
@@ -218,7 +222,8 @@ pub fn Sums.figures(sums: Sums, zone: headroom.Zone) -> Vec<Figure> {
             change: change_mark(replies, replies_was)
         }
         Figure {
-            number: if pace.sessions == 0 { "–" } else { headroom.num_text(pace.each) }, name: "Tokens per session"
+            number: if pace.sessions == 0 { "–" } else { headroom.num_text(pace_of(sums.now, m).each) }
+            name: "${m.name()} per session"
             change: change_mark(pace.each, pace_was.each), hint: left_out
         }
         Figure {
@@ -238,12 +243,22 @@ pub fn State.unit_text(s: State, n: i64) -> str {
     if s.tokens.unit.has_kinds() { headroom.num_text(n) } else { headroom.count_text(s.zone, n) }
 }
 
-pub fn Unit.name(u: Unit) -> str {
-    match u {
-        .New => "New tokens", .WithCache => "With cache reads", .Sessions => "Sessions", .Replies => "Replies"
+/// The same with its unit, for who can't see the menu that names it: `806K new tokens`.
+pub fn State.unit_words(s: State, n: i64) -> str {
+    match s.tokens.unit {
+        .Tokens => "${headroom.num_text(n)} ${s.measure().noun()}"
+        .Sessions => counted(s.zone, n, "session", "sessions")
+        .Replies => counted(s.zone, n, "reply", "replies")
     }
 }
-/// The same where there is little room.
-pub fn Unit.short_name(u: Unit) -> str {
-    match u { .New => "New", .WithCache => "With cache", .Sessions => "Sessions", .Replies => "Replies" }
+
+/// What the whole page counts as a token right now, as the switch at its top says.
+pub fn State.measure(s: State) -> Measure { Measure.new(s.settings.cache_reads) }
+
+pub fn Unit.name(u: Unit) -> str {
+    match u { .Tokens => "Tokens", .Sessions => "Sessions", .Replies => "Replies" }
 }
+/// The same with what counts as a token.
+pub fn Unit.name_in(u: Unit, m: Measure) -> str { if u is .Tokens { m.name() } else { u.name() } }
+/// For a table that leaves the page.
+pub fn Unit.full_name(u: Unit, m: Measure) -> str { if u is .Tokens { m.full_name() } else { u.name() } }

@@ -54,7 +54,7 @@ priv fn chart_head(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
     for i in 0..open.len() { if open[i] == p.facet { at = i } }
     let names: Vec<str> = [facet.many() for facet in open]
     let rest = segments_width(mut v, names) + 20.0 + 10.0 + 112.0
-    let words = if rest + pull_width(mut v, p.unit.name()) <= w { p.unit.name() } else { p.unit.short_name() }
+    let words = p.unit.name()
     let has_names = rest + pull_width(mut v, words) <= w
     v.row("chart-top", ui.Box { h: .Fixed(28.0), gap: 10.0, align: .Center }) { mut v =>
         if has_names {
@@ -86,7 +86,7 @@ priv fn chart_head(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
 
 priv fn chart_card(mut v: ui.View<Msg>, s: State, pal: Palette, there: f32, w: f32) {
     let p = s.tokens
-    let (sums, is_hours) = (p.sums(p.days, s.zone, s.at), p.shows_hours())
+    let (sums, is_hours) = (p.sums(p.days, s.zone, s.at, s.measure()), p.shows_hours())
     // Only the bars compare. Lines have enough to say, and a table is long as it is.
     let is_lines = if is_hours { p.day_way is .Lines } else { s.way() is .Lines }
     let compares = is_hours && !is_lines || !is_hours && s.way() is .Bars
@@ -202,13 +202,13 @@ priv fn chart_plot(
         plot_dates(mut v, s.zone, pal, chart, plot)
         if under is .Some(column) { plot_tip(mut v, s, pal, chart, before, plot, column, w) }
     }
-    v.describe(0, match under { .Some(column) => column_aloud(s, chart, column), .None => plot_words(p, chart) })
+    v.describe(0, match under { .Some(column) => column_aloud(s, chart, column), .None => plot_words(s, chart) })
     listen_on_plot(mut v, chosen.is_some(), p.column_under, plot, plot.n - 1)
 }
 
-priv fn plot_words(p: TokenPage, chart: Chart) -> str {
+priv fn plot_words(s: State, chart: Chart) -> str {
     let more = if chart.is_hours { "." } else { ", and Return chooses it." }
-    "${p.unit.name()} over time. The left and right arrow keys read each column$more"
+    "${s.tokens.unit.name_in(s.measure())} over time. The left and right arrow keys read each column$more"
 }
 
 /// The pointer and the arrow keys on the group that this is called in. `last` is the last column with something to
@@ -352,9 +352,9 @@ priv fn column_aloud(s: State, chart: Chart, column: u64) -> str {
         let n = chart.cells[row][column]
         if n > 0 { parts.push("${p.series_name(chart, row)} ${s.unit_text(n)}") }
     }
-    let was = if chart.was[column] > 0 { " Before that ${s.unit_text(chart.was[column])}." } else { "" }
+    let was = if chart.was[column] > 0 { " Before that ${s.unit_words(chart.was[column])}." } else { "" }
     let when = chart.column_name(column, s.zone, today)
-    "$when: ${s.unit_text(chart.total(column))}. ${std.text.join(parts, ", ")}.$was"
+    "$when: ${s.unit_words(chart.total(column))}. ${std.text.join(parts, ", ")}.$was"
 }
 
 priv fn plot_tip(

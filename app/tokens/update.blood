@@ -48,6 +48,7 @@ pub fn State.want_tokens(mut s: State) {
 
 pub fn State.on_tokens(mut s: State, move what: TokenMsg) {
     if what is .UnitMenu { under } { s.errands.push(.UnitMenu { under }); return }
+    if what is .PeriodMenu { under } { s.errands.push(.PeriodMenu { under }); return }
     if what is .Again { part } {
         s.tokens.loaded(part, true)
         match part {

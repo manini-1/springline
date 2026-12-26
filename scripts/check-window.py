@@ -448,20 +448,28 @@ def in_window(place):
 
 def page_controls():
     """The controls on the page of the tokens."""
+    shows = lambda *words: until(lambda: all(word in drive("tree") for word in words))
     tree = drive("tree")
     check("the page says which period and view hold", '"7 Days" = selected' in tree and '"Show as Table" = selected' in tree, tree)
     place = r"\((-?\d+),(-?\d+) (\d+)x(\d+)\)"
-    found = re.search(r'AXButton "New tokens\. Choose what is counted" = ' + place, tree)
+    found = re.search(r'AXButton "Tokens\. Choose what is counted" = ' + place, tree)
     check("what is counted is a menu", found, tree)
     if found:
         x, y = in_window(found.groups())
         said = drive(f"pull {x} {y} Replies", "wait 0.6")
-        names = ("New Tokens", "With Cache Reads", "Sessions", "Replies")
-        check("which offers all four", all(name in said for name in names), said)
+        names = ("Tokens", "Sessions", "Replies")
+        check("which offers all three", all(name in said for name in names), said)
         check("and counts the chosen one", until(lambda: '"Replies. Choose' in drive("tree")), drive("tree"))
-        drive(f"pull {x} {y} New Tokens", "wait 0.6")
+        drive(f"pull {x} {y} Tokens", "wait 0.6")
         # A menu keeps the mouse button's release to itself, and the page mustn't wait for it.
         check("the page takes the next press", "pressed 1" in drive("press Day", "wait 0.3"), drive("tree"))
+    # One switch for everything that counts tokens here.
+    check("without cache reads the page says new tokens", shows("New tokens per session", "with their new tokens"), drive("tree"))
+    drive("press Count cache reads", "wait 0.8")
+    check("the switch counts them everywhere", shows("Cache reads included.", "Tokens per session", "with their tokens"), drive("tree"))
+    check("and keeps the choice", "Count cache reads\" =1" in drive("tree"), drive("tree"))
+    drive("menu Count Cache Reads", "wait 0.8")
+    check("the menu takes it back", shows("New tokens per session", "with their new tokens"), drive("tree"))
     # A day has its hours as lines or bars, and its sessions on a timeline.
     drive("press Earlier", "wait 0.5")
     tree = drive("tree")

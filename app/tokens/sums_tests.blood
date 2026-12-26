@@ -1,8 +1,7 @@
 /// What the ledger adds up to, and what the page says about it.
 namespace headroom.app
 
-priv fn State.sums(s: State) -> Sums { s.tokens.sums(s.tokens.days, s.zone, s.at) }
-priv fn State.says(s: State) -> (str, str) { s.token_words(s.sums()) }
+priv fn State.says(s: State) -> (str, str) { s.token_words(sums_of(s)) }
 
 /// A day of 2026.
 priv fn date(month: i64, day: i64) -> i64 {
@@ -23,12 +22,12 @@ test "the days before are as many, and end at the same time of the day as today"
     ])
     s.at = AT - 30 * headroom.MINUTE
     s.tokens.days = Days { from: WEDNESDAY, to: WEDNESDAY }
-    let sums = s.sums()
+    let sums = sums_of(s)
     assert sums.compares && total_of(sums.now).new_total() == 300
     assert total_of(sums.before).new_total() == 50
     // A day that is over is compared with all of the day before.
     s.tokens.days = Days { from: WEDNESDAY - 1, to: WEDNESDAY - 1 }
-    assert total_of(s.sums().now).new_total() == 1_100 && s.sums().before.is_empty()
+    assert total_of(sums_of(s).now).new_total() == 1_100 && sums_of(s).before.is_empty()
 }
 
 test "nothing is compared with days before the first one" {
@@ -38,9 +37,9 @@ test "nothing is compared with days before the first one" {
             Used { ago: 0, session: 2, agent: .Claude, fresh: 5 }
         ]
     )
-    assert !s.sums().compares
+    assert !sums_of(s).compares
     assert s.says().0 == "You used 5 new tokens."
-    for figure in s.sums().figures(s.zone) { assert figure.change == "" }
+    for figure in sums_of(s).figures(s.zone) { assert figure.change == "" }
 }
 
 test "a session over midnight counts on both days with its own part, and once in the sessions" {
@@ -49,11 +48,11 @@ test "a session over midnight counts on both days with its own part, and once in
             ago: 1, session: 1, agent: .Codex, fresh: 40, hour: 23
         }, Used { ago: 0, session: 1, agent: .Codex, fresh: 60, hour: 0 }
     ])
-    assert sessions_in(s.sums().now) == 1 && days_in(s.sums().now) == 2
+    assert sessions_in(sums_of(s).now) == 1 && days_in(sums_of(s).now) == 2
     s.tokens.days = Days { from: WEDNESDAY - 1, to: WEDNESDAY - 1 }
-    assert total_of(s.sums().now).new_total() == 40
+    assert total_of(sums_of(s).now).new_total() == 40
     s.tokens.days = Days { from: WEDNESDAY - 6, to: WEDNESDAY }
-    let sessions = s.tokens.sessions(s.sums().now)
+    let sessions = s.tokens.sessions(sums_of(s).now, s.measure())
     assert sessions.len() == 1 && sessions[0].days == 2
     // An hour on each day. The time between them doesn't count.
     assert sessions[0].long == 2 * headroom.HOUR && sessions[0].tokens.new_total() == 100
@@ -65,12 +64,12 @@ test "a session with several models has the main one and how many others" {
             ago: 0, session: 1, agent: .Claude, fresh: 90, is_mini: true
         }
     ])
-    let one = s.tokens.sessions(s.sums().now)[0]
+    let one = s.tokens.sessions(sums_of(s).now, s.measure())[0]
     assert s.tokens.ledger.models[one.model] == "mini" && one.others == 1
     // It is found by any of them, and by several words at once.
     for (words, count) in [("opus", 1u64), ("MINI shop", 1), ("gpt", 0)] {
         s.tokens.find = words.clone()
-        assert s.tokens.sessions(s.sums().now).len() == count
+        assert s.tokens.sessions(sums_of(s).now, s.measure()).len() == count
     }
 }
 
@@ -111,9 +110,12 @@ test "the groups are sorted by size, and each has what it had before" {
             ago: 0, session: 3, agent: .Claude, fresh: 60
         }
     ])
-    let groups = s.sums().groups(s.tokens.ledger, .Agent, .New)
+    let groups = sums_of(s).groups(s.tokens.ledger, .Agent, .Tokens)
     assert [(g.key.clone(), g.value, g.was) for g in groups] == [("claude", 60, 0), ("codex", 40, 70)]
-    let kinds = s.sums().groups(s.tokens.ledger, .Kind, .WithCache)
+    // Without cache reads they are no kind either.
+    assert !sums_of(s).groups(s.tokens.ledger, .Kind, .Tokens).any({ kind => kind.key == "Cache reads" })
+    s.settings.cache_reads = true
+    let kinds = sums_of(s).groups(s.tokens.ledger, .Kind, .Tokens)
     assert kinds[0].key == "Cache reads" && kinds[0].value == 300
 }
 
@@ -126,7 +128,7 @@ test "the page says how much, and compared with what" {
     ])
     let (head, under) = s.says()
     assert head == "You used 120 new tokens, 20% more than the week before."
-    assert under == "One more session, but 40% smaller on average. shop took 75% of the tokens."
+    assert under == "One more session, but 40% smaller on average. shop took 75% of the new tokens."
     told(mut s, .Tokens { what: .Follow { facet: .Project, key: "docs" } })
     assert s.says().0.starts_with("docs used 30 new tokens")
     told(mut s, .Tokens { what: .Period { length: .Day } })
@@ -181,7 +183,7 @@ test "the parts of the flow are as thick at both ends, and names never touch" {
         ago: 0, session: n, agent: if n % 2 == 0 { .Claude } else { .Codex }, fresh: n * n * 50
         is_second: n > 3, is_mini: n == 5
     } for n in 1i64..7])
-    let flow = flow_of(s.tokens, s.sums().now)
+    let flow = flow_of(s.tokens, sums_of(s).now, s.measure())
     let (left, right): (f32, f32) = (0.0, 0.0)
     for stop in flow.projects { left += stop.tall }
     for stop in flow.models { right += stop.tall }
@@ -231,13 +233,13 @@ test "sessions add up to the same number whatever they are told apart by, in the
     for facet in [Facet.Agent, .Project, .Model] {
         s.tokens.facet = facet
         let count: i64 = 0
-        for group in s.sums().groups(s.tokens.ledger, facet, .Sessions) { count += group.value }
+        for group in sums_of(s).groups(s.tokens.ledger, facet, .Sessions) { count += group.value }
         assert count == 2
-        let chart = s.tokens.chart(s.sums(), s.zone)
+        let chart = s.tokens.chart(sums_of(s), s.zone)
         assert chart.total(5) == 1 && chart.total(6) == 2
     }
     // Each counts for its main model. Where else it was used is said beside that.
-    let models = s.sums().groups(s.tokens.ledger, .Model, .Sessions)
+    let models = sums_of(s).groups(s.tokens.ledger, .Model, .Sessions)
     assert [(g.key.clone(), g.value, g.beside) for g in models] == [("mini", 1, 0), ("opus", 1, 1)]
 }
 
@@ -248,9 +250,9 @@ test "a model that was only used beside others is still in the list" {
     ])
     s.tokens.unit = .Sessions
     s.tokens.facet = .Model
-    let models = s.sums().groups(s.tokens.ledger, .Model, .Sessions)
+    let models = sums_of(s).groups(s.tokens.ledger, .Model, .Sessions)
     assert [(g.key.clone(), g.value, g.beside) for g in models] == [("opus", 1, 0), ("mini", 0, 1)]
-    assert s.tokens.chart(s.sums(), s.zone).series == [.Some("opus")]
+    assert s.tokens.chart(sums_of(s), s.zone).series == [.Some("opus")]
 }
 
 test "a reply without a session counts its tokens and is no session" {
@@ -258,15 +260,15 @@ test "a reply without a session counts its tokens and is no session" {
         Used { ago: 0, session: -7, agent: .Claude, fresh: 100 }
         Used { ago: 0, session: 2, agent: .Claude, fresh: 60 }
     ])
-    let sums = s.sums()
+    let sums = sums_of(s)
     assert total_of(sums.now).new_total() == 160 && sessions_in(sums.now) == 1
-    assert s.tokens.sessions(sums.now).len() == 1
+    assert s.tokens.sessions(sums.now, s.measure()).len() == 1
     s.tokens.unit = .Sessions
     assert sums.groups(s.tokens.ledger, .Agent, .Sessions)[0].value == 1
     assert s.tokens.chart(sums, s.zone).total(6) == 1
     // The average is over the replies that belong to one.
     s.tokens.days = Days { from: WEDNESDAY, to: WEDNESDAY }
-    assert s.sums().figures(s.zone)[2].number == "60"
+    assert sums_of(s).figures(s.zone)[2].number == "60"
 }
 
 test "the second sentence says whether there were more sessions or bigger ones" {
@@ -308,10 +310,10 @@ test "sessions and replies are told apart, and replies without a session are in 
         Used { ago: 1, session: 2, agent: .Codex, fresh: 80, replies: 3, is_second: true }
         Used { ago: 1, session: -3, agent: .Codex, fresh: 1_000, replies: 2 }
     ])
-    let sums = s.sums()
+    let sums = sums_of(s)
     let figures = sums.figures(s.zone)
     assert [(f.number.clone(), f.name.clone()) for f in figures]
-        == [("2", "Sessions"), ("10", "Replies"), ("100", "Tokens per session"), ("75%", "Of input read from cache")]
+        == [("2", "Sessions"), ("10", "Replies"), ("100", "New tokens per session"), ("75%", "Of input read from cache")]
     assert figures[2].hint == "2 replies name no session. The average is without them." && figures[1].hint == ""
     assert s.says().1.starts_with("2 sessions on 2 days.")
     // The list follows. Replies count for the model that wrote them, sessions for their main one.
@@ -319,10 +321,120 @@ test "sessions and replies are told apart, and replies without a session are in 
     assert [(g.key.clone(), g.value) for g in replies] == [("opus", 9), ("mini", 1)]
     told(mut s, .Tokens { what: .Unit { unit: .Replies } })
     assert s.tokens.sort == 2 && !s.tokens.facets().contains(.Kind)
-    let sheet = [replies[0].number_text(.Replies, i, true) for i in 1..7u64]
+    let sheet = [replies[0].number_text(.Replies, s.measure(), i, true) for i in 1..7u64]
     assert sheet == ["2", "9", "4", "100", "75%", "1180"]
-    assert replies[1].number_text(.Replies, 3, true) == "–"
+    assert replies[1].number_text(.Replies, s.measure(), 3, true) == "–"
     // The choice stays when the days change.
     told(mut s, .Tokens { what: .Period { length: .Month } })
     assert s.tokens.unit == .Replies && s.tokens.facet == .Agent
+}
+
+/// Everything on the page that tells how much, each added up: they are all the same number.
+priv fn State.added_up(s: State) -> Vec<i64> {
+    let p = s.tokens
+    let (sums, m) = (sums_of(s), s.measure())
+    let out: Vec<i64> = [m.of(total_of(sums.now))]
+    for facet in FACETS {
+        let all: i64 = 0
+        for group in sums.groups(p.ledger, facet, .Tokens) {
+            all += group.value
+            if !(facet is .Kind) { assert group.number(.Tokens, m, 6) == group.value }
+        }
+        out.push(all)
+    }
+    let chart = p.chart(sums, s.zone)
+    let columns: i64 = 0
+    for i in 0..chart.columns.len() { columns += chart.total(i) }
+    out.push(columns)
+    let days: i64 = 0
+    for day in p.day_sums(sums.all, p.days, m) {
+        days += day.sum
+        let agents: i64 = 0
+        for n in day.agents { agents += n }
+        assert agents == day.sum
+    }
+    out.push(days)
+    let sessions: i64 = 0
+    let last = i64.MAX
+    for one in p.sessions(sums.now, m) {
+        let n = m.of(one.tokens)
+        assert n <= last
+        last = n
+        sessions += n
+        let models: i64 = 0
+        for (_, sum) in models_of([e for e in sums.now if e.session == one.at], m) { models += sum }
+        assert models == n
+    }
+    out.push(sessions)
+    let flow = flow_of(p, [e for e in p.ledger.entries if p.days.has(e.day)], m)
+    for stops in [flow.projects.clone(), flow.agents.clone(), flow.models.clone()] {
+        let held: i64 = 0
+        for stop in stops { held += stop.held }
+        out.push(held)
+    }
+    let lines = s.tokens_as_csv().trim().split("\r\n")
+    let exported: i64 = 0
+    for line in lines[1..lines.len()] {
+        let fields = line.split(",")
+        exported += std.num.parse_i64(fields[fields.len() - 1]) ?? 0
+    }
+    out.push(exported)
+    out
+}
+
+test "with and without cache reads every part of the page adds up to the headline" {
+    let used: Vec<Used> = []
+    for i in 0..300i64 {
+        used.push(Used {
+            ago: i, session: i / 2 + 1, agent: match i / 2 % 3 { 0 => .Claude, 1 => .Codex, _ => .Devin }
+            fresh: 100 + i * 37 % 911
+            is_second: i % 4 == 0, is_mini: i % 5 == 0
+        })
+    }
+    for length in LENGTHS {
+        for agent in [Option<headroom.Agent>.None, .Some(.Claude)] {
+            let sums: Vec<i64> = []
+            for reads in [false, true] {
+                let s = on_wednesday(used.clone())
+                s.settings.cache_reads = reads
+                // The list of sessions with the biggest first, and the export by days.
+                s.tokens.day_way = .Sessions
+                told(mut s, .Tokens { what: .Period { length } })
+                if agent is .Some(id) { told(mut s, .Tokens { what: .Follow { facet: .Agent, key: id.id() } }) }
+                let all = s.added_up()
+                assert all[0] > 0
+                for n in all { assert n == all[0] }
+                sums.push(all[0])
+                let said = headroom.num_text(all[0])
+                let (head, under) = s.says()
+                assert head.contains(said) || under.contains(said)
+                assert "$head $under".lower().contains("cache reads included") == reads
+                assert "$head $under".contains("new tokens") == !reads
+            }
+            // Of each reply three times as much came from the cache.
+            assert sums[1] == sums[0] * 4
+        }
+    }
+}
+
+test "on the way from the one to the other the numbers lie between the two, and end exactly" {
+    let t = headroom.Tokens { fresh: 10, output: 5, cache_read: 1_000 }
+    assert Measure.new(false).of(t) == 15 && Measure.new(true).of(t) == 1_015
+    assert Measure { reads: true, part: 0.5 }.of(t) == 515 && Measure { reads: true, part: 0.5 }.end().of(t) == 1_015
+    assert Measure { reads: false, part: 0.5 }.end().of(t) == 15
+}
+
+test "the switch is one choice for the page and the agents' own pages, and it is saved" {
+    let s = on_wednesday([Used { ago: 0, session: 1, agent: .Claude, fresh: 100 }])
+    assert s.says().0 == "You used 100 new tokens."
+    s.asks = []
+    told(mut s, .Cache)
+    assert s.asks.any({ ask => match ask { .Save { settings } => settings.cache_reads, _ => false } })
+    let (head, under) = s.says()
+    assert head == "You used 400 tokens."
+    assert under == "Cache reads included. 1 session on 1 day. shop took 100% of the tokens."
+    assert sums_of(s).figures(s.zone)[2].name == "Tokens per session"
+    // What is counted above the chart is another choice.
+    told(mut s, .Tokens { what: .Unit { unit: .Replies } })
+    assert s.settings.cache_reads && s.says().0 == "You used 400 tokens."
 }

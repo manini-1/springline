@@ -8,14 +8,16 @@ priv const ORDERS: [Order; 3] = [.Biggest, .Latest, .Longest]
 /// Less than this of its input from the cache, in percent, and a session is worth a word.
 priv const LITTLE_CACHED: i64 = 70
 
-priv fn session_list(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
+priv fn session_list(mut v: ui.View<Msg>, s: State, pal: Palette, m: Measure, w: f32) {
     let p = s.tokens
     let days = p.settled()
     let entries = [e for e in p.ledger.held(p.only) if days.has(e.day)]
     if entries.is_empty() { return }
-    let sessions = p.sessions(entries)
+    let sessions = p.sessions(entries, m.end())
     v.row("sessions-top", PART_ROW) { mut v =>
-        part_name(mut v, pal, "Sessions", headroom.count_text(s.zone, sessions.len().to_i64()))
+        let n = sessions.len().to_i64()
+        let beside = if w < 640.0 { headroom.count_text(s.zone, n) } else { sessions_beside(s.zone, n, m) }
+        part_name(mut v, pal, "Sessions", beside)
         v.space()
         find_field(mut v, pal, p.find, std.num.clamp(w * 0.2, 120.0, 180.0))
         let on: u64 = match p.order { .Biggest => 0, .Latest => 1, .Longest => 2 }
@@ -44,7 +46,7 @@ priv fn session_list(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
             } else {
                 []
             }
-            session_row(mut v, s, pal, one, mine, w - 4.0)
+            session_row(mut v, s, pal, one, mine, m, w - 4.0)
         }
     }
     if sessions.len() > shown {
@@ -62,6 +64,12 @@ priv fn session_list(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
     }
     v.end(move box)
     v.spacer("s7", .Fill, .Fixed(PART_GAP))
+}
+
+/// How many there are, and what the amounts at the end of the rows are.
+priv fn sessions_beside(zone: headroom.Zone, n: i64, m: Measure) -> str {
+    let count = headroom.count_text(zone, n)
+    if n == 0 { count } else { "$count, with ${if n == 1 { "its" } else { "their" }} ${m.noun()}" }
 }
 
 priv fn find_field(mut v: ui.View<Msg>, pal: Palette, words: str, w: f32) {
@@ -98,7 +106,8 @@ priv fn began_text(s: State, at: i64) -> str {
 
 /// `entries` are the session's own while it is unfolded.
 priv fn session_row(
-    mut v: ui.View<Msg>, s: State, pal: Palette, one: SessionSum, entries: Vec<headroom.Entry>, w: f32
+    mut v: ui.View<Msg>, s: State, pal: Palette, one: SessionSum, entries: Vec<headroom.Entry>, m: Measure
+    w: f32
 ) {
     let p = s.tokens
     let session = p.ledger.sessions[one.at]
@@ -115,10 +124,10 @@ priv fn session_row(
         if on { s.unfolded.set(v.scope_id()) }
         v.on_click(tokens(.Session { id: session.id }))
         let aloud = "${facet_name(.Project, session.project)}, ${session.agent.name()}, ${began_text(s, one.from)}"
-        let sum = headroom.num_text(one.tokens.new_total())
+        let sum = headroom.num_text(m.of(one.tokens))
         v.describe(
             if on { ui.SELECTED } else { 0 }
-            "$aloud, ${counted(s.zone, one.replies, "reply", "replies")}, $sum new tokens"
+            "$aloud, ${counted(s.zone, one.replies, "reply", "replies")}, $sum ${m.noun()}"
         )
         v.row("when", ui.Box { w: .Fixed(when_w) }) { mut v =>
             label(mut v, "t", began_text(s, one.from), SMALL, SANS, pal.mute)
@@ -145,10 +154,10 @@ priv fn session_row(
         let cached = cached_share(one.tokens)
         let ink = if cached < LITTLE_CACHED { pal.warn } else { pal.mute }
         if !is_tiny { right_label(mut v, "cached", "$cached% cached", cached_w, SMALL, SANS, ink) }
-        right_label(mut v, "sum", headroom.num_text(one.tokens.new_total()), sum_w, BODY, SEMIBOLD, pal.ink)
+        right_label(mut v, "sum", sum, sum_w, BODY, SEMIBOLD, pal.ink)
     }
-    let foot = session_foot(s, session, one)
-    let (models, blocks) = (models_of(entries), p.session_blocks(entries))
+    let foot = session_foot(s, session, one, m)
+    let (models, blocks) = (models_of(entries, m.end()), p.session_blocks(entries))
     let height = split_height() + paragraph_height(mut v, foot, SMALL, SANS, w - 20.0) + 10.0
     if models.len() > 1 { height += line_height(SMALL) + 6.0 }
     if blocks.len() > 1 { height += std.num.min(blocks.len(), BLOCKS + 1).to_f32() * BLOCK_ROW + 6.0 }
@@ -159,7 +168,7 @@ priv fn session_row(
             v.col("foot", ui.Box { pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 10.0 } }) { mut v =>
                 paragraph(mut v, "t", foot, SMALL, SANS, pal.mute)
             }
-            if blocks.len() > 1 { block_rows(mut v, s, pal, blocks) }
+            if blocks.len() > 1 { block_rows(mut v, s, pal, blocks, m) }
         }
     }
 }
@@ -168,13 +177,13 @@ priv fn session_row(
 priv const BLOCKS: u64 = 6
 priv const BLOCK_ROW: f32 = 22.0
 
-/// The models of some entries with their new tokens, the one that used the most first.
-pub fn models_of(entries: Vec<headroom.Entry>) -> Vec<(u64, i64)> {
+/// The models of some entries with their tokens, the one that used the most first.
+pub fn models_of(entries: Vec<headroom.Entry>, m: Measure) -> Vec<(u64, i64)> {
     let out: Vec<(u64, i64)> = []
     for e in entries {
         let is_known = false
-        for i in 0..out.len() { if out[i].0 == e.model { out[i].1 += e.tokens.new_total(); is_known = true } }
-        if !is_known { out.push((e.model, e.tokens.new_total())) }
+        for i in 0..out.len() { if out[i].0 == e.model { out[i].1 += m.of(e.tokens); is_known = true } }
+        if !is_known { out.push((e.model, m.of(e.tokens))) }
     }
     out.sort_by { a, b => b.1.cmp(a.1) }
     out
@@ -196,7 +205,7 @@ pub fn TokenPage.session_blocks(p: TokenPage, entries: Vec<headroom.Entry>) -> V
     out
 }
 
-/// Which models a session used, each with its share of the new tokens.
+/// Which models a session used, each with its share of the tokens.
 priv fn model_split(mut v: ui.View<Msg>, s: State, pal: Palette, models: Vec<(u64, i64)>) {
     let all: i64 = 0
     for (_, sum) in models { all += sum }
@@ -211,8 +220,8 @@ priv fn model_split(mut v: ui.View<Msg>, s: State, pal: Palette, models: Vec<(u6
     }
 }
 
-/// When a session was used: a line for each block, with how long it was, its replies and its new tokens.
-priv fn block_rows(mut v: ui.View<Msg>, s: State, pal: Palette, blocks: Vec<headroom.Block>) {
+/// When a session was used: a line for each block, with how long it was, its replies and its tokens.
+priv fn block_rows(mut v: ui.View<Msg>, s: State, pal: Palette, blocks: Vec<headroom.Block>, m: Measure) {
     v.col("blocks", ui.Box { pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 6.0 } }) { mut v =>
         for i in 0..std.num.min(blocks.len(), BLOCKS) {
             let block = blocks[i]
@@ -225,7 +234,7 @@ priv fn block_rows(mut v: ui.View<Msg>, s: State, pal: Palette, blocks: Vec<head
                     mut v, "replies", counted(s.zone, block.replies, "reply", "replies"), 80.0, SMALL, SANS, pal.mute
                 )
                 right_label(
-                    mut v, "sum", headroom.num_text(block.tokens.new_total()), 56.0, SMALL, SEMIBOLD, pal.ink
+                    mut v, "sum", headroom.num_text(m.of(block.tokens)), 56.0, SMALL, SEMIBOLD, pal.ink
                 )
             }
         }
@@ -239,7 +248,7 @@ priv fn block_rows(mut v: ui.View<Msg>, s: State, pal: Palette, blocks: Vec<head
 
 /// `Claude Code, 9:36 AM to 10:14 AM.` or the days it was used on, and a word about a session that read little
 /// from its cache.
-priv fn session_foot(s: State, session: headroom.Session, one: SessionSum) -> str {
+priv fn session_foot(s: State, session: headroom.Session, one: SessionSum, m: Measure) -> str {
     let today = s.zone.day(s.at)
     let times = if one.days > 1 {
         let (first, last) = (
@@ -256,8 +265,8 @@ priv fn session_foot(s: State, session: headroom.Session, one: SessionSum) -> st
     } else {
         ""
     }
-    let each = one.tokens.new_total() / std.num.max(one.replies, 1)
-    let replies = "${counted(s.zone, one.replies, "reply", "replies")} with ${headroom.num_text(each)} new tokens"
+    let each = m.of(one.tokens) / std.num.max(one.replies, 1)
+    let replies = "${counted(s.zone, one.replies, "reply", "replies")} with ${headroom.num_text(each)} ${m.noun()}"
     "${session.agent.name()}, $times. $replies${if one.replies == 1 { "" } else { " each" }}.$word"
 }
 

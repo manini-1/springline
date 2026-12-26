@@ -81,9 +81,7 @@ priv fn pose_tokens(mut s: headroom.app.State, p: Tokens, days: i64) {
     let did: Vec<headroom.app.TokenMsg> = [
         .Period { length: match days { 1 => .Day, 30 => .Month, 0 => .Year, _ => .Week } }
         .Unit {
-            unit: match p.unit {
-                "cache" => .WithCache, "sessions" => .Sessions, "replies" => .Replies, _ => .New
-            }
+            unit: match p.unit { "sessions" => .Sessions, "replies" => .Replies, _ => .Tokens }
         }
         .Listing { listing: match p.listing { "numbers" => .Numbers, "flow" => .Flow, _ => .Bars } }
         .Order { order: match p.order { "latest" => .Latest, "longest" => .Longest, _ => .Biggest } }
@@ -137,9 +135,9 @@ priv fn pose(p: Pose) -> headroom.app.State {
         at: p.at, zone: headroom.Zone.fixed(p.offset)
         system: headroom.app.System { dark: p.dark, contrast: p.contrast, side: p.side }
         settings: headroom.Settings {
-            look: p.look.clone(), ..p.settings.clone()
+            look: p.look.clone(), cache_reads: p.cache, ..p.settings.clone()
         }, sources: p.sources.clone(), now: p.now.clone()
-        shows_time: p.last, cache: p.cache, table: p.table
+        shows_time: p.last, table: p.table
         open: match p.open { "auto" => .Tightest, "" => .Nothing, _ => .Limit { id: p.open.clone() } }
         toast: if p.toast == "" {
             .None

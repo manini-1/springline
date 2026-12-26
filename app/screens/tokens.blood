@@ -50,10 +50,10 @@ priv fn token_part(mut v: ui.View<Msg>, s: State, c: Counts, id: headroom.Agent,
         paragraph(mut v, "wait", words, BODY, SANS, pal.mute)
         return
     }
-    let order = largest_first(usage, s.cache)
+    let order = largest_first(usage, s.settings.cache_reads)
     let sum = headroom.Tokens {}
     for group in usage.groups { sum.add(group.sum) }
-    let all = sum.total(s.cache)
+    let all = sum.total(s.settings.cache_reads)
     if order.is_empty() {
         let words = if s.settings.counts_by_itself {
             "No tokens in this period."
@@ -69,7 +69,7 @@ priv fn token_part(mut v: ui.View<Msg>, s: State, c: Counts, id: headroom.Agent,
     }
     let input = sum.fresh + sum.cache_write + sum.cache_read
     let figures: [(str, str); 3] = [
-        (headroom.num_text(all), if s.cache { "Tokens, cache reads included" } else { "New tokens" })
+        (headroom.num_text(all), if s.settings.cache_reads { "Tokens, cache reads included" } else { "New tokens" })
         (headroom.num_text(sum.output), "Written by models")
         (
             "${if input > 0 { (sum.cache_read * 100 + input / 2) / input } else { 0 }}%",
@@ -184,7 +184,7 @@ priv fn cache_switch(mut v: ui.View<Msg>, s: State, pal: Palette, can_pick: bool
     v.row("r", ui.Box { h: .Fixed(38.0), align: .Center }) { mut v =>
         label(mut v, "t", "Count cache reads", BODY, SANS, pal.ink)
         v.space()
-        toggle(mut v, pal, "s", "Count cache reads", s.cache, .Cache)
+        toggle(mut v, pal, "s", "Count cache reads", s.settings.cache_reads, .Cache)
     }
     v.end(move box)
     if !s.table && !can_pick { return }

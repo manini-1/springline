@@ -143,12 +143,12 @@ priv fn block_of(rows: [ReplyRow]) -> Option<headroom.Block> {
 }
 
 @derive(sql.Row)
-priv struct HourRow { hour: i64, source_id: str, session: str, project: str, sum: i64 }
+priv struct HourRow { hour: i64, source_id: str, session: str, project: str, sum: i64, reads: i64 }
 
 /// The hours of the week that tokens were used in, over the last twelve weeks.
 pub fn Store.week(only: headroom.Only, zone: headroom.Zone, now: i64) -> headroom.WeekReply
     needs { sql.Db } fails { sql.Error } {
-    let out = headroom.WeekReply { hours: [0 for _ in 0..7 * 24u64] }
+    let out = headroom.WeekReply { hours: [0 for _ in 0..7 * 24u64], reads: [0 for _ in 0..7 * 24u64] }
     let from = zone.day_start(zone.day(now) - headroom.WEEK_DAYS + 1)
     let is_all = only.project.is_none()
     let projects = if is_all { Projects {} } else { Projects.read()? }
@@ -158,13 +158,14 @@ pub fn Store.week(only: headroom.Only, zone: headroom.Zone, now: i64) -> headroo
             SELECT ((at + $offset) / 86400 + 3) % 7 * 24 + (at + $offset) % 86400 / 3600 AS hour, source_id,
               CASE WHEN $is_all THEN '' ELSE session END AS session,
               CASE WHEN $is_all THEN '' ELSE project END AS project,
-              sum(${new_tokens()}) AS sum
+              sum(${new_tokens()}) AS sum, sum(cache_read) AS reads
             FROM usage_event WHERE at >= $start AND at < $end AND ${condition(only)} GROUP BY 1, 2, 3, 4
             """.query_as<HourRow>()?
         for row in rows {
             let project = Projects.named(projects, row.source_id, row.session, row.project)
             if only.project.is_some() && only.project != .Some(project) { continue }
             out.hours[row.hour.to_u64()] += row.sum
+            out.reads[row.hour.to_u64()] += row.reads
         }
     }
     out

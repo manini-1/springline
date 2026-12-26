@@ -164,6 +164,11 @@ test "a project keeps its colour whatever else shows" {
     assert p.tint(pal, .Project, "shop") == pal.tint(0) && p.tint(pal, .Project, "") == pal.gone
 }
 
+test "with hardly any room a date is without its year" {
+    assert without_years("Dec 25, 2025 to Jan 7") == "Dec 25 to Jan 7"
+    assert without_years("Dec 25, 2024 to Jan 7, 2025") == "Dec 25 to Jan 7" && without_years("Today") == "Today"
+}
+
 test "sessions have no kinds, so the two are never chosen together" {
     let p = page_of([0])
     p.does(.Facet { facet: .Kind })
@@ -171,7 +176,7 @@ test "sessions have no kinds, so the two are never chosen together" {
     assert p.facet == .Agent
     // Whoever asks for the kinds in the menu wants to see tokens.
     p.does(.Facet { facet: .Kind })
-    assert p.facet == .Kind && p.unit == .New
+    assert p.facet == .Kind && p.unit == .Tokens
     p.does(.Unit { unit: .Sessions })
     for (facet, key) in [(Facet.Agent, "claude"), (.Project, "shop"), (.Model, "opus")] {
         p.does(.Follow { facet, key: key.clone() })

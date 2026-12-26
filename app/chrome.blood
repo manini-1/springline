@@ -8,7 +8,7 @@ priv struct Chrome {
     pub first: bool, pub up: bool, pub asking: bool, pub counting: bool, pub muted: bool
     /// Named like the commands that change them, so that `by model` is ticked while `by` is model. The mode is
     /// empty when the look has only one.
-    pub mode: str, pub by: str, pub unit: str, pub view: str, pub cache: str, pub appearance: str
+    pub mode: str, pub by: str, pub unit: str, pub period: str, pub view: str, pub cache: str, pub appearance: str
     pub amounts: str
     /// The limits show what is left, which one of the two modes is then called after.
     pub counts_left: bool
@@ -99,8 +99,9 @@ pub fn State.chrome(s: State) -> Chrome {
         mode: if !has_two_ways(s.look()) && !s.on_agent { "" } else if s.shows_time { "last" } else { "used" }
         by: if s.on_agent { s.agent_page.counts.by.id() } else { s.tokens.facet.id() }
         unit: s.tokens.unit.id()
+        period: match s.tokens.period() { .Some(length) => length.id(), .None => "" }
         view: s.view_id()
-        cache: if (if s.on_agent { s.cache } else { s.tokens.unit is .WithCache }) { "1" } else { "0" }
+        cache: if s.settings.cache_reads { "1" } else { "0" }
         appearance: match s.settings.appearance { .Auto => "auto", .Light => "light", .Dark => "dark" }
         amounts: match s.settings.amounts { .Auto => "auto", .Used => "used", .Left => "left" }
         counts_left: s.counts_left()
@@ -146,18 +147,17 @@ pub fn State.read(s: State, line: str) -> Option<Msg> {
         "by model" => .Some(s.told_apart(.Model))
         "by project" => .Some(s.told_apart(.Project))
         "by kind" => .Some(s.told_apart(.Kind))
-        "unit new" => .Some(.Tokens { what: .Unit { unit: .New } })
-        "unit cache" => .Some(.Tokens { what: .Unit { unit: .WithCache } })
+        "unit tokens" => .Some(.Tokens { what: .Unit { unit: .Tokens } })
         "unit sessions" => .Some(.Tokens { what: .Unit { unit: .Sessions } })
         "unit replies" => .Some(.Tokens { what: .Unit { unit: .Replies } })
+        "period day" => .Some(.Tokens { what: .Period { length: .Day } })
+        "period week" => .Some(.Tokens { what: .Period { length: .Week } })
+        "period month" => .Some(.Tokens { what: .Period { length: .Month } })
+        "period year" => .Some(.Tokens { what: .Period { length: .Year } })
         "view lines" => .Some(.ShowAs { way: .Lines })
         "view bars" => .Some(.ShowAs { way: .Bars })
         "view table" => .Some(.ShowAs { way: .Table })
-        "cache" => .Some(if s.on_agent {
-            .Cache
-        } else {
-            .Tokens { what: .Unit { unit: if s.tokens.unit is .WithCache { .New } else { .WithCache } } }
-        })
+        "cache" => .Some(.Cache)
         "refresh" => .Some(.Refresh)
         "refresh-tokens" => .Some(.RefreshTokens)
         "refresh-both" => .Some(.RefreshBoth)

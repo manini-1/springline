@@ -20,6 +20,7 @@ priv extern service Mac {
     fn show_agents() = "headroom_show_agents"
     fn group_menu(x: f32, y: f32) = "headroom_group_menu"
     fn unit_menu(x: f32, y: f32) = "headroom_unit_menu"
+    fn period_menu(x: f32, y: f32) = "headroom_period_menu"
     fn habits() -> u32 = "headroom_habits"
     fn dock(shown: u32) = "headroom_dock"
     fn veil(on: u32) = "headroom_veil"

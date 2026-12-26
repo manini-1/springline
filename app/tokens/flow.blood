@@ -75,17 +75,17 @@ priv fn lay_out(mut stops: Vec<Stop>, scale: f32, apart: f32) {
 }
 
 /// The stream of all entries. What `only` names is followed through it.
-priv fn flow_of(p: TokenPage, entries: Vec<headroom.Entry>) -> Flow {
+priv fn flow_of(p: TokenPage, entries: Vec<headroom.Entry>, m: Measure) -> Flow {
     let (by_project, by_model, by_agent) = (
         Groups.of(p.ledger, .Project), Groups.of(p.ledger, .Model), Groups.of(p.ledger, .Agent)
     )
     let (projects, project_at, more_projects) = stops_of(
-        by_project.values(entries, .New), by_project.keys, FLOW_PROJECTS, p.only.project
+        by_project.values(entries, .Tokens, m), by_project.keys, FLOW_PROJECTS, p.only.project
     )
     let (models, model_at, more_models) = stops_of(
-        by_model.values(entries, .New), by_model.keys, FLOW_MODELS, p.only.model
+        by_model.values(entries, .Tokens, m), by_model.keys, FLOW_MODELS, p.only.model
     )
-    let (agents, agent_at, _) = stops_of(by_agent.values(entries, .New), by_agent.keys, 99, .None)
+    let (agents, agent_at, _) = stops_of(by_agent.values(entries, .Tokens, m), by_agent.keys, 99, .None)
     let first: Vec<Vec<(i64, i64)>> = [[(0, 0) for _ in agents] for _ in projects]
     let last: Vec<Vec<(i64, i64)>> = [[(0, 0) for _ in models] for _ in agents]
     let sessions = [
@@ -96,7 +96,7 @@ priv fn flow_of(p: TokenPage, entries: Vec<headroom.Entry>) -> Flow {
     ]
     let model_held = [p.only.model.is_none() || p.only.model == .Some(name.clone()) for name in p.ledger.models]
     for e in entries {
-        let n = e.tokens.new_total()
+        let n = m.of(e.tokens)
         if n <= 0 { continue }
         let held = if sessions[e.session] && model_held[e.model] { n } else { 0 }
         let (a, b, c) = (project_at[by_project.place(e)], agent_at[by_agent.place(e)], model_at[e.model])
@@ -176,7 +176,7 @@ priv fn add_bands(
 priv fn flow_card(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, w: f32) {
     let p = s.tokens
     let is_followed = !p.only.is_all()
-    let flow = flow_of(p, [e for e in p.ledger.entries if sums.days.has(e.day)])
+    let flow = flow_of(p, [e for e in p.ledger.entries if sums.days.has(e.day)], sums.measure)
     let scale = if flow.agents.is_empty() { return } else {
         flow.agents[0].tall / std.num.max(flow.agents[0].sum, 1).to_f64().to_f32()
     }
@@ -244,6 +244,10 @@ priv fn flow_sum(s: State, stop: Stop) -> str {
     if s.tokens.only.is_all() { return headroom.num_text(stop.sum) }
     if stop.held > 0 { headroom.num_text(stop.held) } else { " " }
 }
+priv fn flow_aloud(s: State, stop: Stop) -> str {
+    let sum = flow_sum(s, stop)
+    if sum == " " { "nothing" } else { "$sum ${s.measure().noun()}" }
+}
 
 /// A project or a model at the edge.
 priv fn flow_name(
@@ -263,7 +267,7 @@ priv fn flow_name(
             align: if is_right { .Start } else { .End }, pad: ui.Insets.xy(6.0, 0.0)
         }) { mut v =>
             if stop.key is .Some(key) { v.on_click(tokens(.Follow { facet, key: key.clone() })) }
-            v.describe(if on { ui.SELECTED } else { 0 }, "$name, ${flow_sum(s, stop)}")
+            v.describe(if on { ui.SELECTED } else { 0 }, "$name, ${flow_aloud(s, stop)}")
             label(mut v, "t", fit_text(mut v, name, BODY, MEDIUM, w - 12.0), BODY, MEDIUM, pal.ink)
             label(mut v, "q", flow_sum(s, stop), SMALL, SANS, pal.mute)
         }
@@ -300,7 +304,7 @@ priv fn flow_agent(mut v: ui.View<Msg>, s: State, pal: Palette, stop: Stop, i: u
             }
         ) { mut v =>
             v.on_click(tokens(.Follow { facet: .Agent, key: agent.id() }))
-            v.describe(if on { ui.SELECTED } else { 0 }, "${agent.name()}, ${flow_sum(s, stop)}")
+            v.describe(if on { ui.SELECTED } else { 0 }, "${agent.name()}, ${flow_aloud(s, stop)}")
             agent_icon(mut v, s, pal, agent, 22.0)
             v.col("w", ui.Box { w: .Hug }) { mut v =>
                 label(mut v, "t", agent.name(), BODY, MEDIUM, pal.ink)

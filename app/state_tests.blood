@@ -242,6 +242,10 @@ test "what the toolbar, the menus and the settings send is understood" {
     told(mut s, s.read("unit replies") ?? .Tick)
     assert s.tokens.unit == .Replies && s.read("unit pages") is .None
     assert s.shows_time
+    told(mut s, s.read("cache") ?? .Tick)
+    assert s.settings.cache_reads
+    told(mut s, s.read("period month") ?? .Tick)
+    assert s.chrome().period == "month" && s.tokens.days.len() == 30
     told(mut s, s.read("level 70") ?? .Tick)
     assert s.settings.level == 70
     assert s.read("screen sources") is .None
@@ -334,11 +338,11 @@ test "the toolbar and the menus are told what the window shows" {
     assert c.trays == tray_choices()
     s.screen = .Tokens
     s.tokens.facet = .Project
-    s.tokens.unit = .WithCache
+    s.settings.cache_reads = true
     s.table = true
     let t = s.chrome()
     assert t.title == "Tokens"
-    assert t.by == "project" && t.unit == "cache"
+    assert t.by == "project" && t.unit == "tokens" && t.cache == "1"
     assert t.view == "table"
     s.server = .Down { since: 0, why: .None }
     assert s.chrome().status.starts_with("Stopped since ")

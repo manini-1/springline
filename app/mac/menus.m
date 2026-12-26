@@ -55,10 +55,19 @@
 // What the Tokens page counts.
 - (NSMenu *)units {
     NSMenu *m = [NSMenu new];
-    [m addItem:[self choice:@"New Tokens" does:HeadroomUnitNew]];
-    [m addItem:[self choice:@"With Cache Reads" does:HeadroomUnitCache]];
+    [m addItem:[self choice:@"Tokens" does:HeadroomUnitTokens]];
     [m addItem:[self choice:@"Sessions" does:HeadroomUnitSessions]];
     [m addItem:[self choice:@"Replies" does:HeadroomUnitReplies]];
+    return m;
+}
+
+// How many days it shows.
+- (NSMenu *)periods {
+    NSMenu *m = [NSMenu new];
+    [m addItem:[self choice:@"Day" does:HeadroomDay]];
+    [m addItem:[self choice:@"7 Days" does:HeadroomWeek]];
+    [m addItem:[self choice:@"30 Days" does:HeadroomMonth]];
+    [m addItem:[self choice:@"Year" does:HeadroomYear]];
     return m;
 }
 
@@ -216,3 +225,4 @@ static void open_menu(NSMenu *m, float x, float y) {
 
 void headroom_group_menu(float x, float y) { open_menu(HeadroomMenus.shared.groups, x, y); }
 void headroom_unit_menu(float x, float y) { open_menu(HeadroomMenus.shared.units, x, y); }
+void headroom_period_menu(float x, float y) { open_menu(HeadroomMenus.shared.periods, x, y); }

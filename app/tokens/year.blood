@@ -56,12 +56,12 @@ priv fn year_card(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, there
     let p = s.tokens
     let today = s.zone.day(s.at)
     let plan = YearPlan.of(p.year(today), s.zone, w - 24.0 - DAY_NAMES)
-    let by_day = p.day_sums(sums.all, plan.days)
+    let by_day = p.day_sums(sums.all, plan.days, sums.measure)
     let box = card(mut v, pal, "year", ui.Insets { left: 12.0, top: 9.0, right: 12.0, bottom: 7.0 })
     month_row(mut v, s, pal, plan, today)
     v.row("field", ui.Box {}) { mut v =>
         weekday_names(mut v, pal, plan)
-        year_field(mut v, s, pal, plan, by_day, today, there)
+        year_field(mut v, s, pal, plan, by_day, today, sums.measure, there)
     }
     year_key(mut v, s, pal, w)
     v.end(move box)
@@ -131,7 +131,8 @@ priv fn month_row(mut v: ui.View<Msg>, s: State, pal: Palette, plan: YearPlan, t
 
 /// The squares, the outline around the chosen days, and what the pointer and the keyboard do.
 priv fn year_field(
-    mut v: ui.View<Msg>, s: State, pal: Palette, plan: YearPlan, by_day: Vec<DaySum>, today: i64, there: f32
+    mut v: ui.View<Msg>, s: State, pal: Palette, plan: YearPlan, by_day: Vec<DaySum>, today: i64, m: Measure
+    there: f32
 ) {
     let p = s.tokens
     let (wide, tall) = (plan.unit * plan.columns.to_f32(), plan.unit * 7.0)
@@ -142,7 +143,7 @@ priv fn year_field(
         let reach: Option<Reach> = if p.days.len() < YEAR { plan.reach(p.days) } else { .None }
         if reach is .Some(r) { chosen_ground(mut v, pal, r, plan.unit, box) }
         // Nothing in it changes while someone points or drags, so then it isn't made anew.
-        let looks = "${pal.dark} ${s.system.contrast} ${filter_text(p.only)}"
+        let looks = "${pal.dark} ${s.system.contrast} ${filter_text(p.only)} ${m.part}"
         let rev = std.hash.xxh64(std.bytes.of_str(
             "${p.taken} ${s.at / headroom.DAY} ${plan.days.from} $wide $there $looks"
         ), 0)
@@ -163,12 +164,12 @@ priv fn year_field(
             }
             v.decorative()
             let sessions = sessions_in([e for e in p.ledger.held(p.only) if e.day == day])
-            day_tip(mut v, s.zone, pal, plan, day, by_day[(day - plan.days.from).to_u64()], sessions, wide)
+            day_tip(mut v, s.zone, pal, plan, day, by_day[(day - plan.days.from).to_u64()], sessions, m, wide)
         }
     }
     v.describe(
         0,
-        "Your year, ${days_text(p.days, today)} chosen. The arrow keys go from day to day, and with Shift they add days."
+        "Your year in ${m.noun()}, ${days_text(p.days, today)} chosen. The arrow keys go from day to day, and with Shift they add days."
     )
     let (drags, under) = (p.drag is .Some(.Year { .. }), p.day_under)
     v.on_input { move e =>
@@ -316,7 +317,7 @@ priv fn without_repeats(corners: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
 /// What a day had, beside its square.
 priv fn day_tip(
     mut v: ui.View<Msg>, zone: headroom.Zone, pal: Palette, plan: YearPlan, day: i64, sum: DaySum, sessions: i64
-    field: f32
+    m: Measure, field: f32
 ) {
     let wide: f32 = 236.0
     let column = plan.column(day).to_f32()
@@ -330,7 +331,7 @@ priv fn day_tip(
             mut v, "day", "${headroom.weekday_name(day)}, ${headroom.short_date(day)}", SMALL, SEMIBOLD, pal.ink
         )
         if sum.sum == 0 { label(mut v, "none", "No sessions", SMALL, SANS, pal.mute) } else {
-            let used = counted(zone, sum.sum, "new token", "new tokens")
+            let used = counted(zone, sum.sum, if m.reads { "token" } else { "new token" }, m.noun())
             label(mut v, "used", used, SMALL, SANS, pal.ink)
             label(mut v, "sessions", counted(zone, sessions, "session", "sessions"), SMALL, SANS, pal.mute)
         }

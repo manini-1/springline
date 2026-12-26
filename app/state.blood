@@ -59,8 +59,6 @@ pub struct State {
     /// Nobody has seen that page yet since the window opened, and it has been drawn once without its figures.
     pub tokens_wait: bool = true, pub tokens_drawn: bool = false
     pub table: bool = false
-    /// An agent's page counts what came from the cache too.
-    pub cache: bool = false
 
     /// The page of one agent shows, instead of the one that `screen` says.
     pub on_agent: bool = false
