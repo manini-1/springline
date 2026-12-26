@@ -55,6 +55,9 @@ priv fn save_found(
                     if wished && wishes.refreshes == refreshes { wishes.counting = false }
                 })
             }
+            if batch is .Looked { source, look } {
+                std.sync.Shared.with_mutex(wanted, { mut wishes => Wanted.looked(mut wishes, source, look) })
+            }
             let is_news = save(batch) catch {
                 e => {
                     if held.again_at.is_none() {

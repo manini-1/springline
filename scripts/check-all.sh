@@ -95,8 +95,9 @@ step pictures pictures "${1:-}" >"$out/1" &
 step live python3 scripts/check-live.py $server >"$out/2" &
 step faults python3 scripts/check-faults.py $server >"$out/3" &
 step window python3 scripts/check-window.py >"$out/4" &
+step first-minute python3 scripts/check-first.py $server >"$out/5" &
 wait
 untouched() { [ "$(in_use)" = "$before" ] || { echo "The app in build/ isn't the same process as before."; return 1; }; }
-step untouched untouched >"$out/5"
-cat "$out"/[1-5]
-! grep -q '^FAIL' "$out"/[1-5]
+step untouched untouched >"$out/6"
+cat "$out"/[1-6]
+! grep -q '^FAIL' "$out"/[1-6]

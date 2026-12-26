@@ -3,8 +3,9 @@ namespace headroom.server
 
 /// More replies than this are handed over in parts, so that saving them never holds up a window.
 priv const PART: u64 = 400
-/// The longest one source reads files before the next one gets its turn.
-priv const TURN: u64 = 2 * SECOND
+/// The longest one source reads files before the next one gets its turn. Someone who watches the first reading sees
+/// it go on in such steps.
+priv const TURN: u64 = SECOND / 2
 
 @derive(Eq) priv struct Log {
     pub path: str, pub len: i64
@@ -250,15 +251,16 @@ priv fn read_new(
     source: headroom.Agent, dirs: Vec<str>, mut known: Map<str, Folder>, mut cursors: Map<str, CursorRow>
     mut gaps: Gaps, out: std.sync.Channel<Found>
 ) -> Look needs { std.sys.Fs, std.sys.Clock } {
-    let left = read_new_files(source, dirs, mut known, mut cursors, mut gaps, out)
-    Look { left, missing: gap_text(gaps, cursors, dirs, source.name()) }
+    let look = read_new_files(source, dirs, mut known, mut cursors, mut gaps, out)
+    look.missing = gap_text(gaps, cursors, dirs, source.name())
+    look
 }
 
-/// Says how many files its turn left over.
+/// Says what its turn left over.
 priv fn read_new_files(
     source: headroom.Agent, dirs: Vec<str>, mut known: Map<str, Folder>, mut cursors: Map<str, CursorRow>
     mut gaps: Gaps, out: std.sync.Channel<Found>
-) -> i64 needs { std.sys.Fs, std.sys.Clock } {
+) -> Look needs { std.sys.Fs, std.sys.Clock } {
     let logs: Vec<Log> = []
     let now = headroom.client.seconds_now()
     for folder in dirs { find_logs(folder, 5, now, mut known, mut logs, mut gaps) }
@@ -281,7 +283,7 @@ priv fn read_new_files(
     let until = std.sys.Clock.now() + TURN
     for i in 0..fresh.len() {
         let log = fresh[i]
-        if std.sys.Clock.now() >= until || out.is_closed() { return (fresh.len() - i).to_i64() }
+        if std.sys.Clock.now() >= until || out.is_closed() { return what_is_left(logs, fresh[i..], cursors) }
         if log.path.ends_with(".zst") {
             let packed = read_packed(source, log, out) catch {
                 _ => { gaps.couldnt_open(log.path); continue }
@@ -298,9 +300,24 @@ priv fn read_new_files(
             _ => { gaps.couldnt_open(log.path); continue }
         }
         let _ = gaps.closed.remove(log.path)
-        cursors.insert(log.path.clone(), next)
+        cursors.insert(log.path.clone(), next.clone())
+        // The turn can end inside a long file, also inside the last one.
+        if next.offset < log.len && std.sys.Clock.now() >= until { return what_is_left(logs, fresh[i..], cursors) }
     }
-    0
+    Look {}
+}
+
+/// What a turn left over: `rest`, newest first, some of which can be read in part.
+priv fn what_is_left(logs: Vec<Log>, rest: [Log], cursors: Map<str, CursorRow>) -> Look {
+    let look = Look { left: rest.len().to_i64(), from: rest[0].modified / 1_000_000_000 + 1 }
+    for log in logs { look.whole += log.len }
+    look.done = look.whole
+    for log in rest {
+        let read = match cursors.get_view(log.path) { .Some(c) => c.offset, .None => 0 }
+        // Another file may have taken its place, which is shorter.
+        look.done -= std.num.max(log.len - read, 0)
+    }
+    look
 }
 
 /// What is missing from an agent's session files, in words. A file that is gone is no longer told of.

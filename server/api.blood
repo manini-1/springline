@@ -18,6 +18,7 @@ priv const R_LEDGER: u32 = 14
 priv const R_MINUTES: u32 = 15
 priv const R_WEEK: u32 = 16
 priv const R_SHARES: u32 = 17
+priv const R_BEGIN: u32 = 18
 
 priv fn store_failed() -> http.Response {
     http.Response.error_json(500, "store", "The data file can't be used right now")
@@ -61,6 +62,7 @@ priv layer Api(
         b.add(.Patch, "/v1/sources/{id}", R_SOURCE)?
         b.add(.Get, "/v1/settings", R_SETTINGS)?
         b.add(.Put, "/v1/settings", R_PUT_SETTINGS)?
+        b.add(.Post, "/v1/begin", R_BEGIN)?
         b.add(.Post, "/v1/refresh", R_REFRESH)?
         b.add(.Post, "/v1/refresh/tokens", R_REFRESH_TOKENS)?
         b.add(.Post, "/v1/stop", R_STOP)?
@@ -107,6 +109,7 @@ priv fn answer(
             reply.asking = wishes.asking && wishes.unsaved_since.is_none()
             reply.counting = wishes.counting && wishes.unsaved_since.is_none()
             reply.counted_at = wishes.counted_at
+            reply.reading = Wanted.reading(wishes, now)
             reply.change = Store.last_change()?
             for i in 0..reply.plans.len() { reply.plans[i].needs_key = needs_key(wishes, reply.plans[i].id) }
             if wishes.unsaved_since is .Some(since) { reply.notice = unsaved_text(since, now) }
@@ -121,6 +124,7 @@ priv fn answer(
         R_SOURCE => patch_source(req, places, wanted)?
         R_SETTINGS => http.Response.json(200, Store.settings()?)
         R_PUT_SETTINGS => change_settings(req, wanted)?
+        R_BEGIN => begin(req, wanted)?
         R_REFRESH => {
             // One round at a time. A press during one is part of it.
             std.sync.Shared.with_mutex(wanted, { mut wishes =>
@@ -186,9 +190,31 @@ priv fn change_settings(req: http.Request, wanted: std.sync.Shared<std.sync.Mute
     Store.put_settings(settings)?
     std.sync.Shared.with_mutex(wanted, { mut w =>
         // It begins with what has come in since the last time.
-        if settings.counts_by_itself && !w.counts_by_itself { Wanted.look_now(mut w) }
-        w.counts_by_itself = settings.counts_by_itself
+        let starts = (settings.counts_by_itself && !w.counts_by_itself) || (settings.reads_history && !w.reads_history)
+        if starts { Wanted.look_now(mut w) }
+        Wanted.follow(mut w, settings)
     })
+    tell_windows()
+    http.Response.json(200, settings)
+}
+
+/// Someone has chosen what Headroom may read, all of it at once, so that nothing begins with half of a choice.
+/// What it would do by itself is off until they switch it on.
+priv fn begin(req: http.Request, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> http.Response
+    needs { sql.Db, http.SseHub } fails { sql.Error } {
+    let chosen = std.json.decode_bytes<headroom.Begin>(req.body_bytes()) catch { _ => return bad_json() }
+    let settings = headroom.Settings {
+        setup: true, reads_history: chosen.history, counts_by_itself: false, alert_dry: false, alert_near: false
+        alert_back: false, ..Store.settings()?
+    }
+    sql.tx_write({ mut tx: sql.Tx =>
+        provide { sql.InTx(tx.id()) } {
+            for agent in headroom.Agent.values() { Store.set_enabled(agent, chosen.agents.contains(agent))? }
+            Store.put_settings(settings)?
+        }
+    })?
+    std.sync.Shared.with_mutex(wanted, { mut w => Wanted.follow(mut w, settings) })
+    read_switches(wanted)?
     tell_windows()
     http.Response.json(200, settings)
 }
@@ -308,6 +334,7 @@ priv fn read_switches(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) needs { s
     for agent in headroom.Agent.values() { if Store.enabled(agent)? { on.push(agent) } }
     std.sync.Shared.with_mutex(wanted, { mut w =>
         w.on = on
+        if !w.on.is_empty() { w.begun = true }
         Wanted.look_now(mut w)
     })
 }

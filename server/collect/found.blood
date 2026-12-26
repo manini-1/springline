@@ -27,6 +27,11 @@ priv enum Found {
     sealed: i64 = 0
     /// What couldn't be read, in words. Empty when everything could.
     missing: str = ""
+    /// While something is left: how much there is and how much of it has been read, in bytes, and the moment from
+    /// which on every reply is there.
+    whole: i64 = 0
+    done: i64 = 0
+    from: i64 = 0
 }
 
 /// What the server wants collected. The server changes it when a source is switched.
@@ -39,6 +44,13 @@ priv struct Wanted {
     pub keys_unread: Vec<headroom.Agent> = []
     /// Counts the times the files should be looked through at once: after a press or a switch.
     pub refreshes: u64 = 0
+    /// Someone has chosen what Headroom may read. Before that no agent is on, so nothing is read and nobody asked, and
+    /// Keychain is left alone too.
+    pub begun: bool = false
+    /// The agents' files are read, not only their limits asked for.
+    pub reads_history: bool = true
+    /// What the look through each agent's files has come to so far.
+    pub looks: Map<headroom.Agent, Look> = Map.new()
     /// New replies are looked for all the time, not only then.
     pub counts_by_itself: bool = false
     /// Such a look isn't over yet, and when the last one was.
@@ -54,8 +66,39 @@ priv struct Wanted {
     pub unsaved_since: Option<i64> = .None
 }
 
+/// Takes over what the settings say about reading.
+pub fn Wanted.follow(mut w: Wanted, settings: headroom.Settings) {
+    w.begun = w.begun || settings.setup
+    w.reads_history = settings.reads_history
+    w.counts_by_itself = settings.counts_by_itself
+}
+
 /// Has the agents' files looked through at once.
-pub fn Wanted.look_now(mut w: Wanted) { w.refreshes += 1; w.counting = true }
+pub fn Wanted.look_now(mut w: Wanted) { w.refreshes += 1; w.counting = true; w.looks = Map.new() }
+
+/// Takes in how far an agent's files have been read.
+pub fn Wanted.looked(mut w: Wanted, agent: headroom.Agent, look: Look) {
+    let now = look.clone()
+    // At its end a look doesn't say how much there was.
+    if look.left == 0 { if w.looks.lookup(agent) is .Some(before) { now.whole = before.whole; now.done = before.whole } }
+    w.looks.insert(agent, now)
+}
+
+/// How far the reading is, while there is any.
+pub fn Wanted.reading(w: Wanted, now: i64) -> Option<headroom.HistoryRead> {
+    if !w.counting || !w.reads_history || w.on.is_empty() { return .None }
+    let sum = headroom.HistoryRead {}
+    for agent in w.on {
+        let look = w.looks.lookup(agent) ?? return .Some(headroom.HistoryRead { from: now })
+        sum.done += look.done
+        sum.whole += look.whole
+        if look.left > 0 { sum.from = std.num.max(sum.from, look.from) }
+    }
+    .Some(sum)
+}
+
+/// Whether a turn has left something over.
+pub fn Wanted.has_more(w: Wanted) -> bool { w.looks.values_view().any({ look => look.left > 0 }) }
 
 /// Nothing about this agent's key is open any more.
 pub fn Wanted.key_is_known(mut w: Wanted, agent: headroom.Agent) {

@@ -2,7 +2,7 @@
 /// about its limits. What its cloud agents use isn't on this Mac at all.
 namespace headroom.server
 
-priv fn devin_db(p: Places) -> str { "${p.home}/.local/share/devin/cli/sessions.db" }
+priv fn devin_db(p: Places) -> str { Places.read_for(p, .Devin)[0].clone() }
 
 /// A request that ended before it had a reply: nothing was written, and Devin knows neither its input nor its end.
 priv const BROKE_OFF: str = """

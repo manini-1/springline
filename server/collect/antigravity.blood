@@ -29,11 +29,8 @@ priv fn ask_agy(places: Places, now: i64) -> headroom.Status
 
 /// The desktop app and the command line tool keep the same kind of files in folders of their own.
 priv fn agy_dirs(places: Places) -> Vec<str> needs { std.sys.Fs } {
-    [
-        d.clone() for d in [
-            "${places.home}/.gemini/antigravity", "${places.home}/.gemini/antigravity-cli"
-        ] if std.sys.Fs.exists(d) ?? false
-    ]
+    let conversations = Places.read_for(places, .Antigravity)
+    [d.clone() for d in conversations if std.sys.Fs.exists(d[0..d.len() - "/conversations".len()]) ?? false]
 }
 
 /// A file's size and time in one text, which changes whenever the file does.
@@ -41,6 +38,9 @@ priv fn file_mark(path: str) -> (str, i64) needs { std.sys.Fs } {
     let s = std.sys.Fs.stat(path) ?? return ("", 0)
     ("${s.len}:${s.modified.ns}", s.modified.ns / 1_000_000_000)
 }
+
+/// The size in such a text.
+priv fn size_in(mark: str) -> i64 { std.num.parse_i64(mark.split(":")[0]) ?? 0 }
 
 /// What came of reading one conversation file. A file in use may be free a moment later, and a broken
 /// one stays broken until it changes.
@@ -79,24 +79,26 @@ priv struct AgyNotes {
 priv fn read_agy(
     places: Places, mut cursors: Map<str, CursorRow>, mut notes: AgyNotes, out: std.sync.Channel<Found>
 ) -> Look needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
-    let left = read_conversations(places, mut cursors, mut notes, out)
-    let missing = trouble(notes.strange.len(), "Antigravity conversation", "Antigravity conversations")
-    Look { left, sealed: notes.sealed, missing }
+    let look = read_conversations(places, mut cursors, mut notes, out)
+    look.sealed = notes.sealed
+    look.missing = trouble(notes.strange.len(), "Antigravity conversation", "Antigravity conversations")
+    look
 }
 
-/// Says how many its turn left over.
+/// Says what its turn left over.
 priv fn read_conversations(
     places: Places, mut cursors: Map<str, CursorRow>, mut notes: AgyNotes, out: std.sync.Channel<Found>
-) -> i64
+) -> Look
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
-    let files: Vec<(str, str, i64)> = []
+    let files: Vec<(str, str, i64, i64)> = []
+    let whole: i64 = 0
     let sealed: i64 = 0
     let marks: Map<str, bool> = Map.new()
     for folder in agy_dirs(places) {
-        for entry in std.sys.Fs.list("$folder/conversations") ?? continue {
+        for entry in std.sys.Fs.list(folder) ?? continue {
             if entry.name.ends_with(".pb") { sealed += 1 }
             if !(entry.kind is .File) || !entry.name.ends_with(".db") { continue }
-            let path = "$folder/conversations/${entry.name}"
+            let path = "$folder/${entry.name}"
             let (mark, at) = file_mark(path)
             let (wal_mark, later) = file_mark("$path-wal")
             // An empty `-wal` says nothing, and comes and goes.
@@ -104,9 +106,11 @@ priv fn read_conversations(
             let changed = if wal == "" { at } else { std.num.max(at, later) }
             let now_mark = "$mark/$wal"
             marks.insert(path.clone(), true)
+            let size = size_in(mark) + size_in(wal)
+            whole += size
             let known = match cursors.lookup(path) { .Some(cursor) => cursor.note, .None => "" }
             if known != now_mark && notes.strange.lookup(path) != .Some(now_mark.clone()) {
-                files.push((path, now_mark, changed))
+                files.push((path, now_mark, changed, size))
             }
         }
     }
@@ -117,8 +121,12 @@ priv fn read_conversations(
     files.sort_by { a, b => b.2.cmp(a.2) }
     let until = std.sys.Clock.now() + TURN
     for i in 0..files.len() {
-        let (path, now_mark, changed) = files[i].clone()
-        if std.sys.Clock.now() >= until || out.is_closed() { return (files.len() - i).to_i64() }
+        let (path, now_mark, changed, _) = files[i].clone()
+        if std.sys.Clock.now() >= until || out.is_closed() {
+            let rest: i64 = 0
+            for file in files[i..] { rest += file.3 }
+            return Look { left: (files.len() - i).to_i64(), whole, done: whole - rest, from: changed + 1 }
+        }
         match agy_rows(path, !now_mark.ends_with("/")) {
             .InUse => {}
             .Broken => notes.strange.insert(path, now_mark)
@@ -141,5 +149,5 @@ priv fn read_conversations(
             }
         }
     }
-    0
+    Look {}
 }

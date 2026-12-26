@@ -10,6 +10,10 @@ priv const LOCK_WAIT_MS: u64 = 250
 /// How long saving may go on before the window's questions get their turn again.
 priv const SAVE_FOR: u64 = 120_000_000
 
+/// The same while there is history left to read. The reader is much faster than this, so it decides how long the
+/// first reading takes, and the window hardly asks for anything but how far it is.
+priv const SAVE_HISTORY_FOR: u64 = 330_000_000
+
 /// In seconds: how often alerts are looked for, and old readings cleared.
 priv const ALERTS_EVERY: i64 = 25
 priv const PRUNE_EVERY: i64 = headroom.DAY
@@ -28,7 +32,9 @@ priv layer Ticks(
         // Saving can't happen inside the lock, so what waits is taken out and put back.
         let waiting = Waiting {}
         std.sync.Shared.with_mutex(held, { mut h => std.mem.swap(mut h, mut waiting) })
-        let news = save_found(found, wanted, mut waiting, std.sys.Clock.now() + SAVE_FOR)
+        let has_more = std.sync.Shared.with_mutex(wanted, { mut w => Wanted.has_more(w) })
+        let long = if has_more { SAVE_HISTORY_FOR } else { SAVE_FOR }
+        let news = save_found(found, wanted, mut waiting, std.sys.Clock.now() + long)
         let waits = waiting.batch.is_some()
         std.sync.Shared.with_mutex(held, { mut h => std.mem.swap(mut h, mut waiting) })
         let turned = std.sync.Shared.with_mutex(wanted, { mut w =>
@@ -102,9 +108,14 @@ fn serve(site: headroom.client.Site) needs { std.sys.Host, std.tasks.Tasks, Envi
     }
 }
 
-/// Looks for the keys in Keychain. One that was saved or removed meanwhile is the newer one and stays.
+/// Looks for the keys in Keychain, once someone has said that Headroom may begin. A key that was saved or removed
+/// meanwhile is the newer one and stays.
 priv fn read_keys(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, bells: Bells, out: std.sync.Channel<Found>)
-    needs { std.sys.Process } {
+    needs { std.sys.Process, std.sys.Clock } {
+    while !current_wishes(wanted).begun {
+        if is_stopping(wanted) || out.is_closed() { return }
+        std.sys.Clock.sleep(std.time.millis(500))
+    }
     for agent in headroom.Agent.values() {
         if agent.facts().key.is_none() || is_stopping(wanted) { continue }
         let saved = Keychain.key(Keychain {}, agent)
@@ -173,7 +184,7 @@ priv fn prepare(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> Vec<CursorRo
         Store.set_aside()?
         read_switches(wanted)?
         let settings = Store.settings()?
-        std.sync.Shared.with_mutex(wanted, { mut w => w.counts_by_itself = settings.counts_by_itself })
+        std.sync.Shared.with_mutex(wanted, { mut w => Wanted.follow(mut w, settings) })
         Store.cursors()?
     } catch { e => fail Stop { text: "the data file couldn't be prepared: $e" } }
 }

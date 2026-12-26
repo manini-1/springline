@@ -54,7 +54,7 @@ priv fn claude_answer(line: [u8], now: i64) -> Option<headroom.Status> fails { s
     .Some(headroom.parse_claude_usage(answer, now)?)
 }
 
-priv fn claude_dirs(places: Places) -> Vec<str> { ["${places.home}/.claude/projects"] }
+priv fn claude_dirs(places: Places) -> Vec<str> { Places.read_for(places, .Claude) }
 
 /// The word search first: parsing every tool result in gigabytes of history would take minutes.
 priv fn claude_line(line: [u8]) -> Line {

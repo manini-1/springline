@@ -8,7 +8,7 @@ priv fn setting(key: str) -> Option<str> needs { sql.Db } fails { sql.Error } {
 /// The settings. Ones that can't be read are put aside, never thrown away, and the defaults hold
 /// until something is changed. `setup` is on then, because the first start is long past.
 pub fn Store.settings() -> headroom.Settings needs { sql.Db } fails { sql.Error } {
-    let text = setting("settings")? ?? return headroom.Settings { setup: Store.settings_damaged()? }
+    let text = setting("settings")? ?? return headroom.Settings { setup: Store.settings_damaged()? || Store.has_data()? }
     let kept = std.json.decode<headroom.Settings>(text) catch { _ => {
         let _ = sql"""
             INSERT INTO setting (key, value) SELECT 'damaged settings ' || (count(*) + 1), $text
@@ -20,6 +20,14 @@ pub fn Store.settings() -> headroom.Settings needs { sql.Db } fails { sql.Error 
     // An agent that only a newer version knows. Kept, it would have every later change refused.
     if !headroom.is_tray(kept.tray) { kept.tray = headroom.TIGHTEST.clone() }
     kept
+}
+
+/// Somebody has used this data file, also if there are no settings in it.
+priv fn Store.has_data() -> bool needs { sql.Db } fails { sql.Error } {
+    sql"""
+        SELECT EXISTS (SELECT 1 FROM usage_event) OR EXISTS (SELECT 1 FROM limit_window)
+          OR EXISTS (SELECT 1 FROM file_cursor) OR EXISTS (SELECT 1 FROM source WHERE enabled = 1)
+        """.scalar<i64>()? != 0
 }
 
 /// The settings were put aside, and nobody has changed one since.

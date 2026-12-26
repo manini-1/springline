@@ -42,9 +42,7 @@ priv fn codex_answer(line: [u8], now: i64) -> Option<headroom.Status> fails { st
     .Some(headroom.parse_codex_limits(result, now)?)
 }
 
-priv fn codex_dirs(places: Places) -> Vec<str> {
-    ["${places.home}/.codex/sessions", "${places.home}/.codex/archived_sessions"]
-}
+priv fn codex_dirs(places: Places) -> Vec<str> { Places.read_for(places, .Codex) }
 
 priv fn codex_line(mut f: headroom.CodexFile, line: [u8]) -> Line {
     let head = line[0..std.num.min(line.len(), 300)]

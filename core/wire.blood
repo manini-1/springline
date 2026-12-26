@@ -51,12 +51,28 @@ pub struct Now {
     /// The agents' files are being read, because someone wished it. And when that was last done, to the end.
     pub counting: bool = false
     pub counted_at: Option<i64> = .None
+    /// How far that is while it goes on.
+    pub reading: Option<HistoryRead> = .None
     /// The number of the last change to the stored replies.
     pub change: i64 = 0
     /// Something about Headroom's own data that a person should know, in words.
     pub notice: str = ""
     pub plans: Vec<NowPlan> = []
 }
+
+/// How far the agents' own files have been read, newest first.
+@derive(Copy, Eq, Show, std.Json)
+pub struct HistoryRead {
+    /// In bytes. Both are 0 until every agent's files have been looked at once.
+    pub done: i64 = 0
+    pub whole: i64 = 0
+    /// Every reply from this moment on is there.
+    pub from: i64 = 0
+}
+
+/// What someone chose when they first opened Headroom: whom it may read, and whether their history too.
+@derive(Eq, Show, std.Json)
+pub struct Begin { pub agents: Vec<Agent>, pub history: bool = true }
 
 @derive(Copy, Eq, Show, std.Json)
 pub struct Tokens {
@@ -179,6 +195,8 @@ pub struct Settings {
     pub amounts: Amounts = .Auto
     /// New tokens are looked for every few seconds. Otherwise only at the start and when someone asks for it.
     pub counts_by_itself: bool = false
+    /// The agents' own files are read for their tokens. Without that there are only the limits.
+    pub reads_history: bool = true
     pub setup: bool = false
 }
 

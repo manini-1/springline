@@ -1,7 +1,7 @@
 /// OpenCode: the limits of its Go plan from its maker, its tokens from its own database.
 namespace headroom.server
 
-priv fn opencode_db(p: Places) -> str { "${p.home}/.local/share/opencode/opencode.db" }
+priv fn opencode_db(p: Places) -> str { Places.read_for(p, .OpenCode)[0].clone() }
 
 priv const GO_USAGE: str = "https://opencode.ai/inference/go/v1/usage"
 
@@ -110,7 +110,7 @@ priv fn read_new_opencode(
         cursors.insert(NEW_TABLE.clone(), after)
         if !more { break }
         if std.sys.Clock.now() >= until || out.is_closed() {
-            return Look { left: 1, missing: opencode_gaps(cursors, again) }
+            return Look { missing: opencode_gaps(cursors, again), ..part_of_table(opencode_db(places), true) }
         }
     }
     if !cursors.contains(OLD_TABLE) { read_old_table(places, mut cursors, out) }

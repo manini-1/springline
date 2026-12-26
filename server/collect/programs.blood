@@ -5,6 +5,11 @@ priv struct Places { pub home: str, pub path: str, pub dir: str = "", pub user: 
 
 priv const SECOND: u64 = 1_000_000_000
 
+/// What is read for an agent's tokens on this Mac.
+pub fn Places.read_for(p: Places, agent: headroom.Agent) -> Vec<str> {
+    ["${p.home}/$place" for place in agent.facts().reads]
+}
+
 /// Folders that agents install themselves into. An app opened from the Dock gets a bare PATH.
 priv fn search_path(places: Places) -> Vec<str> {
     let dirs = places.path.split(":")

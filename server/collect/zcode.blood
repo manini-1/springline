@@ -1,7 +1,7 @@
 /// ZCode: its tokens from its own database, the limits of a GLM Coding Plan from Z.ai.
 namespace headroom.server
 
-priv fn zcode_db(p: Places) -> str { "${p.home}/.zcode/cli/db/db.sqlite" }
+priv fn zcode_db(p: Places) -> str { Places.read_for(p, .ZCode)[0].clone() }
 
 /// Where the plans of each site tell their limits. A key goes to its own site and never to the other one.
 priv fn glm_usage(site: str) -> Option<str> {
@@ -88,7 +88,7 @@ priv fn read_zcode(places: Places, mut cursors: Map<str, CursorRow>, out: std.sy
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
     let path = zcode_db(places)
     let read = read_rows(.ZCode, path, mut cursors, { from, row => zcode_query(from, row) }, out)
-    if read.more { return Look { left: 1, missing: row_gaps(.ZCode, read.gaps) } }
+    if read.more { return Look { missing: row_gaps(.ZCode, read.gaps), ..part_of_table(path, true) } }
     if read.failed != "" { return Look { missing: read.failed } }
     let older = "$path, older replies"
     if !cursors.contains(older) {

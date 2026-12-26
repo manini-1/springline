@@ -168,6 +168,13 @@ pub fn weekday_name(day: i64) -> str {
     names[weekday_of(day).to_u64()].clone()
 }
 pub fn month_short(day: i64) -> str { std.time.month_short(date_of(day).month).clone() }
+pub fn month_name(day: i64) -> str {
+    let names: [str; 12] = [
+        "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November"
+        "December"
+    ]
+    names[date_of(day).month.to_u64() - 1].clone()
+}
 pub fn year_of(day: i64) -> i64 { date_of(day).year.to_i64() }
 
 /// `2026-12-17`, for other programs.

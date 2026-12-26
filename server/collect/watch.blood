@@ -145,7 +145,7 @@ priv fn look_through(
             look_if_changed(agent, move database_mark(path), mut progress, { mut p =>
                 let read = read_rows(.Devin, path, mut p.cursors, { after, _row => devin_query(after) }, out)
                 let missing = if read.failed != "" { read.failed.clone() } else { row_gaps(.Devin, read.gaps) }
-                Look { left: if read.more { 1 } else { 0 }, missing }
+                Look { missing, ..part_of_table(path, read.more) }
             })
         }
         .ZCode => {
@@ -155,6 +155,13 @@ priv fn look_through(
             })
         }
     }
+}
+
+/// What is left of a database, which is read from its oldest row on. So nothing is whole before its end.
+priv fn part_of_table(path: str, more: bool) -> Look needs { std.sys.Fs, std.sys.Clock } {
+    if !more { return Look {} }
+    let whole = (std.sys.Fs.stat(path) catch { _ => return Look { left: 1 } }).len.to_i64()
+    Look { left: 1, whole, from: headroom.client.seconds_now() }
 }
 
 /// Reading a database starts a program, so that waits until the database has changed.
@@ -205,7 +212,8 @@ priv fn watch_files(
                 progress.folders = Map.new()
                 progress.databases = Map.new()
             }
-            for agent in wishes.on {
+            let on = if wishes.reads_history { wishes.on.clone() } else { [] }
+            for agent in on {
                 let look = look_through(agent, places, mut progress, out)
                 // There is more, so it goes on without a pause.
                 if look.left > 0 { looked_at = .None }
