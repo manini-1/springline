@@ -54,15 +54,19 @@ pub fn State.hear(mut s: State, move news: News) {
     match move news {
         .Up => {
             s.server = .Up
+            // It may be another one, which hasn't been told.
+            s.told_watch = false
             s.fetch()
         }
         .Down { why } => {
             // While it starts there is no connection yet, which is only news with a reason beside it.
             if s.server is .Starting && why.is_none() { return }
+            s.check = Check {}
             if s.is_up() { s.server = .Down { since: s.at, why } }
         }
         .Changed => s.fetch()
         .Now { now } => {
+            s.hear_check(mut now)
             s.now = .Some(move now)
             // A refresh has ended, and there may be new tokens.
             if s.shows_tokens() { s.want_ledger() }
@@ -127,12 +131,14 @@ priv fn State.set_counting(mut s: State, counting: bool) {
 priv fn State.refresh(mut s: State) {
     if s.now is .Some(now) { if now.asking { return } } else { return }
     s.set_asking(true)
+    s.begin_check(true)
     s.asks.push(.Refresh)
 }
 
 priv fn State.refresh_tokens(mut s: State) {
     if s.now is .Some(now) { if now.counting { return } } else { return }
     s.set_counting(true)
+    s.begin_check(false)
     s.asks.push(.RefreshTokens)
 }
 
@@ -148,10 +154,12 @@ priv fn State.undo(mut s: State, ask: Ask, why: str) {
         .Key { .. } => s.say("The key wasn't changed: $why")
         .Refresh => {
             s.set_asking(false)
+            s.check = Check {}
             s.say("That didn't work: $why")
         }
         .RefreshTokens => {
             s.set_counting(false)
+            s.check = Check {}
             s.say("The tokens weren't counted: $why")
         }
         .Usage { range, by, only } => {
@@ -168,6 +176,8 @@ priv fn State.undo(mut s: State, ask: Ask, why: str) {
         .Minutes { days } => { s.tokens.stop_asking(days); s.tokens.loaded(.Minutes, false) }
         .Week { only } => if only == s.tokens.only { s.tokens.loaded(.Week, false) }
         .Shares => s.tokens.loaded(.Shares, false)
+        // Only an older server doesn't know it. The figures come all the same.
+        .Watch { .. } => {}
         _ => s.say("That didn't work: $why")
     }
 }
@@ -294,6 +304,7 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         .Tray { tray } => { s.settings.tray = tray; s.save() }
         .Amounts { to } => { s.settings.amounts = to; s.save() }
+        .CheckEvery { minutes } => { s.settings.check_every = minutes; s.save() }
         .Appearance { to } => { s.settings.appearance = to; s.save() }
         .Look { to } => { s.settings.look = to.name(); s.save() }
         .Start => { s.server = .Starting; s.asks.push(.Start) }

@@ -69,6 +69,8 @@ pub enum Ask {
     Restart
     Refresh
     RefreshTokens
+    /// Someone looks at the figures from now on, or nobody does.
+    Watch { open: bool }
     Connect { id: headroom.Agent }
 }
 
@@ -144,6 +146,8 @@ pub enum Msg {
     Level { level: i64 }
     Tray { tray: str }
     Amounts { to: headroom.Amounts }
+    /// How often all agents are asked, in minutes. 0 is only when someone presses Refresh.
+    CheckEvery { minutes: i64 }
     Appearance { to: headroom.Appearance }
     Look { to: headroom.Look }
     Start

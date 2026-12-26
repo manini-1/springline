@@ -13,12 +13,16 @@ pub fn State.agent_words(s: State) -> (str, str) {
     if s.now is .Some(now) {
         for plan in now.plans {
             if plan.id != id || plan.limits.is_empty() { continue }
-            let at = plan.read_at ?? continue
-            if !s.is_up() || !plan.was_asked() { return (head, "Needs a look · ${read_when(s, plan)}") }
-            return (head, "Needs a look · Last answer ${headroom.ago_text(std.num.max(s.at - at, 0))}")
+            return (head, "Needs a look · ${read_when(s, plan)}")
         }
     }
     (head, "Needs a look")
+}
+
+/// How often it is asked, for whoever points at the age of its figures.
+priv fn State.agent_rhythm(s: State, id: headroom.Agent) -> str {
+    if s.now is .Some(now) { for plan in now.plans { if plan.id == id { return rhythm(s, plan) } } }
+    ""
 }
 
 /// The words in its headline that say how soon its limit runs out.
@@ -38,7 +42,7 @@ priv fn State.agent_as_known(s: State, id: headroom.Agent) -> (str, str) {
     for plan in now.plans {
         if plan.id != id { continue }
         if plan.limits.is_empty() {
-            if plan.error != "" { return ("${plan.name} needs a look.", "What is wrong stands below.") }
+            if plan.error != "" { return ("${plan.name} needs a look.", "${read_when(s, plan)}. What is wrong stands below.") }
             return ("${plan.name} shows no limits yet.", why_no_limits(s, id, "below"))
         }
         let read = read_when(s, plan)
@@ -62,7 +66,11 @@ priv fn draw_agent(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
                 // Where the switch stands right under it the line keeps its room, or the switch would move when flipped.
                 if under != "" || s.agent_page.is_source_first {
                     let ink = if s.needs_a_look(id) { pal.warn } else { pal.mute }
-                    paragraph(mut v, "sub", if under == "" { " " } else { under }, BODY, SANS, ink)
+                    v.col("sub", ui.Box { w: .Fill }) { mut v =>
+                        let tip = if is_rested(mut v, s) { s.agent_rhythm(id) } else { "" }
+                        paragraph(mut v, "t", if under == "" { " " } else { under }, BODY, SANS, ink)
+                        tooltip(mut v, pal, tip, 0.0, 0.0, wide)
+                    }
                 }
             }
         }

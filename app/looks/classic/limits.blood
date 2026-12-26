@@ -21,7 +21,12 @@ priv fn classic_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, 
                 agent_link(mut v, pal, plan.id, plan.name, BODY, SEMIBOLD, pal.ink, room.w)
                 label(mut v, "p", plan.plan, BODY, SANS, pal.mute)
                 v.space()
-                label(mut v, "f", plan.read, SMALL, SANS, if plan.is_old { pal.warn } else { pal.mute })
+                v.col("f", ui.Box { w: .Hug }) { mut v =>
+                    let tip = if is_rested(mut v, s) { plan.rhythm.clone() } else { "" }
+                    label(mut v, "t", plan.read, SMALL, SANS, if plan.is_old { pal.warn } else { pal.mute })
+                    let wide = v.measure_text(plan.read, ui.Font.sized(SMALL, SANS))
+                    tooltip(mut v, pal, tip, wide / 2.0, wide - room.w + 24.0, wide)
+                }
             }
         }
         plan_card(mut v, s, pal, plan, now.plans[p], s.opened(), room.w, place)

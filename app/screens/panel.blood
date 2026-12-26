@@ -1,6 +1,27 @@
 /// What the menu bar item opens: the limits in the look that someone chose, above a row of buttons.
 namespace headroom.app
 
+/// What the lowest row takes beside its two lines: the three buttons, the gaps and the edges.
+priv const PANEL_CONTROLS: f32 = 228.0
+
+/// How old the figures are, and what happens next. The first line changes only its figures, the second one melts.
+priv fn panel_age(mut v: ui.View<Msg>, pal: Palette, lines: PanelLines, w: f32) {
+    v.col("age", ui.Box { w: .Fill, h: .Fill, justify: .Center, pad: ui.Insets { left: 8.0, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        if lines.age != "" { label(mut v, "a", lines.age, SMALL, SANS, pal.mute) }
+        if !lines.next.is_empty() {
+            let words = lines.next[lines.next.len() - 1].clone()
+            for one in lines.next { if v.measure_text(one, ui.Font.sized(SMALL, SANS)) <= w { words = one.clone(); break } }
+            renewed(mut v, words, false, 0.0) { mut v =>
+                v.col("n", ui.Box { w: .Fill }) { mut v =>
+                    // By its place, or a new figure would count as a new line, and fade in.
+                    let parts = words.split("\n")
+                    for i in 0..parts.len() { label(mut v, "$i", parts[i], SMALL, SANS, pal.mute) }
+                }
+            }
+        }
+    }
+}
+
 pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
     let pal = s.palette().for_panel()
     let view = s.overview()
@@ -10,15 +31,13 @@ pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
         panel_back(mut v, s, pal, view)
         panel_body(mut v, s, pal, view)
         let pal = panel_buttons(s, pal)
-        v.col("low", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(14.0), justify: .End }) { mut v =>
-            v.row("do", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+        v.col("low", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 14.0, top: 0.0, right: 14.0, bottom: 12.0 }, justify: .End }) { mut v =>
+            v.row("do", ui.Box { h: .Fixed(28.0), gap: 4.0, align: .Center }) { mut v =>
                 button(mut v, pal, "open", "Open Headroom", false, .Show, true)
-                v.space()
-                if s.is_up() && !view.plans.is_empty() {
-                    tool_button(
-                        mut v, pal, "again", "arrow.clockwise",
-                        if view.is_asking { "Asking every source" } else { "Refresh limits" }, .Refresh
-                    )
+                panel_age(mut v, pal, view.lines, panel_size(s, view).w - PANEL_CONTROLS)
+                if s.panel_wheel() != "" {
+                    let words = if view.is_asking { "Checking…" } else { "Refresh limits" }
+                    tool_button(mut v, pal, "again", if s.has_wheel { "" } else { "arrow.clockwise" }, words, .Refresh)
                 }
                 tool_button(mut v, pal, "set", "gearshape", "Settings", .Settings { open: true })
             }

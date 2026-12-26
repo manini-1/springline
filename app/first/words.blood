@@ -134,8 +134,6 @@ pub fn State.limits_to_come(s: State) -> str {
         let facts = source.id.facts()
         if facts.key.is_some() && !source.has_key {
             out.push("${facts.name} shows limits once you add its key.")
-        } else if facts.waits_for_refresh && source.last_limits.is_none() {
-            out.push("${facts.name} answers when you press Refresh.")
         }
     }
     std.text.join(out, " ")

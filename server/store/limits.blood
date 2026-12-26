@@ -107,7 +107,7 @@ pub fn Store.now(at: i64, curves: bool = true) -> headroom.Now needs { sql.Db } 
     for source in Store.sources()? {
         if !source.enabled || !source.agent()?.has_limits() { continue }
         let plan = headroom.NowPlan {
-            id: source.agent()?, name: source.name.clone(), error: source.error.clone()
+            id: source.agent()?, name: source.name.clone(), error: source.error.clone(), asked_at: source.asked_at
             plan: headroom.plan_text(source.agent()?, source.plan)
         }
         for window in rows {

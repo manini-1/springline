@@ -11,6 +11,9 @@ priv const GROUP_EDGE: f32 = 8.0
 priv const GROUP_RIGHT: f32 = 10.0
 priv const GROUP_LOW: f32 = 2.0
 priv const GROUP_GAP: f32 = 6.0
+/// Two short lines under the icon that say how old the figures are.
+priv const AGE_PT: f32 = 9.5
+priv const AGE_H: f32 = 25.0
 /// Where the words and the bars begin in it, beside the icon, and how wide they are.
 priv const PANEL_WORDS: f32 = GROUP_EDGE + PANEL_ICON + 10.0
 priv const PANEL_LINE: f32 = PANEL_W - 2.0 * GROUP_X - PANEL_WORDS - GROUP_RIGHT
@@ -30,7 +33,8 @@ priv fn limit_height(limit: LimitView) -> f32 { if limit.runs_out.is_some() { LI
 priv fn plan_height(plan: PlanView) -> f32 {
     let h: f32 = 0.0
     for limit in plan.limits { h += limit_height(limit) }
-    GROUP_EDGE + std.num.max(h, PANEL_ICON + 2.0) + GROUP_LOW
+    let icon = PANEL_ICON + (if plan.age == "" || plan.limits.is_empty() { 2.0 } else { AGE_H + 4.0 })
+    GROUP_EDGE + std.num.max(h, icon) + GROUP_LOW
 }
 
 priv fn plans_height(view: Overview) -> f32 {
@@ -98,6 +102,10 @@ priv fn panel_plans(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview)
                 v.row("who", ui.Box { pad }) { mut v => agent_icon(mut v, s, pal, plan.id, PANEL_ICON) }
                 v.decorative()
             }
+            if plan.age != "" && !plan.limits.is_empty() {
+                let at = ui.Insets { left: 0.0, top: GROUP_EDGE + PANEL_ICON + 4.0 + down, right: 0.0, bottom: 0.0 }
+                v.row("age", ui.Box { pad: at }) { mut v => age_under_icon(mut v, s, pal, plan) }
+            }
             let pad = ui.Insets { left: PANEL_WORDS, top: GROUP_EDGE + down, right: GROUP_RIGHT, bottom: 0.0 }
             v.col("words", ui.Box { w: .Fill, pad }) { mut v =>
                 if plan.limits.is_empty() { plan_without(mut v, s, pal, plan) }
@@ -109,6 +117,25 @@ priv fn panel_plans(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview)
     }
 }
 
+/// `8 min` and `ago` in the middle under the icon.
+priv fn age_under_icon(mut v: ui.View<Msg>, s: State, pal: Palette, plan: PlanView) {
+    let w = PANEL_WORDS - 2.0
+    let ink = if plan.is_old || plan.error != "" { pal.warn } else { pal.mute }
+    let first = plan.age.replace(" ago", "")
+    let (first, last): (str, str) = if first == plan.age { ("just", "now") } else { (first, "ago") }
+    let tip = ""
+    v.stack("two", ui.Box { w: .Fixed(w), h: .Fixed(AGE_H) }) { mut v =>
+        if is_rested(mut v, s) { tip = plan.rhythm.clone() }
+        spoken(mut v, "${plan.name}: ${plan.read}. ${plan.rhythm}", w, AGE_H)
+        v.col("t", ui.Box { w: .Fixed(w), gap: -1.0 }) { mut v =>
+            middle_text(mut v, "a", first, AGE_PT, SANS, ink, w)
+            middle_text(mut v, "b", last, AGE_PT, SANS, ink, w)
+        }
+        v.decorative()
+    }
+    tooltip(mut v, pal, tip, w / 2.0, GROUP_EDGE, PANEL_W - 3.0 * GROUP_X)
+}
+
 /// An agent without limits: that there are none, and why in the tooltip.
 priv fn plan_without(mut v: ui.View<Msg>, s: State, pal: Palette, plan: PlanView) {
     let tip = ""
@@ -118,6 +145,7 @@ priv fn plan_without(mut v: ui.View<Msg>, s: State, pal: Palette, plan: PlanView
         label(mut v, "n", plan.name, BODY, SEMIBOLD, pal.ink)
         v.space()
         let short = if plan.error == "" { "No limits yet" } else { "Couldn't be read" }
+        if plan.age != "" { short = "$short, ${plan.age}" }
         label(mut v, "w", short, BESIDE, SANS, pal.mute)
     }
     tooltip(mut v, pal, tip, wide / 2.0, 0.0, wide)

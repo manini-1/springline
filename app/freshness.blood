@@ -1,0 +1,336 @@
+/// How fresh the limits are, in words: on the pages, in the panel and at the window's upper left. A time never says
+/// more than is true for every figure that it stands for.
+namespace headroom.app
+
+priv fn State.ago(s: State, at: i64) -> str { headroom.ago_text(std.num.max(s.at - at, 0)) }
+
+/// After this long without an answer from an agent, its name is told.
+priv const SLOW: i64 = 3
+/// How long the outcome of a press of Refresh shows.
+priv const OUTCOME: i64 = 3
+/// From this age on, figures say how to get new ones, when only a press of Refresh does.
+priv const WANTS_REFRESH: i64 = 30 * headroom.MINUTE
+
+/// How a plan's figures arrived and how old they are. After an error, when it was last tried too.
+priv fn read_when(s: State, plan: headroom.NowPlan) -> str {
+    let waits = s.settings.check_every == 0
+    if !s.is_up() {
+        if plan.read_at is .Some(at) { return "Last known at ${headroom.when_text(s.zone, at, s.at)}" }
+        if plan.asked_at is .Some(at) { return "Last tried at ${headroom.when_text(s.zone, at, s.at)}" }
+        return "Never asked"
+    }
+    if plan.error != "" {
+        let tried = match plan.asked_at { .Some(at) => "Tried ${s.ago(at)}", .None => "Tried earlier" }
+        if plan.limits.is_empty() { return tried }
+        let last = if plan.was_asked() { "last answer" } else { "last update" }
+        return match plan.read_at { .Some(at) => "$tried, $last ${s.ago(at)}", .None => tried }
+    }
+    let at = plan.read_at ?? plan.asked_at ?? return "Not asked yet"
+    let ago = s.ago(at)
+    if plan.was_asked() || plan.read_at.is_none() {
+        return if waits && s.at - at >= WANTS_REFRESH { "Asked $ago, press Refresh" } else { "Asked $ago" }
+    }
+    match plan.id {
+        .Claude => "From your last Claude Code reply, $ago"
+        .Codex | .OpenCode | .Antigravity | .Devin | .ZCode => "From its status line, $ago"
+    }
+}
+
+/// Old enough to say so: two rounds late, or a day for figures that only come when an agent is used or someone
+/// presses Refresh.
+priv fn is_stale(s: State, plan: headroom.NowPlan) -> bool {
+    let age = s.at - (plan.read_at ?? s.at)
+    let every = s.settings.check_every
+    let wait = if plan.was_asked() && every != 0 { (2 * every + 5) * headroom.MINUTE } else { headroom.DAY }
+    !s.is_up() || age > wait
+}
+
+/// How often an agent is asked and when the next time is, for whoever points at the age of its figures.
+priv fn rhythm(s: State, plan: headroom.NowPlan) -> str {
+    if !s.is_up() { return "Nobody is asked while the server is stopped." }
+    if !plan.id.has_limits() { return "It shows its limits itself." }
+    if plan.asking_since.is_some() { return "Being asked now." }
+    if plan.needs_key { return "Asked once its key is saved in Settings." }
+    if plan.wants_break { return asks_for_break(s, plan) }
+    if s.settings.check_every == 0 { return "Only asked when you press Refresh." }
+    let often = "Asked ${every_words(s.settings.check_every)}, together with your other agents."
+    let next = plan.next_at ?? return often
+    let ahead = headroom.ahead_text(next - s.at)
+    let round = match s.now { .Some(now) => now.next_at ?? next, .None => next }
+    if next > round { return "No answer, so Headroom waits longer than usual. Next try $ahead." }
+    "$often Next check $ahead."
+}
+
+/// An agent said that it was asked too often.
+priv fn asks_for_break(s: State, plan: headroom.NowPlan) -> str {
+    let next = plan.next_at ?? return "${plan.name} asked for a break."
+    "${plan.name} asked for a break. Next try ${headroom.ahead_text(next - s.at)}."
+}
+
+/// How often the agents can be asked, for the middle of a sentence.
+priv fn every_words(minutes: i64) -> str {
+    if minutes == 60 { "every hour" } else { "every $minutes minutes" }
+}
+
+/// What someone can choose in the settings and the menu, each with its number.
+priv fn check_choices() -> Vec<Vec<str>> {
+    [["$n", if n == 0 { "Only when I refresh" } else { "E${every_words(n)[1..]}" }] for n in headroom.CHECKS[..]]
+}
+
+/// What stands below that choice: what it does, or that so short a time can do harm.
+pub fn State.check_note(s: State) -> str {
+    if s.needs_care() {
+        "Asking this often can make an agent stop answering for a while, and it uses more battery."
+    } else if s.settings.check_every == 0 {
+        "Then your limits are only as new as your last refresh."
+    } else {
+        "Headroom asks all your agents at the same time."
+    }
+}
+
+pub fn State.needs_care(s: State) -> bool { s.settings.check_every != 0 && s.settings.check_every < headroom.CAREFUL }
+
+/// Below it, who has asked for a break and until when.
+pub fn State.break_note(s: State) -> str {
+    let now = s.now ?? return ""
+    std.text.join([asks_for_break(s, plan) for plan in now.plans if s.is_up() && plan.wants_break], " ")
+}
+
+/// The last time that any agent was asked or told its limits by itself.
+priv fn checked_at(now: headroom.Now) -> Option<i64> {
+    let latest: Option<i64> = .None
+    for plan in now.plans {
+        for at in [plan.asked_at, plan.read_at] {
+            if at is .Some(at) { latest = .Some(std.num.max(latest ?? at, at)) }
+        }
+    }
+    latest
+}
+
+/// The two short lines in the panel's lowest row, the second with shorter forms for a narrow panel. The first is
+/// the age of the figures that don't show their own.
+pub struct PanelLines { pub age: str = "", pub next: Vec<str> = [] }
+
+/// The oldest age of the figures that came with the last round or since. When there are none it is the youngest.
+priv fn shared_age(s: State, now: headroom.Now) -> Option<i64> {
+    let youngest: Option<i64> = .None
+    let shared: Option<i64> = .None
+    for plan in now.plans {
+        if plan.limits.is_empty() || plan.error != "" { continue }
+        let age = std.num.max(s.at - (plan.read_at ?? continue), 0)
+        youngest = .Some(std.num.min(youngest ?? age, age))
+        let came_with_it = match now.round_at { .Some(round) => (plan.read_at ?? 0) >= round, .None => false }
+        if came_with_it { shared = .Some(std.num.max(shared ?? age, age)) }
+    }
+    match shared { .Some(age) => .Some(age), .None => youngest }
+}
+
+/// Whether the panel's line speaks for this plan's figures too.
+priv fn is_shared(s: State, now: headroom.Now, plan: headroom.NowPlan) -> bool {
+    if !s.is_up() || plan.error != "" || plan.limits.is_empty() { return false }
+    let shared = shared_age(s, now) ?? return false
+    s.at - (plan.read_at ?? return false) <= shared
+}
+
+/// The age that stands beside a plan in the panel. An agent without figures shows when it was tried.
+priv fn own_age(s: State, now: headroom.Now, plan: headroom.NowPlan) -> str {
+    if is_shared(s, now, plan) { return "" }
+    let at = if plan.limits.is_empty() { plan.asked_at } else { plan.read_at }
+    match at { .Some(at) => s.ago(at), .None => "" }
+}
+
+priv fn panel_lines(s: State, now: headroom.Now) -> PanelLines {
+    if !s.is_up() {
+        let at = checked_at(now) ?? return PanelLines {}
+        return PanelLines { age: "Checked ${s.ago(at)}", next: ["Server stopped"] }
+    }
+    let age = match shared_age(s, now) { .Some(age) => "Updated ${headroom.ago_text(age)}", .None => "" }
+    PanelLines { age, next: next_step(s, now) }
+}
+
+/// A sentence in one line, or in two where that is too long. A name is never left out.
+priv fn in_forms(what: str, who: str) -> Vec<str> { ["$what $who", "$what\n$who"] }
+
+/// What happens now or next: a check and whom it waits for, its outcome, or when the next one is.
+priv fn next_step(s: State, now: headroom.Now) -> Vec<str> {
+    if s.is_checking() {
+        let slow = s.slow_one()
+        return if slow == "" { ["Checking…"] } else { in_forms("Waiting for", "$slow…") }
+    }
+    if s.check.ended_at.is_some() {
+        let who = s.unread()
+        return if who == "" { [s.outcome()] } else { in_forms("Couldn't check", who) }
+    }
+    if now.plans.is_empty() { return [] }
+    let ahead = headroom.ahead_text((now.next_at ?? return []) - s.at)
+    ["Next check $ahead", "Next $ahead"]
+}
+
+/// A press of Refresh, from the click until its outcome has shown for a moment.
+pub struct Check {
+    /// When it was pressed, and whether the tokens are counted too, or nothing else.
+    pub since: Option<i64> = .None, pub limits: bool = false, pub tokens: bool = false
+    /// The server has said that it is at it. An answer from before that knows nothing about the press.
+    pub is_heard: bool = false
+    pub asked_again: bool = false
+    pub ended_at: Option<i64> = .None
+    /// The agents that could not be read.
+    pub failed: Vec<str> = []
+}
+
+/// Some agent is being asked, because of a press or by itself.
+pub fn State.is_checking(s: State) -> bool {
+    if !s.is_up() { return false }
+    match s.now { .Some(now) => now.asking || now.plans.any({ plan => plan.asking_since.is_some() }), .None => false }
+}
+
+pub fn State.outcome(s: State) -> str {
+    let who = s.unread()
+    if who != "" { return "Couldn't check $who" }
+    if s.check.limits { "All answered" } else { "Counted" }
+}
+
+/// Who couldn't be read after a press: a name, or how many.
+priv fn State.unread(s: State) -> str {
+    match s.check.failed.len() { 0 => "", 1 => s.check.failed[0].clone(), n => "$n agents" }
+}
+
+/// Notes a press of Refresh.
+pub fn State.begin_check(mut s: State, limits: bool) {
+    let both = s.check.since.is_some()
+    s.check = Check { since: .Some(s.at), limits: limits || (both && s.check.limits), tokens: !limits || (both && s.check.tokens) }
+}
+
+/// Holds an answer of the server against the press that waits: has it ended, and who didn't answer?
+pub fn State.hear_check(mut s: State, mut now: headroom.Now) {
+    let since = s.check.since ?? return
+    let busy = (s.check.limits && now.asking) || (s.check.tokens && now.counting)
+    if busy { s.check.is_heard = true; return }
+    if !s.check.is_heard && now.at < since + 2 {
+        // It was on its way before the press reached the server.
+        now.asking = s.check.limits
+        now.counting = s.check.tokens
+        return
+    }
+    let failed = [plan.name.clone() for plan in now.plans
+        if s.check.limits && plan.error != "" && (plan.asked_at ?? 0) >= since]
+    s.check = Check { ended_at: .Some(s.at), failed, limits: s.check.limits, tokens: s.check.tokens }
+}
+
+/// The agent that a check has been waiting for.
+priv fn State.slow_one(s: State) -> str {
+    let now = s.now ?? return ""
+    for plan in now.plans {
+        if s.at - (plan.asking_since ?? continue) >= SLOW { return plan.name.clone() }
+    }
+    ""
+}
+
+/// Goes on with a press as time passes. Says whether that shows.
+pub fn State.follow_check(mut s: State) -> bool {
+    let slow = if s.panel is .Closed { "" } else { s.slow_one() }
+    let is_new = slow != s.told_slow
+    s.told_slow = slow
+    s.follow_press() || is_new
+}
+
+priv fn State.follow_press(mut s: State) -> bool {
+    if s.check.since is .Some(since) {
+        // The server can be done before it was ever heard to be at it.
+        if !s.check.is_heard && !s.check.asked_again && s.at >= since + 2 {
+            s.check.asked_again = true
+            s.asks.push(.Now)
+        }
+        return false
+    }
+    let at = s.check.ended_at ?? return false
+    if s.at < at + OUTCOME && s.at >= at { return false }
+    s.check = Check {}
+    true
+}
+
+/// The clock matters by the second: a press waits for its outcome, or an agent for its name.
+pub fn State.checks_by_seconds(s: State) -> bool {
+    s.check.since.is_some() || s.check.ended_at.is_some() || (!(s.panel is .Closed) && s.is_checking())
+}
+
+/// What the arrow on a Refresh button does: it `turns`, shows a tick or a warning for a moment, or `rests`.
+priv fn State.wheel(s: State, turns: bool) -> str {
+    if turns { return "turns" }
+    if s.check.ended_at.is_none() { return "rests" }
+    if s.check.failed.is_empty() { "done" } else { "failed" }
+}
+
+/// The one in the panel. There is none before anything can be asked.
+pub fn State.panel_wheel(s: State) -> str {
+    let now = s.now ?? return ""
+    if !s.is_up() || now.plans.is_empty() { return "" }
+    s.wheel(s.is_checking())
+}
+
+/// The one in the toolbar. Refresh counts tokens too there, or nothing else on an agent's page over Tokens.
+pub fn State.window_wheel(s: State) -> str {
+    if !s.is_up() || s.now.is_none() { return "rests" }
+    let only_tokens = s.on_agent && s.screen is .Tokens
+    s.wheel((!only_tokens && s.is_checking()) || s.check.since.is_some())
+}
+
+/// What VoiceOver says by itself after a press.
+pub fn State.check_aloud(s: State) -> str {
+    if s.check.since.is_some() { return "Checking…" }
+    if s.check.ended_at.is_some() { s.outcome() } else { "" }
+}
+
+/// Whether someone looks at the figures, in the window or the panel. The server is told when that changes.
+pub fn State.follow_watch(mut s: State) {
+    let open = s.server is .Up && !s.is_first_start() && (s.panel_open || (s.is_dressed && s.is_seen()))
+    if open == s.told_watch { return }
+    s.told_watch = open
+    if s.server is .Up { s.asks.push(.Watch { open }) }
+}
+
+/// The agents that are on and have an error.
+pub fn State.troubled(s: State) -> Vec<headroom.Agent> {
+    [source.id for source in s.sources if source.enabled && source.error != ""]
+}
+
+/// How old the figures on the page are, with a word for how that came about, and without.
+priv fn State.freshness(s: State) -> Option<(str, str)> {
+    let now = s.now ?? return .None
+    // While Headroom counts by itself the tokens are never older than a few seconds.
+    if s.screen is .Tokens && s.settings.counts_by_itself { return .None }
+    let (word, at) = match s.screen {
+        .Limits => ("Checked", checked_at(now) ?? return .None)
+        .Tokens => ("Counted", now.counted_at ?? return .None)
+    }
+    .Some(("$word ${s.ago(at)}", s.ago(at)))
+}
+
+/// The quiet words at the window's upper left, and shorter ones for less room. How old the figures are is in all of
+/// them, and what is wrong comes after it.
+pub fn State.status(s: State) -> Vec<str> {
+    let troubled = s.troubled()
+    // Alone, after how old the figures are, and in short.
+    let (alone, long, short): (str, str, str) = match s.server {
+        .Starting => ("Server starting", "server starting", "starting")
+        .Down { since, .. } => ("Stopped since ${headroom.time_text(s.zone, since)}", "server stopped", "stopped")
+        .Up => if s.check.since.is_some() {
+            if s.check.limits { ("Checking…", "checking…", "checking…") } else { ("Counting…", "counting…", "counting…") }
+        } else {
+            match troubled.len() {
+                0 => ("", "", "")
+                1 => {
+                    let words = "${troubled[0].name()} needs a look"
+                    (words.clone(), words, "1 needs a look")
+                }
+                n => ("$n agents need a look", "$n need a look", "$n need a look")
+            }
+        }
+    }
+    if s.freshness() is .Some((age, brief)) {
+        if long == "" { return [age, brief] }
+        return ["$age, $long", "$age, $short", "$brief, $short", brief]
+    }
+    if alone != "" { return [alone] }
+    [match s.count_on() { 0 => "No agents are on", 1 => "1 agent on", n => "$n agents on" }]
+}

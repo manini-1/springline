@@ -9,6 +9,8 @@ pub struct SourceRow {
     pub plan: str
     pub last_limits: Option<i64>
     pub last_tokens: Option<i64>
+    /// When it was last asked for its limits, whether or not it answered.
+    pub asked_at: Option<i64>
     /// Why the limits couldn't be read.
     pub error: str
     /// Why some tokens couldn't be read.
@@ -40,7 +42,7 @@ pub fn Store.add_agents() needs { sql.Db } fails { sql.Error } {
 /// Rows of agents that this version doesn't know, from a newer one, are left out.
 pub fn Store.sources() -> Vec<SourceRow> needs { sql.Db } fails { sql.Error } {
     let rows = sql"""
-        SELECT id, name, enabled, plan, last_limits, last_tokens, error, token_error, first_tokens, files_left, sealed,
+        SELECT id, name, enabled, plan, last_limits, last_tokens, asked_at, error, token_error, first_tokens, files_left, sealed,
           (SELECT count(*) FROM odd_reply o WHERE o.source_id = source.id) AS odd
         FROM source ORDER BY position
         """.query_as<SourceRow>()?
@@ -60,6 +62,10 @@ pub fn Store.set_enabled(source: headroom.Agent, on: bool) needs { sql.Db } fail
 
 pub fn Store.set_error(source: headroom.Agent, text: str) needs { sql.Db } fails { sql.Error } {
     let _ = sql"UPDATE source SET error = $text WHERE id = ${source.id()}".exec()?
+}
+
+pub fn Store.set_asked(source: headroom.Agent, at: i64) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"UPDATE source SET asked_at = $at WHERE id = ${source.id()}".exec()?
 }
 
 pub fn Store.set_token_error(source: headroom.Agent, text: str) needs { sql.Db } fails { sql.Error } {

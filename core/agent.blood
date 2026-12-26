@@ -52,8 +52,6 @@ pub struct AgentFacts {
     pub colour: u64
     /// What Settings calls it under "Menu bar shows". Nothing when Headroom can't know its limits.
     pub in_menu_bar: Option<str>
-    /// Only a press of Refresh asks it for its limits, never the server by itself.
-    pub waits_for_refresh: bool
     /// Its word in `headroom statusline --from`, when its status line can hand over limits.
     pub status_line: Option<str>
     /// What of its own is read for the tokens: files, or folders with files, from the home folder on.
@@ -65,35 +63,35 @@ pub fn Agent.facts(a: Agent) -> AgentFacts {
     match a {
         .Claude => AgentFacts {
             id: "claude", name: "Claude Code", plan: "Claude", app: "com.anthropic.claudefordesktop", colour: 1
-            in_menu_bar: .Some("Claude, 5-hour"), waits_for_refresh: false, status_line: .Some("claude")
+            in_menu_bar: .Some("Claude, 5-hour"), status_line: .Some("claude")
             reads: [".claude/projects"]
         }
         // Codex is part of ChatGPT's app.
         .Codex => AgentFacts {
             id: "codex", name: "Codex", plan: "Codex", app: "com.openai.codex", colour: 0
-            in_menu_bar: .Some("Codex, first limit"), waits_for_refresh: false, status_line: .None
+            in_menu_bar: .Some("Codex, first limit"), status_line: .None
             reads: [".codex/sessions", ".codex/archived_sessions"]
         }
         .OpenCode => AgentFacts {
             id: "go", name: "OpenCode", plan: "OpenCode", app: "ai.opencode.desktop", colour: 2
-            in_menu_bar: .Some("OpenCode Go, 5-hour"), waits_for_refresh: false, status_line: .None
+            in_menu_bar: .Some("OpenCode Go, 5-hour"), status_line: .None
             reads: [".local/share/opencode/opencode.db"]
             key: .Some(AgentKey { name: "Go key", sites: [KeySite { id: "opencode.ai", service: "headroom.opencode-go" }] })
         }
         .Antigravity => AgentFacts {
             id: "agy", name: "Antigravity", plan: "Antigravity", app: "com.google.antigravity", colour: 3
-            in_menu_bar: .Some("Antigravity, Gemini 5-hour"), waits_for_refresh: true, status_line: .Some("antigravity")
+            in_menu_bar: .Some("Antigravity, Gemini 5-hour"), status_line: .Some("antigravity")
             reads: [".gemini/antigravity/conversations", ".gemini/antigravity-cli/conversations"]
         }
         // Its app was called Windsurf before.
         .Devin => AgentFacts {
             id: "devin", name: "Devin", plan: "Devin", app: "com.exafunction.windsurf", colour: 4
-            in_menu_bar: .None, waits_for_refresh: false, status_line: .None
+            in_menu_bar: .None, status_line: .None
             reads: [".local/share/devin/cli/sessions.db"]
         }
         .ZCode => AgentFacts {
             id: "zcode", name: "ZCode", plan: "ZCode", app: "dev.zcode.app", colour: 5
-            in_menu_bar: .Some("ZCode, 5-hour"), waits_for_refresh: false, status_line: .None
+            in_menu_bar: .Some("ZCode, 5-hour"), status_line: .None
             reads: [".zcode/cli/db/db.sqlite"]
             key: .Some(AgentKey { name: "GLM key", sites: [
                 KeySite { id: "z.ai", service: "headroom.zai" }, KeySite { id: "bigmodel.cn", service: "headroom.bigmodel" }
@@ -110,7 +108,7 @@ pub fn Agent.offers(a: Agent) -> str {
     let facts = a.facts()
     if !a.has_limits() { return "Tokens only. It has no way to tell its limits" }
     if facts.key is .Some(key) { return "Tokens now, limits once you add your ${key.name}" }
-    if facts.waits_for_refresh { "Tokens now, limits when you press Refresh" } else { "Limits and tokens" }
+    "Limits and tokens"
 }
 
 pub fn Agent.id(a: Agent) -> str { a.facts().id }

@@ -160,6 +160,8 @@ void headroom_show(const uint8_t *json, uint64_t len) {
         if (!HeadroomTake(json, len)) return;
         take_appearance();
         update_window();
+        HeadroomUpdatePanelWheel();
+        HeadroomSayCheck();
     }
 }
 

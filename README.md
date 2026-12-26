@@ -68,13 +68,17 @@ Blood is pinned in `workspace.blood`. Its language still changes, so move the pi
 Headroom sends a request of its own only where you save a key for it, which it keeps in Keychain. macOS's own
 `curl` then asks. For the others it asks the agent's own program, which uses its own login and contacts its maker:
 
-| Agent | How its limits are asked | When |
-| --- | --- | --- |
-| Codex | `codex app-server`, which asks OpenAI | every 2 minutes |
-| Claude Code | a `get_usage` request to `claude`, which asks Anthropic. No prompt is sent | every 10 minutes |
-| Antigravity | `agy usage --json`, which asks Google | only when you press Refresh |
-| OpenCode Go | with your Go key at opencode.ai | every 2 minutes |
-| ZCode | with the key of your GLM Coding Plan, at the site you say it is from: api.z.ai or open.bigmodel.cn | every 10 minutes |
+| Agent | How its limits are asked |
+| --- | --- |
+| Codex | `codex app-server`, which asks OpenAI |
+| Claude Code | a `get_usage` request to `claude`, which asks Anthropic. No prompt is sent |
+| Antigravity | `agy usage --json`, which asks Google |
+| OpenCode Go | with your Go key at opencode.ai |
+| ZCode | with the key of your GLM Coding Plan, at the site you say it is from: api.z.ai or open.bigmodel.cn |
+
+All of them are asked at the same time, every 5 minutes. "Check limits" in Settings makes that anything from 2
+minutes to an hour, or only when you press Refresh. Asked too often, an agent can stop answering for a while. One
+that gives no answer sits out the next rounds, for up to an hour.
 
 Headroom never reads an agent's login. `get_usage` is experimental, so it can stop working.
 So can ZCode's limits: Z.ai's own usage plugin asks that address, but Z.ai doesn't document it.

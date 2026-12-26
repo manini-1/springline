@@ -8,8 +8,8 @@ priv const AIR_TILE: f32 = 42.0
 /// The horizon, and the middle of an icon that has everything left.
 priv const AIR_GROUND: f32 = 292.0
 priv const AIR_FULL: f32 = 112.0
-/// Under the horizon: three short lines and the row of buttons.
-priv const AIR_UNDER: f32 = 116.0
+/// Under the horizon: four short lines and the row of buttons.
+priv const AIR_UNDER: f32 = 130.0
 
 /// The panel's columns: how many, where the first one begins and how wide each is.
 @derive(Copy) pub struct AirColumns { n: u64, left: f32, w: f32, whole: f32 }
@@ -104,7 +104,7 @@ priv fn air_column(
     mut v: ui.View<Msg>, s: State, pal: Palette, sky: Sky, view: Overview, plan: PlanView, limit: LimitView
     columns: AirColumns, order: u64, mut tip: str
 ) {
-    let (w, h) = (columns.w, AIR_GROUND + 66.0)
+    let (w, h) = (columns.w, AIR_GROUND + 80.0)
     let st = v.style(pal.ringed(ui.Style { radius: 10.0 }))
     v.stack("one", ui.Box { style: st, w: .Fixed(w), h: .Fixed(h) }) { mut v =>
         v.on_click(.ShowLimit { id: limit.id.clone() })
@@ -123,6 +123,9 @@ priv fn air_column(
             mut v, "w", limit.when_short, 48.0, w, SMALL, if is_hot { MEDIUM } else { SANS }
             if is_hot { pal.warn } else { pal.mute }
         )
+        if plan.age != "" {
+            centred(mut v, "a", plan.age, 63.0, w, SMALL, SANS, if plan.is_old || plan.error != "" { pal.warn } else { pal.mute })
+        }
         v.decorative()
     }
 }

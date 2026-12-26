@@ -303,14 +303,61 @@ test "a wrong reset time is told, and the next good answer settles it" {
         Store.set_enabled(.Codex, true)?
         let told = headroom.Status {}
         told.add(headroom.Reading { resets_at: .Some((T + 9_600) * 1_000), ..reading(90.0, T) })
-        let _ = save(.Limits { source: .Codex, told })?
+        let _ = save(.Limits { source: .Codex, at: T, told })?
         assert Store.sources()?[1].error.contains("can't be right")
         assert Store.now(T)?.plans[0].limits[0].resets_at is .None
         let good = headroom.Status {}
         good.add(reading(91.0, T + 60))
-        let _ = save(.Limits { source: .Codex, told: good })?
+        let _ = save(.Limits { source: .Codex, at: T, told: good })?
         assert Store.sources()?[1].error == ""
         assert Store.now(T)?.plans[0].limits[0].resets_at is .Some(_)
+    }
+}
+
+test "it is kept when an agent was last asked, whether or not it answered, and its last figures stay" {
+    provide {
+        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+            migrations: Store.migrations()
+        })
+    } {
+        Store.set_enabled(.Codex, true)?
+        assert Store.now(T)?.plans[0].asked_at is .None
+        let told = headroom.Status {}
+        told.add(reading(40.0, T))
+        let _ = save(.Limits { source: .Codex, at: T, told })?
+        let _ = save(.Trouble { source: .Codex, at: T + 180, text: "no answer" })?
+        let plan = Store.now(T + 200)?.plans[0].clone()
+        assert plan.asked_at == .Some(T + 180) && plan.read_at == .Some(T) && plan.error == "no answer"
+        assert plan.limits.len() == 1
+        let better = headroom.Status {}
+        better.add(reading(41.0, T + 300))
+        let _ = save(.Limits { source: .Codex, at: T + 300, told: better })?
+        let plan = Store.now(T + 300)?.plans[0].clone()
+        assert plan.asked_at == .Some(T + 300) && plan.read_at == .Some(T + 300) && plan.error == ""
+    }
+}
+
+test "a question to an agent is only news while someone looks" {
+    provide {
+        std.sys.Clock.Live, std.sys.Stdio.Null, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+            migrations: Store.migrations()
+        })
+    } {
+        let wanted = std.sync.Shared.new_mutex<Wanted>(Wanted {})
+        defer std.sync.Shared.release_mutex(move wanted)
+        let queue = std.sync.Channel.new<Found>(8)
+        defer std.sync.Channel.release(move queue)
+        for open in [false, true] {
+            std.sync.Shared.with_mutex(wanted, { mut w => w.is_watched = open })
+            for (found, is_told) in [
+                (Found.Turned, open), (Found.Trouble { source: .Codex, at: T, text: "It gave no answer." }, open)
+                (Found.Rounded, true)
+            ] {
+                assert queue.try_send(found.clone()) is .Ok(_)
+                let held = Waiting {}
+                assert save_found(queue, wanted, mut held, std.sys.Clock.now() + 1_000_000_000) == is_told
+            }
+        }
     }
 }
 
@@ -409,7 +456,7 @@ test "a data file from the first version keeps its replies and settings, and lea
             """.exec()?
         Store.put_settings(headroom.Settings { level: 65, setup: true })?
 
-        assert sql.migrate(Store.migrations())? == 7
+        assert sql.migrate(Store.migrations())? == 8
         Store.set_aside()?
         let u = Store.usage(T - 86_400, T + 1, .Agent, .Day, headroom.Zone.fixed(0))?
         assert u.groups.len() == 1
@@ -575,7 +622,7 @@ test "reading everything again finds the projects, and leaves replies alone whos
               || cache_write || ',' || output || ',' || reasoning, ' ') FROM (SELECT * FROM usage_event ORDER BY id)
             """
         let stored = everything.scalar<str>()?
-        assert sql.migrate(Store.migrations())? == 3
+        assert sql.migrate(Store.migrations())? == 4
         assert projects()? == ["", "billing", "fix-cart"]
         // Only one session still has its file.
         for (id, at, folder) in [("here2", T + 60, "shop/server"), ("here1", T, "shop/.claude/worktrees/fix-cart")] {
@@ -602,7 +649,7 @@ test "only what holds a reply without a model is read again, and that fills in n
               ('/Users/ada/.codex/sessions/rollout-t1.jsonl.zst', 900), ('/Users/ada/.codex/sessions/rollout-t2.jsonl', 900),
               ('/Users/ada/.claude/projects/c1.jsonl', 700), ('/Users/ada/zcode.db', 5), ('/Users/ada/zcode.db, older replies', 1)
             """.exec()?
-        assert sql.migrate(Store.migrations())? == 2
+        assert sql.migrate(Store.migrations())? == 3
         let left = [c.path.clone() for c in Store.cursors()?]
         assert left.len() == 3 && !left.any({ path => path.contains("t1") || path.ends_with("older replies") })
 

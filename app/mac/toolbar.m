@@ -8,8 +8,10 @@ static NSToolbarItemIdentifier const PAGES = @"headroom.pages";
 static NSToolbarItemIdentifier const REFRESH = @"headroom.refresh";
 static NSToolbarItemIdentifier const SETTINGS = @"headroom.settings";
 
-// More would push the pages out of the middle of the smallest window.
-static const CGFloat STATUS_WIDE = 190;
+// The air between the status and the pages, and what its button adds to its words: the dot and the edges.
+static const CGFloat STATUS_AIR = 14, STATUS_MORE = 26;
+// How wide only the dot is, for a window without room for any words.
+static const CGFloat DOT_WIDE = 26;
 
 // In the order of the segments.
 static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
@@ -19,9 +21,11 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
 @property NSArray<NSToolbarItemIdentifier> *layout;
 @property NSButton *status;
 @property NSSegmentedControl *pages;
-// The settings lie over the page. What is left of it is too narrow for the words of the status.
+// The settings lie over the page, and the pages stand right after the status.
 @property BOOL tight;
-@property NSLayoutConstraint *dot;
+@property NSLayoutConstraint *wide;
+@property NSButton *again;
+@property HeadroomWheel *wheel;
 @property (weak) NSWindow *window;
 @end
 
@@ -68,10 +72,9 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
         [self.status.leadingAnchor constraintEqualToAnchor:plain.leadingAnchor],
         [self.status.trailingAnchor constraintEqualToAnchor:plain.trailingAnchor],
         [self.status.centerYAnchor constraintEqualToAnchor:plain.centerYAnchor],
-        [self.status.widthAnchor constraintLessThanOrEqualToConstant:STATUS_WIDE],
     ]];
-    self.dot = [self.status.widthAnchor constraintEqualToConstant:26];
-    self.dot.active = self.tight;
+    self.wide = [self.status.widthAnchor constraintLessThanOrEqualToConstant:DOT_WIDE];
+    self.wide.active = YES;
     item.view = plain;
     item.label = @"Status";
     if (@available(macOS 26.0, *)) item.style = NSToolbarItemStylePlain;
@@ -119,7 +122,31 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
         gear.toolTip = @"Settings (⌘,)";
         return gear;
     }
-    return [self button:ident symbol:@"arrow.clockwise" label:@"Refresh" action:@selector(refresh:)];
+    return self.refreshItem;
+}
+
+// The wheel over the button draws its arrow, also at rest, so that nothing jumps when it begins to turn.
+- (NSToolbarItem *)refreshItem {
+    NSImage *arrow = HeadroomSymbol(@"arrow.clockwise", @"Refresh");
+    NSImage *nothing = [NSImage imageWithSize:arrow.size flipped:NO drawingHandler:^BOOL(NSRect r) { return YES; }];
+    NSButton *button = [NSButton buttonWithImage:nothing target:self action:@selector(refresh:)];
+    button.bezelStyle = NSBezelStyleToolbar;
+    button.accessibilityLabel = @"Refresh";
+    HeadroomWheel *wheel = [[HeadroomWheel alloc] initWithFrame:NSOffsetRect(button.bounds, 1, button.flipped ? -1 : 1)];
+    wheel.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    // As a toolbar shows its symbols.
+    wheel.points = 17;
+    wheel.weight = NSFontWeightRegular;
+    wheel.ink = HeadroomEither(0x262626, 0xffffff);
+    wheel.pales = YES;
+    [button addSubview:wheel];
+    self.again = button;
+    self.wheel = wheel;
+    NSToolbarItem *item = [[NSToolbarItem alloc] initWithItemIdentifier:REFRESH];
+    item.view = button;
+    item.label = @"Refresh";
+    item.visibilityPriority = NSToolbarItemVisibilityPriorityHigh;
+    return item;
 }
 
 - (void)press:(id)sender { HeadroomDo(HeadroomPressStatus); }
@@ -130,32 +157,54 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
 }
 - (void)refresh:(id)sender { HeadroomDo(HeadroomRefreshHere()); }
 
-- (BOOL)validateToolbarItem:(NSToolbarItem *)i {
-    return ![i.itemIdentifier isEqual:REFRESH] || HeadroomCanRefresh(HeadroomRefreshHere());
+- (NSDictionary<NSAttributedStringKey, id> *)statusLook {
+    BOOL calm = HeadroomIs(@"light", @"up");
+    return @{
+        NSFontAttributeName: [NSFont systemFontOfSize:12 weight:calm ? NSFontWeightRegular : NSFontWeightMedium],
+        NSForegroundColorAttributeName: calm ? NSColor.secondaryLabelColor : NSColor.labelColor,
+    };
 }
 
+// How wide the status can be until it meets the pages.
+- (CGFloat)statusRoom {
+    if (!self.status.window) return 0;
+    CGFloat left = NSMinX([self.status convertRect:self.status.bounds toView:nil]);
+    CGFloat pages = self.pages.fittingSize.width, whole = NSWidth(self.window.frame);
+    if (!self.tight) return (whole - pages) / 2 - left - STATUS_AIR;
+    // The settings hide the right side of the page, and there the pages move along with the status.
+    return whole - HeadroomSettingsWide() - left - pages - 2 * STATUS_AIR;
+}
+
+// How old the figures are and what is wrong, in the longest words that there is room for. The shortest are only the age.
 - (void)updateStatus {
-    NSString *words = HeadroomText(@"status"), *light = HeadroomText(@"light");
-    NSString *now = [NSString stringWithFormat:@"%@ %@ %d", light, words, self.tight];
-    if (!self.status || [self.status.identifier isEqual:now]) return;
+    if (!self.status) return;
+    NSArray<NSString *> *all = HeadroomValue(@"status");
+    if (!all.count) return;
+    NSDictionary *look = self.statusLook;
+    CGFloat room = self.statusRoom;
+    NSString *words = @"";
+    for (NSString *one in all) {
+        if (ceil([one sizeWithAttributes:look].width) + STATUS_MORE > room) continue;
+        words = one;
+        break;
+    }
+    self.wide.constant = MAX(room, DOT_WIDE);
+    NSString *light = HeadroomText(@"light"), *now = [NSString stringWithFormat:@"%@ %@ %@", light, words, all[0]];
+    if ([self.status.identifier isEqual:now]) return;
     self.status.identifier = now;
-    self.dot.active = self.tight;
     NSColor *colour = [light isEqual:@"up"] ? NSColor.systemGreenColor
         : [light isEqual:@"down"] ? NSColor.systemRedColor : NSColor.systemOrangeColor;
     NSImageSymbolConfiguration *dot = [[NSImageSymbolConfiguration configurationWithPointSize:7 weight:NSFontWeightRegular]
         configurationByApplyingConfiguration:[NSImageSymbolConfiguration configurationWithPaletteColors:@[colour]]];
     self.status.image = [HeadroomSymbol(@"circle.fill", nil) imageWithSymbolConfiguration:dot];
-    BOOL calm = [light isEqual:@"up"];
-    self.status.attributedTitle = [[NSAttributedString alloc] initWithString:self.tight ? @"" : [@" " stringByAppendingString:words] attributes:@{
-        NSFontAttributeName: [NSFont systemFontOfSize:12 weight:calm ? NSFontWeightRegular : NSFontWeightMedium],
-        NSForegroundColorAttributeName: calm ? NSColor.secondaryLabelColor : NSColor.labelColor,
-    }];
-    self.status.accessibilityLabel = self.status.cell.accessibilityLabel = words;
-    self.status.toolTip = self.tight ? words : @"Show the agents and where their numbers come from";
+    self.status.attributedTitle = [[NSAttributedString alloc]
+        initWithString:words.length ? [@" " stringByAppendingString:words] : @"" attributes:look];
+    self.status.accessibilityLabel = self.status.cell.accessibilityLabel = all[0];
+    self.status.toolTip = [words isEqual:all[0]] ? @"Show the agents and where their numbers come from" : all[0];
 }
 
 - (void)fit {
-    if (HeadroomSettingsCover(self.window) != self.tight) [self update];
+    if (HeadroomSettingsCover(self.window) != self.tight) [self update]; else [self updateStatus];
 }
 
 - (void)update {
@@ -182,7 +231,8 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
     for (NSInteger i = 0; i < 2; i++) if (HeadroomHolds(OPENS[i])) self.pages.selectedSegment = i;
     for (NSToolbarItem *i in self.bar.items) {
         if (![i.itemIdentifier isEqual:REFRESH]) continue;
-        i.enabled = [self validateToolbarItem:i];
+        i.enabled = self.again.enabled = HeadroomCanRefresh(HeadroomRefreshHere());
+        self.wheel.state = HeadroomText(@"wheel");
         switch (HeadroomRefreshHere()) {
             case HeadroomRefreshTokens: i.toolTip = @"Count new tokens in the agents’ files now"; break;
             case HeadroomRefreshBoth: i.toolTip = @"Ask every agent for its limits and count new tokens now"; break;

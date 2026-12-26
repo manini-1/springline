@@ -46,7 +46,7 @@ test "each agent says what it can show and where its files are, from its own ent
     let said = [agent.offers() for agent in headroom.Agent.values()]
     assert said == [
         "Limits and tokens", "Limits and tokens", "Tokens now, limits once you add your Go key"
-        "Tokens now, limits when you press Refresh", "Tokens only. It has no way to tell its limits"
+        "Limits and tokens", "Tokens only. It has no way to tell its limits"
         "Tokens now, limits once you add your GLM key"
     ]
     assert folder_text(.Claude) == "~/.claude/projects"

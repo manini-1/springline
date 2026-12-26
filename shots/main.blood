@@ -35,6 +35,8 @@ struct Pose {
     tokens: Tokens = Tokens {}
     /// Where someone is in the first minute: "folders", "reading", "ready", or "unread" with only the limits.
     moment: str = ""
+    /// A press of Refresh has just ended: "done", or the name of who couldn't be read.
+    check: str = ""
 }
 
 /// The answers for the Tokens page, and what someone did there. Days are counted back from today.
@@ -146,6 +148,10 @@ priv fn pose(p: Pose) -> headroom.app.State {
         }
         screen: match p.screen { "tokens" => .Tokens, _ => .Limits }
         panel_has_icon: true
+        check: headroom.app.Check {
+            limits: true, ended_at: if p.check == "" { .None } else { .Some(p.at) }
+            failed: if p.check == "done" { [] } else { [p.check.clone()] }
+        }
         server: if p.down { .Down { since: p.at - 1_680, why: .None } } else { .Up }
     }
     for id in headroom.Agent.values() {

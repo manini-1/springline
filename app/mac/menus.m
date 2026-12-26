@@ -71,6 +71,24 @@
     return m;
 }
 
+- (NSMenuItem *)checks {
+    NSMenuItem *all = [[NSMenuItem alloc] initWithTitle:@"Check Limits" action:nil keyEquivalent:@""];
+    all.submenu = [NSMenu new];
+    all.submenu.delegate = self;
+    return all;
+}
+
+// The menus are there before the app has told what there is to choose from.
+- (void)menuNeedsUpdate:(NSMenu *)menu {
+    if (menu.numberOfItems) return;
+    for (NSArray<NSString *> *choice in HeadroomValue(@"checks")) {
+        NSMenuItem *i = [self item:choice[1] action:@selector(check:) key:@""];
+        i.representedObject = choice[0];
+        [menu addItem:i];
+    }
+}
+
+- (void)check:(NSMenuItem *)item { HeadroomDoWith(HeadroomCheckEvery, item.representedObject ?: @""); }
 - (void)choose:(NSMenuItem *)item { HeadroomDo(item.tag); }
 - (void)refresh:(id)sender { HeadroomDo(HeadroomRefreshHere()); }
 - (void)settings:(id)sender {
@@ -122,6 +140,11 @@ static NSString *refresh_words(void) {
         if (i.tag == HeadroomViewLines) return HeadroomIs(@"agent", @"") && !HeadroomYes(@"first");
         if (i.tag == HeadroomViewTable && HeadroomYes(@"one_day")) return NO;
         return !HeadroomYes(@"first");
+    }
+    if (i.action == @selector(check:)) {
+        BOOL holds = [[HeadroomValue(@"settings")[@"check_every"] stringValue] isEqual:i.representedObject];
+        i.state = holds ? NSControlStateValueOn : NSControlStateValueOff;
+        return HeadroomYes(@"up") && !HeadroomYes(@"first");
     }
     if (i.action == @selector(refresh:)) {
         i.title = refresh_words();
@@ -180,6 +203,7 @@ static void put(NSMenu *menu, NSArray<NSMenuItem *> *items) {
     [items addObject:group];
     [items addObject:NSMenuItem.separatorItem];
     [items addObject:[self item:@"Refresh Limits" action:@selector(refresh:) key:@"r"]];
+    [items addObject:self.checks];
     put(view, items);
 }
 

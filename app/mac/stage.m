@@ -241,6 +241,7 @@ static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDis
     _cut.cornerCurve = kCACornerCurveContinuous;
     w.contentView.layer.mask = _cut;
     [self addGlass:w];
+    HeadroomAddPanelWheel(w);
     // It took a moment to come, and nothing was to be seen before.
     _width = _height = (Spring){0, 0, _opens ? 1 : 0};
     [self place];

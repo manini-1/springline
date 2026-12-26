@@ -68,6 +68,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
     } else {
         "${site.dir}/headroom.db"
     }
+    s.has_wheel = true
     s.apps = find_apps()
     let _ = obey(mut s, false)
     // What the Mac was last told, because telling it again would redraw its views each time.
@@ -125,6 +126,8 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
             if s.is_up() { s.asks.push(.Now) }
         }
         if s.end_toast() { changed = true }
+        if s.follow_check() { changed = true }
+        s.follow_watch()
         s.follow_pointer()
         if tick || s.errands.contains(.ToFront) || s.first.asks_alerts {
             if s.hear_muted(Mac.muted() == 1) { changed = true }
@@ -171,7 +174,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         }
         runner.set_idle_wait_ms(if s.first_moves() {
             BEAT / 1_000_000
-        } else if s.toast.is_some() {
+        } else if s.toast.is_some() || s.checks_by_seconds() {
             1_000
         } else {
             (10 - at % 10).to_u64() * 1_000

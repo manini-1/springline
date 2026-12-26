@@ -1,50 +1,11 @@
 /// What there is to say about the limits, in every situation that changes the words.
 namespace headroom.app
 
-/// Noon on 24 December 2026, in UTC.
-priv const NOON: i64 = 1_798_113_600
-
-priv fn asked(id: headroom.Agent, ago: i64) -> headroom.NowPlan {
-    headroom.NowPlan { id, name: id.name(), origin: "asked", read_at: .Some(NOON - ago) }
-}
-
-priv fn at_noon() -> State { State { at: NOON, server: .Up } }
-
-test "a plan says how its figures came and how old they are" {
-    let s = at_noon()
-    let plan = asked(.Codex, 240)
-    assert read_when(s, plan) == "Asked 4 min ago"
-    plan.origin = "pushed"
-    assert read_when(s, plan) == "From its status line, 4 min ago"
-    plan.id = .Claude
-    assert read_when(s, plan) == "From your last Claude Code reply, 4 min ago"
-    s.server = .Down { since: NOON, why: .None }
-    assert read_when(s, plan) == "Last known at 11:56 AM"
-    plan.read_at = .None
-    assert read_when(s, plan) == ""
-}
-
-test "figures count as old a while after the server's next question" {
-    let s = at_noon()
-    for (id, fine, old) in [
-        (headroom.Agent.Codex, 600i64, 601i64), (.Claude, 1_500, 1_501), (.OpenCode, 600, 601)
-        (.Antigravity, 86_400, 86_401)
-    ] {
-        assert !is_stale(s, asked(id, fine))
-        assert is_stale(s, asked(id, old))
-    }
-    // What an agent sends by itself comes only when it is used.
-    let pushed = headroom.NowPlan { origin: "pushed", ..asked(.Codex, 80_000) }
-    assert !is_stale(s, pushed)
-    s.server = .Down { since: NOON, why: .None }
-    assert is_stale(s, asked(.Codex, 1))
-}
-
 test "a plan without limits says what brings them" {
     let s = at_noon()
     assert why_no_limits(s, .Claude, "in Settings") == "Asking Claude Code for its limits."
     assert why_no_limits(s, .Codex, "in Settings") == "Asking Codex for its limits."
-    assert why_no_limits(s, .Antigravity, "in Settings").contains("Press Refresh")
+    assert why_no_limits(s, .Antigravity, "in Settings").starts_with("Asking Antigravity")
     assert why_no_limits(s, .OpenCode, "in Settings") == "No limits read yet."
     s.sources = [
         headroom.SourceInfo { id: .OpenCode, name: "OpenCode", enabled: true, limits: .None, tokens: .Local }
@@ -52,6 +13,12 @@ test "a plan without limits says what brings them" {
     assert why_no_limits(s, .OpenCode, "in Settings").contains("save in Settings")
     s.sources[0].has_key = true
     assert why_no_limits(s, .OpenCode, "in Settings") == "Asking OpenCode for your Go limits."
+    // Nobody is asked before that.
+    s.settings.check_every = 0
+    for id in [headroom.Agent.Claude, .OpenCode, .Antigravity] {
+        assert why_no_limits(s, id, "in Settings") == "Tokens are counted. Press Refresh to ask ${id.name()} for its limits."
+    }
+    assert why_no_limits(s, .ZCode, "in Settings").contains("need your GLM key")
 }
 
 /// The first second of 24 December 2026, in UTC.

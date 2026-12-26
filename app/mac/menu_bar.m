@@ -181,6 +181,7 @@ static HeadroomTarget *g_target;
     NSMenu *menu = [NSMenu new];
     [menu addItemWithTitle:@"Open Headroom" action:@selector(open:) keyEquivalent:@""].target = self;
     [menu addItemWithTitle:@"Refresh Limits" action:@selector(refresh:) keyEquivalent:@""].target = self;
+    if (!HeadroomYes(@"first")) [menu addItem:HeadroomMenus.shared.checks];
     [menu addItemWithTitle:@"Settings…" action:@selector(settings:) keyEquivalent:@""].target = self;
     [menu addItem:NSMenuItem.separatorItem];
     [menu addItemWithTitle:@"Quit Headroom" action:@selector(quit:) keyEquivalent:@""].target = self;

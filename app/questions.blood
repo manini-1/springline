@@ -15,6 +15,9 @@ pub fn Ask.question(ask: Ask, now: i64, zone: headroom.Zone) -> Option<Question>
         .Connect { id } => .Some(Question { path: "/v1/connect/$id" })
         .Refresh => .Some(Question { method: .Post, path: "/v1/refresh" })
         .RefreshTokens => .Some(Question { method: .Post, path: "/v1/refresh/tokens" })
+        .Watch { open } => .Some(Question {
+            method: .Post, path: "/v1/watch", body: .Some(std.json.encode(headroom.Watch { open }))
+        })
         .Save { settings } => .Some(Question {
             method: .Put, path: "/v1/settings", body: .Some(std.json.encode(settings))
         })
@@ -98,7 +101,7 @@ pub fn Ask.answered(ask: Ask, body: str) -> Option<News> fails { std.json.Bad } 
         .Save { settings } => .Some(.Settings { settings: settings.clone() })
         .Switch { .. } => .Some(.Changed)
         .Key { key, .. } => .Some(.Said { text: if key == "" { "Key removed" } else { "Key saved in Keychain" } })
-        .Refresh | .RefreshTokens | .Start | .Restart => .None
+        .Refresh | .RefreshTokens | .Watch { .. } | .Start | .Restart => .None
     }
 }
 
@@ -115,6 +118,7 @@ priv fn covers(b: Ask, a: Ask) -> bool {
         (.Week { .. }, .Week { .. }) => true
         (.Shares, .Shares) => true
         (.Sources, .Sources) => true
+        (.Watch { .. }, .Watch { .. }) => true
         (.Settings, .Settings) => true
         (.Save { .. }, .Save { .. }) => true
         _ => false

@@ -1,36 +1,6 @@
-/// Two loops that decide when each agent is asked for its limits and when its files are read.
+/// How each agent is asked for its limits, and the loop that decides when its files are read. When it is asked is in
+/// `rounds.blood`.
 namespace headroom.server
-
-/// How long an agent rests before it is asked again: usually, and at most. Claude Code may have been
-/// asked too often when it gives no answer, so each time without one doubles its rest.
-priv fn rests(agent: headroom.Agent) -> (i64, i64) {
-    match agent {
-        // Z.ai's address isn't documented, so it isn't asked often either.
-        .Claude | .ZCode => (10 * headroom.MINUTE, headroom.HOUR)
-        .Codex | .OpenCode | .Devin => (2 * headroom.MINUTE, 2 * headroom.MINUTE)
-        .Antigravity => (headroom.MINUTE, headroom.MINUTE)
-    }
-}
-
-/// When an agent was last asked, and how long it rests after that.
-@derive(Copy, Eq, Show) priv struct Turn { asked_at: Option<i64> = .None, rest: i64 }
-
-/// The turn of an agent that hasn't been asked yet.
-priv fn first_turn(agent: headroom.Agent) -> Turn { Turn { rest: rests(agent).0 } }
-
-/// Whether an agent should be asked now. `pressed` is a press of the Refresh button, which every agent
-/// follows at once. One that waits for it follows nothing else, and never before it has rested.
-priv fn is_due(agent: headroom.Agent, turn: Turn, pressed: bool, now: i64) -> bool {
-    let rested = has_passed(turn.rest, turn.asked_at, now)
-    if agent.facts().waits_for_refresh { pressed && rested } else { pressed || rested }
-}
-
-/// The turn after an agent was asked.
-priv fn next_turn(agent: headroom.Agent, turn: Turn, answered: bool, pressed: bool, now: i64) -> Turn {
-    let (usual, longest) = rests(agent)
-    let rest = if pressed { usual } else { turn.rest }
-    Turn { asked_at: .Some(now), rest: if answered { usual } else { std.num.min(rest * 2, longest) } }
-}
 
 /// Asks an agent for its limits, in its own way.
 priv fn ask_agent(agent: headroom.Agent, places: Places, wishes: Wanted, now: i64) -> headroom.Status
@@ -43,51 +13,6 @@ priv fn ask_agent(agent: headroom.Agent, places: Places, wishes: Wanted, now: i6
         .ZCode => ask_zai(places, wishes.keys.lookup(agent) ?? fail Silent { text: "ZCode needs a key" }, now)?
         // Never asked, see `can_ask`.
         .Devin => fail Silent { text: "Devin only shows its limits itself" }
-    }
-}
-
-/// Asks an agent for its limits, and passes on the answer or why there is none. Says whether there
-/// was one.
-priv fn pass_on_limits(
-    agent: headroom.Agent, places: Places, wishes: Wanted, now: i64, out: std.sync.Channel<Found>
-) -> bool needs { std.sys.Fs, std.sys.Process } {
-    let told = ask_agent(agent, places, wishes, now) catch { Silent { text } => {
-        let _ = out.send(.Trouble { source: agent, text })
-        return false
-    } }
-    let _ = out.send(.Limits { source: agent, told })
-    true
-}
-
-/// Asks the agents for their limits, until the server stops.
-priv fn watch_limits(
-    places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, bells: Bells, out: std.sync.Channel<Found>
-) needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
-    let turns: Map<headroom.Agent, Turn> = Map.new()
-    let presses: u64 = 0
-    let keys: Map<headroom.Agent, headroom.SavedKey> = Map.new()
-    while !out.is_closed() && !is_stopping(wanted) {
-        let wishes = current_wishes(wanted)
-        let pressed = wishes.presses != presses
-        presses = wishes.presses
-        for agent in headroom.Agent.values() {
-            // A new key is tried at once.
-            if wishes.keys.lookup(agent) != keys.lookup(agent) { let _ = turns.remove(agent) }
-            if !can_ask(wishes, agent) {
-                // Once it's switched on again it is asked at once. One that waits for Refresh still rests.
-                if !agent.facts().waits_for_refresh { let _ = turns.remove(agent) }
-                continue
-            }
-            let turn = turns.lookup(agent) ?? first_turn(agent)
-            let now = headroom.client.seconds_now()
-            // No program is started any more once the server is about to end.
-            if !is_due(agent, turn, pressed, now) || is_stopping(wanted) { continue }
-            let answered = pass_on_limits(agent, places, wishes, now, out)
-            turns.insert(agent, next_turn(agent, turn, answered, pressed, now))
-        }
-        keys = wishes.keys.clone()
-        if pressed { let _ = out.send(.Asked) }
-        let _ = bells.limits.recv() catch { _ => return }
     }
 }
 

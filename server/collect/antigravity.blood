@@ -1,8 +1,7 @@
 /// Antigravity: its limits from its command line tool, its tokens from its conversation files.
 namespace headroom.server
 
-/// Runs Antigravity's own command for its limits, as a person would in a terminal. Only a press of
-/// the Refresh button leads here.
+/// Runs Antigravity's own command for its limits, as a person would in a terminal. No prompt is sent.
 priv fn ask_agy(places: Places, now: i64) -> headroom.Status
     needs { std.sys.Fs, std.sys.Process } fails { Silent } {
     let program = find_program(places, "agy") ?? fail Silent {
@@ -10,21 +9,30 @@ priv fn ask_agy(places: Places, now: i64) -> headroom.Status
     }
     let first = bare_command(places, [program.clone(), "--version"])
     first.timeout_ns = 10 * SECOND
-    let version = std.sys.Process.run_status(first) catch { _ => fail Silent { text: "agy didn't start" } }
+    let version = run_to_end(first, "", "Antigravity's command line tool didn't start")?
     // An older one would take the word for a prompt.
     if !headroom.agy_can_tell(version.stdout) {
-        fail Silent { text: "This agy can't tell its limits. Update it to 1.5.22 or newer" }
+        fail Silent { text: "This version of Antigravity's command line tool can't tell its limits. Update agy to 1.5.22 or newer" }
     }
-    let cmd = bare_command(places, [program, "usage", "--json"])
-    cmd.timeout_ns = 30 * SECOND
-    let out = std.sys.Process.run_status(cmd) catch { _ => fail Silent { text: "agy didn't answer in time" } }
+    // Otherwise each question leaves a log file of its own in agy's folder.
+    let out = ask_for_usage(places, [program.clone(), "--log-file", "/dev/null"])?
+    if out.stderr.contains("log-file") { out = ask_for_usage(places, [program])? }
     let told = try { headroom.parse_agy_usage(out.stdout, now)? } catch { _ => headroom.Status {} }
     if !told.is_empty() { return told }
     let said = "${out.stdout} ${out.stderr}".lower()
     if said.contains("sign in") || said.contains("not signed in") {
-        fail Silent { text: "agy isn't signed in. Run agy in a terminal to sign in" }
+        fail Silent { text: "Antigravity isn't signed in. Run agy in a terminal to sign in" }
     }
-    fail Silent { text: "agy gave no limits this time" }
+    if is_too_often(said) { fail Silent { text: "Antigravity was asked too often", too_often: true } }
+    fail Silent { text: "Antigravity gave no limits this time" }
+}
+
+priv fn ask_for_usage(places: Places, program: Vec<str>) -> std.sys.Output
+    needs { std.sys.Fs, std.sys.Process } fails { Silent } {
+    let cmd = bare_command(places, program)
+    for word in ["usage", "--json"] { cmd.args.push(word.clone()) }
+    cmd.timeout_ns = 30 * SECOND
+    run_to_end(cmd, "", "Antigravity didn't answer in time")?
 }
 
 /// The desktop app and the command line tool keep the same kind of files in folders of their own.

@@ -70,20 +70,57 @@ def usage(query):
     return day
 
 
+def ask(plan, seconds):
+    """One agent is asked and takes this long. A pose can have it fail."""
+    plan["asking_since"] = int(time.time())
+    CHANGES.tell()
+    time.sleep(seconds)
+    now = int(time.time())
+    plan.update(asking_since=None, asked_at=now, next_at=next_round(now), wants_break=False)
+    fails = plan["id"] in POSE.get("fails", [])
+    for source in DAY["sources"]:
+        if source["id"] == plan["id"]:
+            source["error"] = "It gave no answer." if fails else ""
+    plan["error"] = "It gave no answer." if fails else ""
+    if not fails:
+        plan["read_at"] = now
+        for limit in plan["limits"]:
+            limit["dry_at"] = limit["dry_at"] and limit["dry_at"] - 120
+    CHANGES.tell()
+
+
+def next_round(began):
+    """When the round after one that began then begins, as the settings have it."""
+    minutes = DAY["settings"]["check_every"]
+    return began + 60 * minutes if minutes else None
+
+
+def ask_all():
+    """One round: asks every agent at the same time, for a second and a half or for as long as the pose has in `slow`.
+    Then every forecast is two minutes earlier, as with nearly every answer of an agent."""
+    began, slow = int(time.time()), POSE.get("slow", {})
+    DAY["now"]["next_at"] = next_round(began)
+    all_ = [threading.Thread(target=ask, args=(plan, slow.get(plan["id"], 1.5))) for plan in DAY["now"]["plans"]]
+    for one in all_:
+        one.start()
+    for one in all_:
+        one.join()
+    DAY["now"].update(asking=False, round_at=began)
+    CHANGES.tell()
+
+
 def refresh():
-    """Looks busy for a second and a half. Then every forecast is two minutes earlier, as with nearly every
-    answer of an agent."""
-
-    def done():
-        DAY["now"]["asking"] = False
-        for plan in DAY["now"]["plans"]:
-            for limit in plan["limits"]:
-                limit["dry_at"] = limit["dry_at"] and limit["dry_at"] - 120
-        CHANGES.tell()
-
     DAY["now"]["asking"] = True
     CHANGES.tell()
-    threading.Timer(1.5, done).start()
+    threading.Thread(target=ask_all, daemon=True).start()
+
+
+def go_round():
+    """With `rounds` in the pose, a round begins by itself when its time has come, as in the real server."""
+    while True:
+        time.sleep(0.5)
+        if DAY["now"]["next_at"] and DAY["now"]["next_at"] <= time.time() and not DAY["now"]["asking"]:
+            ask_all()
 
 
 def count():
@@ -122,6 +159,8 @@ class Answers(http.server.BaseHTTPRequestHandler):
         elif what == "settings":
             if self.command == "PUT":
                 DAY["settings"].update(json.loads(body))
+                for one in (DAY["now"], *DAY["now"]["plans"]):
+                    one["next_at"] = next_round(DAY["now"]["round_at"])
                 CHANGES.tell()
             self.send(DAY["settings"])
         elif what == "sources":
@@ -144,6 +183,8 @@ class Answers(http.server.BaseHTTPRequestHandler):
                 codex = next(plan for plan in DAY["now"]["plans"] if plan["id"] == "codex")
                 codex["limits"][0]["used"] = news["used"]
             CHANGES.tell(news.get("alert"))
+            self.send(None, 204)
+        elif what == "watch":
             self.send(None, 204)
         elif what == "refresh":
             count() if id == "tokens" else refresh()
@@ -193,6 +234,8 @@ def main():
     token = os.open(folder / "client-token", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(token, "w") as file:
         file.write("sample")
+    if POSE.get("rounds"):
+        threading.Thread(target=go_round, daemon=True).start()
     server.serve_forever()
 
 

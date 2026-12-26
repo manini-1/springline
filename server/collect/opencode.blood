@@ -11,6 +11,7 @@ priv fn ask_go(places: Places, key: str, now: i64) -> headroom.Status
     let (code, body) = ask_with_key(places, GO_USAGE, "Bearer $key", "OpenCode")?
     if code == "401" { fail Silent { text: "OpenCode refused the key" } }
     if code == "403" { fail Silent { text: "That key isn't on an OpenCode Go plan" } }
+    if code == "429" { fail Silent { text: "OpenCode was asked too often", too_often: true } }
     if code != "200" { fail Silent { text: "OpenCode couldn't be reached" } }
     let told = try { headroom.parse_go_usage(body, now)? } catch { _ => headroom.Status {} }
     if told.is_empty() { fail Silent { text: "OpenCode's answer wasn't understood" } }

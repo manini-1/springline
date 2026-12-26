@@ -24,7 +24,7 @@ A pose says what shots/main.blood should draw. These keys change the day itself:
 import datetime, json, math, os, sys, time
 
 # These only change the day. The rest of a pose is passed on to the picture.
-DAY_ONLY = ("first", "out", "asking", "reading", "long", "case", "amounts", "every", "wrong", "off", "nobody")
+DAY_ONLY = ("first", "out", "asking", "reading", "long", "case", "amounts", "every", "wrong", "off", "nobody", "minutes")
 
 NAMES = {
     "agent": ["claude", "codex", "go", "agy"],
@@ -79,20 +79,20 @@ def plans(pose, clock):
     """Each plan with its limits: kind, start, reset, percent used, and the pool where there are two."""
     at, now = clock.window, clock.now
     all_plans = [
-        plan("codex", "Codex", "ChatGPT Plus", now - 40, [
+        plan("codex", "Codex", "ChatGPT Plus", now - ROUND, [
             ("five_hour", at(23, 12), at(23, 17), 100 if pose.get("out") else 82, ""),
             ("weekly", at(21, 10), at(28, 10), 30 if pose.get("out") else 27, ""),
         ]),
-        plan("claude", "Claude", "Max", now - 240, [
+        plan("claude", "Claude", "Max", now - ROUND, [
             ("five_hour", at(23, 11), at(23, 16), 38, ""),
             ("weekly", at(18, 9), at(25, 9), 61, ""),
         ]),
-        plan("go", "OpenCode Go", "", now - 120, [
+        plan("go", "OpenCode Go", "", now - ROUND, [
             ("five_hour", at(23, 13, 5), at(23, 18, 5), 12, ""),
             ("weekly", at(21, 2), at(28, 2), 30, ""),
             ("monthly", at(6), at(6, 0, 0, 1, 2027), 41, ""),
         ]),
-        plan("agy", "Antigravity", "Google AI Pro", now - 540, [
+        plan("agy", "Antigravity", "Google AI Pro", now - ROUND, [
             ("five_hour", at(23, 12, 40), at(23, 17, 40), 24, "gemini"),
             ("weekly", at(20, 8), at(27, 8), 35, "gemini"),
             ("five_hour", at(23, 13, 30), at(23, 18, 30), 15, "3p"),
@@ -104,15 +104,19 @@ def plans(pose, clock):
         go["name"], go["plan"] = "OpenCode Go for Teams", "Business plan with extra usage"
         agy["plan"] = "Google AI Ultra for Business"
     if pose.get("every"):
-        all_plans.append(plan("zcode", "ZCode", "", now - 300, [
+        all_plans.append(plan("zcode", "ZCode", "", now - ROUND, [
             ("five_hour", at(23, 11, 50), at(23, 16, 50), 34, ""), ("monthly", at(1), at(1, 0, 0, 1, 2027), 9, "tools"),
         ]))
     if pose.get("asking"):
-        agy["limits"], agy["error"] = [], "agy isn't signed in. Run agy in a terminal to sign in"
+        agy["limits"], agy["read_at"], agy["error"] = [], None, "Antigravity isn't signed in. Run agy in a terminal to sign in"
     for p in all_plans:
         if pose.get("down"):
-            p["read_at"] = at(23, 13, 52)
+            p["read_at"] = p["asked_at"] = at(23, 13, 52)
+        p["next_at"] = None if pose.get("down") or not every(pose) else now + every(pose) - ROUND
         p["limits"] = [limit(p, now, *told) for told in p["limits"]]
+    for p in all_plans:
+        if p["id"] == pose.get("wrong"):
+            p.update(error="It didn't answer within 20 seconds.", read_at=now - 1_140, asked_at=now - 180, next_at=now + 1_020)
     if pose.get("case"):
         CASES[pose["case"]](all_plans, now)
     return all_plans
@@ -157,6 +161,31 @@ def missing(plans, now):
     plans[3].update(origin="pushed", read_at=now - 2 * 86_400)
 
 
+def refused(plans, now):
+    """Two keys were refused, so nothing is known there, and Antigravity hasn't answered for long."""
+    for p in plans:
+        if p["id"] in KEYED:
+            p.update(limits=[], read_at=None, asked_at=now - KEYED[p["id"]], next_at=now + 560, error=REFUSED[p["id"]])
+        if p["id"] == "agy":
+            p.update(read_at=now - 4_800, asked_at=now - 940, next_at=now + 2_660, error="Antigravity gave no limits this time")
+
+
+def failed(plans, now):
+    """Claude Code gave no answer twice, so it rests for longer, and its last figures stay."""
+    claude = plans[1]
+    claude.update(read_at=now - 5_400, asked_at=now - 180, next_at=now + 2_220, error="Claude Code gave no limits this time")
+
+
+def pause(plans, now):
+    """Claude Code was asked too often, and wants to be left alone."""
+    plans[1].update(read_at=now - 1_500, asked_at=now - 300, next_at=now + 2_390, error="Claude Code was asked too often", wants_break=True)
+
+
+def checking(plans, now):
+    """Claude Code is taking its time."""
+    plans[1]["asking_since"] = now - 6
+
+
 def one(plans, now):
     del plans[1:]
 
@@ -166,12 +195,22 @@ def none(plans, now):
 
 
 HURRIED = ((99, 1), (33, 5_000), (96, 6), (77, 1_500), (0, 0), (38, 4_000), (59, 16_000), (90, 25), (0, 0), (17, 200))
-CASES = {f.__name__: f for f in (old, unused, used_up, hurried, missing, one, none)}
+KEYED = {"go": 40, "zcode": 180}
+REFUSED = {"go": "OpenCode refused the key", "zcode": "bigmodel.cn refused the key. If it comes from the other site, remove it and save it for that one"}
+CASES = {f.__name__: f for f in (old, unused, used_up, hurried, missing, refused, failed, pause, checking, one, none)}
+# How long it is from one round of questions to the next, and since the last one.
+EVERY, ROUND = 300, 40
+
+
+def every(pose):
+    """The seconds between two rounds, or 0 when only Refresh asks."""
+    return 60 * pose.get("minutes", EVERY // 60)
 
 
 def plan(id, name, kind, read_at, limits):
     return {
-        "id": id, "name": name, "plan": kind, "origin": "asked", "read_at": read_at, "error": "",
+        "id": id, "name": name, "plan": kind, "origin": "asked", "read_at": read_at, "error": "", "asked_at": read_at,
+        "next_at": None, "asking_since": None, "wants_break": False,
         "limits": limits,
     }
 
@@ -294,13 +333,15 @@ def usage(pose, clock):
     }
 
 
-def sources(pose, clock):
+def sources(pose, clock, shown):
+    wrongs = {p["id"]: p["error"] for p in shown if p["error"]}
+
     def source(id, name, ago, first_day, limits="official", sealed=0, here=True):
         here = here and not pose.get("nobody")
         return {
             "id": id, "name": name, "enabled": here and pose.get("off") != id, "found": here, "last_seen": clock.now - ago if here else None,
             "last_limits": None, "last_tokens": None, "limits": limits, "tokens": "local" if here else "none",
-            "error": "It didn't answer within 20 seconds." if pose.get("wrong") == id else "",
+            "error": wrongs.get(id, "It didn't answer within 20 seconds." if pose.get("wrong") == id else ""),
             "first": clock.window(*first_day) if here else None, "left": 412 if here and pose.get("reading") else 0,
             "sealed": sealed, "has_key": False,
         }
@@ -333,12 +374,14 @@ def sample_day(pose, around=None, with_tokens=False):
         "settings": {
             "alert_dry": True, "alert_near": True, "alert_back": True, "level": 80, "tray": "tight",
             "appearance": "auto", "amounts": pose.get("amounts", "auto"), "counts_by_itself": False, "setup": started,
+            "check_every": pose.get("minutes", EVERY // 60),
         },
-        "sources": sources(pose, clock),
+        "sources": sources(pose, clock, shown),
         "now": {
             "at": clock.now, "setup": started, "asking": bool(pose.get("asking")),
             "counting": is_reading, "reading": {"done": 46, "whole": 100, "from": clock.now - 130 * 86400} if is_reading else None,
-            "counted_at": clock.now - 3 * 3600,
+            "counted_at": clock.now - 3 * 3600, "round_at": clock.now - ROUND,
+            "next_at": clock.now + every(pose) - ROUND if every(pose) else None,
             "plans": shown,
         },
         "usage": usage(pose, clock),

@@ -250,7 +250,7 @@ priv fn plan_on_ground(
         let ink = if plan.error == "" { pal.mute } else { pal.warn }
         if why != "" { paragraph(mut v, "why", why, SMALL, SANS, ink) }
         if plan.read != "" {
-            paragraph(mut v, "read", plan.read, SMALL, SANS, if plan.is_old { pal.warn } else { pal.mute })
+            read_line(mut v, s, pal, plan, if plan.is_old { pal.warn } else { pal.mute }, w - 16.0)
         }
     }
 }

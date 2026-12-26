@@ -27,6 +27,7 @@ priv fn ask_glm(places: Places, url: str, saved: headroom.SavedKey, now: i64, pr
     if code == "401" || (code == "200" && headroom.zai_refuses(body)) {
         fail Silent { text: "$site refused the key. If it comes from the other site, remove it and save it for that one" }
     }
+    if code == "429" { fail Silent { text: "$site was asked too often", too_often: true } }
     if code != "200" { fail Silent { text: "$site couldn't be reached" } }
     let told = try { headroom.parse_zai_limits(body, now)? } catch { _ => headroom.Status {} }
     if told.is_empty() { fail Silent { text: "$site told its limits in a form that Headroom doesn't know yet" } }

@@ -47,6 +47,9 @@ priv fn save_found(
     while std.sys.Clock.now() < until {
         if held.batch is .None { held.batch = .Some(found.try_recv() catch { _ => return news }) }
         if held.batch is .Some(batch) {
+            // While nobody looks, the app hears of a round once, at its end.
+            let waits = batch is .Limits { .. } || batch is .Trouble { .. } || batch is .Turned
+            let is_told = !waits || std.sync.Shared.with_mutex(wanted, { mut wishes => wishes.is_watched })
             if batch is .Asked { std.sync.Shared.with_mutex(wanted, { mut wishes => wishes.asking = false }) }
             if batch is .Counted { at, wished, refreshes } {
                 std.sync.Shared.with_mutex(wanted, { mut wishes =>
@@ -69,7 +72,7 @@ priv fn save_found(
                     return news
                 }
             }
-            if is_news { news = true }
+            if is_news && is_told { news = true }
         }
         held = Waiting {}
     }
@@ -80,12 +83,13 @@ priv fn save_found(
 /// a stop in between can neither lose replies nor count them twice.
 priv fn save(found: Found) -> bool needs { sql.Db } fails { sql.Error } {
     match found {
-        .Limits { source, told } => {
+        .Limits { source, at, told } => {
             if !Store.enabled(source)? { return false }
             let news = false
             sql.tx_write({ mut tx: sql.Tx =>
                 provide { sql.InTx(tx.id()) } {
                     news = take_limits(source, told)?
+                    Store.set_asked(source, at)?
                     // With a figure left out, a limit may be missing here that the plan still has.
                     if told.odd == 0 {
                         Store.keep_windows(source, [reading.window_id() for reading in told.readings])?
@@ -94,13 +98,14 @@ priv fn save(found: Found) -> bool needs { sql.Db } fails { sql.Error } {
             })?
             news
         }
-        .Trouble { source, text } => { Store.set_error(source, text)?; true }
+        .Trouble { source, at, text } => { Store.set_error(source, text)?; Store.set_asked(source, at)?; true }
         .Looked { source, look } => {
             Store.set_token_error(source, look.missing)?
             Store.set_past(source, look.left, look.sealed)?
             true
         }
-        .Asked | .KeysRead => true
+        // Nothing of these is kept.
+        .Asked | .KeysRead | .Turned | .Rounded => true
         .Counted { wished, .. } => wished
         .Replies { source, usages, cursor } => {
             sql.tx_write({ mut tx: sql.Tx =>

@@ -54,6 +54,7 @@
     line(HeadroomCount, "count")                 \
     line(HeadroomLevel, "level")                 \
     line(HeadroomTray, "tray")                   \
+    line(HeadroomCheckEvery, "every")            \
     line(HeadroomLook, "look")                   \
     /* And these with an agent's id. */           \
     line(HeadroomOpenAgent, "agent")             \

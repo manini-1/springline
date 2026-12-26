@@ -146,6 +146,13 @@ test "how far away a moment is, with as much precision as helps" {
     }
 }
 
+test "how long ago or ahead a moment is, never less than nothing" {
+    assert [ago_text(n) for n in [0i64, 40, 89, 240, 3 * HOUR]] == ["just now", "40 sec ago", "80 sec ago", "4 min ago", "3 hr ago"]
+    assert [ahead_text(n) for n in [-9_000i64, 0, 15, 20, 112, 260, 2_390]] == [
+        "any moment", "any moment", "in 20 sec", "in 20 sec", "in 2 min", "in 5 min", "in 40 min"
+    ]
+}
+
 test "a clock change moves the exact time of a reset, not how far away it is" {
     // Berlin goes from 1:00 to 2:00 hours ahead on 28 March 2027 at 1:00 UTC.
     let change: i64 = 1_806_195_600

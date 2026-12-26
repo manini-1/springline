@@ -42,8 +42,18 @@ priv fn plan_rows(mut v: ui.View<Msg>, s: State, pal: Palette, m: RowInks, plan:
             paragraph(mut v, "why", why, SMALL, SANS, if plan.error == "" { m.mute } else { m.warn })
         }
         if plan.read != "" {
-            paragraph(mut v, "read", plan.read, SMALL, SANS, if plan.is_old { m.warn } else { m.mute })
+            read_line(mut v, s, pal, plan, if plan.is_old { m.warn } else { m.mute }, w - 16.0)
         }
+    }
+}
+
+/// How old a plan's figures are. Pointing at it says how often the agent is asked, and when next.
+priv fn read_line(mut v: ui.View<Msg>, s: State, pal: Palette, plan: PlanView, ink: ui.Color, w: f32) {
+    v.col("read", ui.Box { w: .Fill }) { mut v =>
+        let tip = if is_rested(mut v, s) { plan.rhythm.clone() } else { "" }
+        paragraph(mut v, "t", plan.read, SMALL, SANS, ink)
+        // Wider than a narrow column.
+        tooltip(mut v, pal, tip, 0.0, 0.0, std.num.max(w, 190.0))
     }
 }
 

@@ -16,6 +16,8 @@ pub struct Stone {
     pub bare: bool = false
     /// With a line around it: its limit is the opened one.
     pub picked: bool = false
+    /// How old its figures are, when nothing else says it.
+    pub age: str = ""
 }
 
 /// The pebble's colour, and that of the words on it.
@@ -138,7 +140,13 @@ priv fn pebble_words(
     let brief = limit.brief.clone()
     let below = top + small * 1.2
     if v.measure_text(brief, ui.Font.sized(small, ROUND)) > chord(rest, below + small) { brief = limit.kind.lower() }
-    pebble_line(mut v, "k", brief, rest, below, small, grown, ink)
+    // A small pebble has room for two lines, and which part of the plan it is stands in the tooltip.
+    let lowest = below + small * 1.2
+    let has_room = v.measure_text(stone.age, ui.Font.sized(small, ROUND)) <= chord(rest, lowest + small)
+    if stone.age == "" || has_room { pebble_line(mut v, "k", brief, rest, below, small, grown, ink) }
+    if stone.age != "" {
+        pebble_line(mut v, "a", stone.age, rest, if has_room { lowest } else { below }, small, grown, ink)
+    }
 }
 
 /// How wide a pebble of radius `r` is, `y` below its top.

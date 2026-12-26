@@ -21,6 +21,13 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
   what to show, `State.read` hears what someone did. A new command goes into `app/mac/commands.h` too.
 - Blood paints whatever has the keyboard as if it were pressed: `Palette.ringed` makes that a focus ring,
   clear unless the keyboard was used last (`System.keys`).
+- Agents are asked for their limits in rounds (`server/collect/rounds.blood`), all at once, as often as `check_every`
+  says. A longer rest after no answer is never shortened by a setting, only passed over by a press of Refresh.
+- Whatever the server starts must end with it at once: use `run_to_end` or `next_line`, not `Process.run_status`.
+- How old figures are, when the next ones come and what a press of Refresh does is all in `app/freshness.blood`. A time
+  there must be true for every figure it stands for, and nothing may hide it, an error least of all.
+- The arrow on the Refresh buttons is a Core Animation layer (`app/mac/wheel.m`), so that turning costs no picture.
+- `/v1/watch` tells the server whether someone looks. Only then does it send news of who is being asked.
 - Paths between packages are always full: `core/` is the package `headroom`. A subfolder adds nothing to a name.
 - An agent's icon comes from its app on this Mac, see `app/agent_icon.blood`. It is a trademark: never put one,
   or a picture that shows one, into the repository, and never change its colours.
@@ -35,6 +42,7 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - `scripts/drive.sh` keeps the app behind other windows. Set `HEADROOM_FRONT=1` only when the front itself is under test.
 - `use` and `press` in `scripts/drive.sh` go round the mouse. Test a control with `down`, `up` or `click` too.
 - Words that change go through `renewed` in `app/arrive.blood`, or they are gone for a moment.
+  Inside it a text's key is its place, never its words: a new figure in a key fades in, which draws 40 pictures.
 - `LimitView` in `app/overview.blood` already goes by "Limits show": a look draws its `fill`, `amount` and `even`, and
   turns curves with `way_round`. Never write "used" or "left" into a look. What to worry about always goes by use.
 - Words that Blood draws on glass need solid colours behind them (`Palette.module`): it mixes thin ones wrongly there,

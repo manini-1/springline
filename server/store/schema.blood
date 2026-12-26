@@ -104,6 +104,9 @@ pub fn Store.migrations() -> Vec<sql.Migration> {
         -- asks from the earliest day that it doesn't know yet, wherever the new replies are.
         CREATE TABLE ledger_day (day INTEGER PRIMARY KEY, change INTEGER NOT NULL);
         CREATE INDEX ledger_day_change ON ledger_day (change);
+        """ }, sql.Migration { version: 9, name: "when asked", up: """
+        -- When each agent was last asked for its limits, whether or not it answered.
+        ALTER TABLE source ADD COLUMN asked_at INTEGER;
         """ }]
 }
 

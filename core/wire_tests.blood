@@ -43,7 +43,7 @@ test "what someone chose for the menu bar is read from older settings and writte
     let ids: [str; 5] = ["tight", "claude", "codex", "go", "agy"]
     for i in 0..5u64 {
         // As version 0.1 wrote them, with every field.
-        let old = r#"{"alert_dry":true,"alert_near":false,"alert_back":true,"level":85,"tray":"ID","appearance":"dark","look":"air","amounts":"left","counts_by_itself":true,"cache_reads":false,"reads_history":false,"setup":true}"#
+        let old = r#"{"alert_dry":true,"alert_near":false,"alert_back":true,"level":85,"tray":"ID","appearance":"dark","look":"air","amounts":"left","counts_by_itself":true,"cache_reads":false,"reads_history":false,"setup":true,"check_every":10}"#
             .replace("ID", ids[i])
         let read = std.json.decode<Settings>(old)?
         assert Agent.from_id(read.tray) == agents[i]

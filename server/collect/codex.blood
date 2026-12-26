@@ -21,7 +21,7 @@ priv fn ask_codex(places: Places, now: i64) -> headroom.Status
         // A line in another form isn't the answer.
         let told: Option<headroom.Status> = codex_answer(line, now) catch {
             std.json.Bad { .. } => .None
-            Silent { text } => fail Silent { text }
+            Silent { text, too_often } => fail Silent { text, too_often }
         }
         if move told is .Some(status) {
             if status.is_empty() { fail Silent { text: "Codex gave no limits" } }
@@ -36,7 +36,8 @@ priv fn codex_answer(line: [u8], now: i64) -> Option<headroom.Status> fails { st
     let id = c.opt_field("id")? ?? return .None
     if !(id.kind()? is .Number) || id.as_i64()? != 2 { return .None }
     if c.opt_field("error")? is .Some(e) {
-        fail Silent { text: "Codex says: ${e.str_or("message", "no reason given")?}" }
+        let why = e.str_or("message", "no reason given")?
+        fail Silent { text: "Codex says: $why", too_often: is_too_often(why) }
     }
     let result = c.opt_field("result")? ?? return .None
     .Some(headroom.parse_codex_limits(result, now)?)

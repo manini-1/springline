@@ -9,12 +9,12 @@ priv fn source_title(id: headroom.Agent) -> str {
 
 priv fn source_about(id: headroom.Agent) -> str {
     match id {
-        .Claude => "The server asks Claude Code for your limits every 10 minutes. No prompt is sent, so asking costs nothing. Claude Code uses its own login. Token counts come from its session files on this Mac. The lines below are optional: they bring both in sooner while you work."
-        .Codex => "The server starts Codex's own local server every 2 minutes and asks for the limits, which Codex gets from OpenAI with its own login. Token counts come from its session files on this Mac, and sooner with the lines below."
+        .Claude => "The server asks Claude Code for your limits. No prompt is sent, so asking costs nothing. Claude Code uses its own login. Token counts come from its session files on this Mac. The lines below are optional: they bring both in sooner while you work."
+        .Codex => "The server starts Codex's own local server and asks for the limits, which Codex gets from OpenAI with its own login. Token counts come from its session files on this Mac, and sooner with the lines below."
         .OpenCode => "Limits come from OpenCode's usage address with your Go key, kept in Keychain. Tokens are read from OpenCode's database on this Mac, without changing it."
         .ZCode => "Tokens are read from ZCode's database on this Mac, without changing it. Limits come from the site of your GLM Coding Plan, z.ai or bigmodel.cn, with your key from there, kept in Keychain. Headroom asks the address that Z.ai's own usage plugin asks. It isn't documented, so it can stop working."
         .Devin => "Tokens are read from the database that Devin's command line tool keeps on this Mac, without changing it. Its cloud agents leave no counts here, so theirs are missing. Devin only shows its limits itself."
-        .Antigravity => "Token counts come from the conversations that the desktop app and the command line tool, agy, keep on this Mac. For the limits, Refresh runs agy once, here and on Limits. With the lines below, agy also hands them over while you use it."
+        .Antigravity => "Token counts come from the conversations that the desktop app and the command line tool, agy, keep on this Mac. For the limits, the server runs agy usage, which sends no prompt. With the lines below, agy also hands them over while you use it."
     }
 }
 

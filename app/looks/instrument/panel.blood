@@ -17,15 +17,19 @@ priv const PLATE_FOOT: f32 = 52.0
 /// Where the large gauge's words end, and how tall the small gauges are with theirs.
 priv fn hero_end(view: Overview) -> f32 {
     let has_mate = match view.hero { .Some(p) => first_mate(view.plans[p]).is_some(), .None => false }
-    HERO_SAYS + 62.0 + (if has_mate { MATE_H } else { 0.0 })
+    let has_age = match view.hero { .Some(p) => view.plans[p].age != "", .None => false }
+    HERO_SAYS + 62.0 + (if has_mate { MATE_H } else { 0.0 }) + (if has_age { MATE_H } else { 0.0 })
 }
 priv fn small_height(view: Overview) -> f32 {
+    let most: f32 = 0.0
     for p in 0..view.plans.len() {
         let plan = view.plans[p]
-        if view.hero == .Some(p) || first_mate(plan).is_none() { continue }
-        if plan.limits[plan.first ?? 0].group != "" { return SMALL_H + MATE_H }
+        let first = plan.first ?? continue
+        if view.hero == .Some(p) { continue }
+        let has_group = first_mate(plan).is_some() && plan.limits[first].group != ""
+        most = std.num.max(most, (if has_group { MATE_H } else { 0.0 }) + (if plan.age != "" { MATE_H } else { 0.0 }))
     }
-    SMALL_H
+    SMALL_H + most
 }
 priv fn first_mate(plan: PlanView) -> Option<u64> { plan.mate(plan.first ?? return .None) }
 
@@ -173,6 +177,7 @@ priv fn hero_words(
         } else {
             middle_text(mut v, "u", "${plan.name}, ${limit.brief}$when", SMALL, SANS, m.mute, w)
         }
+        small_age(mut v, m, plan, w)
     }
     v.decorative()
 }
@@ -210,6 +215,7 @@ priv fn small_gauge(
                 }
                 small_when(mut v, m, limit, w)
             }
+            small_age(mut v, m, plan, w)
         }
         v.decorative()
     }
@@ -239,6 +245,12 @@ priv fn small_line(mut v: ui.View<Msg>, m: Metal, limit: LimitView, leads: bool,
     let wide = v.measure_text(words, ui.Font.sized(SMALL, face))
     let size = if wide > w - 6.0 { half_point(SMALL * (w - 6.0) / wide) } else { SMALL }
     middle_text(mut v, limit.kind, words, size, face, ink, w)
+}
+
+/// How old its figures are, when the panel's own line doesn't say it.
+priv fn small_age(mut v: ui.View<Msg>, m: Metal, plan: PlanView, w: f32) {
+    if plan.age == "" { return }
+    middle_text(mut v, "a", plan.age, SMALL, SANS, if plan.is_old || plan.error != "" { m.warn } else { m.mute }, w)
 }
 
 /// When it resets or runs out, in two or three words.

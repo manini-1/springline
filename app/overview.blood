@@ -59,6 +59,9 @@ pub struct PlanView {
     pub name: str, pub plan: str
     /// How its figures arrived and how old they are, and whether that is too old.
     pub read: str, pub is_old: bool
+    /// How often it is asked and when the next time is. And in the panel, how old its figures are, when its line at
+    /// the bottom doesn't say it.
+    pub rhythm: str, pub age: str
     /// What went wrong when it was last asked.
     pub error: str
     /// Why there are no limits, if there are none.
@@ -103,8 +106,9 @@ pub struct Overview {
     pub cheer: str = ""
     /// Something about Headroom's own data that a person should know.
     pub notice: str = ""
-    /// Every source is being asked.
+    /// Some agent is being asked.
     pub is_asking: bool = false
+    pub lines: PanelLines = PanelLines {}
     /// There are limits whose pace is known.
     pub has_pace: bool = false
     /// The plan to worry about first. Its `first` is a limit.
@@ -135,8 +139,8 @@ pub fn State.overview(s: State) -> Overview {
     Overview {
         head, under, glance, glance_brief, cheer: cheer(s, now), warm: warm(s, now)
         soon: if only_tokens(s, now) { "" } else { now.soon(s.zone) }
-        notice: now.notice.clone(), is_asking: now.asking, has_pace: now.has_pace(), hero: hero(now)
-        plans: [plan_view(s, plan) for plan in now.plans]
+        notice: now.notice.clone(), is_asking: s.is_checking(), lines: panel_lines(s, now), has_pace: now.has_pace(), hero: hero(now)
+        plans: [plan_view(s, now, plan) for plan in now.plans]
     }
 }
 
@@ -215,10 +219,11 @@ priv fn warm(s: State, now: headroom.Now) -> str {
     }
 }
 
-priv fn plan_view(s: State, plan: headroom.NowPlan) -> PlanView {
+priv fn plan_view(s: State, now: headroom.Now, plan: headroom.NowPlan) -> PlanView {
     let limits = [limit_view(s, plan, i) for i in 0..plan.limits.len()]
     PlanView {
         id: plan.id, name: plan.name.clone(), plan: plan.plan.clone(), read: read_when(s, plan)
+        rhythm: rhythm(s, plan), age: own_age(s, now, plan)
         is_old: is_stale(s, plan), error: plan.error.clone(), limits, first: plan.tightest()
         why_none: if !plan.limits.is_empty() {
             ""
@@ -289,46 +294,25 @@ priv fn dry_part(limit: headroom.NowLimit, passed: f32) -> f32 {
     }
 }
 
-/// How a plan's figures arrived and how old they are.
-priv fn read_when(s: State, plan: headroom.NowPlan) -> str {
-    let at = plan.read_at ?? return ""
-    if !s.is_up() { return "Last known at ${headroom.when_text(s.zone, at, s.at)}" }
-    let ago = headroom.ago_text(std.num.max(s.at - at, 0))
-    if plan.was_asked() { return "Asked $ago" }
-    match plan.id {
-        .Claude => "From your last Claude Code reply, $ago"
-        .Codex | .OpenCode | .Antigravity | .Devin | .ZCode => "From its status line, $ago"
-    }
-}
-
-/// Old enough to say so: well past the server's own next question, or a day for figures that only
-/// come when an agent is used or someone presses Refresh.
-priv fn is_stale(s: State, plan: headroom.NowPlan) -> bool {
-    let age = s.at - (plan.read_at ?? s.at)
-    let wait: i64 = match plan.id {
-        .Claude | .ZCode => 25 * headroom.MINUTE
-        .Codex | .OpenCode => 10 * headroom.MINUTE
-        .Antigravity | .Devin => headroom.DAY
-    }
-    !s.is_up() || age > (if plan.was_asked() { wait } else { headroom.DAY })
-}
-
 /// Why a plan has no limits yet, and what brings them. `place` is where its key can be saved.
 priv fn why_no_limits(s: State, id: headroom.Agent, place: str) -> str {
     let tokens = if s.settings.reads_history { "Tokens are counted. " } else { "" }
+    let has_key = match s.source(id) { .Some(source) => source.has_key, .None => false }
+    if s.settings.check_every == 0 && id.has_limits() && (id.facts().key.is_none() || has_key) {
+        return "${tokens}Press Refresh to ask ${id.name()} for its limits."
+    }
     match id {
         .Claude => "Asking Claude Code for its limits."
-        .Antigravity => "${tokens}Press Refresh to ask Antigravity's command line tool for its limits."
-        .OpenCode => match s.source(.OpenCode) {
-            .Some(go) => if go.has_key {
-                "Asking OpenCode for your Go limits."
-            } else {
-                "${tokens}Limits need your OpenCode Go key, which you can save $place."
-            }
-            .None => "No limits read yet."
+        .Antigravity => "Asking Antigravity's command line tool for its limits."
+        .OpenCode => if s.source(id).is_none() {
+            "No limits read yet."
+        } else if has_key {
+            "Asking OpenCode for your Go limits."
+        } else {
+            "${tokens}Limits need your OpenCode Go key, which you can save $place."
         }
         .Codex => "Asking Codex for its limits."
-        .ZCode => if s.source(.ZCode) is .Some(source) && source.has_key {
+        .ZCode => if has_key {
             "Asking for your limits."
         } else {
             "${tokens}Limits need your GLM key, which you can save $place."

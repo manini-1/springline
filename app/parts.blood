@@ -203,7 +203,7 @@ priv fn tool_button(mut v: ui.View<Msg>, pal: Palette, key: str, name: str, word
     v.stack(key, ui.Box { w: .Fixed(28.0), h: .Fixed(24.0) }) { mut v =>
         v.button_box("hit", words, .Fixed(28.0), .Fixed(24.0), st, move msg)
         v.row("way", ui.Box { pad: ui.Insets.xy(5.0, 3.0) }) { mut v =>
-            symbol(mut v, "i", name, 14.0, 18.0, 18.0, pal.ink)
+            if name != "" { symbol(mut v, "i", name, 14.0, 18.0, 18.0, pal.ink) }
         }
         v.decorative()
     }

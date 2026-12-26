@@ -90,6 +90,12 @@ pub struct State {
     pub rests: u64 = 0
     pub rested: bool = false
     pub toast: Option<Toast> = .None
+    /// The last press of Refresh, until its outcome has been seen.
+    pub check: Check = Check {}
+    /// Whom the open panel says that it waits for.
+    pub told_slow: str = ""
+    /// The server knows that someone looks at the figures.
+    pub told_watch: bool = false
     /// The source whose setup lines were just copied.
     pub copied: Option<headroom.Agent> = .None
 
@@ -109,6 +115,8 @@ pub struct State {
     /// How far it is with that, and whether the menu bar's icon has come down into it.
     pub panel: PanelStep = .Closed
     pub panel_has_icon: bool = false
+    /// The arrow on its Refresh button is drawn by the system, so that it can turn, see `mac/wheel.m`.
+    pub has_wheel: bool = false
     /// Nobody has seen the panel's or the window's figures yet since it opened, see `arrive.blood`. The window
     /// has been drawn without them.
     pub panel_waits: bool = false, pub page_waits: bool = false, pub page_drawn: bool = false

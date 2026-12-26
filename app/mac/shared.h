@@ -54,8 +54,27 @@ NSColor *HeadroomLinearColour(NSArray<NSNumber *> *rgb);
 // stage.m: gives the panel its glass and its way in and out.
 void HeadroomTakePanel(NSWindow *panel);
 
+// wheel.m: the arrow on a Refresh button. It turns while agents are asked, comes softly to the end of its round, and
+// shows a tick or a warning before it rests again. Clicks go through it.
+@interface HeadroomWheel : NSView
+// How large its symbols are, and how heavy. As the ones that Blood draws, unless someone says otherwise.
+@property (nonatomic) CGFloat points;
+@property (nonatomic) NSFontWeight weight;
+@property (nonatomic) NSColor *ink;
+// It pales while its window isn't the one in use, as the system's own symbols do.
+@property (nonatomic) BOOL pales;
+// `turns`, `done`, `failed` or `rests`, as the app says it.
+@property (nonatomic, copy) NSString *state;
+@end
+// Puts one over the button that Blood draws in the panel, and tells it what the app said last.
+void HeadroomAddPanelWheel(NSWindow *panel);
+void HeadroomUpdatePanelWheel(void);
+// Has VoiceOver say what a press of Refresh came to.
+void HeadroomSayCheck(void);
+void HeadroomSay(NSString *words);
+
 // menus.m
-@interface HeadroomMenus : NSObject <NSMenuItemValidation>
+@interface HeadroomMenus : NSObject <NSMenuItemValidation, NSMenuDelegate>
 + (HeadroomMenus *)shared;
 // Fills up the small menu bar that Blood makes.
 - (void)fill;
@@ -65,12 +84,14 @@ void HeadroomTakePanel(NSWindow *panel);
 - (NSMenu *)context;
 // The settings, or away with them when they are what someone is looking at.
 - (void)settings:(nullable id)sender;
+// How often the agents are asked.
+- (NSMenuItem *)checks;
 // An item that does `command`, ticked while that holds.
 - (NSMenuItem *)choice:(NSString *)title does:(HeadroomCommand)command;
 @end
 
 // toolbar.m
-@interface HeadroomToolbar : NSObject <NSToolbarDelegate, NSToolbarItemValidation>
+@interface HeadroomToolbar : NSObject <NSToolbarDelegate>
 - (void)addTo:(NSWindow *)window;
 // Only what the window's width changes.
 - (void)fit;
@@ -96,6 +117,8 @@ NSWindow *_Nullable HeadroomWindow(void);
 void HeadroomUpdateSettings(NSWindow *window);
 // How much of the window's width they take from the page.
 CGFloat HeadroomSettingsSide(void);
+// How wide they are.
+CGFloat HeadroomSettingsWide(void);
 // Whether they lie over the page, or are about to, since the window is too narrow for both.
 BOOL HeadroomSettingsCover(NSWindow *window);
 // Moves the tabs to where the page can be seen.

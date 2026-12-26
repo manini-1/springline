@@ -81,6 +81,8 @@ pop {"pop":true}
 pop-dark {"pop":true,"dark":true}
 pop-down {"pop":true,"down":true}
 pop-long {"pop":true,"long":true}
+pop-done {"pop":true,"check":"done"}
+pop-undone {"pop":true,"check":"OpenCode","case":"refused","every":true}
 hurried {"case":"hurried"}
 hurried-left {"case":"hurried","amounts":"left","dark":true} 800 740
 hurried-last {"case":"hurried","last":true}
@@ -88,7 +90,7 @@ pop-hurried {"pop":true,"case":"hurried"}
 pop-hurried-left {"pop":true,"case":"hurried","amounts":"left","dark":true}
 long {"long":true}'
 # The unusual days, in the window and in the panel.
-for day in old unused used_up missing one none; do
+for day in old unused used_up missing refused failed checking one none; do
   all+=$'\n'"day-$day {\"case\":\"$day\"}"$'\n'"pop-$day {\"case\":\"$day\",\"pop\":true}"
 done
 # The other looks: their usual and unusual days, an opened limit, and little room.
@@ -122,6 +124,9 @@ done
 for look in classic air instrument companion; do
   all+=$'\n'"six-$look {\"look\":\"$look\",\"every\":true} 720 740"
   all+=$'\n'"six-pop-$look {\"look\":\"$look\",\"every\":true,\"pop\":true}"
+  all+=$'\n'"refused-$look {\"look\":\"$look\",\"every\":true,\"case\":\"refused\"}"
+  all+=$'\n'"refused-pop-$look {\"look\":\"$look\",\"every\":true,\"case\":\"refused\",\"pop\":true}"
+  all+=$'\n'"failed-pop-$look {\"look\":\"$look\",\"case\":\"failed\",\"pop\":true}"
 done
 # The page beside the settings, which aren't drawn here, and with as little room as they ever leave it.
 for look in classic air instrument companion; do

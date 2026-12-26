@@ -218,7 +218,7 @@ def walk(log):
     shows = lambda *words: until(lambda: all(w in (tree := drive("tree")) for w in words) and tree)
 
     check(
-        "the window opens on Limits", shows("Codex, 5-hour: 82% used") and says("Updated 40 seconds ago"),
+        "the window opens on Limits", shows("Codex, 5-hour: 82% used") and until(lambda: re.fullmatch(r"Checked \d0 sec ago", drive("status").strip())),
         drive("tree", "status"),
     )
     screens_are_full()
@@ -246,12 +246,12 @@ def walk(log):
         until(lambda: all(f"GET /v1/{what}" in log.read_text().splitlines() for what in ("ledger", "week", "shares"))),
     )
     check("Tokens shows its chart", shows("New tokens over time", "Of input read from cache"), drive("tree"))
-    check("and how old they are", says("Updated 3 hours ago"), drive("status"))
+    check("and how old they are", says("Counted 3 hr ago"), drive("status"))
     drive("use Refresh")
     check("the toolbar's Refresh counts the tokens", asked("POST /v1/refresh/tokens"), log.read_text()[-400:])
-    check("it says so meanwhile", says("Counting new tokens…"), drive("status"))
+    check("it says so meanwhile", says("Counted 3 hr ago, counting…"), drive("status"))
     drive("menu Refresh Tokens")
-    check("and then that they are new", says("Updated just now"), drive("status"))
+    check("and then that they are new", says("Counted just now"), drive("status"))
     lines = log.read_text().splitlines()
     check(
         "a second press meanwhile does nothing, and no agent was asked for its limits",
@@ -686,14 +686,14 @@ def agent_page(log):
     check("a tab leads to its overview", title("Limits"), drive("windows"))
 
     check("the status says who needs a look", "Claude Code needs a look" in drive("status"), drive("status"))
-    drive("use Claude Code needs a look")
+    drive("use " + drive("status").strip())
     check("and leads to that agent", title("Claude Code") and there("It didn't answer within 20 seconds."), drive("tree"))
-    # On the screen a larger y is higher up.
-    high = lambda words, tree: int(re.search(re.escape(words) + r'[^\n]*\(-?\d+,(-?\d+) ', tree)[1])
+    # On the screen a larger y is higher up. The page itself comes after the overview that it lies over.
+    high = lambda words, tree: int(re.findall(re.escape(words) + r'[^\n]*\(-?\d+,(-?\d+) ', tree)[-1])
     tree = drive("tree")
     check(
         "whose page begins with what is wrong and the switch",
-        "Needs a look · Last answer 4 min ago" in tree
+        "Needs a look · Tried 3 min ago, last answer 19 min ago" in tree
         and high("It didn't answer within 20 seconds.", tree) > high("Claude, 5-hour", tree), tree,
     )
     drive("close", "wait 0.8", "front", "wait 1")
@@ -701,6 +701,54 @@ def agent_page(log):
     drive("wish still", "press Codex", "wait 0.1")
     check("with Reduce Motion the page is there at once", title("Codex") and there(origin), drive("tree"))
     drive("wish still off", "menu Limits", "behind")
+
+
+def fresh(log):
+    """How old the limits are is never out of sight, Refresh shows what it does, and how often agents are asked."""
+    sent = lambda part: until(lambda: part in log.read_text())
+    status = lambda: drive("status").strip()
+    wheel = lambda which: (found := re.search(rf"{which} (\w+)", drive("wheels"))) and found[1]
+    aged = lambda: until(lambda: re.match(r"(Checked )?(just now|\d+ (sec|min) ago)", status()))
+
+    until(lambda: "OpenCode refused the key" in drive("tree"))
+    check("an error doesn't hide how old the figures are", aged() and "need a look" in status(), status())
+    for how in ("size 720 740", "menu Settings…", "size 1060 740"):
+        drive(how, "wait 0.7")
+        check(f"nor after '{how}'", aged(), status())
+    check("each agent has a time on the page, also one that never answered", "Tried 40 sec ago" in drive("tree") or "Tried 50 sec ago" in drive("tree"), drive("tree"))
+    check("the server hears that someone looks", sent('POST /v1/watch {"open":true}'), log.read_text()[-400:])
+
+    note = lambda: drive("tree settings")
+    check("the settings say how agents are asked", "Headroom asks all your agents at the same time." in note(), note())
+    drive("menu Every 2 minutes")
+    check("the menu has the same choice", sent('"check_every":2}'), log.read_text()[-400:])
+    check("so short a time comes with a warning", until(lambda: "make an agent stop answering for a while" in note()), note())
+    drive("menu Only when I refresh")
+    check("and it goes with it", until(lambda: "only as new as your last refresh" in note()), note())
+    drive("menu Every 5 minutes", "use Done", "wait 0.6")
+
+    check("the toolbar's arrow rests", wheel("window") == "rests", drive("wheels"))
+    drive("menu Refresh Limits", "wait 0.4")
+    check("it turns while agents are asked", wheel("window") == "turns" and "checking…" in status(), (drive("wheels"), status()))
+    check("and tells when one couldn't be read", until(lambda: wheel("window") == "failed"), drive("wheels"))
+    check("then it rests again", until(lambda: wheel("window") == "rests"), drive("wheels"))
+
+    drive("tray", "wait 1.4")
+    size = re.search(r'"Headroom limits" visible 1 (\d+)x(\d+)', drive("windows"))
+    check("the panel opens", bool(size), drive("windows"))
+    if size:
+        pop = lambda: drive("tree pop")
+        check("it says how old its figures are and when the next ones come", "Updated " in pop() and "Next check in 5 min" in pop(), pop())
+        before = log.read_text().count("POST /v1/refresh")
+        click = f"click {int(size[1]) - 61} {int(size[2]) - 26} pop"
+        drive(click, "wait 0.3", click, "wait 0.3")
+        check("its arrow turns too", wheel("panel") == "turns" and "Checking…" in pop(), (drive("wheels"), pop()))
+        check("and a second click meanwhile does nothing", log.read_text().count("POST /v1/refresh") - before == 1, log.read_text()[-400:])
+        check("it names who couldn't be read", until(lambda: "Couldn't check ZCode" in pop()), pop())
+        check("and rests again", until(lambda: wheel("panel") == "rests" and "Next check" in pop()), drive("wheels"))
+        drive("tray", "wait 0.6")
+    drive("close")
+    check("with nothing open the server hears that too", sent('POST /v1/watch {"open":false}'), log.read_text()[-400:])
 
 
 # A limit of the made-up day that isn't picked at first, and what the look tells once it is.
@@ -1011,6 +1059,7 @@ PART = {
     "walk": lambda: on_a_test_copy(walk),
     "agent": lambda: on_a_test_copy(agent_page, pose={"every": True, "wrong": "claude"}),
     **{look.lower(): lambda look=look: on_a_test_copy(in_look(look)) for look in (*PICKS, "Classic")},
+    "fresh": lambda: on_a_test_copy(fresh, pose={"every": True, "case": "refused", "slow": {"claude": 2}, "fails": ["zcode"]}),
     "memory": lambda: on_a_test_copy(memory),
     "icon": on_icon,
     "quits": lambda: quits([case for case in QUITS if not on_bar(case)]),

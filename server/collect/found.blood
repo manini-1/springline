@@ -4,11 +4,16 @@
 namespace headroom.server
 
 priv enum Found {
-    Limits { source: headroom.Agent, told: headroom.Status }
+    /// What an agent said at `at` about its limits.
+    Limits { source: headroom.Agent, at: i64, told: headroom.Status }
     /// Replies read from an agent's own files, with how far the reading got.
     Replies { source: headroom.Agent, usages: Vec<headroom.Usage>, cursor: CursorRow }
     /// Why the limits couldn't be read.
-    Trouble { source: headroom.Agent, text: str }
+    Trouble { source: headroom.Agent, at: i64, text: str }
+    /// An agent is being asked, or has just been. Only an open window wants to know, see `Wanted.is_watched`.
+    Turned
+    /// Everyone in a round has been asked, and what they said is saved.
+    Rounded
     /// What a look through an agent's files came to, when that has changed.
     Looked { source: headroom.Agent, look: Look }
     /// Everything was asked once, as someone wished.
@@ -56,7 +61,12 @@ priv struct Wanted {
     /// Such a look isn't over yet, and when the last one was.
     pub counting: bool = true
     pub counted_at: Option<i64> = .None
-    /// Counts the presses of the Refresh button, the only thing that makes `agy` run.
+    /// Someone has the window or the panel open.
+    pub is_watched: bool = false
+    /// When the rounds are that ask for limits, and where each agent is between two of them, see `rounds.blood`.
+    pub rounds: Rounds = Rounds {}
+    pub turns: Map<headroom.Agent, Turn> = Map.new()
+    /// Counts the presses of the Refresh button, which begins a round at once.
     pub presses: u64 = 0
     /// A press is being answered.
     pub asking: bool = false
@@ -71,6 +81,7 @@ pub fn Wanted.follow(mut w: Wanted, settings: headroom.Settings) {
     w.begun = w.begun || settings.setup
     w.reads_history = settings.reads_history
     w.counts_by_itself = settings.counts_by_itself
+    w.rounds.every = if settings.check_every == 0 { .None } else { .Some(settings.check_every * headroom.MINUTE) }
 }
 
 /// Has the agents' files looked through at once.
@@ -82,6 +93,21 @@ pub fn Wanted.looked(mut w: Wanted, agent: headroom.Agent, look: Look) {
     // At its end a look doesn't say how much there was.
     if look.left == 0 { if w.looks.lookup(agent) is .Some(before) { now.whole = before.whole; now.done = before.whole } }
     w.looks.insert(agent, now)
+}
+
+/// Adds to an answer when the rounds are, and where each agent is between two of them.
+pub fn Wanted.tell_rounds(w: Wanted, mut now: headroom.Now) {
+    now.round_at = w.rounds.ended
+    for i in 0..now.plans.len() {
+        let id = now.plans[i].id
+        now.plans[i].needs_key = needs_key(w, id)
+        if !can_ask(w, id) { continue }
+        now.next_at = next_round(w.rounds)
+        let turn = w.turns.lookup(id) ?? continue
+        now.plans[i].asking_since = turn.asking_since
+        now.plans[i].next_at = next_question(turn, w.rounds)
+        now.plans[i].wants_break = turn.outcome == .TooOften
+    }
 }
 
 /// How far the reading is, while there is any.

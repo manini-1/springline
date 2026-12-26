@@ -107,10 +107,17 @@ pub fn away_short(seconds: i64) -> str {
 /// Counts in steps of ten seconds. Each new text means drawing again, and nobody needs a stopwatch here.
 pub fn ago_text(seconds: i64) -> str {
     if seconds < 10 { return "just now" }
-    if seconds < 90 { return "${seconds / 10 * 10} seconds ago" }
+    if seconds < 90 { return "${seconds / 10 * 10} sec ago" }
     if seconds < 90 * 60 { return "${round_div(seconds, 60)} min ago" }
-    if seconds < 36 * HOUR { return "${round_div(seconds, HOUR)} hours ago" }
+    if seconds < 36 * HOUR { return "${round_div(seconds, HOUR)} hr ago" }
     "${round_div(seconds, DAY)} days ago"
+}
+
+/// `in 20 sec` or `in 8 min`, for something that is about to happen. Rounded up, so that it never comes sooner.
+pub fn ahead_text(seconds: i64) -> str {
+    if seconds <= 0 { return "any moment" }
+    if seconds <= 90 { return "in ${(seconds + 9) / 10 * 10} sec" }
+    "in ${(seconds + 59) / 60} min"
 }
 
 /// `Dec 17, 2026`, for days that can be long ago.

@@ -31,6 +31,13 @@ pub struct NowPlan {
     pub error: str = ""
     /// Its maker wants a key first, and none is saved.
     pub needs_key: bool = false
+    /// When it was last asked, whether or not it answered, and when it is asked by itself again. While it is being
+    /// asked, since when.
+    pub asked_at: Option<i64> = .None
+    pub next_at: Option<i64> = .None
+    pub asking_since: Option<i64> = .None
+    /// It said that it was asked too often.
+    pub wants_break: bool = false
     pub limits: Vec<NowLimit> = []
 }
 
@@ -58,6 +65,9 @@ pub struct Now {
     /// Something about Headroom's own data that a person should know, in words.
     pub notice: str = ""
     pub plans: Vec<NowPlan> = []
+    /// When the last round that asked every agent began, once it is over, and when the next one begins by itself.
+    pub round_at: Option<i64> = .None
+    pub next_at: Option<i64> = .None
 }
 
 /// How far the agents' own files have been read, newest first.
@@ -69,6 +79,10 @@ pub struct HistoryRead {
     /// Every reply from this moment on is there.
     pub from: i64 = 0
 }
+
+/// The window or the panel has opened, or neither is open any more.
+@derive(Copy, Eq, Show, std.Json)
+pub struct Watch { pub open: bool }
 
 /// What someone chose when they first opened Headroom: whom it may read, and whether their history too.
 @derive(Eq, Show, std.Json)
@@ -200,7 +214,15 @@ pub struct Settings {
     /// The agents' own files are read for their tokens. Without that there are only the limits.
     pub reads_history: bool = true
     pub setup: bool = false
+    /// In minutes: how often all agents are asked for their limits. 0 is only when someone presses Refresh.
+    pub check_every: i64 = 5
 }
+
+/// What someone can choose for that. The first ones are so short that an agent may ask for a break.
+pub const CHECKS: [i64; 7] = [2, 5, 10, 15, 30, 60, 0]
+pub const CAREFUL: i64 = 5
+
+pub fn is_check(minutes: i64) -> bool { CHECKS[..].any({ one => one == minutes }) }
 
 /// How full a limit can be asked to be before an alert, in percent. The settings window's own control
 /// ends at the same two.
@@ -216,6 +238,8 @@ pub fn is_tray(tray: str) -> bool {
 pub fn Settings.problem(s: Settings) -> Option<str> {
     if s.level < LOWEST_LEVEL || s.level > HIGHEST_LEVEL {
         .Some("level goes from $LOWEST_LEVEL to $HIGHEST_LEVEL")
+    } else if !is_check(s.check_every) {
+        .Some("check_every is 2, 5, 10, 15, 30, 60 or 0")
     } else if !is_tray(s.tray) {
         .Some("tray is $TIGHTEST or the id of an agent with limits")
     } else {

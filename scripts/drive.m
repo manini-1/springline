@@ -254,6 +254,8 @@ static void list(NSView *v, int depth) {
 }
 
 static void choose(NSMenu *m, NSString *title) {
+    // As macOS does before it opens one.
+    if ([m.delegate respondsToSelector:@selector(menuNeedsUpdate:)]) [m.delegate menuNeedsUpdate:m];
     [m update];
     for (NSMenuItem *i in m.itemArray) {
         if (i.submenu)
@@ -720,6 +722,15 @@ static void act(NSArray<NSString *> *a) {
     if ([c isEqual:@"status"])
         for (NSToolbarItem *i in w.toolbar.items)
             if ([i.label isEqual:@"Status"]) fprintf(g_out, "%s\n", i.view.subviews[0].accessibilityLabel.UTF8String);
+    // What the arrows on the Refresh buttons do, the window's and the panel's.
+    if ([c isEqual:@"wheels"]) for (NSWindow *v in NSApp.windows) {
+        NSMutableArray<NSView *> *all = [NSMutableArray arrayWithObject:v.contentView.superview ?: v.contentView ?: [NSView new]];
+        for (NSUInteger n = 0; n < all.count; n++) {
+            if ([all[n] isKindOfClass:NSClassFromString(@"HeadroomWheel")])
+                fprintf(g_out, "%s %s\n", v == pop ? "panel" : "window", [[all[n] valueForKey:@"state"] UTF8String]);
+            [all addObjectsFromArray:all[n].subviews];
+        }
+    }
     // Where the settings are in the window, from its left, and what has the keyboard.
     if ([c isEqual:@"beside"]) {
         NSRect f = settings() ? settings().frame : NSZeroRect;

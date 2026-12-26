@@ -10,6 +10,7 @@ priv fn stones_of(s: State, view: Overview) -> Vec<Stone> {
     for plan in view.plans {
         stones.push(Stone {
             agent: plan.id, limit: plan.limits[plan.first ?? continue].clone(), bare: s.is_flying(view, plan.id)
+            age: plan.age.clone()
         })
     }
     stones

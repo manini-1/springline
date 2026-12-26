@@ -23,11 +23,12 @@ priv fn ask_claude(places: Places, now: i64) -> headroom.Status
 
         """, "Claude Code")?
     let told = hear_claude(mut child, now) catch {
-        Silent { text } => { std.sys.IoChild.abort(move child); fail Silent { text } }
+        Silent { text, too_often } => { std.sys.IoChild.abort(move child); fail Silent { text, too_often } }
     }
-    // It ends by itself once its input does, which leaves its own files whole.
+    // It ends by itself once its input does, which leaves its own files whole. If it doesn't, it is ended.
     child.close_stdin()
-    let _ = try std.sys.IoChild.close(move child)
+    let _ = try child.wait_within(5 * SECOND)
+    std.sys.IoChild.abort(move child)
     if told.is_empty() { fail Silent { text: "Claude Code gave no limits this time" } }
     told
 }
@@ -37,19 +38,26 @@ priv fn hear_claude(mut child: std.sys.IoChild, now: i64) -> headroom.Status fai
     loop {
         let line = next_line(mut child, mut printed, "Claude Code")?
         let told = claude_answer(line, now) catch {
-            _ => fail Silent { text: "Claude Code's answer wasn't understood" }
+            std.json.Bad { .. } => fail Silent { text: "Claude Code's answer wasn't understood" }
+            Silent { text, too_often } => fail Silent { text, too_often }
         }
         if move told is .Some(status) { return status }
     }
 }
 
 /// The limits, when a line is the answer to the question about them.
-priv fn claude_answer(line: [u8], now: i64) -> Option<headroom.Status> fails { std.json.Bad } {
+priv fn claude_answer(line: [u8], now: i64) -> Option<headroom.Status> fails { std.json.Bad, Silent } {
     if !has(line, "control_response") { return .None }
     let r = std.json.Cursor.new(line).opt_field("response")? ?? return .None
     if r.str_or("request_id", "")? != "2" { return .None }
     // An older version refuses the request. No readings, then.
-    if r.str_or("subtype", "")? != "success" { return .Some(headroom.Status {}) }
+    if r.str_or("subtype", "")? != "success" {
+        let is_text = match r.opt_field("error")? { .Some(e) => e.kind()? is .Str, .None => false }
+        if is_text && is_too_often(r.str_or("error", "")?) {
+            fail Silent { text: "Claude Code was asked too often", too_often: true }
+        }
+        return .Some(headroom.Status {})
+    }
     let answer = r.opt_field("response")? ?? return .Some(headroom.Status {})
     .Some(headroom.parse_claude_usage(answer, now)?)
 }

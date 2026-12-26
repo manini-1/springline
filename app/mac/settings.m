@@ -69,6 +69,9 @@ static NSColor *deep_accent(void) {
 @property NSTextField *percent, *status, *address, *file;
 @property NSPopUpButton *tray;
 @property NSSegmentedControl *colours, *amounts;
+@property NSPopUpButton *checks;
+@property NSTextField *checkNote;
+@property NSString *checkWords;
 @property NSArray<HeadroomLookTile *> *looks;
 @property NSButton *restart;
 // The row that says that macOS holds the alerts back. Hidden while it doesn't.
@@ -142,7 +145,7 @@ static NSView *framed(NSView *content, BOOL first) {
 }
 
 // Words at the left, which break where they must, and a control at the right. The note is smaller and goes below both.
-static NSView *noted_row(NSString *text, NSString *note, NSView *control, BOOL first) {
+static NSView *row_over(NSTextField *small, NSString *text, NSView *control, BOOL first) {
     name(control, text);
     CGFloat left = HEADROOM_ROW - ceil(control.fittingSize.width) - INSET;
     NSTextField *words = HeadroomParagraph(text, NSFont.systemFontSize, left);
@@ -159,14 +162,17 @@ static NSView *noted_row(NSString *text, NSString *note, NSView *control, BOOL f
         [control.trailingAnchor constraintEqualToAnchor:both.trailingAnchor],
         [control.centerYAnchor constraintEqualToAnchor:both.centerYAnchor],
     ]];
-    if (!note) return framed(both, first);
-    NSTextField *small = HeadroomParagraph(note, NSFont.smallSystemFontSize, HEADROOM_ROW);
+    if (!small) return framed(both, first);
     small.textColor = NSColor.secondaryLabelColor;
-    control.accessibilityHelp = note;
     return framed(HeadroomColumn(@[both, small], 4), first);
 }
 
-static NSView *row(NSString *text, NSView *control, BOOL first) { return noted_row(text, nil, control, first); }
+static NSView *noted_row(NSString *text, NSString *note, NSView *control, BOOL first) {
+    control.accessibilityHelp = note;
+    return row_over(HeadroomParagraph(note, NSFont.smallSystemFontSize, HEADROOM_ROW), text, control, first);
+}
+
+static NSView *row(NSString *text, NSView *control, BOOL first) { return row_over(nil, text, control, first); }
 
 // For a control that needs the whole width: it goes under its words.
 static NSView *tall_row(NSString *text, NSView *control, BOOL first) {
@@ -221,6 +227,7 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
 - (void)press:(NSButton *)b { HeadroomDo(b.tag); }
 - (void)changed:(NSControl *)c { HeadroomDoWith(c.tag, @(c.integerValue).stringValue); }
 - (void)pick:(NSPopUpButton *)p { HeadroomDoWith(HeadroomTray, p.selectedItem.representedObject ?: @""); }
+- (void)check:(NSPopUpButton *)p { HeadroomDoWith(HeadroomCheckEvery, p.selectedItem.representedObject ?: @""); }
 - (void)appear:(NSSegmentedControl *)s { HeadroomDo(APPEARANCES[s.selectedSegment]); }
 - (void)count:(NSSegmentedControl *)s { HeadroomDo(AMOUNTS[s.selectedSegment]); }
 - (void)look:(HeadroomLookTile *)tile { HeadroomDoWith(HeadroomLook, tile.name); }
@@ -239,6 +246,53 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
     NSButton *b = [NSButton buttonWithTitle:title target:self action:@selector(press:)];
     b.tag = command;
     return b;
+}
+
+// The room for two lines is always there, so that nothing moves when the warning comes.
+- (NSView *)checkRow {
+    self.checks = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    self.checks.target = self;
+    self.checks.action = @selector(check:);
+    for (NSArray<NSString *> *choice in HeadroomValue(@"checks")) {
+        [self.checks addItemWithTitle:choice[1]];
+        self.checks.lastItem.representedObject = choice[0];
+    }
+    self.checkNote = HeadroomParagraph(@"\n", NSFont.smallSystemFontSize, HEADROOM_ROW);
+    self.checkNote.wantsLayer = YES;
+    [self.checkNote.heightAnchor constraintGreaterThanOrEqualToConstant:ceil(self.checkNote.fittingSize.height)].active = YES;
+    return row_over(self.checkNote, @"Check limits", self.checks, NO);
+}
+
+- (void)updateChecks {
+    NSString *every = [HeadroomValue(@"settings")[@"check_every"] stringValue];
+    for (NSMenuItem *i in self.checks.itemArray) {
+        if ([i.representedObject isEqual:every] && self.checks.selectedItem != i) [self.checks selectItem:i];
+    }
+    BOOL careful = HeadroomYes(@"is_careful");
+    NSString *rests = HeadroomText(@"break_note"), *note = HeadroomText(@"check_note");
+    NSString *words = rests.length ? [NSString stringWithFormat:@"%@\n%@", note, rests] : note;
+    if ([self.checkWords isEqual:words]) return;
+    BOOL isNew = self.checkWords != nil;
+    self.checkWords = words;
+    self.checks.accessibilityHelp = words;
+    NSFont *font = self.checkNote.font ?: [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+    NSDictionary *how = @{NSFontAttributeName: font, NSForegroundColorAttributeName: NSColor.secondaryLabelColor};
+    NSMutableAttributedString *all = [[NSMutableAttributedString alloc] initWithString:words attributes:how];
+    if (careful) {
+        NSTextAttachment *sign = [NSTextAttachment new];
+        NSImageSymbolConfiguration *orange = [NSImageSymbolConfiguration configurationWithPaletteColors:@[NSColor.systemOrangeColor]];
+        NSImageSymbolConfiguration *small = [NSImageSymbolConfiguration configurationWithPointSize:NSFont.smallSystemFontSize weight:NSFontWeightRegular];
+        sign.image = [HeadroomSymbol(@"exclamationmark.triangle", nil) imageWithSymbolConfiguration:[small configurationByApplyingConfiguration:orange]];
+        [all insertAttributedString:[[NSAttributedString alloc] initWithString:@" " attributes:how] atIndex:0];
+        [all insertAttributedString:[NSAttributedString attributedStringWithAttachment:sign] atIndex:0];
+    }
+    self.checkNote.attributedStringValue = all;
+    self.checkNote.accessibilityLabel = words;
+    if (!isNew || self.part <= 0) return;
+    CATransition *fade = [CATransition animation];
+    fade.duration = 0.25;
+    [self.checkNote.layer addAnimation:fade forKey:@"words"];
+    if (careful) HeadroomSay(words);
 }
 
 - (NSView *)generalGroup {
@@ -362,7 +416,7 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
     self.page.translatesAutoresizingMaskIntoConstraints = NO;
     [self section:@"Display" with:self.displayGroup];
     self.agents = [HeadroomAgents new];
-    self.agentsSection = [self section:@"Agents" with:group(@[self.agents])];
+    self.agentsSection = [self section:@"Agents" with:group(@[self.agents, self.checkRow])];
     [self section:@"Alerts" with:self.alertsGroup];
     [self section:@"General" with:self.generalGroup];
     self.muted.hidden = !HeadroomYes(@"muted");
@@ -414,6 +468,7 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
     [self set:self.near to:settings[@"alert_near"]];
     [self set:self.back to:settings[@"alert_back"]];
     [self set:self.count to:settings[@"counts_by_itself"]];
+    [self updateChecks];
     NSInteger level = [settings[@"level"] integerValue];
     if (self.level.integerValue != level) self.level.integerValue = level;
     self.level.enabled = [settings[@"alert_near"] boolValue];
@@ -515,6 +570,8 @@ static void slide(NSWindow *w) {
 BOOL HeadroomSettingsCover(NSWindow *w) {
     return HeadroomYes(@"settings_open") && NSWidth(w.contentView.bounds) - WIDE < PAGE;
 }
+
+CGFloat HeadroomSettingsWide(void) { return WIDE; }
 
 CGFloat HeadroomSettingsSide(void) { return !g_settings || g_settings.liesOver ? 0 : round(WIDE * g_settings.part); }
 

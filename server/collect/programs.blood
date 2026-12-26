@@ -42,8 +42,14 @@ priv fn is_installed(places: Places, source: headroom.Agent) -> bool needs { std
     }
 }
 
-/// Why a program gave no limits, in words for the screen.
-priv struct Silent { text: str }
+/// Why a program gave no limits, in words for the screen, and whether that is because it was asked too often.
+priv struct Silent { text: str, too_often: bool = false }
+
+/// Whether an agent's own words for an error say that it was asked too often.
+priv fn is_too_often(said: str) -> bool {
+    let said = said.lower()
+    ["429", "rate limit", "rate_limit", "too many requests"].any({ word => said.contains(word) })
+}
 
 /// What a program has printed so far, and where its next line starts.
 priv struct Printed { bytes: std.bytes.Bytes, next: u64 = 0 }
@@ -75,6 +81,26 @@ priv fn next_line(mut child: std.sys.IoChild, mut printed: Printed, name: str) -
         }
         if got == 0 { fail Silent { text: "$name stopped before answering" } }
     }
+}
+
+/// Lets a program run to its end, with `input` for it to read, and gives all that it printed. Unlike
+/// `Process.run_status` it ends the program at once when the server stops, and whatever that one started.
+priv fn run_to_end(cmd: std.sys.Command, input: str, late: str) -> std.sys.Output
+    needs { std.sys.Process } fails { Silent } {
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch { _ => fail Silent { text: late.clone() } }
+    // One that has already ended says why in what it printed.
+    if input != "" { let _ = try child.write_all(input) }
+    child.close_stdin()
+    let printed = std.bytes.Bytes.new()
+    loop {
+        let got = child.read_stdout_within(mut printed, cmd.timeout_ns) catch {
+            _ => { std.sys.IoChild.abort(move child); fail Silent { text: late.clone() } }
+        }
+        if got == 0 { break }
+    }
+    let out = std.sys.IoChild.close(move child) catch { _ => fail Silent { text: late.clone() } }
+    out.stdout = std.text.from_utf8_lossy(printed.view_of())
+    out
 }
 
 /// A bare environment, with a folder of Headroom's own to work in. What an agent was started with

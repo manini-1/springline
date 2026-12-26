@@ -32,7 +32,7 @@ def beside(work):
 
 def main():
     # The first takes more than a minute.
-    others = [beside(work) for work in (as_after_a_recount, on_request, a_long_history, a_slow_agent, absurd_questions)]
+    others = [beside(work) for work in (as_after_a_recount, on_request, a_long_history, a_slow_agent, rounds, ending_in_a_round, absurd_questions)]
     with tempfile.TemporaryDirectory() as d:
         home = pathlib.Path(d)
         logs = home / ".claude/projects/-Users-ada-work-storefront"
@@ -130,6 +130,81 @@ def absurd_questions():
                 check(f"a server with the port {port!r} doesn't start", (r.returncode, b"port 1" in r.stderr), (1, True))
         finally:
             srv.stop()
+
+
+def rounds():
+    """All agents are asked at the same time, one that hangs keeps nobody waiting, and a new choice holds at once."""
+    with tempfile.TemporaryDirectory() as d:
+        home = pathlib.Path(d)
+        install_agents(home)
+        (home / "bin/claude").write_text(f'#!/bin/sh\necho x >> "{home}/claude.log"\nwhile read -r line; do :; done\n')
+        srv = Server(home, free_port())
+        now = lambda: srv.ask("GET", "/v1/now")[1]
+        plans = lambda: {p["id"]: p for p in now()["plans"]}
+        runs = lambda n: len(p.read_text().splitlines()) if (p := home / f"{n}.log").exists() else 0
+        choose = lambda n: srv.ask("PUT", "/v1/settings", {**srv.ask("GET", "/v1/settings")[1], "check_every": n})[0]
+        try:
+            check("every five minutes at first", srv.ask("GET", "/v1/settings")[1]["check_every"], 5)
+            check("no other number of minutes", (choose(1), choose(-5), choose(2)), (400, 400, 200))
+            srv.ask("POST", "/v1/begin", {"agents": ["claude", "codex", "agy"], "history": False})
+            began = time.time()
+            answered = lambda: [i for i, p in sorted(plans().items()) if p["limits"]] == ["agy", "codex"]
+            check("one that hangs keeps no other answer back", until(answered, 8), True)
+            told = plans()
+            check("they are asked at the same time", len({p["asked_at"] or p["asking_since"] for p in told.values()}), 1)
+            check("and it is still being asked", (bool(told["claude"]["asking_since"]), told["codex"]["asking_since"]), (True, None))
+            check("a choice in the middle of a round", choose(2), 200)
+            check("one that never answers is given up on", until(lambda: plans()["claude"]["error"], 32), "Claude Code didn't answer in time")
+            told = now()
+            plan = {p["id"]: p for p in told["plans"]}
+            check("the next round is two minutes after this one began", told["next_at"] - told["round_at"], 120)
+            check("whoever was silent sits it out", plan["claude"]["next_at"] - plan["codex"]["next_at"], 120)
+            check("and nobody is asked before", (runs("claude"), runs("codex"), runs("agy")), (1, 1, 2))
+            until(lambda: runs("codex") > 1, 130 - (time.time() - began))
+            check("two minutes later they are asked again", 119 <= time.time() - began < 128, True)
+            until(lambda: now()["round_at"] > told["round_at"], 10)
+            check("without the silent one", (runs("claude"), runs("codex"), runs("agy")), (1, 2, 4))
+            choose(0)
+            check("with only Refresh there is no next time", (now()["next_at"], plans()["codex"]["next_at"]), (None, None))
+            srv.stop()
+            srv.start()
+            time.sleep(7)
+            check("and a start of the server asks nobody", (runs("claude"), runs("codex"), runs("agy")), (1, 2, 4))
+            choose(5)
+            check("until there is a time again", until(lambda: runs("codex") == 3, 8), True)
+        finally:
+            srv.stop()
+
+
+def ending_in_a_round():
+    """When Headroom quits while it asks, every program that it started ends with it, and leaves nothing behind."""
+    with tempfile.TemporaryDirectory() as d:
+        home = pathlib.Path(d)
+        install_agents(home)
+        # They read nothing, or start a program of their own.
+        for name, waits in (("claude", "exec /bin/sleep 20"), ("codex", "exec /bin/sleep 20"), ("agy", "/bin/sleep 20\necho late")):
+            (home / f"bin/{name}").write_text(f'#!/bin/sh\n[ "$1" = --version ] && {{ echo 1.6.4; exit; }}\necho $$ >> {home}/{name}.pid\n{waits}\n')
+        srv = Server(home, free_port())
+        try:
+            srv.ask("POST", "/v1/begin", {"agents": ["claude", "codex", "agy"], "history": False})
+            pids = lambda: [int(p.read_text()) for p in home.glob("*.pid") if p.read_text().strip()]
+            check("all three are being asked", until(lambda: len(pids()) == 3, 10), True)
+            groups = pids()
+            there = subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True).stdout.split("\n")
+            mine = {str(p) for p in groups}
+            mine |= {pid for pid, parent in (line.split() for line in there if line) if parent in mine}
+            check("and one has started another program", len(mine), 4)
+            began = time.time()
+            srv.ask("POST", "/v1/stop")
+            check("the server ends all the same", srv.proc.wait(20), 0)
+            check("within a second", time.time() - began < 1, True)
+            alive = lambda: subprocess.run(["ps", "-o", "pid=", "-p", ",".join(mine)], capture_output=True, text=True).stdout.split()
+            check("and nothing that it started goes on", (until(lambda: not alive(), 2), alive()), (True, []))
+            check("no file is left where they worked", [p.name for p in (home / ".headroom/agents").glob("*")], [])
+        finally:
+            srv.proc.kill()
+            srv.proc.wait()
+            subprocess.run(["pkill", "-f", d])
 
 
 def a_slow_agent():
@@ -413,6 +488,11 @@ def run(srv, home, log, last):
     check("no agent is without made-up files here", [s["id"] for s in sources if s["id"] not in want], [])
     until(lambda: srv.totals() == want)
     check("tokens from the agents' files", srv.totals(), want)
+    # From here on only this test asks, see `rounds` for the rest. So everyone has to have been asked before that.
+    answered = lambda: {p["id"] for p in srv.ask("GET", "/v1/now")[1]["plans"] if p["limits"]}
+    check("everyone is asked once they are on", until(lambda: {"claude", "codex", "agy"} <= answered(), 30), True)
+    settings = {**srv.ask("GET", "/v1/settings")[1], "check_every": 0}
+    check("only Refresh asks from now on", srv.ask("PUT", "/v1/settings", settings)[0], 200)
     with open(log, "a") as f:
         f.write(last[40:])
     want["claude"] = (30, 60, 15, 300)
@@ -571,7 +651,7 @@ def antigravity(srv, home, want):
     tags = {s["id"]: (s["limits"], s["tokens"]) for s in srv.ask("GET", "/v1/sources")[1]}
     check(
         "the labels say what was read", (tags["agy"], tags["go"], tags["codex"][1]),
-        (("none", "local"), ("none", "local"), "local"),
+        (("official", "local"), ("none", "local"), "local"),
     )
 
 
@@ -622,7 +702,9 @@ def refresh(srv, home):
     now = lambda: srv.ask("GET", "/v1/now")[1]
     plans = lambda: {p["id"]: p for p in now()["plans"]}
     lines = lambda n: len((home / n).read_text().splitlines()) if (home / n).exists() else 0
-    check("agy doesn't run by itself", lines("agy.log"), 0)
+    # It says its version first, so that is two lines for each question. It isn't asked twice within a minute.
+    check("Antigravity was asked in the first round, and since then nobody was", (lines("agy.log"), lines("claude.log")), (2, 1))
+    until(lambda: time.time() - plans()["agy"]["asked_at"] > 61, 70)
     asked = lines("claude.log")
     check("an agent's token can't refresh", srv.ask("POST", "/v1/refresh", token=srv.ingest)[0], 401)
     for _ in range(3):
@@ -630,9 +712,9 @@ def refresh(srv, home):
     check("it says that it's asking", now()["asking"], True)
     until(lambda: not now()["asking"], 20)
     check(
-        "three presses at once ask once", (now()["asking"], lines("agy.log"), lines("claude.log") - asked),
-        (False, 2, 1),
+        "three presses at once ask once", (now()["asking"], lines("agy.log"), lines("claude.log") - asked), (False, 4, 1),
     )
+    check("agy keeps no log of it", (home / "agy.log").read_text().splitlines()[1::2], ["--log-file /dev/null usage --json"] * 2)
     p = plans()
     check(
         "Antigravity's limits, from agy",
@@ -650,7 +732,7 @@ def refresh(srv, home):
         ([41.0, 63.0], "Claude Code gave no limits this time"),
     )
     check("and doesn't hide the others", (p["codex"]["error"], len(p["codex"]["limits"])), ("", 2))
-    check("agy runs once a minute at most", lines("agy.log"), 2)
+    check("agy runs once a minute at most", lines("agy.log"), 4)
     check(
         "no agent gets the server's own memory setting", set((home / "setting.log").read_text().splitlines()),
         {"codex without", "claude without", "agy without"},

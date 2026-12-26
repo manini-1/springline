@@ -127,7 +127,7 @@ priv fn first_limits(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
 priv fn State.is_asked(s: State, id: headroom.Agent) -> bool {
     let facts = id.facts()
     let has_key = match s.source(id) { .Some(source) => source.has_key, .None => false }
-    !facts.waits_for_refresh && (facts.key.is_none() || has_key)
+    id.has_limits() && (facts.key.is_none() || has_key)
 }
 
 priv fn first_limit(

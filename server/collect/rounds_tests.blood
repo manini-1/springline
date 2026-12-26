@@ -1,0 +1,144 @@
+/// When a round of questions begins, who takes part, and what the app is told about it.
+namespace headroom.server
+
+/// Rounds with this many minutes between them, the last of which began at `T` and is over.
+priv fn every(minutes: i64) -> Rounds {
+    Rounds { every: .Some(minutes * headroom.MINUTE), began_at: .Some(T), ended: .Some(T) }
+}
+
+/// The turn of an agent that was asked at `T`, with five minutes between two rounds.
+priv fn after(outcome: Outcome) -> Turn { next_turn(Turn {}, outcome, .Time, 300, T) }
+
+/// Someone chooses how often the agents are asked.
+priv fn chosen(mut w: Wanted, minutes: i64) { Wanted.follow(mut w, headroom.Settings { check_every: minutes }) }
+
+test "each choice asks as often as it says, and the last one never by itself" {
+    for minutes in headroom.CHECKS {
+        let w = Wanted {}
+        chosen(mut w, minutes)
+        w.rounds.began_at = .Some(T)
+        for later in [1i64, 119, minutes * 60 - 1] {
+            if minutes == 0 || later < minutes * 60 { assert !is_round_due(w.rounds, T + later) }
+        }
+        assert is_round_due(w.rounds, T + minutes * 60) == (minutes != 0)
+        assert is_round_due(w.rounds, T + 30 * headroom.DAY) == (minutes != 0)
+    }
+}
+
+test "the first round begins at once, but not when only Refresh asks" {
+    assert is_round_due(Rounds { every: .Some(300) }, T)
+    assert !is_round_due(Rounds {}, T)
+}
+
+test "a new choice holds at once, for a round that is under way too" {
+    let w = Wanted { on: headroom.Agent.values() }
+    chosen(mut w, 60)
+    w.rounds.began_at = .Some(T)
+    assert !is_round_due(w.rounds, T + 200)
+    chosen(mut w, 2)
+    assert is_round_due(w.rounds, T + 200) && next_round(w.rounds) == .Some(T + 120)
+    chosen(mut w, 15)
+    assert !is_round_due(w.rounds, T + 200) && next_round(w.rounds) == .Some(T + 900)
+    chosen(mut w, 0)
+    assert next_round(w.rounds) is .None
+}
+
+test "after a night asleep there is one round, not one for each that was missed" {
+    let morning = T + 9 * headroom.HOUR
+    let rounds = every(5)
+    assert is_round_due(rounds, morning)
+    rounds.began_at = .Some(morning)
+    for later in [5i64, 60, 299] { assert !is_round_due(rounds, morning + later) }
+    // Whoever rested before has rested enough by then.
+    for outcome in [Outcome.Told, .Silent, .TooOften] { assert takes_part(.Claude, after(outcome), .Time, morning) }
+}
+
+test "whoever answered takes part in the next round, and whoever didn't sits it out" {
+    for agent in headroom.Agent.values() {
+        assert takes_part(agent, after(.Told), .Time, T + 300)
+        assert !takes_part(agent, after(.Silent), .Time, T + 300)
+        assert takes_part(agent, after(.Silent), .Time, T + 600)
+        assert takes_part(agent, Turn {}, .Time, T)
+    }
+}
+
+test "each time without an answer doubles the rest, up to an hour, and an answer ends it" {
+    let turn = Turn {}
+    let rests: Vec<i64> = []
+    for _ in 0..5u64 { turn = next_turn(turn, .Silent, .Time, 300, T); rests.push(turn.rest) }
+    assert rests == [600, 1_200, 2_400, 3_600, 3_600]
+    assert next_turn(turn, .Told, .Time, 300, T) == Turn { asked_at: .Some(T) }
+    // A press begins anew with that, but not with an agent that was asked too often.
+    assert next_turn(turn, .Silent, .Pressed, 300, T).rest == 600
+    assert next_turn(turn, .TooOften, .Pressed, 300, T).rest == 3_600
+}
+
+test "a short choice never shortens a longer rest" {
+    let turn = next_turn(after(.Silent), .Silent, .Time, 300, T)
+    for minutes in headroom.CHECKS {
+        let w = Wanted {}
+        chosen(mut w, minutes)
+        assert !takes_part(.Claude, turn, .Time, T + turn.rest - 1)
+    }
+    // Asked too often, an agent has ten minutes at least, also when it would be asked every two.
+    let two = next_turn(Turn {}, .TooOften, .Time, 120, T)
+    assert two.rest == 600 && !takes_part(.Claude, two, .Time, T + 599)
+    // With an hour between two rounds it sits out none, because that is the longest rest.
+    assert next_turn(Turn {}, .Silent, .Time, 3_600, T).rest == 3_600
+}
+
+test "Refresh asks everyone at once, but Antigravity not twice within a minute" {
+    assert takes_part(.Claude, after(.TooOften), .Pressed, T + 1)
+    assert takes_part(.Codex, after(.Told), .Pressed, T + 1)
+    for outcome in [Outcome.Told, .Silent] {
+        assert !takes_part(.Antigravity, after(outcome), .Pressed, T + 59)
+        assert takes_part(.Antigravity, after(outcome), .Pressed, T + 60)
+    }
+}
+
+test "without a network nobody sits out the next round, and one that is silent alone does" {
+    let turns: Map<headroom.Agent, Turn> = Map.new()
+    let asked: Vec<headroom.Agent> = [.Claude, .Codex, .OpenCode]
+    for agent in asked { turns.insert(agent, after(.Silent)) }
+    forgive(mut turns, asked)
+    for agent in asked { assert takes_part(agent, turns.lookup(agent) ?? Turn { rests_until: T * 2, asked_at: .Some(T) }, .Time, T + 300) }
+    turns.insert(.Claude, after(.Silent))
+    turns.insert(.Codex, after(.Told))
+    forgive(mut turns, asked)
+    assert turns.lookup(.Claude) == .Some(after(.Silent))
+    // One that asks for a break gets it, whatever the others do.
+    turns.insert(.Codex, after(.TooOften))
+    forgive(mut turns, asked)
+    assert turns.lookup(.Codex) == .Some(after(.TooOften))
+}
+
+/// What the app is told of these agents, all of which can be asked.
+priv fn told_of(w: Wanted, agents: Vec<headroom.Agent>) -> headroom.Now {
+    let now = headroom.Now { at: T + 5, plans: [headroom.NowPlan { id: a, name: a.name() } for a in agents] }
+    Wanted.tell_rounds(w, mut now)
+    now
+}
+
+test "the next question is told as it will happen, also for one that sits out" {
+    let w = Wanted { on: headroom.Agent.values(), rounds: every(5) }
+    w.turns.insert(.Codex, after(.Told))
+    w.turns.insert(.Claude, next_turn(after(.TooOften), .TooOften, .Time, 300, T))
+    w.turns.insert(.Antigravity, Turn { asking_since: .Some(T + 3), ..after(.Told) })
+    let now = told_of(w, [.Codex, .Claude, .Antigravity, .OpenCode, .Devin])
+    assert now.next_at == .Some(T + 300) && now.round_at == .Some(T)
+    assert [plan.next_at for plan in now.plans] == [.Some(T + 300), .Some(T + 1_200), .Some(T + 300), .None, .None]
+    assert [plan.wants_break for plan in now.plans] == [false, true, false, false, false]
+    assert now.plans[2].asking_since == .Some(T + 3)
+    chosen(mut w, 0)
+    let quiet = told_of(w, [.Codex, .Claude])
+    assert quiet.next_at is .None && quiet.plans.all({ plan => plan.next_at is .None })
+}
+
+test "with nobody to ask there is no next round to tell of" {
+    assert told_of(Wanted { on: [.Devin, .OpenCode], rounds: every(5) }, [.Devin, .OpenCode]).next_at is .None
+}
+
+test "only words about too many questions count as that" {
+    for said in ["HTTP 429", "Rate limit exceeded, try later", "rate_limit_error", "Too many requests"] { assert is_too_often(said) }
+    for said in ["", "couldn't read the limits", "not signed in", "HTTP 500"] { assert !is_too_often(said) }
+}

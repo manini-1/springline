@@ -1,0 +1,156 @@
+/// When the agents are asked for their limits. A round asks all of them at the same time, as often as someone chose,
+/// and there is only ever one round. An agent that gives no answer sits out the next ones, longer each time.
+namespace headroom.server
+
+/// What came of asking an agent.
+@derive(Copy, Eq, Show) priv enum Outcome { Told, Silent, TooOften }
+
+/// When an agent was last asked and what came of it. After no answer: how long it rests, and until when.
+@derive(Copy, Eq, Show) priv struct Turn {
+    asked_at: Option<i64> = .None, outcome: Outcome = .Told, rest: i64 = 0, rests_until: i64 = 0
+    /// Since when a question is under way.
+    asking_since: Option<i64> = .None
+}
+
+/// Why agents are asked: a round begins by itself, or someone pressed Refresh.
+@derive(Copy, Eq, Show) priv enum Cause { Time, Pressed }
+
+/// The rounds so far, and in seconds how often one begins. Nothing for only when someone presses Refresh.
+@derive(Copy, Eq, Show) priv struct Rounds {
+    every: Option<i64> = .None, began_at: Option<i64> = .None
+    /// When the last round that is over began.
+    ended: Option<i64> = .None
+}
+
+/// Whether it is time for the next round. After a night asleep that is one, however many were missed.
+priv fn is_round_due(rounds: Rounds, now: i64) -> bool {
+    match rounds.every { .Some(every) => has_passed(every, rounds.began_at, now), .None => false }
+}
+
+/// When the next round begins by itself, and the one that an agent takes part in again.
+priv fn next_round(rounds: Rounds) -> Option<i64> {
+    .Some((rounds.began_at ?? return .None) + (rounds.every ?? return .None))
+}
+
+priv fn next_question(turn: Turn, rounds: Rounds) -> Option<i64> {
+    let every = rounds.every ?? return .None
+    let next = next_round(rounds) ?? return .None
+    if turn.rests_until <= next { return .Some(next) }
+    .Some(next + (turn.rests_until - next + every - 1) / every * every)
+}
+
+/// However often Refresh is pressed: the least time between two questions to an agent. Antigravity's program takes the
+/// longest by far.
+priv fn least_rest(agent: headroom.Agent) -> i64 {
+    match agent { .Antigravity => headroom.MINUTE, .Claude | .Codex | .OpenCode | .Devin | .ZCode => 0 }
+}
+
+/// Whether an agent takes part. A press asks also those that sit out. One that has never been asked always does.
+priv fn takes_part(agent: headroom.Agent, turn: Turn, cause: Cause, now: i64) -> bool {
+    let asked_at = turn.asked_at ?? return true
+    match cause {
+        .Time => now >= turn.rests_until || now < asked_at
+        .Pressed => has_passed(least_rest(agent), turn.asked_at, now)
+    }
+}
+
+/// An agent that says it was asked too often gets at least this much rest.
+priv const BREAK: i64 = 10 * headroom.MINUTE
+
+/// The turn after an agent was asked. Each time without an answer doubles its rest, up to an hour. A press begins
+/// anew with that, but not for one that was asked too often.
+priv fn next_turn(turn: Turn, outcome: Outcome, cause: Cause, every: i64, now: i64) -> Turn {
+    if outcome == .Told { return Turn { asked_at: .Some(now) } }
+    let had = if cause == .Pressed && outcome != .TooOften { every } else { std.num.max(turn.rest, every) }
+    let least = if outcome == .TooOften { BREAK } else { 0 }
+    let rest = std.num.min(std.num.max(had * 2, least), headroom.HOUR)
+    Turn { asked_at: .Some(now), outcome, rest, rests_until: now + rest }
+}
+
+/// When nobody in a round answered, that is hardly every agent's fault: the Mac has no network. Then nobody has to
+/// sit out, and the next round finds them all as soon as it is back.
+priv fn forgive(mut turns: Map<headroom.Agent, Turn>, asked: Vec<headroom.Agent>) {
+    if asked.len() < 2 { return }
+    for agent in asked { if turns.lookup(agent) is .Some(turn) { if turn.outcome != .Silent { return } } }
+    for agent in asked {
+        if turns.lookup(agent) is .Some(turn) { turns.insert(agent, Turn { rest: 0, rests_until: 0, ..turn }) }
+    }
+}
+
+/// In seconds: after a sleep the network needs a moment, and a gap this long between two looks was one.
+priv const NETWORK_NEEDS: i64 = 10
+priv const ASLEEP: i64 = 60
+
+/// Asks the agents for their limits, until the server stops.
+priv fn watch_limits(
+    places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, bells: Bells, out: std.sync.Channel<Found>
+) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
+    let presses: u64 = 0
+    let keys: Map<headroom.Agent, headroom.SavedKey> = Map.new()
+    let looked_at = headroom.client.seconds_now()
+    let woke_at: Option<i64> = .None
+    while !out.is_closed() && !is_stopping(wanted) {
+        let wishes = current_wishes(wanted)
+        let now = headroom.client.seconds_now()
+        if now - looked_at > ASLEEP { woke_at = .Some(now) }
+        let pressed = wishes.presses != presses
+        presses = wishes.presses
+        let turns: Map<headroom.Agent, Turn> = Map.new()
+        for agent in headroom.Agent.values() {
+            // Once it is switched on again, or has a new key, it begins anew and is asked at once, unless only a press
+            // of Refresh asks.
+            if !can_ask(wishes, agent) || wishes.keys.lookup(agent) != keys.lookup(agent) { continue }
+            if wishes.turns.lookup(agent) is .Some(turn) { turns.insert(agent, turn) }
+        }
+        let begins = pressed || (is_round_due(wishes.rounds, now) && has_passed(NETWORK_NEEDS, woke_at, now))
+        let cause: Cause = if pressed { .Pressed } else { .Time }
+        let asked: Vec<headroom.Agent> = []
+        for agent in headroom.Agent.values() {
+            if !can_ask(wishes, agent) { continue }
+            let turn = turns.lookup(agent) ?? Turn {}
+            let is_new = turn.asked_at.is_none() && wishes.rounds.every.is_some()
+            if is_new || (begins && takes_part(agent, turn, cause, now)) { asked.push(agent) }
+        }
+        std.sync.Shared.with_mutex(wanted, { mut w =>
+            w.turns = turns.clone()
+            if begins && !asked.is_empty() { w.rounds.began_at = .Some(now) }
+        })
+        // No program is started any more once the server is about to end.
+        if !asked.is_empty() && !is_stopping(wanted) {
+            let every = wishes.rounds.every ?? 5 * headroom.MINUTE
+            std.tasks.par_for(asked, { agent => take_turn(agent, places, wishes, cause, every, now, wanted, out) })
+            std.sync.Shared.with_mutex(wanted, { mut w =>
+                forgive(mut w.turns, asked)
+                if begins { w.rounds.ended = .Some(now) }
+            })
+            let _ = out.send(.Rounded)
+        }
+        keys = wishes.keys.clone()
+        if pressed { let _ = out.send(.Asked) }
+        looked_at = headroom.client.seconds_now()
+        let _ = bells.limits.recv() catch { _ => return }
+    }
+}
+
+/// Asks one agent and passes on its answer, or why there is none, whatever the others still do.
+priv fn take_turn(
+    agent: headroom.Agent, places: Places, wishes: Wanted, cause: Cause, every: i64, now: i64
+    wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, out: std.sync.Channel<Found>
+) needs { std.sys.Fs, std.sys.Process } {
+    let turn = std.sync.Shared.with_mutex(wanted, { mut w =>
+        let turn = w.turns.lookup(agent) ?? Turn {}
+        w.turns.insert(agent, Turn { asking_since: .Some(now), ..turn })
+        turn
+    })
+    let _ = out.send(.Turned)
+    let outcome: Outcome = .Told
+    try {
+        let told = ask_agent(agent, places, wishes, now)?
+        let _ = out.send(.Limits { source: agent, at: now, told })
+    } catch { Silent { text, too_often } => {
+        outcome = if too_often { .TooOften } else { .Silent }
+        let _ = out.send(.Trouble { source: agent, at: now, text })
+    } }
+    std.sync.Shared.with_mutex(wanted, { mut w => w.turns.insert(agent, next_turn(turn, outcome, cause, every, now)) })
+    let _ = out.send(.Turned)
+}

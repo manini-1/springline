@@ -10,10 +10,16 @@ priv struct Chrome {
     /// empty when the look has only one.
     pub mode: str, pub by: str, pub unit: str, pub period: str, pub view: str, pub cache: str, pub appearance: str
     pub amounts: str
+    /// How often the agents are asked: the choices, what the chosen one means, and who has asked for a break.
+    pub checks: Vec<Vec<str>>, pub check_note: str, pub is_careful: bool, pub break_note: str
     /// The limits show what is left, which one of the two modes is then called after.
     pub counts_left: bool
-    /// Beside the window's buttons: how old the figures are, or what is wrong. The light is up, look, starting or down.
-    pub status: str, pub light: str,
+    /// Beside the window's buttons: how old the figures are, and what is wrong. The first that fits shows. The light is
+    /// up, look, starting or down.
+    pub status: Vec<str>, pub light: str,
+    /// What the arrows on the two Refresh buttons do, see `State.wheel`, and what VoiceOver says of it by itself. The
+    /// panel's look gives its arrow the colour, as red, green and blue.
+    pub wheel: str, pub panel_wheel: str, pub panel_ink: Vec<f32>, pub check: str
     /// The agent whose page shows, or nothing. A way back is then in the place of the status. Its tokens may not say
     /// which project they were for.
     pub agent: str, pub only_models: bool, pub one_day: bool
@@ -34,50 +40,6 @@ priv fn tray_choices() -> Vec<Vec<str>> {
         if agent.facts().in_menu_bar is .Some(words) { out.push([agent.id(), words.clone()]) }
     }
     out
-}
-
-/// How old the figures on the page are.
-priv fn State.freshness(s: State) -> str {
-    match s.screen {
-        .Limits => {
-            let now = s.now ?? return ""
-            if now.asking { return "Asking every agent…" }
-            let latest: Option<i64> = .None
-            for plan in now.plans {
-                if plan.read_at is .Some(at) { latest = .Some(std.num.max(latest ?? at, at)) }
-            }
-            let at = latest ?? return ""
-            "Updated ${headroom.ago_text(std.num.max(s.at - at, 0))}"
-        }
-        .Tokens => {
-            let now = s.now ?? return ""
-            if now.counting { return "Counting new tokens…" }
-            // While Headroom counts by itself they are never older than a few seconds.
-            if s.settings.counts_by_itself { return "" }
-            let at = now.counted_at ?? return ""
-            "Updated ${headroom.ago_text(std.num.max(s.at - at, 0))}"
-        }
-    }
-}
-
-/// The agents that are on and have an error.
-priv fn State.troubled(s: State) -> Vec<headroom.Agent> {
-    [source.id for source in s.sources if source.enabled && source.error != ""]
-}
-
-/// The quiet words at the window's upper left. What is wrong goes before how old the figures are.
-pub fn State.status(s: State) -> str {
-    match s.server {
-        .Starting => return "Server starting"
-        .Down { since, .. } => return "Stopped since ${headroom.time_text(s.zone, since)}"
-        .Up => {}
-    }
-    let troubled = s.troubled()
-    if troubled.len() == 1 { return "${troubled[0].name()} needs a look" }
-    if troubled.len() > 1 { return "${troubled.len()} agents need a look" }
-    let words = s.freshness()
-    if words != "" { return words }
-    match s.count_on() { 0 => "No agents are on", 1 => "1 agent on", n => "$n agents on" }
 }
 
 pub fn State.chrome(s: State) -> Chrome {
@@ -104,7 +66,10 @@ pub fn State.chrome(s: State) -> Chrome {
         cache: if s.settings.cache_reads { "1" } else { "0" }
         appearance: match s.settings.appearance { .Auto => "auto", .Light => "light", .Dark => "dark" }
         amounts: match s.settings.amounts { .Auto => "auto", .Used => "used", .Left => "left" }
+        checks: check_choices(), check_note: s.check_note(), is_careful: s.needs_care(), break_note: s.break_note()
         counts_left: s.counts_left()
+        wheel: s.window_wheel(), panel_wheel: s.panel_wheel(), check: s.check_aloud()
+        panel_ink: { let ink = panel_buttons(s, s.palette().for_panel()).ink; [ink.r, ink.g, ink.b] }
         status: s.status(), agents: s.agent_rows()
         light: match s.server {
             .Up => if s.troubled().is_empty() { "up" } else { "look" }
@@ -202,6 +167,10 @@ priv fn State.read_value(s: State, line: str) -> Option<Msg> {
         "level" => {
             let level = std.num.parse_i64(value) catch { _ => return .None }
             .Some(.Level { level })
+        }
+        "every" => {
+            let minutes = std.num.parse_i64(value) catch { _ => return .None }
+            if headroom.is_check(minutes) { .Some(.CheckEvery { minutes }) } else { .None }
         }
         "tray" => if tray_choices().any({ c => c[0] == value }) { .Some(.Tray { tray: value.clone() }) } else { .None }
         "look" => .Some(.Look { to: headroom.Look.named(value) })

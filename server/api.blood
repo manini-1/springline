@@ -19,6 +19,7 @@ priv const R_MINUTES: u32 = 15
 priv const R_WEEK: u32 = 16
 priv const R_SHARES: u32 = 17
 priv const R_BEGIN: u32 = 18
+priv const R_WATCH: u32 = 19
 
 priv fn store_failed() -> http.Response {
     http.Response.error_json(500, "store", "The data file can't be used right now")
@@ -65,6 +66,7 @@ priv layer Api(
         b.add(.Post, "/v1/begin", R_BEGIN)?
         b.add(.Post, "/v1/refresh", R_REFRESH)?
         b.add(.Post, "/v1/refresh/tokens", R_REFRESH_TOKENS)?
+        b.add(.Post, "/v1/watch", R_WATCH)?
         b.add(.Post, "/v1/stop", R_STOP)?
         b.add(.Get, "/v1/connect/{id}", R_CONNECT)?
         b.add(.Post, "/v1/logs", R_LOGS)?
@@ -111,7 +113,7 @@ priv fn answer(
             reply.counted_at = wishes.counted_at
             reply.reading = Wanted.reading(wishes, now)
             reply.change = Store.last_change()?
-            for i in 0..reply.plans.len() { reply.plans[i].needs_key = needs_key(wishes, reply.plans[i].id) }
+            Wanted.tell_rounds(wishes, mut reply)
             if wishes.unsaved_since is .Some(since) { reply.notice = unsaved_text(since, now) }
             http.Response.json(200, reply)
         }
@@ -137,6 +139,17 @@ priv fn answer(
             // Only the files on this Mac are read. No agent is asked for anything.
             std.sync.Shared.with_mutex(wanted, { mut wishes => if !wishes.counting { Wanted.look_now(mut wishes) } })
             tell_windows()
+            http.Response.no_content()
+        }
+        R_WATCH => {
+            // The window or the panel has opened or closed.
+            let watch = std.json.decode_bytes<headroom.Watch>(req.body_bytes()) catch { _ => return bad_json() }
+            let is_asking = std.sync.Shared.with_mutex(wanted, { mut wishes =>
+                wishes.is_watched = watch.open
+                headroom.Agent.values().any({ a => (wishes.turns.lookup(a) ?? Turn {}).asking_since.is_some() })
+            })
+            // What was said so far in a round that is under way has not been told to anyone.
+            if watch.open && is_asking { tell_windows() }
             http.Response.no_content()
         }
         R_STOP => {

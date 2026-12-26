@@ -43,7 +43,8 @@ You ask Claude Code something. This is what happens to the tokens of its answer.
 11. **`TokenPage.sums`** in `app/tokens/sums.blood` adds up the chosen days from it, each time the page is drawn.
 12. **`draw_tokens`** in `app/tokens/page.blood` draws the page, and `lines.blood` or `bars.blood` beside it the chart.
 
-Limits take the same way, but start in `watch_limits`, which asks the agent's own program.
+Limits take the same way, but start in `watch_limits` in `server/collect/rounds.blood`. It asks all agents at the same
+time, as often as "Check limits" in the settings says, most of them through their own program.
 
 ## A reading order
 
@@ -142,7 +143,8 @@ whole lines.
 
 ```blood
 priv enum Found {
-    Limits { source: headroom.Agent, told: headroom.Status }
+    /// What an agent said at `at` about its limits.
+    Limits { source: headroom.Agent, at: i64, told: headroom.Status }
     /// Replies read from an agent's own files, with how far the reading got.
     Replies { source: headroom.Agent, usages: Vec<headroom.Usage>, cursor: CursorRow }
 ```
