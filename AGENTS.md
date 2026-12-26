@@ -56,4 +56,10 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - `v.paint_rect` has no limit like a canvas has, and `v.tris` takes any number: use them for squares and bands.
 - `priv` reaches the item's own folder and the folders below it, and a `priv` method only its own file.
 - Whose tokens and which days are made up comes from `scripts/sample_tokens.py`, for the pictures and the sample server.
+- Blood's own SQLite engine can refuse a query on real data that passes in every small test, such as one over a view with
+  joins. Try new SQL on a private copy of a real data file, never on the file itself.
+- Blood gives a text one colour. `marked_text` in `app/parts.blood` puts one together from pieces and breaks its lines.
+- Nothing in a view can scroll it. `State.follow_seek` in `app/tokens/seek.blood` does, between two turns of the loop.
+- macOS lets no program press the buttons of a save panel. `save FOLDER` in `scripts/drive.sh` ends it instead, and
+  names the folder itself: the panel's own answer is the folder that someone really saved to last.
 - What two looks need goes into `app/looks/drawing.blood`, not from one look's folder into another's.

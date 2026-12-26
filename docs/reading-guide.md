@@ -214,7 +214,8 @@ thing next time. Start with `window.blood`, then `agent.blood`. The small shared
 The Tokens page has a folder of its own, `app/tokens/`. `choice.blood` holds what someone chose and what each click
 does to it, `sums.blood` adds up, `words.blood` says it, and each part of the page has a file: `year`, `bars`, `day`,
 `limits`, `groups`, `flow`, `sessions` and `habits`. The app has the whole ledger in memory, a few thousand entries, so
-dragging over the year asks the server nothing.
+dragging over the year asks the server nothing. Only what goes by the hour is asked for day by day, and `minutes.blood`
+keeps it: the timeline, a day's hours, a session's blocks, and the days before up to the same time as now.
 
 ### 11. `app/overview.blood`, `app/looks.blood` and `app/looks/`: one content, several looks
 
