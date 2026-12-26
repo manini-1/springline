@@ -99,21 +99,24 @@ priv fn chart_card(mut v: ui.View<Msg>, s: State, pal: Palette, there: f32, w: f
     let chart = p.chart(sums, s.zone, is_hours)
     let before = sums.before_name(s.zone, s.zone.day(s.at))
     let box = card(mut v, pal, "chart", ui.Insets { left: 12.0, top: 10.0, right: 12.0, bottom: 8.0 })
-    series_names(mut v, s, pal, chart, before, w - 24.0)
-    if s.table && !is_hours { chart_table(mut v, s, pal, chart, w - 24.0) } else {
+    // A table compares nothing.
+    let is_table = s.table && !is_hours
+    series_names(mut v, s, pal, chart, if is_table { .None } else { .Some(before.clone()) }, w - 24.0)
+    if is_table { chart_table(mut v, s, pal, chart, w - 24.0) } else {
         chart_plot(mut v, s, pal, chart, before, there, w - 24.0)
     }
-    if sums.until.is_some() && !sums.compares {
+    if sums.until.is_some() && !sums.compares && !is_table {
         missing_part(mut v, pal, .Minutes, "The days before couldn't be loaded for a comparison.")
     }
     v.end(move box)
 }
 
-/// What the colours stand for. A click looks only at that one.
-priv fn series_names(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, was: str, w: f32) {
+/// What the colours stand for. A click looks only at that one. `was` names the marks for before, where there are any.
+priv fn series_names(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, was: Option<str>, w: f32) {
     let p = s.tokens
+    let was = if chart.was.any({ n => n > 0 }) { was ?? "" } else { "" }
     // The last one after the groups is the mark for before.
-    let count = chart.series.len() + (if chart.was.any({ n => n > 0 }) { 1 } else { 0 })
+    let count = chart.series.len() + (if was == "" { 0 } else { 1 })
     // The agents have their names under the year already.
     let from = if p.facet is .Agent && !chart.series.any({ key => key.is_none() }) { chart.series.len() } else { 0 }
     if from >= count { return }
