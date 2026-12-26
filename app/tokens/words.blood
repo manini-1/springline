@@ -177,13 +177,13 @@ priv fn State.year_words(s: State, sums: Sums, today: i64) -> (str, str) {
 /// One of the four figures: the number, what it is, how it changed, and what a tooltip adds.
 pub struct Figure { pub number: str, pub name: str, pub change: str, pub hint: str = "" }
 
-/// `+31%`, `−6%`, `±0%` or `5×`. Nothing where there was nothing before.
+/// `+31%`, `−6%`, `same` or `5×`. Nothing where there was nothing before.
 pub fn change_mark(now: i64, was: i64) -> str {
     if was <= 0 { return "" }
     let times = now.to_f64() / was.to_f64()
     if times >= 4.0 { return "${std.f64.round(times).to_i64()}×" }
     let by = std.f64.round((times - 1.0) * 100.0).to_i64()
-    if by == 0 { "±0%" } else if by > 0 { "+$by%" } else { "−${-by}%" }
+    if by == 0 { "same" } else if by > 0 { "+$by%" } else { "−${-by}%" }
 }
 
 /// How often someone worked, and how much each time.

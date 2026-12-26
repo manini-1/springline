@@ -297,7 +297,7 @@ test "the second sentence says whether there were more sessions or bigger ones" 
 
 test "how much something changed is said in a few signs" {
     assert [change_mark(now, 100) for now in [131i64, 94, 100, 399, 400, 1_000, 0]]
-        == ["+31%", "−6%", "±0%", "+299%", "4×", "10×", "−100%"]
+        == ["+31%", "−6%", "same", "+299%", "4×", "10×", "−100%"]
     assert change_mark(5, 0) == ""
 }
 
