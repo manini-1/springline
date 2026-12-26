@@ -70,9 +70,14 @@ pub fn State.hear(mut s: State, move news: News) {
         .Day { day, only, blocks } => {
             s.tokens.blocks = move blocks
             s.tokens.blocks_of = .Some((day, only.clone()))
+            s.tokens.loaded(.Day, true)
         }
-        .Week { only, week } => { s.tokens.week = move week; s.tokens.week_of = .Some(only.clone()) }
-        .Shares { shares } => s.tokens.shares = move shares
+        .Week { only, week } => {
+            s.tokens.week = move week
+            s.tokens.week_of = .Some(only.clone())
+            s.tokens.loaded(.Week, true)
+        }
+        .Shares { shares } => { s.tokens.shares = move shares; s.tokens.loaded(.Shares, true) }
         .Usage { range, by, only, usage } => {
             if only != s.agent_page.id { return }
             if is_without_projects(usage) {
@@ -155,8 +160,12 @@ priv fn State.undo(mut s: State, ask: Ask, why: str) {
             s.tokens.counted_at = .None
             s.say("The tokens couldn't be read: $why")
         }
-        // These only add to what shows already.
-        .Day { .. } | .Week { .. } | .Shares => {}
+        // The rest of the page stays, and says in their place that they are missing.
+        .Day { day, only } => {
+            if day == s.tokens.days.to && only == s.tokens.only { s.tokens.loaded(.Day, false) }
+        }
+        .Week { only } => if only == s.tokens.only { s.tokens.loaded(.Week, false) }
+        .Shares => s.tokens.loaded(.Shares, false)
         _ => s.say("That didn't work: $why")
     }
 }

@@ -4,14 +4,24 @@ namespace headroom.app
 priv fn habits(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, w: f32) {
     let most: i64 = 0
     for n in s.tokens.week.hours { most = std.num.max(most, n) }
+    // Hours that are for someone else are worse than none.
+    let is_missing = s.tokens.failed.contains(.Week) && s.tokens.week_of != .Some(s.tokens.only.clone())
     let today = s.zone.day(s.at)
     let year = Days { from: today - YEAR + 1, to: today }
     let entries = [e for e in sums.all if year.has(e.day)]
     if entries.is_empty() { return }
     // Only one of the two when there were no tokens lately.
-    let left = if most > 0 { std.f32.round((w - 20.0) * 0.6) } else { 0.0 }
+    let left = if most > 0 || is_missing { std.f32.round((w - 20.0) * 0.6) } else { 0.0 }
     v.row("habits", ui.Box { gap: 20.0 }) { mut v =>
-        if most > 0 {
+        if is_missing {
+            v.col("week", ui.Box { w: .Fixed(left) }) { mut v =>
+                v.row("top", PART_ROW) { mut v => part_name(mut v, pal, "Your week", "Last 12 weeks") }
+                v.spacer("gap", .Fill, .Fixed(8.0))
+                let box = card(mut v, pal, "card", ui.Insets.all(2.0))
+                missing_part(mut v, pal, .Week, "Your week couldn't be loaded.")
+                v.end(move box)
+            }
+        } else if most > 0 {
             v.col("week", ui.Box { w: .Fixed(left) }) { mut v => week_card(mut v, s, pal, most, left) }
         }
         v.col("records", ui.Box {}) { mut v => records(mut v, s, pal, entries, year) }

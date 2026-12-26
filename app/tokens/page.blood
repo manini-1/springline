@@ -216,6 +216,16 @@ priv fn figure_row(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, w: f
     }
 }
 
+/// Stands where a part would be that couldn't be loaded.
+priv fn missing_part(mut v: ui.View<Msg>, pal: Palette, part: Part, words: str) {
+    v.row("missing", ui.Box {
+        h: .Fixed(40.0), gap: 10.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0)
+    }) { mut v =>
+        label(mut v, "t", words, BODY, SANS, pal.mute)
+        button(mut v, pal, "again", "Try again", false, tokens(.Again { part }))
+    }
+}
+
 /// The name of a part of the page, with something quiet beside it.
 priv fn part_name(mut v: ui.View<Msg>, pal: Palette, name: str, beside: str) {
     label(mut v, "name", name, 15.0, SEMIBOLD, pal.ink)

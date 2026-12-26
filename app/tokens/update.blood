@@ -54,6 +54,15 @@ pub fn State.want_tokens(mut s: State) {
 
 pub fn State.on_tokens(mut s: State, move what: TokenMsg) {
     if what is .UnitMenu { under } { s.errands.push(.UnitMenu { under }); return }
+    if what is .Again { part } {
+        s.tokens.loaded(part, true)
+        match part {
+            .Day => s.want_day(true)
+            .Week => s.asks.push(.Week { only: s.tokens.only.clone() })
+            .Shares => s.asks.push(.Shares)
+        }
+        return
+    }
     let only = s.tokens.only.clone()
     s.tokens.on(what, s.zone.day(s.at), s.zone)
     if s.tokens.only != only { s.asks.push(.Week { only: s.tokens.only.clone() }) }

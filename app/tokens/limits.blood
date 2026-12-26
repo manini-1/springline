@@ -60,13 +60,15 @@ priv fn sum_of(shares: headroom.LimitShares) -> i64 {
 priv fn limit_shares(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
     let view = s.overview()
     let all = s.filled(view)
-    if all.is_empty() { return }
+    let is_missing = s.tokens.failed.contains(.Shares) && s.tokens.shares.is_empty()
+    if all.is_empty() && !is_missing { return }
     let now = s.now ?? return
     v.row("limits-top", PART_ROW) { mut v =>
         part_name(mut v, pal, "What fills your limits now", "Each colour is a project")
     }
     v.spacer("limits-gap", .Fill, .Fixed(8.0))
     let box = card(mut v, pal, "limits", ui.Insets { left: 2.0, top: 3.0, right: 2.0, bottom: 3.0 })
+    if all.is_empty() { missing_part(mut v, pal, .Shares, "What fills them couldn't be loaded.") }
     for i in 0..all.len() {
         let one = all[i]
         v.col_at("l", key_number(one.shares.id), ui.Box {}) { mut v =>

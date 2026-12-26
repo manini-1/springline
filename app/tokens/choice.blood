@@ -80,9 +80,14 @@ pub struct TokenPage {
     pub blocks: Vec<headroom.Block> = [], pub blocks_of: Option<(i64, headroom.Only)> = .None
     pub week: headroom.WeekReply = headroom.WeekReply {}, pub week_of: Option<headroom.Only> = .None
     pub shares: Vec<headroom.LimitShares> = []
+    /// The parts whose last answer didn't come.
+    pub failed: Vec<Part> = []
     /// The projects and models that have a colour, each at its colour's place.
     pub projects: Vec<str> = [], pub models: Vec<str> = []
 }
+
+/// What the server works out for the page beside the ledger. One can fail while the others are there.
+@derive(Copy, Eq) pub enum Part { Day, Week, Shares }
 
 /// Everything that can happen on the page.
 pub enum TokenMsg {
@@ -120,6 +125,8 @@ pub enum TokenMsg {
     Session { id: i64 }
     Block { id: i64 }
     Limit { id: str }
+    /// Asks once more for a part that couldn't be loaded.
+    Again { part: Part }
 }
 
 /// What the page can be told apart by. What is followed already has only one of its kind left.
@@ -127,6 +134,12 @@ pub fn TokenPage.facets(p: TokenPage) -> Vec<Facet> {
     [facet for facet in FACETS if match facet {
         .Kind => p.unit.has_kinds(), .Agent | .Project | .Model => followed(p.only, facet).is_none()
     }]
+}
+
+/// Notes whether a part's answer came.
+pub fn TokenPage.loaded(mut p: TokenPage, part: Part, is_there: bool) {
+    p.failed = [other for other in p.failed if other != part]
+    if !is_there { p.failed.push(part) }
 }
 
 pub fn TokenPage.is_empty(p: TokenPage) -> bool { p.ledger.today == 0 }
@@ -329,7 +342,7 @@ pub fn TokenPage.on(mut p: TokenPage, msg: TokenMsg, today: i64, zone: headroom.
             p.unit = unit
             if p.facet is .Kind && !unit.has_kinds() { p.facet = p.next_facet(.Kind) }
         }
-        .UnitMenu { .. } => {}
+        .UnitMenu { .. } | .Again { .. } => {}
         .Listing { listing } => p.listing = listing
         .Sort { column } => if p.sort == column { p.is_rising = !p.is_rising } else {
             p.sort = column

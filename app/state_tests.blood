@@ -527,3 +527,22 @@ test "refreshing the tokens asks once until the server says it's done, and never
     s.settings.counts_by_itself = true
     assert s.status() == "No agents are on"
 }
+
+test "a part of the Tokens page that couldn't be loaded says so until it is there, and the rest stays" {
+    let s = on_wednesday([Used { ago: 0, session: 1, agent: .Claude, fresh: 5 }])
+    let all = headroom.Only {}
+    s.hear(.Week { only: all.clone(), week: headroom.WeekReply { hours: [1 for _ in 0..168u64] } })
+    told(mut s, .Tokens { what: .Follow { facet: .Agent, key: "claude" } })
+    let claude = headroom.Only { agent: .Some(.Claude) }
+    // An answer that nobody waits for any more changes nothing.
+    s.hear(.Refused { ask: .Week { only: all.clone() }, why: "busy" })
+    assert s.tokens.failed.is_empty()
+    s.hear(.Refused { ask: .Week { only: claude.clone() }, why: "busy" })
+    s.hear(.Refused { ask: .Shares, why: "busy" })
+    assert s.tokens.failed == [.Week, .Shares] && s.toast.is_none()
+    s.asks = []
+    told(mut s, .Tokens { what: .Again { part: .Week } })
+    assert s.asks.len() == 1 && s.asks[0] is .Week { .. } && s.tokens.failed == [.Shares]
+    s.hear(.Shares { shares: [] })
+    assert s.tokens.failed.is_empty()
+}
