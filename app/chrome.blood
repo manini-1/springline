@@ -176,6 +176,7 @@ pub fn State.read(s: State, line: str) -> Option<Msg> {
         "appearance dark" => .Some(.Appearance { to: .Dark })
         "restart" => .Some(if s.is_up() { .Restart } else { .Start })
         "notes" => .Some(.AllowAlerts)
+        "left" => .Some(.ArchLeft)
         "landed" => .Some(.ArchLanded)
         "unfold" => .Some(.ShowPanelOnce)
         _ => s.read_value(line)

@@ -216,6 +216,7 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Go { screen } => {
             // While the history is read both pages can be looked at. At its end, going elsewhere is an answer too.
             if s.first.step is .Ready && s.shows_first() { s.end_first() }
+            if s.first.step is .Leaving { s.first.step = .Flying }
             s.screen = screen
             s.on_agent = false
             s.shown = true
@@ -270,6 +271,7 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .ReadHistory => s.read_history()
         .Decide { habit, on } => s.set_habit(habit, on)
         .Done => if s.first.step is .Ready { s.first.leaves = true }
+        .ArchLeft => if s.first.step is .Leaving { s.first.step = .Flying }
         .ArchLanded => if s.first.step is .Flying { s.end_first() }
         // Whoever has closed the window meanwhile has other things to do.
         .ShowPanelOnce => if s.shown { s.point_up() }

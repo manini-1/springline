@@ -199,8 +199,10 @@ test "the menu bar shows the arch until it has landed there" {
     assert new_here([.Claude]).menu_bar_item().arch
     let s = reading()
     assert s.menu_bar_item().arch
-    s.first.step = .Flying
-    assert s.menu_bar_item().arch
+    s.first.step = .Leaving
+    assert s.menu_bar_item().arch && s.shows_first()
+    does(mut s, .ArchLeft)
+    assert s.menu_bar_item().arch && !s.shows_first()
     does(mut s, .ArchLanded)
     assert !s.menu_bar_item().arch
     does(mut s, .ShowPanelOnce)

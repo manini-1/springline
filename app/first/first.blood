@@ -9,6 +9,8 @@ namespace headroom.app
     Reading
     /// Everything has been read once.
     Ready
+    /// The arch is on its way out of the window, whose page waits for that: the next one has words where it was.
+    Leaving
     /// The arch is on its way up to the menu bar.
     Flying
 }
@@ -50,7 +52,7 @@ priv const SPREAD: i64 = 7
 
 /// The first minute shows instead of the Tokens page.
 pub fn State.shows_first(s: State) -> bool {
-    s.first.step is .Reading | .Ready && s.screen is .Tokens && !s.on_agent
+    s.first.step is .Reading | .Ready | .Leaving && s.screen is .Tokens && !s.on_agent
 }
 
 /// How large the square of a day is by now, where 1 is its own size.
@@ -214,7 +216,7 @@ priv fn follow_flight(mut s: State, mut runner: ui.app.Runner<Win, Msg>) -> bool
     } }
     // Someone may have scrolled it away.
     if !s.system.still && from is .Some(at) && at.y > 0.0 && Mac.fly(at.x, at.y, at.w) == 1 {
-        s.first.step = .Flying
+        s.first.step = .Leaving
         return true
     }
     s.end_first()

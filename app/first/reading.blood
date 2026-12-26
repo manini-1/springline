@@ -9,7 +9,7 @@ pub fn draw_first(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     let days = p.year(today)
     let plan = YearPlan.of(days, s.zone, room.w - 24.0 - DAY_NAMES)
     let by_day = p.day_sums(p.ledger.entries, days)
-    let is_ready = s.first.step is .Ready
+    let is_ready = s.first.step is .Ready | .Leaving
     let (head, under) = if is_ready { look_back(by_day, days, today) } else {
         let from: Option<i64> = match s.now { .Some(now) => match now.reading {
             .Some(r) => if r.whole > 0 { .Some(r.from) } else { .None }, .None => .None

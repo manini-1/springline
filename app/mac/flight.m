@@ -4,6 +4,8 @@
 #import <QuartzCore/QuartzCore.h>
 
 static const double LASTS = 0.95;
+// By then it has left the page and is on its way through the toolbar.
+static const double LEAVES = 0.3;
 // How long the arch stays on the item before the agent's icon takes its place, and from then until the panel opens.
 static const double STAYS = 0.4, WAITS = 0.45;
 
@@ -115,6 +117,7 @@ uint32_t headroom_fly(float x, float y, float side) {
         [flyer addAnimation:all forKey:@"fly"];
         [CATransaction commit];
         [g_sky orderFrontRegardless];
+        after(LEAVES, ^{ HeadroomDo(HeadroomArchLeft); });
     }
     return 1;
 }

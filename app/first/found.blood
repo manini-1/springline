@@ -82,7 +82,7 @@ priv fn draw_nobody(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
 /// The bar at the bottom, while a page of the first minute shows that has one.
 pub fn has_dock(s: State) -> bool {
     if s.is_first_start() { return !s.sources.is_empty() }
-    s.shows_first() && s.first.step is .Ready
+    s.shows_first() && s.first.step is .Ready | .Leaving
 }
 
 pub fn draw_dock(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {

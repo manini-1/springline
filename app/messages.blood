@@ -130,7 +130,8 @@ pub enum Msg {
     /// A switch at the end of the first minute.
     Decide { habit: Habit, on: bool }
     Done
-    /// The arch has come to rest in the menu bar, and then the panel should show itself.
+    /// The arch has left the window, then come to rest in the menu bar, and then the panel should show itself.
+    ArchLeft
     ArchLanded
     ShowPanelOnce
     OpenLogin

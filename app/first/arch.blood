@@ -66,7 +66,7 @@ priv fn first_head(
     v.row("top", ui.Box { gap: 18.0, pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
         v.col("mark", ui.Box { w: .Fixed(MARK), h: .Fixed(MARK) }) { mut v =>
             s.first.mark.set(v.scope_id())
-            draw_arch(mut v, pal, MARK, share, up, aloud)
+            if !(s.first.step is .Leaving) { draw_arch(mut v, pal, MARK, share, up, aloud) }
         }
         // As high as with a headline of one line, so that nothing below jumps from page to page.
         v.col("say", ui.Box { gap: 5.0, min_h: 62.0 }) { mut v =>
