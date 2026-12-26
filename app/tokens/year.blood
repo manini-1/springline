@@ -157,7 +157,8 @@ priv fn year_field(
                 )
             }
             v.decorative()
-            day_tip(mut v, pal, plan, day, by_day[(day - plan.days.from).to_u64()], wide)
+            let sessions = sessions_in([e for e in p.ledger.held(p.only) if e.day == day])
+            day_tip(mut v, s.zone, pal, plan, day, by_day[(day - plan.days.from).to_u64()], sessions, wide)
         }
     }
     v.describe(
@@ -305,8 +306,11 @@ priv fn without_repeats(corners: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
 }
 
 /// What a day had, beside its square.
-priv fn day_tip(mut v: ui.View<Msg>, pal: Palette, plan: YearPlan, day: i64, sum: DaySum, field: f32) {
-    let wide: f32 = 200.0
+priv fn day_tip(
+    mut v: ui.View<Msg>, zone: headroom.Zone, pal: Palette, plan: YearPlan, day: i64, sum: DaySum, sessions: i64
+    field: f32
+) {
+    let wide: f32 = 236.0
     let column = plan.column(day).to_f32()
     let x = if column * plan.unit > field / 2.0 {
         (column - 0.4) * plan.unit - wide
@@ -317,19 +321,20 @@ priv fn day_tip(mut v: ui.View<Msg>, pal: Palette, plan: YearPlan, day: i64, sum
         label(
             mut v, "day", "${headroom.weekday_name(day)}, ${headroom.short_date(day)}", SMALL, SEMIBOLD, pal.ink
         )
-        if sum.sum == 0 { label(mut v, "none", "No sessions", SMALL, SANS, pal.mute) }
+        if sum.sum == 0 { label(mut v, "none", "No sessions", SMALL, SANS, pal.mute) } else {
+            let used = counted(zone, sum.sum, "new token", "new tokens")
+            label(mut v, "used", used, SMALL, SANS, pal.ink)
+            label(mut v, "sessions", counted(zone, sessions, "session", "sessions"), SMALL, SANS, pal.mute)
+        }
         let agents = headroom.Agent.values()
         let order = [i for i in 0..agents.len() if sum.agents[i] > 0]
         order.sort_by { a, b => sum.agents[b].cmp(sum.agents[a]) }
         for i in order {
-            tip_line(
-                mut v, pal, i, pal.agent_tint(agents[i]), agents[i].name(), headroom.num_text(sum.agents[i])
-            )
-        }
-        if order.len() > 1 {
-            v.row("all", ui.Box {}) { mut v =>
-                paragraph(mut v, "n", "Together", SMALL, SANS, pal.mute)
-                label(mut v, "q", headroom.num_text(sum.sum), SMALL, SEMIBOLD, pal.ink)
+            v.row_ix(i, ui.Box { gap: 7.0, align: .Center }) { mut v =>
+                colour_dot(mut v, pal.agent_tint(agents[i]))
+                paragraph(mut v, "n", agents[i].name(), SMALL, SANS, pal.ink)
+                label(mut v, "q", headroom.num_text(sum.agents[i]), SMALL, SEMIBOLD, pal.ink)
+                right_label(mut v, "share", share_text(sum.agents[i], sum.sum), 34.0, SMALL, SANS, pal.mute)
             }
         }
     }

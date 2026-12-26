@@ -228,7 +228,7 @@ pub fn Sums.figures(sums: Sums, zone: headroom.Zone) -> Vec<Figure> {
 }
 
 /// `1 session` or `12 sessions`.
-priv fn counted(zone: headroom.Zone, n: i64, one: str, many: str) -> str {
+pub fn counted(zone: headroom.Zone, n: i64, one: str, many: str) -> str {
     "${headroom.count_text(zone, n)} ${if n == 1 { one } else { many }}"
 }
 

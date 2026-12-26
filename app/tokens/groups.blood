@@ -40,9 +40,9 @@ priv fn group_list(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, ther
         let on: u64 = match p.listing { .Bars => 0, .Numbers => 1, .Flow => 2 }
         segments(
             mut v, pal, "listing", [
-                "Show as Bars", "Show All Numbers", "Show from Project to Agent to Model"
+                "Show as Bars", "Show All Numbers", "Flow"
             ], on
-            ["align.horizontal.left.fill", "tablecells", "point.3.connected.trianglepath.dotted"]
+            ["align.horizontal.left.fill", "tablecells", ""]
         ) { i => tokens(.Listing { listing: listings[i] }) }
     }
     v.spacer("groups-gap", .Fill, .Fixed(8.0))

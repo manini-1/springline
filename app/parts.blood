@@ -251,12 +251,14 @@ priv fn segments_width(mut v: ui.View<Msg>, labels: [str]) -> f32 {
 }
 
 /// A row of choices of which one holds, as macOS has it in its windows. The light plate slides to a new choice.
-/// With `signs` it shows those of the system's symbols, and the labels are only read out. A `choice` past the
+/// With `signs` it shows those of the system's symbols, and the labels are only read out, except where a sign is
+/// empty: no symbol says it as well as the word. A `choice` past the
 /// last one is none of them.
 priv fn segments(
     mut v: ui.View<Msg>, pal: Palette, key: str, labels: [str], choice: u64, signs: [str], pick: |u64| -> Msg
 ) {
-    let widths: Vec<f32> = if signs.is_empty() { segment_widths(mut v, labels) } else { [36.0 for _ in signs] }
+    let widths = segment_widths(mut v, labels)
+    for i in 0..signs.len() { if signs[i] != "" { widths[i] = 36.0 } }
     let (whole, to): (f32, f32) = (4.0, 0.0)
     for i in 0..widths.len() {
         if i < choice && choice < widths.len() { to += widths[i] }
@@ -282,19 +284,18 @@ priv fn segments(
             for i in 0..labels.len() {
                 v.stack_ix(i, ui.Box { w: .Fixed(widths[i]), h: .Fill }) { mut v =>
                     let on = i == choice
+                    let ink = if signs.is_empty() || signs[i] == "" { pal.ink } else { ui.Color.clear() }
                     let st = v.style(pal.ringed(ui.Style {
                         font: ui.Font.aligned(BODY, if on { SEMIBOLD } else { SANS }, .Center), radius: 5.5
                         pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }
                         bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.clear())
                         pressed_bg: .Some(if on { ui.Color.clear() } else { pal.press })
-                        color: .Some(if signs.is_empty() { pal.ink } else { ui.Color.clear() })
-                        hover_color: .Some(if signs.is_empty() { pal.ink } else { ui.Color.clear() })
-                        pressed_color: .Some(if signs.is_empty() { pal.ink } else { ui.Color.clear() })
+                        color: .Some(ink), hover_color: .Some(ink), pressed_color: .Some(ink)
                         clip_children: true
                     }))
                     v.button_box("hit", labels[i], .Fixed(widths[i]), .Fill, st, pick(i))
                     v.describe(if on { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
-                    if !signs.is_empty() {
+                    if !signs.is_empty() && signs[i] != "" {
                         v.row("sign", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
                             symbol(mut v, "i", signs[i], 13.0, 18.0, 16.0, pal.ink)
                         }

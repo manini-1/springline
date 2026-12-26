@@ -123,3 +123,26 @@ test "without the earlier day's minutes nothing is compared with it" {
     s.hear(.Refused { ask: .Minutes { days: [WEDNESDAY - 1] }, why: "busy" })
     assert !sums_of(s).compares && sums_of(s).before.is_empty()
 }
+
+test "an opened session says which models it used, and in which blocks" {
+    let s = on_wednesday([
+        Used { ago: 1, session: 1, agent: .Claude, fresh: 30, replies: 2 }
+        Used { ago: 0, session: 1, agent: .Claude, fresh: 60, is_mini: true }
+        Used { ago: 0, session: 1, agent: .Claude, fresh: 10 }, Used { ago: 0, session: 2, agent: .Codex, fresh: 5 }
+    ])
+    let mine = [e for e in s.tokens.ledger.entries if e.session == 0]
+    assert models_of(mine) == [(1, 60), (0, 40)]
+    // Its days are asked for with it, and until both are here there are no blocks.
+    s.asks = []
+    told(mut s, .Tokens { what: .Session { id: 1 } })
+    assert asked_for(s) == [[WEDNESDAY]]
+    assert s.tokens.session_blocks(mine).is_empty()
+    let noon = AT - 2 * headroom.HOUR
+    let reply = minutes_in(s.zone, [
+        (1, 0, noon - headroom.DAY, 30), (1, 1, noon, 60), (1, 0, noon + 60, 5), (1, 0, noon + 7_200, 5), (2, 0, noon, 5)
+    ])
+    s.hear(.Minutes { days: [WEDNESDAY - 1, WEDNESDAY], reply })
+    let blocks = s.tokens.session_blocks(mine)
+    assert [(b.from - noon, b.replies, b.tokens.new_total()) for b in blocks]
+        == [(7_200, 1, 5), (0, 2, 65), (-headroom.DAY, 1, 30)]
+}
