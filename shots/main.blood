@@ -57,7 +57,8 @@ struct Tokens {
     /// All of the lists.
     all: bool = false
     session: i64 = 0
-    hours: bool = false
+    /// "bars", or "sessions" for a single day. Without it there are lines, as at first in the app.
+    way: str = ""
     limit: str = ""
     /// Where the pointer is: over a day, or over a column.
     day_under: i64 = -1
@@ -97,7 +98,7 @@ priv fn pose_tokens(mut s: headroom.app.State, p: Tokens, days: i64) {
     if p.sort != 6 { did.push(.Sort { column: p.sort }) }
     if p.all { did.push(.AllGroups); did.push(.AllSessions); did.push(.AllLimits) }
     if p.session != 0 { did.push(.Session { id: p.session }) }
-    if p.hours { did.push(.ByHour { on: true }) }
+    did.push(.DayAs { way: match p.way { "bars" => .Bars, "sessions" => .Sessions, _ => .Lines } })
     if p.limit != "" { did.push(.Limit { id: p.limit.clone() }) }
     if p.day_under >= 0 { did.push(.PointDay { day: .Some(today - p.day_under) }) }
     if p.column_under >= 0 { did.push(.PointColumn { column: .Some(p.column_under.to_u64()) }) }
@@ -151,6 +152,8 @@ priv fn pose(p: Pose) -> headroom.app.State {
     }
     pose_tokens(mut s, p.tokens, p.days)
     s.tokens_wait = false
+    s.tokens.draws_in = false
+    s.tokens.has_lines = p.tokens.way != "bars"
     s
 }
 
@@ -196,7 +199,8 @@ priv fn step(
     move cmds
 }
 
-/// Presses a row and follows it, by a clock of its own.
+/// Presses a row and follows it, by a clock of its own. Or it follows the lines on the Tokens page as they draw in
+/// (`lines-in`) or become the projects' (`lines-over`).
 fn film(p: Pose, out: str, width: f32, height: f32, press: str) -> bool needs { std.sys.Host, ui.WindowHost } {
     let s = pose(p)
     let win = ui.Window.open(
@@ -210,8 +214,16 @@ fn film(p: Pose, out: str, width: f32, height: f32, press: str) -> bool needs { 
     let now: u64 = 1
     for frame in 0..60u64 {
         if frame == 4 {
-            ui.dispatch_with(mut scene, mut s, .Open { id: press.clone() }, draw, step)
+            match press {
+                "lines-in" => s.tokens_wait = true
+                "lines-over" => {
+                    let what: headroom.app.TokenMsg = .Facet { facet: .Project }
+                    ui.dispatch_with(mut scene, mut s, .Tokens { what }, draw, step)
+                }
+                _ => ui.dispatch_with(mut scene, mut s, .Open { id: press.clone() }, draw, step)
+            }
         }
+        if s.follow_tokens() { scene.invalidate() }
         scene.input_with(mut s, .Tick { now_ns: now }, draw, step)
         let kind = scene.step_host_with(s, mut win, draw)
         let _ = win.present_offscreen(mut scene, kind, false)

@@ -451,8 +451,11 @@ def page_controls():
         drive(f"pull {x} {y} New Tokens", "wait 0.6")
         # A menu keeps the mouse button's release to itself, and the page mustn't wait for it.
         check("the page takes the next press", "pressed 1" in drive("press Day", "wait 0.3"), drive("tree"))
-    # A day has its sessions on a timeline, and its hours as bars.
+    # A day has its hours as lines or bars, and its sessions on a timeline.
     drive("press Earlier", "wait 0.5")
+    tree = drive("tree")
+    check("a day shows its hours as lines at first", '"Show Hours as Lines" = selected' in tree and "New tokens over time" in tree, tree)
+    drive("press Show Sessions", "wait 0.4")
     tree = drive("tree")
     block = re.search(r'AXButton "" =(.+?)\. Opens the session below ' + place, tree)
     check("a day shows its sessions as blocks", block, tree)
@@ -465,7 +468,7 @@ def page_controls():
         y = found and in_window(found.groups())[1]
         check("and the page has gone there", y and 60 < y < 740, (y, found and found[0]))
         drive("scroll 500 500 3000", "wait 0.4")
-    drive("press Show Hours", "wait 0.4")
+    drive("press Show Hours as Bars", "wait 0.4")
     check("the bars can be for its hours", "New tokens over time" in drive("tree"), drive("tree"))
     drive("menu Export as CSV…", "wait 1.5")
     check("Export asks where the file goes", "NSSavePanel" in drive("windows"), drive("windows"))
@@ -474,7 +477,33 @@ def page_controls():
         files = list(pathlib.Path(folder).glob("Headroom *.csv"))
         first = files and files[0].read_text().splitlines()[0]
         check("and writes the hours of that day", first == "Date,Hour,Agent,New tokens", (files, first))
-    drive("press Show Sessions", "press 7 Days", "press Show as Chart")
+    drive("press Show Hours as Lines", "press 7 Days", "press Show as Lines", "press Today", "wait 1")
+    the_lines()
+
+
+def the_lines():
+    """The chart as lines answers to the mouse and the keys, and rests when nobody touches it."""
+    place = r"\((-?\d+),(-?\d+) (\d+)x(\d+)\)"
+    chart = lambda: re.search(r'=((?:So far, )?[^="]*?(?:tokens over time|: )[^="]*) \((-?\d+),(-?\d+) (\d+)x242\)', drive("tree"))
+    found = chart()
+    check("the week shows as lines", found and "tokens over time" in found[1], drive("tree"))
+    if not found:
+        return
+    x, y = in_window((*found.groups()[1:], 242))
+    wide = int(found[4])
+    drive(f"move {x} {y}", "wait 0.3")
+    check("the pointer says what a day had", until(lambda: "over time" not in chart()[1]), chart()[1])
+    day = chart()[1]
+    drive(f"move {x + wide // 2 - 12} {y}", "wait 0.3")
+    check("and that today isn't over", chart()[1].startswith("So far, "), chart()[1])
+    drive("move 5 300", "wait 0.6")
+    before = int(drive("frames"))
+    time.sleep(1)
+    check("nothing is drawn while nobody touches it", int(drive("frames")) - before <= 1, int(drive("frames")) - before)
+    drive(f"click {x} {y}", "wait 0.8")
+    check("a click opens the day", '"Day" = selected' in drive("tree"), drive("tree"))
+    drive("key esc 53", "wait 0.8")
+    check("and Escape goes back to the week", '"7 Days" = selected' in drive("tree"), (day, drive("tree")))
 
 
 def a_year():
