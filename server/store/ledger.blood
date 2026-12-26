@@ -1,13 +1,6 @@
 /// What the Tokens page adds up or draws, from the stored replies.
 namespace headroom.server
 
-/// Whose tokens to look at. Nothing in all three is everything.
-pub struct Only {
-    pub agent: Option<headroom.Agent> = .None
-    pub project: Option<str> = .None
-    pub model: Option<str> = .None
-}
-
 /// A reply's project is the one its session began in. The reply has a folder of its own for when that isn't known.
 priv fn project_column() -> sql.Query {
     sql.frag("coalesce((SELECT p.project FROM session_project p WHERE p.session = usage_event.session), project)")
@@ -16,7 +9,7 @@ priv fn project_column() -> sql.Query {
 /// New tokens, without what came from the cache.
 priv fn new_tokens() -> sql.Query { sql.frag("input_fresh + cache_write + output") }
 
-priv fn Only.condition(only: Only) -> sql.Query {
+priv fn condition(only: headroom.Only) -> sql.Query {
     let (any_project, any_model) = (only.project.is_none(), only.model.is_none())
     let agent = match only.agent { .Some(agent) => agent.id(), .None => "" }
     sql"""
@@ -92,13 +85,13 @@ priv struct ReplyRow {
 }
 
 /// The replies of one day as blocks of work, earliest first. A session's long pauses are left out.
-pub fn Store.blocks(day: i64, only: Only, zone: headroom.Zone) -> Vec<headroom.Block>
+pub fn Store.blocks(day: i64, only: headroom.Only, zone: headroom.Zone) -> Vec<headroom.Block>
     needs { sql.Db } fails { sql.Error } {
     let (start, end) = (zone.day_start(day), zone.day_start(day + 1))
     let rows = sql"""
         SELECT source_id, session, model, ${project_column()} AS project, at, input_fresh AS fresh,
           cache_write AS cache_write, output AS output, cache_read AS cache_read
-        FROM usage_event WHERE at >= $start AND at < $end AND ${only.condition()} ORDER BY source_id, session, at
+        FROM usage_event WHERE at >= $start AND at < $end AND ${condition(only)} ORDER BY source_id, session, at
         """.query_as<ReplyRow>()?
     let out: Vec<headroom.Block> = []
     let i: u64 = 0
@@ -142,7 +135,7 @@ priv fn block_of(rows: [ReplyRow]) -> Option<headroom.Block> {
 priv struct HourRow { hour: i64, sum: i64 }
 
 /// The hours of the week that tokens were used in, over the last twelve weeks.
-pub fn Store.week(only: Only, zone: headroom.Zone, now: i64) -> headroom.WeekReply
+pub fn Store.week(only: headroom.Only, zone: headroom.Zone, now: i64) -> headroom.WeekReply
     needs { sql.Db } fails { sql.Error } {
     let out = headroom.WeekReply { hours: [0 for _ in 0..7 * 24u64] }
     let from = zone.day_start(zone.day(now) - headroom.WEEK_DAYS + 1)
@@ -150,7 +143,7 @@ pub fn Store.week(only: Only, zone: headroom.Zone, now: i64) -> headroom.WeekRep
         // 1 January 1970 was a Thursday.
         let rows = sql"""
             SELECT ((at + $offset) / 86400 + 3) % 7 * 24 + (at + $offset) % 86400 / 3600 AS hour, sum(${new_tokens()}) AS sum
-            FROM usage_event WHERE at >= $start AND at < $end AND ${only.condition()} GROUP BY 1
+            FROM usage_event WHERE at >= $start AND at < $end AND ${condition(only)} GROUP BY 1
             """.query_as<HourRow>()?
         for row in rows { out.hours[row.hour.to_u64()] += row.sum }
     }

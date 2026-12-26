@@ -7,7 +7,15 @@ pub fn time_text(zone: Zone, at: i64) -> str {
     let h12 = if h % 12 == 0 { 12 } else { h % 12 }
     let m = t.minute.to_i64()
     let mm = if m < 10 { "0$m" } else { "$m" }
+    if zone.is_24_hours { return "${if h < 10 { "0" } else { "" }}$h:$mm" }
     "$h12:$mm ${if h < 12 { "AM" } else { "PM" }}"
+}
+
+/// `5 PM` or `17:00`.
+pub fn hour_text(zone: Zone, hour: i64) -> str {
+    let h = hour % 24
+    if zone.is_24_hours { return "${if h < 10 { "0" } else { "" }}$h:00" }
+    "${if h % 12 == 0 { 12 } else { h % 12 }} ${if h < 12 { "AM" } else { "PM" }}"
 }
 
 priv fn date_text(zone: Zone, at: i64) -> str {
@@ -120,10 +128,7 @@ pub fn span_text(zone: Zone, at: i64, period: Period) -> str {
 
 /// The label under a chart column: `5 PM`, `17 Thu`, `Dec 17` or `Dec`.
 pub fn column_text(zone: Zone, at: i64, period: Period, columns: u64) -> str {
-    if period == .Hour {
-        let h = zone.local(at).time.hour.to_i64()
-        return "${if h % 12 == 0 { 12 } else { h % 12 }} ${if h < 12 { "AM" } else { "PM" }}"
-    }
+    if period == .Hour { return hour_text(zone, zone.local(at).time.hour.to_i64()) }
     if period == .Month { return std.time.month_short(zone.local(at).date.month).clone() }
     if columns > 7 || period == .Week { return date_text(zone, at) }
     "${zone.local(at).date.day.to_i64()} ${weekday_text(zone, at)}"
@@ -145,6 +150,38 @@ pub fn num_text(n: i64) -> str {
     if n >= 999_500 { return "${fixed(n, 1_000_000, 1)}M" }
     if n >= 1_000 { return "${fixed(n, 1_000, 0)}K" }
     "$n"
+}
+
+/// A day that is counted from 1970, whatever the time zone: `Dec 17`, `Thursday` or `Thu`.
+priv fn date_of(day: i64) -> std.time.Date { std.time.utc(std.time.Timestamp { ns: day * DAY * 1_000_000_000 }).date }
+pub fn short_date(day: i64) -> str { "${std.time.month_short(date_of(day).month)} ${date_of(day).day.to_i64()}" }
+pub fn weekday_short(day: i64) -> str { std.time.weekday_short(std.time.weekday(date_of(day))).clone() }
+pub fn weekday_name(day: i64) -> str {
+    let names: [str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    names[weekday_of(day).to_u64()].clone()
+}
+pub fn month_short(day: i64) -> str { std.time.month_short(date_of(day).month).clone() }
+pub fn year_of(day: i64) -> i64 { date_of(day).year.to_i64() }
+
+/// `Dec 17`, with its year when that isn't the one of `today`.
+pub fn date_near(day: i64, today: i64) -> str {
+    if year_of(day) == year_of(today) { short_date(day) } else { "${short_date(day)}, ${year_of(day)}" }
+}
+
+/// How long something took: `under a minute`, `41 min` or `1 hr 4 min`.
+pub fn length_text(seconds: i64) -> str {
+    let m = round_div(std.num.max(seconds, 0), 60)
+    if m < 1 { return "under a minute" }
+    if m < 60 { "$m min" } else { two_units(m / 60, "hr", m % 60, "min") }
+}
+
+/// How much more or less that is than before, or nothing where there was nothing before.
+pub fn change_text(now: i64, before: i64) -> str {
+    if before <= 0 { return "" }
+    let by = (now.to_f64() / before.to_f64() - 1.0) * 100.0
+    if by > 300.0 { return "over 4 times" }
+    let n = std.f64.round(by).to_i64()
+    if n > -3 && n < 3 { "about the same" } else if n > 0 { "$n% more" } else { "${-n}% less" }
 }
 
 /// Whole percent, but never a rounded 100% while something is left, nor 0% once it's in use.

@@ -54,7 +54,7 @@ test "the days around a clock change have all their replies once" {
         assert sum_on(l, day - 1) == 48 * 13 && sum_on(l, day) == 50 * 13 && sum_on(l, day + 1) == 48 * 13
         // A month's end is a day like another, and so is one without anything.
         assert sum_on(l, day + 2) == 0
-        let week = Store.week(Only {}, zone, zone.day_start(day + 2) - 1)?
+        let week = Store.week(headroom.Only {}, zone, zone.day_start(day + 2) - 1)?
         let all: i64 = 0
         for sum in week.hours { all += sum }
         assert all == 146 * 13
@@ -74,17 +74,17 @@ test "a day falls into blocks at long pauses, and each has the model that used t
         Store.put_reply(made("e", "s1", DAY0 + 86_400))?
         let zone = headroom.Zone.fixed(0)
         let day = zone.day(DAY0)
-        let blocks = Store.blocks(day, Only {}, zone)?
+        let blocks = Store.blocks(day, headroom.Only {}, zone)?
         assert [b.from - noon for b in blocks] == [0, 60, 3_601]
         assert blocks[0].to == noon + 1_800 && blocks[0].model == "haiku" && blocks[0].others == 1
         assert blocks[0].tokens.new_total() == 66 && blocks[2].to == blocks[2].from
         assert blocks[0].session == blocks[2].session && blocks[0].session != blocks[1].session
-        assert Store.blocks(day, Only { agent: .Some(.Codex) }, zone)?.len() == 1
-        assert Store.blocks(day, Only { project: .Some("docs") }, zone)?.len() == 1
-        assert Store.blocks(day, Only { model: .Some("opus") }, zone)?.len() == 3
-        assert Store.blocks(day - 1, Only {}, zone)?.is_empty()
+        assert Store.blocks(day, headroom.Only { agent: .Some(.Codex) }, zone)?.len() == 1
+        assert Store.blocks(day, headroom.Only { project: .Some("docs") }, zone)?.len() == 1
+        assert Store.blocks(day, headroom.Only { model: .Some("opus") }, zone)?.len() == 3
+        assert Store.blocks(day - 1, headroom.Only {}, zone)?.is_empty()
         // Thursday, 12 o'clock.
-        assert Store.week(Only { project: .Some("docs") }, zone, DAY0 + 80_000)?.hours[3 * 24 + 12] == 13
+        assert Store.week(headroom.Only { project: .Some("docs") }, zone, DAY0 + 80_000)?.hours[3 * 24 + 12] == 13
     }
 }
 

@@ -7,10 +7,21 @@ pub const DAY: i64 = 24 * HOUR
 
 /// The Mac's UTC offsets around now, so that text and day totals can be worked out without asking
 /// the clock again. Each span starts at `from` and holds until the next one.
-@derive(Eq) pub struct Zone { priv spans: Vec<Span> = [] }
+@derive(Eq) pub struct Zone {
+    priv spans: Vec<Span> = []
+    /// Times are written as 17:00, not as 5:00 PM.
+    pub is_24_hours: bool = false
+    /// The day that a week begins with, where 0 is Monday.
+    pub week_start: i64 = 0
+}
 
 @derive(Copy, Eq, Show)
 priv struct Span { pub from: i64, pub offset: i64 }
+
+/// The same clock, written and counted as someone set their Mac to.
+pub fn Zone.with_habits(z: Zone, is_24_hours: bool, week_start: i64) -> Zone {
+    Zone { spans: z.spans.clone(), is_24_hours, week_start }
+}
 
 pub fn Zone.fixed(offset: i64) -> Zone { Zone { spans: [Span { from: std.i64.MIN, offset }] } }
 
@@ -73,6 +84,12 @@ pub fn Zone.day_start(zone: Zone, day: i64) -> i64 {
     let start = day * DAY - zone.offset(guess)
     if zone.day(start) < day { guess } else { start }
 }
+
+/// Which day of the week a day is, where 0 is Monday.
+pub fn weekday_of(day: i64) -> i64 { (day + 3) % 7 }
+
+/// The first day of a day's week, with the first day that this Mac has.
+pub fn Zone.week_of(zone: Zone, day: i64) -> i64 { day - (weekday_of(day) - zone.week_start + 7) % 7 }
 
 /// What one column of the token chart covers.
 @derive(Copy, Eq, std.Json) @std.Json(rename_all: "lowercase")

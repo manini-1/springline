@@ -9,12 +9,12 @@ priv fn query_name(req: http.Request, key: str) -> Option<str> {
     .Some(out)
 }
 
-priv fn only_in(req: http.Request) -> Only fails { Refused } {
+priv fn only_in(req: http.Request) -> headroom.Only fails { Refused } {
     let agent: Option<headroom.Agent> = match query_text(req, "agent") {
         .Some(id) => .Some(headroom.Agent.from_id(id) ?? fail Refused { why: "there is no agent named $id" })
         .None => .None
     }
-    Only { agent, project: query_name(req, "project"), model: query_name(req, "model") }
+    headroom.Only { agent, project: query_name(req, "project"), model: query_name(req, "model") }
 }
 
 /// Everything from the day `from` on, which is a number of days since 1970. Without it, all there is.

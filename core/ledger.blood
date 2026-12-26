@@ -97,6 +97,28 @@ pub fn Ledger.take(mut ledger: Ledger, reply: LedgerReply) {
     }
 }
 
+/// Whose tokens to look at. Nothing in all three is everything.
+@derive(Eq, Show)
+pub struct Only {
+    pub agent: Option<Agent> = .None
+    pub project: Option<str> = .None
+    pub model: Option<str> = .None
+}
+
+pub fn Only.is_all(only: Only) -> bool { only.agent.is_none() && only.project.is_none() && only.model.is_none() }
+
+/// The entries that belong to it.
+pub fn Ledger.held(ledger: Ledger, only: Only) -> Vec<Entry> {
+    if only.is_all() { return ledger.entries.clone() }
+    let sessions = [
+        (only.agent.is_none() || only.agent == .Some(s.agent)) && match only.project {
+            .Some(project) => project == s.project, .None => true
+        } for s in ledger.sessions
+    ]
+    let models = [match only.model { .Some(model) => model == m, .None => true } for m in ledger.models]
+    [e for e in ledger.entries if sessions[e.session] && models[e.model]]
+}
+
 /// A stretch of a session without a long pause, on the day that was asked for.
 @derive(Eq, Show, std.Json)
 pub struct Block {
