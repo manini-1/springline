@@ -1,7 +1,7 @@
-/// The Tokens screen: the figures at the top, the chart and the table below it.
+/// The tokens on an agent's page: the figures at the top, the chart and the table below it.
 namespace headroom.app
 
-priv fn group_name(by: headroom.GroupBy, key: str) -> str {
+pub fn group_name(by: headroom.GroupBy, key: str) -> str {
     if by == .Agent {
         return match headroom.Agent.from_id(key) { .Some(a) => a.name(), .None => key.clone() }
     }
@@ -22,41 +22,18 @@ priv const TOTALS_LEAST: [f32; 6] = [0.0, 94.0, 100.0, 66.0, 100.0, 56.0]
 /// The same in the smallest window, where the names need the room more.
 priv const TOTALS_TIGHT: [f32; 6] = [0.0, 74.0, 82.0, 52.0, 78.0, 46.0]
 
-/// How far back the numbers go, whether older ones are still being read, and what couldn't be.
-priv fn history_note(s: State, c: Counts, only: Option<headroom.Agent>) -> str {
+/// Whether older files are still being read, and what couldn't be.
+priv fn history_note(s: State, id: headroom.Agent) -> str {
+    let source = s.source(id) ?? return ""
+    if !source.enabled { return "" }
     let out: Vec<str> = []
-    let left: i64 = 0
-    for source in s.sources {
-        if !source.enabled || (only.is_some() && only != .Some(source.id)) { continue }
-        left += source.left
-        if source.token_error != "" { out.push(source.token_error.clone()) }
-    }
-    if left > 0 { out.push("Still reading older files, so these numbers will grow.") }
-    // An agent's own page says it with the rest about its files.
-    if c.usage_range == .All && only.is_none() {
-        let from: Vec<str> = []
-        for id in headroom.Agent.values() {
-            let source = s.source(id) ?? continue
-            if source.first is .Some(at) {
-                from.push("${id.name()} from ${headroom.full_date_text(s.zone, at)}")
-            }
-        }
-        if !from.is_empty() {
-            out.push("As far back as the files on this Mac go: ${std.text.join(from, ", ")}.")
-        }
-    }
+    if source.token_error != "" { out.push(source.token_error.clone()) }
+    if source.left > 0 { out.push("Still reading older files, so these numbers will grow.") }
     std.text.join(out, " ")
 }
 
-priv fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
-    server_banner(mut v, s, pal)
-    token_part(mut v, s, s.counts, .None, pal, room)
-}
-
-/// The figures, the chart and the tables, for all agents or on the page of `only` one.
-priv fn token_part(
-    mut v: ui.View<Msg>, s: State, c: Counts, only: Option<headroom.Agent>, pal: Palette, room: Room
-) {
+/// The figures, the chart and the tables of one agent.
+priv fn token_part(mut v: ui.View<Msg>, s: State, c: Counts, id: headroom.Agent, pal: Palette, room: Room) {
     let .Some(usage) = c.usage else {
         let words = if s.is_up() { "Counting…" } else { "Your tokens show here once the server runs again." }
         paragraph(mut v, "wait", words, BODY, SANS, pal.mute)
@@ -67,23 +44,26 @@ priv fn token_part(
     for group in usage.groups { sum.add(group.sum) }
     let all = sum.total(s.cache)
     if order.is_empty() {
-        let words = if only.is_none() && s.count_on() == 0 {
-            "No agents are on. Turn one on in Settings to count its tokens."
-        } else if s.settings.counts_by_itself {
+        let words = if s.settings.counts_by_itself {
             "No tokens in this period."
         } else {
             "No tokens in this period so far. Refresh counts the ones since the last time."
         }
-        v.row("choose", ui.Box { justify: .End, pad: ui.Insets.xy(12.0, 0.0) }) { mut v => periods(mut v, s, c, pal) }
+        v.row(
+            "choose", ui.Box { justify: .End, pad: ui.Insets.xy(12.0, 0.0) }
+        ) { mut v => periods(mut v, s, c, pal) }
         v.spacer("s1", .Fill, .Fixed(18.0))
-        paragraph(mut v, "none", "$words ${history_note(s, c, only)}".trim(), BODY, SANS, pal.mute)
+        paragraph(mut v, "none", "$words ${history_note(s, id)}".trim(), BODY, SANS, pal.mute)
         return
     }
     let input = sum.fresh + sum.cache_write + sum.cache_read
     let figures: [(str, str); 3] = [
         (headroom.num_text(all), if s.cache { "Tokens, cache reads included" } else { "New tokens" })
         (headroom.num_text(sum.output), "Written by models")
-        ("${if input > 0 { (sum.cache_read * 100 + input / 2) / input } else { 0 }}%", "Of input read from cache")
+        (
+            "${if input > 0 { (sum.cache_read * 100 + input / 2) / input } else { 0 }}%",
+            "Of input read from cache"
+        )
     ]
     // Beside the figures while there is room for both.
     let taken = segments_width(mut v, PERIODS) + 12.0
@@ -99,7 +79,7 @@ priv fn token_part(
         }
         if is_wide { periods(mut v, s, c, pal) }
     }
-    let since = history_note(s, c, only)
+    let since = history_note(s, id)
     if since != "" {
         v.spacer("s6", .Fill, .Fixed(10.0))
         v.col("since", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
@@ -109,7 +89,9 @@ priv fn token_part(
     v.spacer("s2", .Fill, .Fixed(18.0))
     if s.table {
         let box = card(mut v, pal, "table", ui.Insets { left: 2.0, top: 2.0, right: 2.0, bottom: 4.0 })
-        v.row("ways", ui.Box { justify: .End, pad: ui.Insets { left: 0.0, top: 8.0, right: 10.0, bottom: 2.0 } }) { mut v =>
+        v.row(
+            "ways", ui.Box { justify: .End, pad: ui.Insets { left: 0.0, top: 8.0, right: 10.0, bottom: 2.0 } }
+        ) { mut v =>
             ways(mut v, s, pal)
         }
         token_table(mut v, s, c, pal, usage, order, room.w - 4.0)
@@ -121,7 +103,7 @@ priv fn token_part(
     }
     let box = card(mut v, pal, "chart", ui.Insets { left: 12.0, top: 12.0, right: 12.0, bottom: 10.0 })
     v.row("top", ui.Box { gap: 12.0 }) { mut v =>
-        legend(mut v, s, c, pal, usage, order, room.w - 24.0 - 12.0 - 76.0)
+        legend(mut v, c, pal, usage, order, room.w - 24.0 - 12.0 - 76.0)
         ways(mut v, s, pal)
     }
     v.spacer("s3", .Fill, .Fixed(10.0))
@@ -134,14 +116,13 @@ priv fn token_part(
 
 /// What the chart's colours stand for. It goes on in a new line where the next name doesn't fit into `w`.
 priv fn legend(
-    mut v: ui.View<Msg>, s: State, c: Counts, pal: Palette, usage: headroom.UsageReply, order: Vec<u64>, w: f32
+    mut v: ui.View<Msg>, c: Counts, pal: Palette, usage: headroom.UsageReply, order: Vec<u64>, w: f32
 ) {
     let lines: Vec<Vec<u64>> = [[]]
     let used: f32 = 0.0
     for group in order {
         let key = usage.groups[group].key
-        let sign: f32 = if c.icon_agent(key) is .Some(agent) && s.apps.contains(agent) { 20.0 } else { 0.0 }
-        let long = 15.0 + sign + v.measure_text(group_name(usage.by, key), ui.Font.sized(SMALL, SANS)) + 16.0
+        let long = 15.0 + v.measure_text(group_name(usage.by, key), ui.Font.sized(SMALL, SANS)) + 16.0
         if used > 0.0 && used + long > w + 16.0 { lines.push([]); used = 0.0 }
         lines[lines.len() - 1].push(group)
         used += long
@@ -158,10 +139,6 @@ priv fn legend(
                         v.on_click(.PickGroup { key: key.clone() })
                         v.describe(if c.picked == .Some(key.clone()) { ui.SELECTED } else { 0 }, "")
                         colour_dot(mut v, c.tint(pal, key))
-                        // A letter on the same colour would only say it twice.
-                        if c.icon_agent(key) is .Some(agent) && s.apps.contains(agent) {
-                            agent_icon(mut v, s, pal, agent, 14.0)
-                        }
                         label(mut v, "n", group_name(usage.by, key), SMALL, SANS, pal.ink)
                     }
                 }

@@ -8,7 +8,7 @@ priv struct Chrome {
     pub first: bool, pub up: bool, pub asking: bool, pub counting: bool, pub muted: bool
     /// Named like the commands that change them, so that `by model` is ticked while `by` is model. The mode is
     /// empty when the look has only one.
-    pub mode: str, pub by: str, pub view: str, pub cache: str, pub appearance: str
+    pub mode: str, pub by: str, pub unit: str, pub view: str, pub cache: str, pub appearance: str
     pub amounts: str
     /// The limits show what is left, which one of the two modes is then called after.
     pub counts_left: bool
@@ -50,17 +50,11 @@ priv fn State.freshness(s: State) -> str {
             "Updated ${headroom.ago_text(std.num.max(s.at - at, 0))}"
         }
         .Tokens => {
-            let period = match if s.counts.usage.is_some() { s.counts.usage_range } else { s.counts.range } {
-                .Today => "Today"
-                .Last7 => "Last 7 days"
-                .Last30 => "Last 30 days"
-                .All => "All of the history"
-            }
-            let now = s.now ?? return period
+            let now = s.now ?? return ""
             if now.counting { return "Counting new tokens…" }
             // While Headroom counts by itself they are never older than a few seconds.
-            if s.settings.counts_by_itself { return period }
-            let at = now.counted_at ?? return period
+            if s.settings.counts_by_itself { return "" }
+            let at = now.counted_at ?? return ""
             "Updated ${headroom.ago_text(std.num.max(s.at - at, 0))}"
         }
     }
@@ -103,8 +97,10 @@ pub fn State.chrome(s: State) -> Chrome {
         only_models: s.on_agent && s.agent_page.counts.only_models
         // Every look shows an agent's own page with the bars.
         mode: if !has_two_ways(s.look()) && !s.on_agent { "" } else if s.shows_time { "last" } else { "used" }
-        by: s.counts_here().by.id()
-        view: if s.table { "table" } else { "chart" }, cache: if s.cache { "1" } else { "0" }
+        by: if s.on_agent { s.agent_page.counts.by.id() } else { s.tokens.facet.id() }
+        unit: s.tokens.unit.id()
+        view: if s.table { "table" } else { "chart" }
+        cache: if (if s.on_agent { s.cache } else { s.tokens.unit is .WithCache }) { "1" } else { "0" }
         appearance: match s.settings.appearance { .Auto => "auto", .Light => "light", .Dark => "dark" }
         amounts: match s.settings.amounts { .Auto => "auto", .Used => "used", .Left => "left" }
         counts_left: s.counts_left()
@@ -146,12 +142,21 @@ pub fn State.read(s: State, line: str) -> Option<Msg> {
         "screen tokens" => .Some(.Go { screen: .Tokens })
         "mode used" => .Some(.ShowTime { on: false })
         "mode last" => .Some(.ShowTime { on: true })
-        "by agent" => .Some(.By { by: .Agent })
-        "by model" => .Some(.By { by: .Model })
-        "by project" => .Some(.By { by: .Project })
+        "by agent" => .Some(s.told_apart(.Agent))
+        "by model" => .Some(s.told_apart(.Model))
+        "by project" => .Some(s.told_apart(.Project))
+        "by kind" => .Some(s.told_apart(.Kind))
+        "unit new" => .Some(.Tokens { what: .Unit { unit: .New } })
+        "unit cache" => .Some(.Tokens { what: .Unit { unit: .WithCache } })
+        "unit written" => .Some(.Tokens { what: .Unit { unit: .Written } })
+        "unit sessions" => .Some(.Tokens { what: .Unit { unit: .Sessions } })
         "view chart" => .Some(.ShowTable { on: false })
         "view table" => .Some(.ShowTable { on: true })
-        "cache" => .Some(.Cache)
+        "cache" => .Some(if s.on_agent {
+            .Cache
+        } else {
+            .Tokens { what: .Unit { unit: if s.tokens.unit is .WithCache { .New } else { .WithCache } } }
+        })
         "refresh" => .Some(.Refresh)
         "refresh-tokens" => .Some(.RefreshTokens)
         "refresh-both" => .Some(.RefreshBoth)
@@ -171,6 +176,12 @@ pub fn State.read(s: State, line: str) -> Option<Msg> {
         "notes" => .Some(.AllowAlerts)
         _ => s.read_value(line)
     }
+}
+
+/// The page that shows has its own way to tell the tokens apart. An agent's has no kinds.
+priv fn State.told_apart(s: State, facet: Facet) -> Msg {
+    if !s.on_agent { return .Tokens { what: .Facet { facet } } }
+    .By { by: match facet { .Agent => .Agent, .Project => .Project, .Model | .Kind => .Model } }
 }
 
 /// The commands that come with a value.

@@ -111,6 +111,11 @@ An agent's name opens a page of its own: its limits, its tokens by project or mo
 with the switch and the key. That last part comes first when the agent is off or something is wrong. The arrow in the
 toolbar, Command-[ or Escape leads back.
 
+The Tokens page shows a year of days, each as large as what was used on it. Click a day or a month, or drag over some
+days, and everything below is about those. A click on an agent, a project or a model looks only at that. Escape takes
+the last step back. A session's length goes from its first reply to its last one on each day, pauses included, so it
+isn't the time that you worked.
+
 A limit says how far away its reset is, such as "Resets in 2 days". Point at it for the exact time, or open it.
 
 In Classic's window and panel the mark on a bar is where an even pace would be now. The slim line up to it is

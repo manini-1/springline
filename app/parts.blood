@@ -71,6 +71,60 @@ priv fn divider(mut v: ui.View<Msg>, pal: Palette, key: str) {
     v.rect(key, ui.Box { style: st, h: .Fixed(1.0) })
 }
 
+/// A look for what only shows that it can be pressed when someone points at it.
+pub fn Palette.quiet(pal: Palette, radius: f32) -> ui.Style {
+    pal.ringed(ui.Style {
+        bg: .Some(ui.Color.clear()), hover_bg: .Some(pal.touch), pressed_bg: .Some(pal.press), radius
+    })
+}
+
+/// The line between two rows of a list, which doesn't reach the card's edges.
+priv fn row_line(mut v: ui.View<Msg>, pal: Palette) {
+    v.col("line", ui.Box { pad: ui.Insets.xy(10.0, 0.0) }) { mut v => divider(mut v, pal, "l") }
+}
+
+/// Paints on the box that is open, under what comes into it.
+@inline
+priv fn fill_rect(mut v: ui.View<Msg>, at: ui.Rect, fill: ui.Color, radius: f32) {
+    let _ = v.paint_rect(ui.PaintRect { at, fill, radius })
+}
+
+/// The box that floats over a chart and says what is under the pointer. Its left upper corner is at `x` and `y`
+/// in the group it is in, whose room it doesn't take.
+@inline
+priv fn floating(mut v: ui.View<Msg>, pal: Palette, x: f32, y: f32, wide: f32, body: |mut ui.View<Msg>| -> ()) {
+    v.col("tip", ui.Box { h: .Fixed(0.0) }) { mut v =>
+        let float = v.style(ui.Style { overlay: true, blocks_input: false })
+        v.row(
+            "f",
+            ui.Box {
+                style: float, w: .Hug
+                pad: ui.Insets { left: std.num.max(x, 0.0), top: y, right: 0.0, bottom: 0.0 }
+            }
+        ) { mut v =>
+            let st = v.style(pal.shadow(
+                ui.Style {
+                    bg: .Some(pal.raise), radius: 10.0, squircle: true, border_w: 0.5, border: .Some(pal.line)
+                }
+                8.0, 30.0, 0.16, 0.6
+            ))
+            v.col(
+                "box", ui.Box { style: st, w: .Fixed(wide), pad: ui.Insets.xy(12.0, 10.0), gap: 4.0 }
+            ) { mut v => body(mut v) }
+            v.decorative()
+        }
+    }
+}
+
+/// A line in it: a colour, a name and a number.
+priv fn tip_line(mut v: ui.View<Msg>, pal: Palette, at: u64, ink: ui.Color, name: str, number: str) {
+    v.row_ix(at, ui.Box { gap: 7.0, align: .Center }) { mut v =>
+        colour_dot(mut v, ink)
+        paragraph(mut v, "n", name, SMALL, SANS, pal.ink)
+        label(mut v, "q", number, SMALL, SEMIBOLD, pal.ink)
+    }
+}
+
 /// Words on a coloured patch.
 priv fn badge(
     mut v: ui.View<Msg>, key: str, s: str, size: f32, face: u8, ink: ui.Color, bg: ui.Color, pad: ui.Insets
@@ -197,25 +251,31 @@ priv fn segments_width(mut v: ui.View<Msg>, labels: [str]) -> f32 {
 }
 
 /// A row of choices of which one holds, as macOS has it in its windows. The light plate slides to a new choice.
-/// With `signs` it shows those of the system's symbols, and the labels are only read out.
+/// With `signs` it shows those of the system's symbols, and the labels are only read out. A `choice` past the
+/// last one is none of them.
 priv fn segments(
     mut v: ui.View<Msg>, pal: Palette, key: str, labels: [str], choice: u64, signs: [str], pick: |u64| -> Msg
 ) {
     let widths: Vec<f32> = if signs.is_empty() { segment_widths(mut v, labels) } else { [36.0 for _ in signs] }
     let (whole, to): (f32, f32) = (4.0, 0.0)
     for i in 0..widths.len() {
-        if i < choice { to += widths[i] }
+        if i < choice && choice < widths.len() { to += widths[i] }
         whole += widths[i]
     }
     let x = v.spring("$key-x", to, ui.motion.SNAP)
-    let w = v.spring("$key-w", widths[choice], ui.motion.SNAP)
+    let is_any = choice < widths.len()
+    let w = v.spring("$key-w", if is_any { widths[choice] } else { widths[0] }, ui.motion.SNAP)
     let groove = v.style(ui.Style { bg: .Some(pal.soft), radius: 7.0, border_w: 1.0, border: .Some(pal.edge) })
     v.stack(key, ui.Box { style: groove, w: .Fixed(whole), h: .Fixed(CHOICE_H) }) { mut v =>
-        v.row("way", ui.Box { h: .Fill, pad: ui.Insets { left: 2.0 + x, top: 2.0, right: 0.0, bottom: 2.0 } }) { mut v =>
+        v.row(
+            "way", ui.Box { h: .Fill, pad: ui.Insets { left: 2.0 + x, top: 2.0, right: 0.0, bottom: 2.0 } }
+        ) { mut v =>
             let plate = v.style(pal.shadow(
-                ui.Style { bg: .Some(pal.plate), radius: 5.5, border_w: 1.0, border: .Some(pal.edge) }, 0.5, 2.0, 0.16, 0.3
+                ui.Style {
+                    bg: .Some(pal.plate), radius: 5.5, border_w: 1.0, border: .Some(pal.edge)
+                }, 0.5, 2.0, 0.16, 0.3
             ))
-            v.rect("plate", ui.Box { style: plate, w: .Fixed(w), h: .Fill })
+            if is_any { v.rect("plate", ui.Box { style: plate, w: .Fixed(w), h: .Fill }) }
         }
         v.decorative()
         v.row("items", ui.Box { pad: ui.Insets.all(2.0), h: .Fill }) { mut v =>
@@ -339,9 +399,9 @@ priv fn folded(mut v: ui.View<Msg>, text: str, most: f32) -> Vec<str> {
     out
 }
 
-/// A tooltip of one line or more, with its middle at `mid`, but not beyond `least` or `most`, which can be wider than
-/// the group it is in. It is drawn, since Blood has none of its own, and takes no room: an overlay floats, but still
-/// counts in the group around it.
+/// A tooltip of one line or more, with its middle at `mid`, but not beyond `least` or `most`, which can be
+/// wider than the group it is in. It is drawn, since Blood has none of its own, and takes no room: an overlay
+/// floats, but still counts in the group around it.
 priv fn tooltip(mut v: ui.View<Msg>, pal: Palette, text: str, mid: f32, least: f32, most: f32) {
     if text == "" { return }
     let lines = folded(mut v, text, most - least - 17.0)
@@ -364,8 +424,8 @@ priv fn tooltip(mut v: ui.View<Msg>, pal: Palette, text: str, mid: f32, least: f
     }
 }
 
-/// The sentence at the top of a page, in lines of about the same length, so that no word is left alone in the last one.
-/// It breaks after a comma where that comes to nearly the same.
+/// The sentence at the top of a page, in lines of about the same length, so that no word is left alone in the
+/// last one. It breaks after a comma where that comes to nearly the same.
 priv fn title_text(mut v: ui.View<Msg>, words: str, size: f32, face: u8, ink: ui.Color, w: f32) {
     let tall = paragraph_height(mut v, words, size, face, w)
     let st = v.style(font(size, face, ink))

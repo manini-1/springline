@@ -2,36 +2,40 @@
 namespace headroom.app
 
 priv fn two_days() -> State {
-    let small = headroom.Tokens { fresh: 1, cache_write: 2, output: 3, cache_read: 40 }
-    let large = headroom.Tokens { fresh: 10, cache_write: 20, output: 30, cache_read: 400 }
-    let none = headroom.Tokens {}
-    // 23 and 24 December 2026.
-    let usage = headroom.UsageReply {
-        from: 1_797_984_000, to: 1_798_156_800, by: .Agent, bucket: .Day, buckets: [1_797_984_000, 1_798_070_400]
-        groups: [headroom.UsageGroup { key: "claude", sum: small }, headroom.UsageGroup { key: "codex", sum: large }]
-        cells: [[small, none], [none, large]]
-    }
-    State { screen: .Tokens, zone: headroom.Zone.fixed(0), counts: Counts { usage: .Some(move usage) } }
+    on_wednesday([
+        Used { ago: 1, session: 1, agent: .Claude, fresh: 6 }, Used {
+            ago: 0, session: 2, agent: .Codex, fresh: 60, is_second: true
+        }
+    ])
 }
 
-test "with the chart, Copy takes the totals, the largest first" {
+test "with the chart, Copy takes what the page says, its figures and the list, the largest first" {
     let lines = two_days().as_text().split("\n")
-    assert lines.len() == 3
-    assert lines[1] == "Codex\t10\t20\t30\t400"
-    assert lines[2] == "Claude Code\t1\t2\t3\t40"
+    assert lines[0] == "Dec 17 to Dec 23"
+    assert lines[1].starts_with("You used 66 new tokens.")
+    assert lines[3] == "New tokens a working day\t33"
+    assert lines[8] == "Name\tFresh input\tCache writes\tOutput\tCache reads"
+    assert lines[9] == "Codex\t60\t0\t0\t180"
+    assert lines[10] == "Claude Code\t6\t0\t0\t18"
+    assert lines.len() == 11
 }
 
 test "with the table, Copy takes the days too, as they are on screen" {
     let s = two_days()
     s.table = true
     let lines = s.as_text().split("\n")
-    assert lines[0] == "Day\tCodex\tClaude Code\tTotal"
-    assert lines[1] == "Wed, Dec 23\t0\t6\t6"
-    assert lines[2] == "Thu, Dec 24\t60\t0\t60"
-    assert lines[3] == ""
-    assert lines[5] == "Codex\t10\t20\t30\t400"
-    s.cache = true
-    assert s.as_text().split("\n")[2] == "Thu, Dec 24\t460\t0\t460"
+    assert lines[8] == "When\tCodex\tClaude Code\tTogether"
+    assert lines[14] == "Tuesday, Dec 22\t0\t6\t6"
+    assert lines[15] == "Wednesday, Dec 23\t60\t0\t60"
+    assert lines[16] == "" && lines[18] == "Codex\t60\t0\t0\t180"
+    told(mut s, .Tokens { what: .Unit { unit: .WithCache } })
+    assert s.as_text().split("\n")[15] == "Wednesday, Dec 23\t240\t0\t240"
+}
+
+test "Copy takes only whoever is followed" {
+    let s = two_days()
+    told(mut s, .Tokens { what: .Follow { facet: .Project, key: "docs" } })
+    assert s.as_text().contains("docs used 60 new tokens") && s.as_text().ends_with("Codex\t60\t0\t0\t180")
 }
 
 test "a figure from before a reset isn't copied as if it still held" {
@@ -41,7 +45,11 @@ test "a figure from before a reset isn't copied as if it still held" {
     let s = State { at: 3_000 }
     for state in [headroom.State.Unknown, .Fine] {
         limit.state = state
-        s.now = .Some(headroom.Now { at: 3_000, plans: [headroom.NowPlan { id: .Claude, name: "Claude", limits: [limit.clone()] }] })
+        s.now = .Some(
+            headroom.Now {
+                at: 3_000, plans: [headroom.NowPlan { id: .Claude, name: "Claude", limits: [limit.clone()] }]
+            }
+        )
         assert s.as_text().starts_with("Claude\tWeekly\tunknown\t")
     }
     s.at = 1_500

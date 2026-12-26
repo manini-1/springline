@@ -78,6 +78,11 @@ void headroom_to_front(void);
 void headroom_show_agents(void);
 // Opens the menu that groups the tokens, with its upper left corner there in the window, from its upper left.
 void headroom_group_menu(float x, float y);
+// The same for what the Tokens page counts.
+void headroom_unit_menu(float x, float y);
+// How someone set macOS to write dates: the day that a week begins with, where 0 is Monday, and 8 more when times
+// are written as 17:00.
+uint32_t headroom_habits(void);
 void headroom_dock(uint32_t shown);
 // 1 before the window comes up: it stays unseen, because it has no picture yet. 0 once it has one.
 void headroom_veil(uint32_t on);

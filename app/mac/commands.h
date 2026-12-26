@@ -14,6 +14,11 @@
     line(HeadroomByAgent, "by agent")            \
     line(HeadroomByModel, "by model")            \
     line(HeadroomByProject, "by project")        \
+    line(HeadroomByKind, "by kind")              \
+    line(HeadroomUnitNew, "unit new")            \
+    line(HeadroomUnitCache, "unit cache")        \
+    line(HeadroomUnitWritten, "unit written")    \
+    line(HeadroomUnitSessions, "unit sessions")  \
     line(HeadroomViewChart, "view chart")        \
     line(HeadroomViewTable, "view table")        \
     line(HeadroomCache, "cache")                 \

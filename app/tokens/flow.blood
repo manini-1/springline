@@ -1,0 +1,310 @@
+/// The tokens as a stream from each project through its agents to their models. A band is as thick as what went
+/// that way, and has its agent's colour.
+namespace headroom.app
+
+priv const FLOW_H: f32 = 372.0
+/// How many projects and models have a place of their own.
+priv const FLOW_PROJECTS: u64 = 5
+priv const FLOW_MODELS: u64 = 6
+/// How wide the caps are that the bands begin and end at.
+priv const CAP: f32 = 4.0
+
+/// One place in a column: how much goes through it, and how much of that belongs to whoever is followed.
+priv struct Stop { key: Option<str>, sum: i64, held: i64 = 0, y: f32 = 0.0, tall: f32 = 0.0, mid: f32 = 0.0 }
+
+/// The three columns, and what goes from the one to the next: first to last, project by agent, then agent by
+/// model.
+priv struct Flow {
+    projects: Vec<Stop>, agents: Vec<Stop>, models: Vec<Stop>
+    /// All of it, and what is followed.
+    first: Vec<Vec<(i64, i64)>>, last: Vec<Vec<(i64, i64)>>
+    more_projects: u64, more_models: u64
+}
+
+/// The largest groups, and the one that is followed even if it isn't among them. The rest is one, without a
+/// key.
+priv fn stops_of(
+    sums: Vec<i64>, keys: Vec<str>, most: u64, followed: Option<str>
+) -> (Vec<Stop>, Vec<u64>, u64) {
+    let order = [i for i in 0..keys.len() if sums[i] > 0]
+    order.sort_by { a, b => sums[b].cmp(sums[a]) }
+    if followed is .Some(key) {
+        for i in most..order.len() {
+            if keys[order[i]] == key { let one = order[i]; order[i] = order[most - 1]; order[most - 1] = one }
+        }
+    }
+    let stops: Vec<Stop> = []
+    let places: Vec<u64> = [most for _ in keys]
+    let rest: i64 = 0
+    for i in 0..order.len() {
+        if i < most {
+            places[order[i]] = i
+            stops.push(Stop { key: .Some(keys[order[i]].clone()), sum: sums[order[i]] })
+        } else {
+            rest += sums[order[i]]
+        }
+    }
+    let more = if order.len() > most { order.len() - most } else { 0 }
+    if more > 0 { stops.push(Stop { key: .None, sum: rest }) }
+    (stops, places, more)
+}
+
+/// Puts the stops of a column under each other, all three columns by one scale, so that a band is as thick at
+/// its end as at its beginning. `mid` is where the name stands: names never touch, even where the bands are
+/// thin.
+priv fn lay_out(mut stops: Vec<Stop>, scale: f32, apart: f32) {
+    let used: f32 = 0.0
+    for stop in stops { used += (stop.sum.to_f64() * scale.to_f64()).to_f32() }
+    let gap = (FLOW_H - used) / stops.len().to_f32()
+    let y = gap / 2.0
+    for i in 0..stops.len() {
+        stops[i].tall = (stops[i].sum.to_f64() * scale.to_f64()).to_f32()
+        stops[i].y = y
+        stops[i].mid = y + stops[i].tall / 2.0
+        y += stops[i].tall + gap
+    }
+    for i in 1..stops.len() { stops[i].mid = std.num.max(stops[i].mid, stops[i - 1].mid + apart) }
+    let lowest = FLOW_H - apart / 2.0
+    let i = stops.len()
+    let limit = lowest
+    while i > 0 {
+        i -= 1
+        stops[i].mid = std.num.min(stops[i].mid, limit)
+        limit = stops[i].mid - apart
+    }
+}
+
+/// The stream of all entries. What `only` names is followed through it.
+priv fn flow_of(p: TokenPage, entries: Vec<headroom.Entry>) -> Flow {
+    let (by_project, by_model, by_agent) = (
+        Groups.of(p.ledger, .Project), Groups.of(p.ledger, .Model), Groups.of(p.ledger, .Agent)
+    )
+    let (projects, project_at, more_projects) = stops_of(
+        by_project.values(entries, .New), by_project.keys, FLOW_PROJECTS, p.only.project
+    )
+    let (models, model_at, more_models) = stops_of(
+        by_model.values(entries, .New), by_model.keys, FLOW_MODELS, p.only.model
+    )
+    let (agents, agent_at, _) = stops_of(by_agent.values(entries, .New), by_agent.keys, 99, .None)
+    let first: Vec<Vec<(i64, i64)>> = [[(0, 0) for _ in agents] for _ in projects]
+    let last: Vec<Vec<(i64, i64)>> = [[(0, 0) for _ in models] for _ in agents]
+    let sessions = [
+        (p.only.agent.is_none() || p.only.agent == .Some(one.agent))
+            && (
+                p.only.project.is_none() || p.only.project == .Some(one.project.clone())
+            ) for one in p.ledger.sessions
+    ]
+    let model_held = [p.only.model.is_none() || p.only.model == .Some(name.clone()) for name in p.ledger.models]
+    for e in entries {
+        let n = e.tokens.new_total()
+        if n <= 0 { continue }
+        let held = if sessions[e.session] && model_held[e.model] { n } else { 0 }
+        let (a, b, c) = (project_at[by_project.place(e)], agent_at[by_agent.place(e)], model_at[e.model])
+        first[a][b].0 += n
+        first[a][b].1 += held
+        last[b][c].0 += n
+        last[b][c].1 += held
+        projects[a].held += held
+        agents[b].held += held
+        models[c].held += held
+    }
+    let all: i64 = 1
+    for stop in agents { all += stop.sum }
+    // The same thickness everywhere, with some air between the stops of the fullest column.
+    let most = std.num.max(std.num.max(projects.len(), agents.len()), models.len())
+    let scale = (FLOW_H - 24.0 * most.to_f32()) / all.to_f64().to_f32()
+    lay_out(mut projects, scale, 36.0)
+    lay_out(mut agents, scale, 44.0)
+    lay_out(mut models, scale, 36.0)
+    Flow { projects, agents, models, first, last, more_projects, more_models }
+}
+
+/// One band as thin slices, which touch without a seam.
+priv fn add_band(
+    mut out: Vec<ui.engine.TriInst>, x0: f32, x1: f32, y0: f32, y1: f32, tall: f32, ink: ui.Color
+) {
+    if tall < 0.05 { return }
+    let slices: u64 = if std.f32.abs(y1 - y0) < 0.5 { 1 } else { 28 }
+    let (px, py) = (x0, y0)
+    for i in 1..=slices {
+        let t = i.to_f32() / slices.to_f32()
+        let r = 1.0 - t
+        // A curve that leaves and arrives level.
+        let x = if slices == 1 { x1 } else { r * r * r * x0 + 1.5 * r * t * (x0 + x1) + t * t * t * x1 }
+        let y = r * r * (r + 3.0 * t) * y0 + t * t * (t + 3.0 * r) * y1
+        // The sides that two slices share stay sharp. Only the band's own edges are smooth.
+        let (first, second) = (
+            ui.engine.TRI_SHARP_BC | ui.engine.TRI_SHARP_CA, ui.engine.TRI_SHARP_AB | ui.engine.TRI_SHARP_CA
+        )
+        let all = ui.engine.NO_CLIP
+        out.push(ui.engine.tri_inst(px, py, x, y, x, y + tall, ink, ink, ink, 1.0, all, first))
+        out.push(ui.engine.tri_inst(px, py, x, y + tall, px, py + tall, ink, ink, ink, 1.0, all, second))
+        px = x
+        py = y
+    }
+}
+
+/// The bands between two columns. `lit` is how much of each belongs to whoever is followed.
+priv fn add_bands(
+    mut out: Vec<ui.engine.TriInst>, pal: Palette, left: Vec<Stop>, right: Vec<Stop>, sums: Vec<Vec<(i64, i64)>>
+    x0: f32, x1: f32, agents_left: bool, is_followed: bool, scale: f32
+) {
+    let from: Vec<f32> = [0.0 for _ in left]
+    let into: Vec<f32> = [0.0 for _ in right]
+    // Blood mixes in linear light, where the same part of a light colour on dark counts for more.
+    let (faint, plain, strong): (f32, f32, f32) = if pal.dark { (0.05, 0.26, 0.5) } else { (0.12, 0.44, 0.7) }
+    for a in 0..left.len() {
+        for b in 0..right.len() {
+            let (n, held) = sums[a][b]
+            if n <= 0 { continue }
+            let (tall, lit) = (
+                (n.to_f64() * scale.to_f64()).to_f32(), (held.to_f64() * scale.to_f64()).to_f32()
+            )
+            let (y0, y1) = (left[a].y + from[a], right[b].y + into[b])
+            from[a] += tall
+            into[b] += tall
+            let key = if agents_left { left[a].key } else { right[b].key }
+            let ink = match headroom.Agent.from_id(key ?? "") {
+                .Some(agent) => pal.agent_tint(agent), .None => pal.gone
+            }
+            if is_followed { add_band(mut out, x0, x1, y0, y1, tall, ink.with_alpha(faint)) }
+            add_band(mut out, x0, x1, y0, y1, lit, ink.with_alpha(if is_followed { strong } else { plain }))
+        }
+    }
+}
+
+priv fn flow_card(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, w: f32) {
+    let p = s.tokens
+    let is_followed = !p.only.is_all()
+    let flow = flow_of(p, [e for e in p.ledger.entries if sums.days.has(e.day)])
+    let scale = if flow.agents.is_empty() { return } else {
+        flow.agents[0].tall / std.num.max(flow.agents[0].sum, 1).to_f64().to_f32()
+    }
+    let side: f32 = if w < 760.0 { 116.0 } else { 150.0 }
+    let inner = w - 24.0
+    let (x0, x1, x2) = (side, inner / 2.0, inner - side)
+    let box = card(mut v, pal, "flow", ui.Insets { left: 12.0, top: 10.0, right: 12.0, bottom: 8.0 })
+    v.row("heads", ui.Box { h: .Fixed(20.0) }) { mut v =>
+        v.row("a", ui.Box { w: .Fixed(inner / 3.0) }) { mut v =>
+            label(mut v, "t", "Project", SMALL, MEDIUM, pal.mute)
+        }
+        v.row("b", ui.Box { w: .Fixed(inner / 3.0), justify: .Center }) { mut v =>
+            label(mut v, "t", "Agent", SMALL, MEDIUM, pal.mute)
+        }
+        v.row("c", ui.Box { w: .Fixed(inner / 3.0), justify: .End }) { mut v =>
+            label(mut v, "t", "Model", SMALL, MEDIUM, pal.mute)
+        }
+    }
+    let comes = v.style(ui.Style { fade_enter: !s.tokens_wait })
+    v.stack("bed", ui.Box { style: comes, w: .Fixed(inner), h: .Fixed(FLOW_H) }) { mut v =>
+        let bands: Vec<ui.engine.TriInst> = []
+        add_bands(
+            mut bands, pal, flow.projects, flow.agents, flow.first, x0 + CAP, x1 - CAP / 2.0, false, is_followed,
+            scale
+        )
+        add_bands(
+            mut bands, pal, flow.agents, flow.models, flow.last, x1 + CAP / 2.0, x2 - CAP, true, is_followed,
+            scale
+        )
+        v.tris(bands)
+        for (stops, x) in [(flow.projects.clone(), x0), (flow.models.clone(), x2 - CAP)] {
+            for stop in stops { flow_cap(mut v, x, stop, pal.gone) }
+        }
+        for stop in flow.agents {
+            flow_cap(mut v, x1 - CAP / 2.0, stop, match headroom.Agent.from_id(stop.key ?? "") {
+                .Some(agent) => pal.agent_tint(agent), .None => pal.gone
+            })
+        }
+        for i in 0..flow.projects.len() {
+            flow_name(mut v, s, pal, .Project, flow.projects[i], flow.more_projects, i, 0.0, side - 8.0, false)
+        }
+        for i in 0..flow.models.len() {
+            flow_name(mut v, s, pal, .Model, flow.models[i], flow.more_models, i, x2 + 8.0, side - 8.0, true)
+        }
+        for i in 0..flow.agents.len() { flow_agent(mut v, s, pal, flow.agents[i], i, x1) }
+    }
+    v.end(move box)
+}
+
+priv fn flow_cap(mut v: ui.View<Msg>, x: f32, stop: Stop, ink: ui.Color) {
+    let at = ui.Rect.new(x, stop.y, CAP, std.num.max(stop.tall, 1.5))
+    fill_rect(mut v, at, ink, std.num.min(1.5, at.h / 2.0))
+}
+
+/// The colours of a name in the flow while it is the one that is followed.
+priv fn flow_plate(pal: Palette, on: bool) -> ui.Style {
+    pal.ringed(ui.Style {
+        bg: .Some(if on { ui.Color.mix_srgb(pal.accent, pal.card, 0.82) } else { ui.Color.clear() })
+        hover_bg: .Some(pal.touch), pressed_bg: .Some(pal.press), radius: 8.0
+    })
+}
+
+/// What goes through a stop, or through it for whoever is followed.
+priv fn flow_sum(s: State, stop: Stop) -> str {
+    if s.tokens.only.is_all() { return headroom.num_text(stop.sum) }
+    if stop.held > 0 { headroom.num_text(stop.held) } else { " " }
+}
+
+/// A project or a model at the edge.
+priv fn flow_name(
+    mut v: ui.View<Msg>, s: State, pal: Palette, facet: Facet, stop: Stop, more: u64, i: u64, x: f32, w: f32, is_right: bool
+) {
+    let on = stop.key.is_some() && followed(s.tokens.only, facet) == stop.key
+    let is_out = !s.tokens.only.is_all() && stop.held <= 0
+    let name = match stop.key { .Some(key) => facet_name(facet, key), .None => "$more more" }
+    v.row_at(
+        facet.id(), i,
+        ui.Box { w: .Fixed(x + w), pad: ui.Insets { left: x, top: stop.mid - 17.0, right: 0.0, bottom: 0.0 } }
+    ) { mut v =>
+        let st = v.style(ui.Style { opacity: if is_out { 0.4 } else { 1.0 }, ..flow_plate(pal, on) })
+        v.col("n", ui.Box {
+            style: st, w: .Fixed(w), h: .Fixed(34.0), justify: .Center
+            align: if is_right { .Start } else { .End }, pad: ui.Insets.xy(6.0, 0.0)
+        }) { mut v =>
+            if stop.key is .Some(key) { v.on_click(tokens(.Follow { facet, key: key.clone() })) }
+            v.describe(if on { ui.SELECTED } else { 0 }, "$name, ${flow_sum(s, stop)}")
+            label(mut v, "t", fit_text(mut v, name, BODY, MEDIUM, w - 12.0), BODY, MEDIUM, pal.ink)
+            label(mut v, "q", flow_sum(s, stop), SMALL, SANS, pal.mute)
+        }
+    }
+}
+
+/// An agent in the middle, over its bands.
+priv fn flow_agent(mut v: ui.View<Msg>, s: State, pal: Palette, stop: Stop, i: u64, mid: f32) {
+    let agent = headroom.Agent.from_id(stop.key ?? "") ?? return
+    let on = s.tokens.only.agent == .Some(agent)
+    let is_out = !s.tokens.only.is_all() && stop.held <= 0
+    let words = std.num.max(v.measure_text(agent.name(), ui.Font.sized(BODY, MEDIUM)), 34.0)
+    let wide = std.f32.ceil(words) + 22.0 + 8.0 + 20.0
+    let left = mid - wide / 2.0
+    v.row_at(
+        "agent", i,
+        ui.Box {
+            w: .Fixed(left + wide), pad: ui.Insets { left, top: stop.mid - 19.0, right: 0.0, bottom: 0.0 }
+        }
+    ) { mut v =>
+        let st = v.style(pal.shadow(ui.Style {
+            bg: .Some(if on { ui.Color.mix_srgb(pal.accent, pal.raise, 0.82) } else { pal.raise })
+            border: .Some(pal.line), border_w: 1.0
+            radius: 11.0, opacity: if is_out { 0.55 } else { 1.0 }, hover_bg: .Some(pal.touch)
+            pressed_bg: .Some(pal.press)
+            pressed_border: .Some(if s.system.keys { pal.ring } else { pal.line })
+            hover_border: .Some(pal.line)
+        }, 1.0, 5.0, 0.1, 0.35))
+        v.row(
+            "n",
+            ui.Box {
+                style: st, w: .Fixed(wide), h: .Fixed(38.0), gap: 8.0, align: .Center
+                pad: ui.Insets { left: 9.0, top: 0.0, right: 9.0, bottom: 0.0 }
+            }
+        ) { mut v =>
+            v.on_click(tokens(.Follow { facet: .Agent, key: agent.id() }))
+            v.describe(if on { ui.SELECTED } else { 0 }, "${agent.name()}, ${flow_sum(s, stop)}")
+            agent_icon(mut v, s, pal, agent, 22.0)
+            v.col("w", ui.Box { w: .Hug }) { mut v =>
+                label(mut v, "t", agent.name(), BODY, MEDIUM, pal.ink)
+                label(mut v, "q", flow_sum(s, stop), SMALL, SANS, pal.mute)
+            }
+        }
+    }
+}

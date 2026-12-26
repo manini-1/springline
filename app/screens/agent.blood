@@ -76,7 +76,7 @@ priv fn agent_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, id: headroom.A
     // Without a single reply there is nothing to count.
     if source.first is .None { return }
     section_name(mut v, pal, "tokens-name", "Tokens")
-    v.col("tokens", ui.Box {}) { mut v => token_part(mut v, s, s.agent_page.counts, .Some(id), pal, room) }
+    v.col("tokens", ui.Box {}) { mut v => token_part(mut v, s, s.agent_page.counts, id, pal, room) }
     v.spacer("s-tokens", .Fill, .Fixed(28.0))
 }
 
@@ -86,7 +86,7 @@ priv fn agent_source(mut v: ui.View<Msg>, s: State, pal: Palette, id: headroom.A
     agent_origin(mut v, s, pal, source)
 }
 
-priv fn section_name(mut v: ui.View<Msg>, pal: Palette, key: str, words: str) {
+pub fn section_name(mut v: ui.View<Msg>, pal: Palette, key: str, words: str) {
     v.col(key, ui.Box { pad: ui.Insets { left: 12.0, top: 0.0, right: 12.0, bottom: 10.0 } }) { mut v =>
         label(mut v, "t", words, 15.0, SEMIBOLD, pal.ink)
     }

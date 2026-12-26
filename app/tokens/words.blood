@@ -1,0 +1,219 @@
+/// What the Tokens page says about the chosen days: the sentence at the top, the line under it, and the four
+/// figures.
+namespace headroom.app
+
+/// `Today`, `Friday, Dec 18`, `Dec 20 to Dec 26` or `Last 12 months`.
+pub fn days_text(days: Days, today: i64) -> str {
+    if days.len() == 1 {
+        if days.to == today { return "Today" }
+        if days.to == today - 1 { return "Yesterday" }
+        return "${headroom.weekday_name(days.to)}, ${headroom.date_near(days.to, today)}"
+    }
+    if days.to == today && days.len() == YEAR { return "Last 12 months" }
+    "${headroom.date_near(days.from, today)} to ${headroom.date_near(days.to, today)}"
+}
+
+/// What the days before are called: `the week before`, `yesterday by this time` or `the 12 days before`.
+priv fn before_text(days: Days, today: i64) -> str {
+    match days.len() {
+        1 => if days.to == today { "yesterday by this time" } else { "the day before" }
+        7 => "the week before"
+        YEAR => "the year before"
+        n => "the $n days before"
+    }
+}
+
+/// Whoever is followed, as the one that did it.
+priv fn who(only: headroom.Only) -> str {
+    let project = facet_name(.Project, only.project ?? "")
+    if only.agent is .Some(agent) {
+        return if only.project.is_some() { "${agent.name()} in $project" } else { agent.name() }
+    }
+    if only.project.is_some() { return project }
+    if only.model is .Some(model) { return facet_name(.Model, model) }
+    "You"
+}
+
+/// `12% more than the week before`, or nothing without anything to compare with.
+priv fn compared(now: i64, was: i64, before: str) -> str {
+    match headroom.change_text(now, was) {
+        "" => ""
+        "about the same" => "about as much as $before"
+        "over 4 times" => "over 4 times as much as $before"
+        change => "$change than $before"
+    }
+}
+
+/// The largest of some groups, with its share of all of them.
+priv fn leading(sums: Sums, ledger: headroom.Ledger, facet: Facet) -> Option<(str, i64)> {
+    let groups = sums.groups(ledger, facet, .New)
+    if groups.is_empty() { return .None }
+    let all: i64 = 0
+    for group in groups { all += group.value }
+    .Some((groups[0].key.clone(), (groups[0].value.to_f64() * 100.0 / all.to_f64() + 0.5).to_i64()))
+}
+
+/// The limit that runs out before its reset, with the project that uses the most of it.
+priv fn State.filling(s: State) -> str {
+    let now = s.now ?? return ""
+    let spot = now.tightest() ?? return ""
+    let limit = now.at_spot(spot)
+    if !(limit.state is .Low) || limit.dry_at.is_none() { return "" }
+    for shares in s.tokens.shares {
+        if shares.id != limit.id || shares.projects.is_empty() || shares.projects[0].project == "" { continue }
+        return "${shares.projects[0].project} is filling your ${now.plans[spot.plan].name} limit."
+    }
+    ""
+}
+
+/// The sentence at the top and the line under it.
+pub fn State.token_words(s: State, sums: Sums) -> (str, str) {
+    let p = s.tokens
+    let today = s.zone.day(s.at)
+    let (days, is_all) = (sums.days, p.only.is_all())
+    let name = who(p.only)
+    if sums.now.is_empty() {
+        if days.len() > 1 {
+            return (
+                "Nothing here in these days.",
+                if is_all { "Pick other days." } else { "Pick other days, or take a filter away." }
+            )
+        }
+        if !is_all { return ("Nothing from $name on this day.", "Pick another day, or take a filter away.") }
+        if days.to == today { return ("Nothing counted today so far.", "") }
+        return ("A day without agents.", "")
+    }
+    if days.len() >= YEAR && is_all { return s.year_words(sums, today) }
+    let total = total_of(sums.now).new_total()
+    let change = if sums.compares {
+        compared(total, total_of(sums.before).new_total(), before_text(days, today))
+    } else {
+        ""
+    }
+    let head = "$name used ${headroom.num_text(total)} new tokens${if change == "" { "" } else { ", $change" }}."
+    let filling = if days.has(today) && is_all { s.filling() } else { "" }
+    let parts: Vec<str> = []
+    if days.len() == 1 {
+        parts.push(day_words(sums, s.zone))
+        let often = if days.to == today { 0 } else { usual(sums.all, days.to) }
+        if often > 0 {
+            let words = compared(total, often, "a usual ${headroom.weekday_name(days.to)}")
+            parts.push("${words[0..1].upper()}${words[1..]}.")
+        }
+        if filling != "" { parts.push(filling) }
+        return (head, std.text.join(parts, " "))
+    }
+    let led: Vec<str> = []
+    if p.only.project.is_none() && leading(sums, p.ledger, .Project) is .Some((project, share)) && project != "" {
+        led.push("$project took $share% of it")
+    }
+    if p.only.agent.is_none() && leading(sums, p.ledger, .Agent) is .Some((agent, _)) {
+        led.push(
+            "${facet_name(.Agent, agent)} did ${if led.is_empty() { "most of the work" } else { "the most work" }}"
+        )
+    }
+    if !led.is_empty() { parts.push("${std.text.join(led, " and ")}.") }
+    parts.push(if filling != "" { filling } else { busiest(sums, s.zone, today) })
+    (head, std.text.join(parts, " "))
+}
+
+/// `5 sessions from 8:54 AM to 5:36 PM.`
+priv fn day_words(sums: Sums, zone: headroom.Zone) -> str {
+    let count = sessions_in(sums.now)
+    let (from, to) = (sums.now[0].from, sums.now[0].to)
+    for e in sums.now { from = std.num.min(from, e.from); to = std.num.max(to, e.to) }
+    let times = "from ${headroom.time_text(zone, from)} to ${headroom.time_text(zone, to)}"
+    "$count ${if count == 1 { "session" } else { "sessions" }} $times."
+}
+
+/// The day or the week that used the most.
+priv fn busiest(sums: Sums, zone: headroom.Zone, today: i64) -> str {
+    let columns = columns_of(sums.days, zone)
+    let (best, most): (u64, i64) = (0, -1)
+    for i in 0..columns.len() {
+        let sum: i64 = 0
+        for e in sums.now { if columns[i].has(e.day) { sum += e.tokens.new_total() } }
+        if sum > most { most = sum; best = i }
+    }
+    let column = columns[best]
+    if column.len() > 1 || columns.len() < 2 {
+        return "The busiest week began on ${headroom.date_near(column.from, today)}."
+    }
+    if sums.days.len() <= 7 { return "The busiest day was ${headroom.weekday_name(column.from)}." }
+    "The busiest day was ${headroom.date_near(column.from, today)}, a ${headroom.weekday_name(column.from)}."
+}
+
+/// How steadily someone worked in the last twelve months, or in the twelve before.
+priv fn State.year_words(s: State, sums: Sums, today: i64) -> (str, str) {
+    let by_day = [d.sum for d in s.tokens.day_sums(sums.now, sums.days)]
+    let (longest, run) = runs(by_day, sums.days, today)
+    let count = days_in(sums.now)
+    let worked = "${count} ${if count == 1 { "day" } else { "days" }}"
+    let head = if run.days > 1 && sums.days.to == today {
+        "You have worked ${run.days} days in a row."
+    } else if sums.days.to == today {
+        "You worked on $worked in the last 12 months."
+    } else {
+        "You worked on $worked in these 12 months."
+    }
+    let total = headroom.num_text(total_of(sums.now).new_total())
+    let under = "$total new tokens on $worked."
+    let best = if longest.days < 2 {
+        ""
+    } else if run.days >= longest.days {
+        " It is your longest run so far."
+    } else {
+        " The longest run was ${longest.days} days, until ${headroom.date_near(longest.to, today)}."
+    }
+    (head, "$under$best")
+}
+
+/// One of the four figures: the number, what it is, and how it was before.
+pub struct Figure { pub number: str, pub name: str, pub change: str }
+
+/// The word `new` has no change to go with it, when there was nothing before.
+priv fn change_or_new(now: i64, was: i64, compares: bool) -> str {
+    if !compares { "" } else if was <= 0 {
+        if now > 0 { "none before" } else { "" }
+    } else { headroom.change_text(now, was) }
+}
+
+pub fn Sums.figures(sums: Sums) -> Vec<Figure> {
+    let (now, was) = (total_of(sums.now), total_of(sums.before))
+    let (count, count_was) = (sessions_in(sums.now), sessions_in(sums.before))
+    let one = sums.days.len() == 1
+    // Only the days that had any count, or a holiday would make the others look calmer than they were.
+    let (parts, parts_was) = if one { (count, count_was) } else { (days_in(sums.now), days_in(sums.before)) }
+    let each = now.new_total() / std.num.max(parts, 1)
+    let each_was = was.new_total() / std.num.max(parts_was, 1)
+    let c = sums.compares
+    [
+        Figure {
+            number: headroom.num_text(each)
+            name: if one { "New tokens a session" } else { "New tokens a working day" }
+            change: change_or_new(each, each_was, c)
+        }
+        Figure {
+            number: headroom.num_text(now.output), name: "Written by models"
+            change: change_or_new(now.output, was.output, c)
+        }
+        Figure {
+            number: "${cached_share(now)}%", name: "Of input read from cache"
+            change: if c && !sums.before.is_empty() { "${cached_share(was)}% before" } else { "" }
+        }
+        Figure {
+            number: "$count", name: if count == 1 { "Session" } else { "Sessions" }
+            change: change_or_new(count, count_was, c)
+        }
+    ]
+}
+
+/// A number in the unit that is chosen.
+pub fn unit_text(n: i64, unit: Unit) -> str { if unit is .Sessions { "$n" } else { headroom.num_text(n) } }
+
+priv const UNITS: [Unit; 4] = [.New, .WithCache, .Written, .Sessions]
+pub fn Unit.name(u: Unit) -> str {
+    match u {
+        .New => "New tokens", .WithCache => "With cache reads", .Written => "Written by models", .Sessions => "Sessions"
+    }
+}

@@ -1,4 +1,4 @@
-/// The two tables of the Tokens screen: one row for each day, and one for each group.
+/// The two tables on an agent's page: one row for each day, and one for each group.
 namespace headroom.app
 
 /// Groups that have anything to show, largest first.
@@ -8,18 +8,9 @@ priv fn largest_first(usage: headroom.UsageReply, cache: bool) -> Vec<u64> {
     ix
 }
 
-priv fn colour_dot(mut v: ui.View<Msg>, ink: ui.Color) {
+pub fn colour_dot(mut v: ui.View<Msg>, ink: ui.Color) {
     let st = v.style(ui.Style { bg: .Some(ink), radius: 3.0 })
     v.rect("dot", ui.Box { style: st, w: .Fixed(9.0), h: .Fixed(9.0) })
-}
-
-/// What stands for a group beside its name: an agent's icon, or else the group's colour in the chart.
-priv fn group_mark(mut v: ui.View<Msg>, s: State, c: Counts, pal: Palette, key: str) {
-    if c.icon_agent(key) is .Some(agent) {
-        agent_icon(mut v, s, pal, agent, 16.0)
-    } else {
-        colour_dot(mut v, c.tint(pal, key))
-    }
 }
 
 priv fn bucket_word(bucket: headroom.Period) -> str {
@@ -62,7 +53,7 @@ priv fn token_table(
                     right_label(mut v, "t", name, cell_w - 10.0, SMALL, MEDIUM, pal.mute)
                 } else {
                     v.row("mark", ui.Box { w: .Fixed(cell_w - 10.0), justify: .End }) { mut v =>
-                        group_mark(mut v, s, c, pal, usage.groups[group].key)
+                        colour_dot(mut v, c.tint(pal, usage.groups[group].key))
                         v.describe(0, name)
                     }
                 }
@@ -90,8 +81,8 @@ priv fn token_table(
     }
 }
 
-/// A column's share of the table. In a narrow window the names give way first, and then the figures move closer,
-/// little by little, so that nothing jumps while someone makes the window smaller.
+/// A column's share of the table. In a narrow window the names give way first, and then the figures move
+/// closer, little by little, so that nothing jumps while someone makes the window smaller.
 priv fn totals_width(cell: u64, width: f32) -> f32 {
     if cell > 0 {
         let usual = std.num.max(width * TOTALS_SHARE[cell], TOTALS_LEAST[cell])
@@ -102,24 +93,14 @@ priv fn totals_width(cell: u64, width: f32) -> f32 {
     rest
 }
 
-/// An agent in the table's first column. Its name opens its page.
-priv fn agent_cell(mut v: ui.View<Msg>, s: State, pal: Palette, agent: headroom.Agent, w: f32) {
-    let pad = ui.Insets.xy(10.0, 0.0)
-    v.row("k", ui.Box { w: .Fixed(w), h: .Fixed(26.0), gap: 8.0 - LINK_AIR, align: .Center, pad }) { mut v =>
-        agent_icon(mut v, s, pal, agent, 16.0)
-        let room = w - 20.0 - 16.0 - 8.0
-        agent_link(mut v, pal, agent, fit_text(mut v, agent.name(), BODY, SANS, room), BODY, SANS, pal.ink, room)
-    }
-}
-
 priv fn totals_table(
     mut v: ui.View<Msg>, s: State, c: Counts, pal: Palette, usage: headroom.UsageReply, order: Vec<u64>,
     all: i64, width: f32
 ) {
     let box = card(mut v, pal, "totals", ui.Insets { left: 2.0, top: 2.0, right: 2.0, bottom: 4.0 })
     let heads: [str; 6] = [
-        match usage.by { .Agent => "By Agent", .Model => "By Model", .Project => "By Project" }, "Fresh input",
-        "Cache writes", "Output", "Cache reads", "Share"
+        if usage.by == .Model { "By Model" } else { "By Project" }, "Fresh input", "Cache writes", "Output"
+        "Cache reads", "Share"
     ]
     v.row("h", ui.Box { h: .Fixed(34.0), align: .Center }) { mut v =>
         // The menu's own air reaches 2 points to the left of the names under it. A plain word has none.
@@ -154,22 +135,18 @@ priv fn totals_table(
         v.col_at("r", at, ui.Box { style: dim }) { mut v =>
             v.col("line", ui.Box { pad: ui.Insets.xy(10.0, 0.0) }) { mut v => divider(mut v, pal, "l") }
             v.row("r", ui.Box { h: .Fixed(32.0), align: .Center }) { mut v =>
-                if c.icon_agent(group.key) is .Some(agent) {
-                    agent_cell(mut v, s, pal, agent, totals_width(0, width))
-                } else {
-                    let st = v.style(pal.ringed(ui.Style {
-                        pad: ui.Insets.xy(10.0, 0.0), radius: 6.0
-                        bg: .Some(if c.picked == .Some(group.key.clone()) { pal.soft } else { ui.Color.clear() })
-                        pressed_bg: .Some(pal.touch)
-                    }))
-                    v.row("k", ui.Box {
-                        style: st, w: .Fixed(totals_width(0, width)), h: .Fixed(26.0), gap: 8.0, align: .Center
-                    }) { mut v =>
-                        v.on_click(.PickGroup { key: group.key.clone() })
-                        v.describe(if c.picked == .Some(group.key.clone()) { ui.SELECTED } else { 0 }, "")
-                        group_mark(mut v, s, c, pal, group.key)
-                        paragraph(mut v, "n", group_name(usage.by, group.key), BODY, SANS, pal.ink)
-                    }
+                let st = v.style(pal.ringed(ui.Style {
+                    pad: ui.Insets.xy(10.0, 0.0), radius: 6.0
+                    bg: .Some(if c.picked == .Some(group.key.clone()) { pal.soft } else { ui.Color.clear() })
+                    pressed_bg: .Some(pal.touch)
+                }))
+                v.row("k", ui.Box {
+                    style: st, w: .Fixed(totals_width(0, width)), h: .Fixed(26.0), gap: 8.0, align: .Center
+                }) { mut v =>
+                    v.on_click(.PickGroup { key: group.key.clone() })
+                    v.describe(if c.picked == .Some(group.key.clone()) { ui.SELECTED } else { 0 }, "")
+                    colour_dot(mut v, c.tint(pal, group.key))
+                    paragraph(mut v, "n", group_name(usage.by, group.key), BODY, SANS, pal.ink)
                 }
                 for cell in 1..6u64 {
                     v.row_ix(cell, ui.Box { w: .Fixed(totals_width(cell, width)) }) { mut v =>

@@ -57,7 +57,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
     let is_small = Mac.start() == 1
     let start = headroom.client.seconds_now()
     let s = State {
-        at: start, zone: headroom.client.local_zone(start), address: "127.0.0.1:${site.port}", page_waits: true
+        at: start, zone: zone_here(start), address: "127.0.0.1:${site.port}", page_waits: true
         shown: !is_small, starts_small: is_small
     }
     s.data_file = if site.dir == "${site.home}/.headroom" {
@@ -110,7 +110,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         // The Mac can travel to another time zone while the app runs.
         let zone = s.zone.clone()
         if at - zone_read_at >= 60 || at < zone_read_at {
-            zone = headroom.client.local_zone(at)
+            zone = zone_here(at)
             zone_read_at = at
         }
         s.move_to(at, zone)
@@ -137,6 +137,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         }
         if follow_panel(mut s, mut runner) { changed = true }
         if s.follow_page() { changed = true }
+        if s.follow_tokens() { changed = true }
         for ask in std.mem.replace(mut s.asks, []) { let _ = asks.send(ask.clone()) }
         let turns_up_or_goes = s.shown != told_shown
         if turns_up_or_goes {

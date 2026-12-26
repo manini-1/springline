@@ -11,23 +11,21 @@ pub fn State.say(mut s: State, text: str) {
 
 /// Takes over the time and the time zone. A new day, or the same one elsewhere, moves the days on screen.
 pub fn State.move_to(mut s: State, at: i64, zone: headroom.Zone) {
-    let same = zone == s.zone && zone.day(at) == s.zone.day(s.at)
+    let (was, today) = (s.zone.day(s.at), zone.day(at))
+    let is_elsewhere = zone != s.zone
     s.at = at
-    if same { return }
+    if !is_elsewhere && was == today { return }
     s.zone = zone.clone()
-    if s.screen is .Tokens || s.on_agent { s.want_usage() }
+    s.tokens.turn_day(was, today)
+    // The ledger's days are the ones of another place.
+    if is_elsewhere { s.tokens.ledger = headroom.Ledger {} }
+    if s.on_agent { s.want_usage() } else if s.screen is .Tokens { s.want_tokens() }
 }
 
-/// Asks for the tokens of the page that shows.
+/// Asks for the tokens of the agent whose page shows.
 priv fn State.want_usage(mut s: State) {
-    s.on_counts { mut c => c.hover = .None }
-    let (range, by) = (s.counts_here().range, s.counts_here().by)
-    s.asks.push(.Usage { range, by, only: if s.on_agent { .Some(s.agent_page.id) } else { .None } })
-}
-
-/// Changes what is chosen for the tokens on the page that shows.
-priv fn State.on_counts(mut s: State, change: |mut Counts| -> ()) {
-    if s.on_agent { change(mut s.agent_page.counts) } else { change(mut s.counts) }
+    s.agent_page.counts.hover = .None
+    s.asks.push(.Usage { range: s.agent_page.counts.range, by: s.agent_page.counts.by, only: s.agent_page.id })
 }
 
 /// Asks for everything on screen again, and once for the tokens, or their screen would first be empty.
@@ -36,9 +34,7 @@ priv fn State.fetch(mut s: State) {
     s.asks.push(.Now)
     s.asks.push(.Sources)
     if s.on_agent { s.want_usage() }
-    if (s.screen is .Tokens && !s.on_agent) || s.counts.usage.is_none() {
-        s.asks.push(.Usage { range: s.counts.range, by: s.counts.by })
-    }
+    if (s.screen is .Tokens && !s.on_agent) || (s.shown && s.tokens.is_empty()) { s.want_tokens() }
 }
 
 priv fn State.save(mut s: State) { s.asks.push(.Save { settings: s.settings.clone() }) }
@@ -62,10 +58,23 @@ pub fn State.hear(mut s: State, move news: News) {
             if s.is_up() { s.server = .Down { since: s.at, why } }
         }
         .Changed => s.fetch()
-        .Now { now } => { s.now = .Some(move now) }
+        .Now { now } => {
+            s.now = .Some(move now)
+            // A refresh has ended, and there may be new tokens.
+            if s.shows_tokens() { s.want_ledger() }
+        }
+        .Ledger { reply } => {
+            s.tokens.take(reply)
+            s.want_day(true)
+        }
+        .Day { day, only, blocks } => {
+            s.tokens.blocks = move blocks
+            s.tokens.blocks_of = .Some((day, only.clone()))
+        }
+        .Week { only, week } => { s.tokens.week = move week; s.tokens.week_of = .Some(only.clone()) }
+        .Shares { shares } => s.tokens.shares = move shares
         .Usage { range, by, only, usage } => {
-            let id = only ?? { s.counts.take(range, by, s.cache, move usage); return }
-            if id != s.agent_page.id { return }
+            if only != s.agent_page.id { return }
             if is_without_projects(usage) {
                 s.agent_page.counts.only_models = true
                 if s.agent_page.counts.by == .Project { s.agent_page.counts.by = .Model; s.want_usage() }
@@ -78,6 +87,7 @@ pub fn State.hear(mut s: State, move news: News) {
                 for source in sources { if !source.found { let _ = s.unticked.insert(source.id) } }
             }
             s.sources = move sources
+            if s.shows_tokens() { s.want_ledger() }
         }
         .Settings { settings } => {
             // While a change is on its way this answer is older than what is on screen.
@@ -137,13 +147,16 @@ priv fn State.undo(mut s: State, ask: Ask, why: str) {
         }
         .Usage { range, by, only } => {
             // The figures on screen are still the earlier ones, so the choice goes back to them.
-            let was_asked = match only {
-                .Some(id) => id == s.agent_page.id && s.agent_page.counts.give_up(range, by)
-                .None => s.counts.give_up(range, by)
-            }
-            if !was_asked { return }
+            if only != s.agent_page.id || !s.agent_page.counts.give_up(range, by) { return }
             s.say("The tokens couldn't be read: $why")
         }
+        .Ledger { .. } => {
+            // The next answer about anything asks once more.
+            s.tokens.counted_at = .None
+            s.say("The tokens couldn't be read: $why")
+        }
+        // These only add to what shows already.
+        .Day { .. } | .Week { .. } | .Shares => {}
         _ => s.say("That didn't work: $why")
     }
 }
@@ -151,7 +164,11 @@ priv fn State.undo(mut s: State, ask: Ask, why: str) {
 /// The page of one agent, over the one that shows.
 priv fn State.open_agent(mut s: State, id: headroom.Agent) {
     if s.on_agent && s.agent_page.id == id { return }
-    let range = s.counts_here().range
+    let range: Range = if s.on_agent { s.agent_page.counts.range } else {
+        // Without an answer yet, no days are chosen.
+        let period: Option<Length> = if s.tokens.days == (Days { from: 0, to: 0 }) { .None } else { s.tokens.period() }
+        match period { .Some(.Day) => .Today, .Some(.Month) => .Last30, .Some(.Year) => .All, _ => .Last7 }
+    }
     // What is opened already stays so.
     let limit: Opened = .Tightest
     if s.opened() is .Some(open) && s.now is .Some(now) {
@@ -189,18 +206,20 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.screen = screen
             s.on_agent = false
             s.shown = true
-            if screen is .Tokens { s.want_usage() }
+            if screen is .Tokens { s.want_tokens() }
         }
+        .Tokens { what } => s.on_tokens(move what)
         .ShowTime { on } => s.shows_time = on
         .Open { id } => {
             let to: Opened = if s.opened_here() == .Some(id.clone()) { .Nothing } else { .Limit { id: move id } }
             if s.on_agent { s.agent_page.limit = to } else { s.open = to }
         }
-        .Days { range } => { s.on_counts { mut c => c.range = range }; s.want_usage() }
+        .Days { range } => { s.agent_page.counts.range = range; s.want_usage() }
         .By { by } => {
             // One agent's tokens aren't told apart by agent, and not all of them name a project.
-            if s.on_agent && (by == .Agent || (by == .Project && s.agent_page.counts.only_models)) { return }
-            s.on_counts { mut c => c.by = by; c.picked = .None }
+            if by == .Agent || (by == .Project && s.agent_page.counts.only_models) { return }
+            s.agent_page.counts.by = by
+            s.agent_page.counts.picked = .None
             s.want_usage()
         }
         .Cache => { s.cache = !s.cache; s.want_usage() }
@@ -211,19 +230,20 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             if s.agent_page.id.has_limits() { s.refresh() }
             s.refresh_tokens()
         }
-        .PickGroup { key } => s.on_counts { mut c =>
-            c.picked = if c.picked == .Some(key.clone()) { .None } else { .Some(key.clone()) }
+        .PickGroup { key } => {
+            let is_on = s.agent_page.counts.picked == .Some(key.clone())
+            s.agent_page.counts.picked = if is_on { .None } else { .Some(key.clone()) }
         }
-        .Hover { column } => s.on_counts { mut c => c.hover = column }
+        .Hover { column } => s.agent_page.counts.hover = column
         .Rested => s.rested = true
-        .Step { back } => s.on_counts { mut c => c.step(back) }
+        .Step { back } => s.agent_page.counts.step(back)
         .OpenAgent { id } => s.open_agent(id)
         .Back => {
             if !s.on_agent { return }
             s.on_agent = false
             s.hide_tooltip()
             // They may have changed since.
-            if s.screen is .Tokens { s.want_usage() }
+            if s.screen is .Tokens { s.want_tokens() }
         }
         .Switch { id, on } => {
             for i in 0..s.sources.len() { if s.sources[i].id == id { s.sources[i].enabled = on } }
@@ -257,7 +277,7 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Restart => { s.server = .Starting; s.asks.push(.Restart) }
         // The settings aren't there again when the window next opens.
         .Hide => { s.shown = false; s.settings_open = false; s.on_agent = false }
-        .Show => { s.shown = true; s.on_agent = false; s.panel_open = false; if !s.is_first_start() { s.screen = .Limits } }
+        .Show => { s.shown = true; s.on_agent = false; s.panel_open = false; if !s.is_first_start() { s.screen = .Limits }; if s.tokens.is_empty() { s.want_tokens() } }
         .ShowLimit { id } => {
             s.shown = true
             s.panel_open = false

@@ -38,9 +38,10 @@ You ask Claude Code something. This is what happens to the tokens of its answer.
 6. **`save`** in `server/save.blood` stores the replies and the new reading position together.
 7. **`tell_windows`** in `server/api.blood` sends `changed` to every open window.
 8. **`follow_server`** in `app/link.blood` hears that, and the app asks for what it shows.
-9. **`Store.usage`** in `server/store/replies.blood` adds up the tokens for each day.
-10. **`State.hear`** in `app/update.blood` puts the answer into the app's state.
-11. **`token_chart`** in `app/screens/token_chart.blood` draws the columns from that state.
+9. **`Store.ledger`** in `server/store/ledger.blood` adds up what each session used on each day with each model.
+10. **`State.hear`** in `app/update.blood` puts the answer into the app's state, where `Ledger.take` keeps it.
+11. **`TokenPage.sums`** in `app/tokens/sums.blood` adds up the chosen days from it, each time the page is drawn.
+12. **`draw_tokens`** in `app/tokens/page.blood` draws the page, and `bars.blood` beside it the columns.
 
 Limits take the same way, but start in `watch_limits`, which asks the agent's own program.
 
@@ -200,8 +201,13 @@ pub fn draw_window(mut v: ui.View<Msg>, s: State) {
 The whole window is described again each time something changes, and Blood works out what is different.
 `v.row` and `v.col` place things beside or under each other, and the `{ mut v => ... }` after them says what
 goes inside. The text in the first place, such as `"root"`, is a name that lets Blood recognise the same
-thing next time. Start with `window.blood`, then `tokens.blood`. The small shared parts are in
+thing next time. Start with `window.blood`, then `agent.blood`. The small shared parts are in
 `app/parts.blood`, the colours and sizes in `app/palette.blood`.
+
+The Tokens page has a folder of its own, `app/tokens/`. `choice.blood` holds what someone chose and what each click
+does to it, `sums.blood` adds up, `words.blood` says it, and each part of the page has a file: `year`, `bars`, `day`,
+`limits`, `groups`, `flow`, `sessions` and `habits`. The app has the whole ledger in memory, a few thousand entries, so
+dragging over the year asks the server nothing.
 
 ### 11. `app/overview.blood`, `app/looks.blood` and `app/looks/`: one content, several looks
 

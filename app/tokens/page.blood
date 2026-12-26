@@ -1,0 +1,238 @@
+/// The Tokens page, from top to bottom.
+namespace headroom.app
+
+priv fn tokens(move what: TokenMsg) -> Msg { .Tokens { what: move what } }
+
+/// Between two parts of the page.
+priv const PART_GAP: f32 = 28.0
+
+pub fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
+    server_banner(mut v, s, pal)
+    let p = s.tokens
+    if p.is_empty() {
+        let words = if s.is_up() { "Counting…" } else { "Your tokens show here once the server runs again." }
+        paragraph(mut v, "wait", words, BODY, SANS, pal.mute)
+        return
+    }
+    let note = reading_note(s)
+    if p.ledger.entries.is_empty() {
+        headline(mut v, pal, "No tokens yet.", why_empty(s, note), room.w)
+        return
+    }
+    let there = v.spring("sweep", if s.tokens_wait { 0.0 } else { 1.0 }, SWEEP)
+    let sums = p.sums(p.looked_at(s.zone), s.zone, s.at)
+    let (head, under) = s.token_words(sums)
+    token_head(mut v, s, pal, head, under, note, room.w)
+    token_tools(mut v, s, pal, room.w)
+    v.spacer("s1", .Fill, .Fixed(14.0))
+    year_card(mut v, s, pal, sums, there, room.w)
+    v.spacer("s2", .Fill, .Fixed(18.0))
+    if !sums.now.is_empty() {
+        figure_row(mut v, pal, sums, room.w)
+        v.spacer("s3", .Fill, .Fixed(18.0))
+    }
+    if p.days.len() == 1 {
+        day_card(mut v, s, pal, room.w)
+    } else {
+        chart_card(mut v, s, pal, there, room.w)
+    }
+    v.spacer("s4", .Fill, .Fixed(PART_GAP))
+    if p.days.has(s.zone.day(s.at)) { limit_shares(mut v, s, pal, room.w) }
+    if !sums.now.is_empty() {
+        group_list(mut v, s, pal, sums, there, room.w)
+        v.spacer("s6", .Fill, .Fixed(PART_GAP))
+    }
+    session_list(mut v, s, pal, room.w)
+    habits(mut v, s, pal, sums, room.w)
+}
+
+/// How the year comes in when the page is first seen: from its oldest week to today.
+priv const SWEEP: ui.motion.Token = ui.motion.Token {
+    enter: ui.motion.Spring { duration: 0.9, bounce: 0.0 }
+    exit: ui.motion.Spring { duration: 0.9, bounce: 0.0 }
+}
+
+/// The page comes in once each time the window opens, when there is something on it. Goes one step on, and says
+/// whether to draw again, like `follow_page`.
+pub fn State.follow_tokens(mut s: State) -> bool {
+    if !s.shown { s.tokens_wait = true; s.tokens_drawn = false; return false }
+    if !s.tokens_wait || !s.shows_tokens() || s.tokens.is_empty() || !s.is_seen() { return false }
+    if s.tokens_drawn { s.tokens_wait = false } else { s.tokens_drawn = true }
+    true
+}
+
+/// What isn't there yet, and what couldn't be read.
+priv fn reading_note(s: State) -> str {
+    let out: Vec<str> = []
+    for source in s.sources {
+        if source.enabled && source.token_error != "" { out.push(source.token_error.clone()) }
+    }
+    if s.files_left() > 0 {
+        out.push(
+            "Headroom is reading your history once. It takes about a minute, and these numbers grow meanwhile."
+        )
+    }
+    std.text.join(out, " ")
+}
+
+priv fn why_empty(s: State, note: str) -> str {
+    if note != "" { return note.clone() }
+    if s.count_on() == 0 { return "No agents are on. Turn one on in Settings to count its tokens." }
+    if s.settings.counts_by_itself { return "They show here as soon as one of your agents has answered." }
+    "Refresh counts what your agents have used since the last time."
+}
+
+priv fn token_head(mut v: ui.View<Msg>, s: State, pal: Palette, head: str, under: str, note: str, w: f32) {
+    let (size, face) = headline_font(s.look())
+    v.col("head", ui.Box { gap: 4.0, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+        title_text(mut v, head, size, face, pal.ink, w - 24.0)
+        // It keeps its line, or the page would jump while someone drags over days.
+        paragraph(mut v, "sub", if under == "" { " " } else { under }, BODY, SANS, pal.mute)
+        if note != "" { paragraph(mut v, "note", note, BODY, SANS, pal.mute) }
+    }
+    v.spacer("s0", .Fill, .Fixed(16.0))
+}
+
+/// The periods, the way back and forth, the days, and what the page is narrowed to.
+priv fn token_tools(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
+    let p = s.tokens
+    let today = s.zone.day(s.at)
+    let names: [str; 4] = ["Day", "7 Days", "30 Days", "Year"]
+    let at = names.len()
+    if p.period() is .Some(period) { for i in 0..LENGTHS.len() { if LENGTHS[i] == period { at = i } } }
+    let when = days_text(p.looked_at(s.zone), today)
+    let is_past = p.days.to < today
+    let chips = chips_of(p)
+    // What stands beside the periods, or below them where it doesn't fit.
+    let taken = segments_width(mut v, names) + 12.0 + 58.0 + 10.0 + v.measure_text(
+        when, ui.Font.sized(BODY, SEMIBOLD)
+    )
+    if is_past { taken += 10.0 + 62.0 }
+    let others: f32 = 0.0
+    for chip in chips { others += 10.0 + chip_width(mut v, chip.name, chip.agent.is_some()) }
+    let open: f32 = if p.only.agent is .Some(agent) {
+        10.0 + 24.0 + std.f32.ceil(v.measure_text("Open ${agent.name()}", ui.Font.sized(BODY, SANS)))
+    } else {
+        0.0
+    }
+    let is_one_line = taken + others + open <= w - 12.0
+    v.row("tools", ui.Box { gap: 10.0, align: .Center, h: .Fixed(28.0) }) { mut v =>
+        segments(mut v, pal, "period", names, at, []) { i => tokens(.Period { length: LENGTHS[i] }) }
+        v.row("steps", ui.Box { w: .Hug, gap: 2.0 }) { mut v =>
+            step_button(
+                mut v, pal, "earlier", "chevron.left", "Earlier", p.days.from > p.first_day(today),
+                tokens(.Earlier)
+            )
+            step_button(mut v, pal, "later", "chevron.right", "Later", is_past, tokens(.Later))
+        }
+        label(mut v, "when", when, BODY, SEMIBOLD, pal.ink)
+        if is_past { button(mut v, pal, "today", "Today", false, tokens(.Today)) }
+        if is_one_line { filter_chips(mut v, s, pal, chips) }
+    }
+    if !is_one_line && !chips.is_empty() {
+        v.spacer("s-chips", .Fill, .Fixed(8.0))
+        v.row(
+            "chips", ui.Box { gap: 10.0, align: .Center, h: .Fixed(28.0) }
+        ) { mut v => filter_chips(mut v, s, pal, chips) }
+    }
+}
+
+/// One of the two arrows. At the end of the days it stays in its place and does nothing.
+priv fn step_button(
+    mut v: ui.View<Msg>, pal: Palette, key: str, sign: str, words: str, can: bool, move msg: Msg
+) {
+    if can { tool_button(mut v, pal, key, sign, words, move msg); return }
+    v.row(key, ui.Box { w: .Fixed(28.0), h: .Fixed(24.0), pad: ui.Insets.xy(5.0, 3.0) }) { mut v =>
+        symbol(mut v, "i", sign, 14.0, 18.0, 18.0, pal.ink.with_alpha(0.25))
+    }
+    v.decorative()
+}
+
+priv struct Chip { facet: Facet, key: str, name: str, agent: Option<headroom.Agent> }
+
+priv fn chips_of(p: TokenPage) -> Vec<Chip> {
+    let out: Vec<Chip> = []
+    for facet in [Facet.Agent, .Project, .Model] {
+        let key = followed(p.only, facet) ?? continue
+        let agent: Option<headroom.Agent> = if facet is .Agent { headroom.Agent.from_id(key) } else { .None }
+        out.push(Chip { facet, name: facet_name(facet, key), agent, key })
+    }
+    out
+}
+
+priv fn chip_width(mut v: ui.View<Msg>, name: str, has_icon: bool) -> f32 {
+    std.f32.ceil(v.measure_text(name, ui.Font.sized(BODY, MEDIUM))) + (if has_icon { 16.0 } else { 9.0 }) + 38.0
+}
+
+/// What the page is narrowed to. A click takes it away again. An agent has a page of its own to go on to.
+priv fn filter_chips(mut v: ui.View<Msg>, s: State, pal: Palette, chips: Vec<Chip>) {
+    let back = ui.Color.mix_srgb(pal.accent, pal.paper, 0.85)
+    for i in 0..chips.len() {
+        let chip = chips[i]
+        let st = v.style(pal.ringed(ui.Style {
+            bg: .Some(back), hover_bg: .Some(ui.Color.mix_srgb(pal.accent, pal.paper, 0.76))
+            pressed_bg: .Some(ui.Color.mix_srgb(pal.accent, pal.paper, 0.68)), corners: .Capsule
+        }))
+        v.row_at("chip", i, ui.Box {
+            style: st, w: .Hug, h: .Fixed(26.0), gap: 6.0, align: .Center
+            pad: ui.Insets { left: 9.0, top: 0.0, right: 9.0, bottom: 0.0 }
+        }) { mut v =>
+            v.on_click(tokens(.Follow { facet: chip.facet, key: chip.key.clone() }))
+            v.describe(0, "Filter ${chip.name}. Press to take it away")
+            if chip.agent is .Some(agent) {
+                agent_icon(mut v, s, pal, agent, 16.0)
+            } else {
+                colour_dot(mut v, s.tokens.tint(pal, chip.facet, chip.key))
+            }
+            label(mut v, "n", chip.name, BODY, MEDIUM, pal.ink)
+            symbol(mut v, "x", "xmark", 9.0, 10.0, 10.0, pal.mute, 2)
+        }
+    }
+    if s.tokens.only.agent is .Some(agent) {
+        button(mut v, pal, "open", "Open ${agent.name()}", false, .OpenAgent { id: agent })
+    }
+}
+
+/// The four figures, each with how it was before.
+priv fn figure_row(mut v: ui.View<Msg>, pal: Palette, sums: Sums, w: f32) {
+    let wide = (w - 24.0) / 4.0
+    let size: f32 = if w < 760.0 { 22.0 } else { 26.0 }
+    v.row("figures", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+        let figures = sums.figures()
+        for i in 0..figures.len() {
+            let f = figures[i]
+            v.col_ix(
+                i,
+                ui.Box {
+                    w: .Fixed(wide), gap: 1.0, pad: ui.Insets { left: 0.0, top: 0.0, right: 8.0, bottom: 0.0 }
+                }
+            ) { mut v =>
+                label(mut v, "n", f.number, size, SEMIBOLD, pal.ink)
+                paragraph(mut v, "u", f.name, SMALL, SANS, pal.ink)
+                // Its line stays when there is nothing to compare with.
+                label(mut v, "c", if f.change == "" { " " } else { f.change }, SMALL, SANS, pal.mute)
+            }
+        }
+    }
+}
+
+/// The name of a part of the page, with something quiet beside it.
+priv fn part_name(mut v: ui.View<Msg>, pal: Palette, name: str, beside: str) {
+    label(mut v, "name", name, 15.0, SEMIBOLD, pal.ink)
+    if beside != "" { label(mut v, "beside", beside, SMALL, SANS, pal.mute) }
+}
+
+priv const PART_ROW: ui.Box = ui.Box {
+    h: .Fixed(28.0), gap: 10.0, align: .Center, pad: ui.Insets { left: 12.0, top: 0.0, right: 0.0, bottom: 0.0 }
+}
+
+/// The last line of a list that has more to show.
+priv fn more_row(mut v: ui.View<Msg>, pal: Palette, key: str, words: str, move msg: Msg) {
+    divider(mut v, pal, "$key-line")
+    let st = v.style(pal.quiet(7.0))
+    v.row(key, ui.Box { style: st, h: .Fixed(32.0), align: .Center, justify: .Center }) { mut v =>
+        v.on_click(move msg)
+        v.describe(0, words)
+        label(mut v, "t", words, BODY, SANS, pal.mute)
+    }
+}

@@ -11,25 +11,35 @@ shot() { # NAME POSE [W H]
 }
 all='limits {}
 last {"last":true}
-tokens {"screen":"tokens"}
-tokens-30 {"screen":"tokens","days":30,"by":"model"}
-tokens-today {"screen":"tokens","days":1,"by":"project"}
-tokens-table {"screen":"tokens","table":true}
-tokens-all {"screen":"tokens","days":0}
-tokens-all-table {"screen":"tokens","days":0,"table":true,"reading":true}
-tokens-all-tip {"screen":"tokens","days":0,"hover":40}
-tokens-tip {"screen":"tokens","hover":5}
+tokens {"screen":"tokens"} 1060 2200
+tokens-30 {"screen":"tokens","days":30,"tokens":{"facet":"model"}}
+tokens-today {"screen":"tokens","days":1,"tokens":{"facet":"project"}} 1060 1800
+tokens-day {"screen":"tokens","days":1,"every":true,"tokens":{"pick":[1,1],"block":1}} 1060 2000
+tokens-table {"screen":"tokens","table":true,"tokens":{"facet":"project","listing":"numbers"}} 1060 2200
+tokens-year {"screen":"tokens","days":0,"tokens":{"column_under":30}}
+tokens-year-table {"screen":"tokens","days":0,"table":true,"reading":true}
+tokens-tip {"screen":"tokens","tokens":{"column_under":5}}
+tokens-day-tip {"screen":"tokens","tokens":{"day_under":40}}
+tokens-range {"screen":"tokens","tokens":{"pick":[40,12],"facet":"kind","unit":"cache"}} 1060 2000
+tokens-drag {"screen":"tokens","days":30,"tokens":{"drag":[8,15],"unit":"sessions"}}
+tokens-codex {"screen":"tokens","days":30,"tokens":{"only":["agent=codex"],"facet":"project","session":1,"limit":"codex..weekly"}} 1060 2700
+tokens-flow {"screen":"tokens","days":30,"every":true,"tokens":{"listing":"flow"}} 1060 2300
+tokens-followed {"screen":"tokens","days":30,"dark":true,"tokens":{"listing":"flow","only":["project=storefront"]}} 1060 2300
+tokens-all {"screen":"tokens","every":true,"tokens":{"all":true,"order":"longest","find":"shop"}} 1060 2700
+tokens-nothing {"screen":"tokens","days":1,"tokens":{"pick":[100,100]}}
+tokens-empty {"screen":"tokens","case":"none"}
+tokens-long {"screen":"tokens","long":true,"tokens":{"facet":"project"}} 720 2300
 first {"first":true}
 down {"down":true}
 limit {"out":true}
 asking {"asking":true}
 limits-dark {"dark":true}
-tokens-dark {"dark":true,"screen":"tokens"}
+tokens-dark {"dark":true,"screen":"tokens"} 1060 2200
 narrow {} 800 740
 smallest {} 720 740
-smallest-tokens {"screen":"tokens"} 720 740
+smallest-tokens {"screen":"tokens"} 720 2300
 narrow-tokens {"screen":"tokens"} 800 740
-narrow-all {"screen":"tokens","days":0} 800 740
+narrow-year {"screen":"tokens","days":0} 800 740
 wide {} 1600 900
 contrast {"contrast":true}
 contrast-dark {"contrast":true,"dark":true,"screen":"tokens"}
@@ -87,9 +97,9 @@ for look in classic air instrument companion; do
   all+=$'\n'"least-$look {\"look\":\"$look\",\"every\":true,\"side\":344} 864 740"
 done
 all+=$'\n''beside-tokens {"screen":"tokens","side":344}'
-all+=$'\n''least-tokens {"screen":"tokens","every":true,"side":344} 864 740'
-all+=$'\n''least-table {"screen":"tokens","every":true,"table":true,"side":344} 864 740'
-all+=$'\n''six-tokens {"screen":"tokens","every":true,"table":true} 720 740'
+all+=$'\n''least-tokens {"screen":"tokens","every":true,"side":344} 864 2300'
+all+=$'\n''least-table {"screen":"tokens","every":true,"table":true,"side":344,"tokens":{"listing":"numbers"}} 864 2300'
+all+=$'\n''six-tokens {"screen":"tokens","every":true,"days":1,"tokens":{"listing":"flow","pick":[2,2]}} 720 2300'
 # The page of each agent, all of it.
 for id in claude codex go agy devin zcode; do
   by=project; [ $id = devin ] && by=model

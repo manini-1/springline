@@ -47,6 +47,18 @@
     if (agents) [m addItem:[self choice:@"By Agent" does:HeadroomByAgent]];
     [m addItem:[self choice:@"By Model" does:HeadroomByModel]];
     [m addItem:[self choice:@"By Project" does:HeadroomByProject]];
+    // The Tokens page can tell what the tokens were too.
+    if (agents) [m addItem:[self choice:@"By Kind" does:HeadroomByKind]];
+    return m;
+}
+
+// What the Tokens page counts.
+- (NSMenu *)units {
+    NSMenu *m = [NSMenu new];
+    [m addItem:[self choice:@"New Tokens" does:HeadroomUnitNew]];
+    [m addItem:[self choice:@"With Cache Reads" does:HeadroomUnitCache]];
+    [m addItem:[self choice:@"Written by Models" does:HeadroomUnitWritten]];
+    [m addItem:[self choice:@"Sessions" does:HeadroomUnitSessions]];
     return m;
 }
 
@@ -87,7 +99,8 @@ static NSString *refresh_words(void) {
         if (i.tag == HeadroomModeLast) self.modesEnd.hidden = i.hidden;
         // Agents is a place in the settings, not a page that shows instead of another.
         i.state = i.tag != HeadroomOpenAgents && HeadroomHolds(i.tag) ? NSControlStateValueOn : NSControlStateValueOff;
-        if (i.tag == HeadroomBack || i.tag == HeadroomByAgent) return HeadroomIs(@"agent", @"") == (i.tag == HeadroomByAgent);
+        if (i.tag == HeadroomBack) return !HeadroomIs(@"agent", @"");
+        if (i.tag == HeadroomByAgent || i.tag == HeadroomByKind) return HeadroomIs(@"agent", @"");
         if (i.tag == HeadroomByProject && HeadroomYes(@"only_models")) return NO;
         return !HeadroomYes(@"first");
     }
@@ -172,12 +185,11 @@ static void put(NSMenu *menu, NSArray<NSMenuItem *> *items) {
 }
 @end
 
-void headroom_group_menu(float x, float y) {
+static void open_menu(NSMenu *m, float x, float y) {
     @autoreleasepool {
         NSWindow *w = HeadroomWindow();
         NSView *drawing = w ? HeadroomDrawing(w) : nil;
         if (!drawing) return;
-        NSMenu *m = HeadroomMenus.shared.groups;
         // Without a place it was VoiceOver, whose cursor the pointer usually follows.
         NSPoint at = [w convertPointFromScreen:NSEvent.mouseLocation];
         if (x > 0) at = NSMakePoint(x, NSHeight(drawing.bounds) - y);
@@ -189,3 +201,6 @@ void headroom_group_menu(float x, float y) {
         [NSApp postEvent:up atStart:NO];
     }
 }
+
+void headroom_group_menu(float x, float y) { open_menu(HeadroomMenus.shared.groups, x, y); }
+void headroom_unit_menu(float x, float y) { open_menu(HeadroomMenus.shared.units, x, y); }

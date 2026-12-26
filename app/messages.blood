@@ -3,7 +3,7 @@ namespace headroom.app
 
 @derive(Copy, Eq) priv enum Screen { Limits, Tokens }
 
-/// How far back the Tokens screen looks.
+/// How far back an agent's page looks at its tokens.
 @derive(Copy, Eq) pub enum Range { Today, Last7, Last30, All }
 
 /// The number of days, today included. Nothing for the whole history.
@@ -20,8 +20,10 @@ pub fn Range.days(r: Range) -> Option<i64> {
     ToFront
     /// Scrolls the settings to the agents.
     ShowAgents
-    /// The menu that groups the tokens, under the button at this place in the window.
+    /// The menu that groups an agent's tokens, and the one for what the Tokens page counts, under the button at
+    /// this place in the window.
     GroupMenu { under: ui.Rect }
+    UnitMenu { under: ui.Rect }
     /// The page of System Settings where macOS keeps alerts back or lets them through.
     OpenAlertSettings
     Copy { text: str }
@@ -35,8 +37,14 @@ pub fn Range.days(r: Range) -> Option<i64> {
 /// Something for the server, or for the thread that talks to it.
 pub enum Ask {
     Now
-    /// The tokens of all agents, or `only` of one.
-    Usage { range: Range, by: headroom.GroupBy, only: Option<headroom.Agent> = .None }
+    /// The tokens of one agent, for its page.
+    Usage { range: Range, by: headroom.GroupBy, only: headroom.Agent }
+    /// What the Tokens page is made from: the ledger from a day on, or all of it, one day's blocks, the hours
+    /// of the week, and what fills the limits.
+    Ledger { from: Option<i64> }
+    Day { day: i64, only: headroom.Only }
+    Week { only: headroom.Only }
+    Shares
     Sources
     Settings
     Save { settings: headroom.Settings }
@@ -57,7 +65,11 @@ priv enum News {
     Down { why: Option<str> }
     Changed
     Now { now: headroom.Now }
-    Usage { range: Range, by: headroom.GroupBy, only: Option<headroom.Agent> = .None, usage: headroom.UsageReply }
+    Usage { range: Range, by: headroom.GroupBy, only: headroom.Agent, usage: headroom.UsageReply }
+    Ledger { reply: headroom.LedgerReply }
+    Day { day: i64, only: headroom.Only, blocks: Vec<headroom.Block> }
+    Week { only: headroom.Only, week: headroom.WeekReply }
+    Shares { shares: Vec<headroom.LimitShares> }
     Sources { sources: Vec<headroom.SourceInfo> }
     /// The settings as the server has them, after a question or a change.
     Settings { settings: headroom.Settings }
@@ -73,6 +85,8 @@ pub enum Msg {
     /// The meters show the time that is left, or else the use.
     ShowTime { on: bool }
     Open { id: str }
+    /// Something on the Tokens page.
+    Tokens { what: TokenMsg }
     Days { range: Range }
     By { by: headroom.GroupBy }
     Cache

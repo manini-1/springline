@@ -1,0 +1,165 @@
+/// Choosing days on the Tokens page: by period, by the arrows, by the pointer and by the keyboard.
+namespace headroom.app
+
+/// A page with one session on each of the days so long ago.
+priv fn page_of(ago: Vec<i64>) -> TokenPage {
+    let p = TokenPage {}
+    p.turn_day(0, WEDNESDAY)
+    p.take(a_ledger([Used { ago: n, session: n + 1, agent: .Claude, fresh: 100 } for n in ago]))
+    p
+}
+
+priv fn TokenPage.does(mut p: TokenPage, msg: TokenMsg) { p.on(msg, WEDNESDAY, headroom.Zone.fixed(0)) }
+
+/// The chosen days as how long ago they are.
+priv fn TokenPage.ago(p: TokenPage) -> (i64, i64) { (WEDNESDAY - p.days.from, WEDNESDAY - p.days.to) }
+
+test "a period ends where the choice ended, and a year always ends today" {
+    let p = page_of([500, 0])
+    assert p.ago() == (6, 0) && p.period() == .Some(.Week)
+    p.does(.Earlier)
+    assert p.ago() == (13, 7)
+    p.does(.Period { length: .Month })
+    assert p.ago() == (36, 7)
+    p.does(.Period { length: .Day })
+    assert p.ago() == (7, 7)
+    p.does(.Today)
+    assert p.ago() == (0, 0)
+    p.does(.Earlier)
+    p.does(.Period { length: .Year })
+    assert p.ago() == (364, 0) && p.period() == .Some(.Year)
+}
+
+test "the arrows stop at the first day there is, and at today" {
+    let p = page_of([9, 0])
+    p.does(.Later)
+    assert p.ago() == (6, 0)
+    p.does(.Earlier)
+    assert p.ago() == (13, 7)
+    // Nothing is before the ninth day.
+    p.does(.Earlier)
+    assert p.ago() == (13, 7)
+    p.does(.Later)
+    p.does(.Later)
+    assert p.ago() == (6, 0)
+}
+
+test "the arrows go to an earlier year only if there is one, and the drawn year goes along" {
+    let p = page_of([500, 0])
+    p.does(.Period { length: .Year })
+    p.does(.Earlier)
+    // 52 whole weeks, so that the weekdays stay in their rows.
+    assert p.ago() == (728, 364) && p.years_back == 1
+    assert p.year(WEDNESDAY) == p.days
+    p.does(.Earlier)
+    assert p.ago() == (728, 364)
+    p.does(.Later)
+    assert p.ago() == (364, 0) && p.years_back == 0
+    let young = page_of([20, 0])
+    young.does(.Period { length: .Year })
+    young.does(.Earlier)
+    assert young.ago() == (364, 0)
+}
+
+test "a click chooses a day, dragging chooses days either way, and the list waits until someone lets go" {
+    let p = page_of([60, 0])
+    p.does(.PressDay { day: WEDNESDAY - 20 })
+    assert p.ago() == (20, 20)
+    p.does(.DragDay { day: WEDNESDAY - 25 })
+    assert p.ago() == (25, 20) && p.settled() == (Days { from: WEDNESDAY - 6, to: WEDNESDAY })
+    p.does(.DragDay { day: WEDNESDAY - 12 })
+    assert p.ago() == (20, 12)
+    p.does(.LetGo)
+    assert p.ago() == (20, 12) && p.settled() == p.days && p.drag.is_none()
+    // A second click on a day that is chosen lets it go again.
+    p.does(.PressDay { day: WEDNESDAY - 3 })
+    p.does(.LetGo)
+    assert p.ago() == (3, 3)
+    p.does(.PressDay { day: WEDNESDAY - 3 })
+    p.does(.LetGo)
+    assert p.ago() == (6, 0)
+}
+
+test "a part of the chart is looked at while it is dragged over, and chosen when someone lets go" {
+    let p = page_of([60, 0])
+    let zone = headroom.Zone.fixed(0)
+    p.does(.PressColumn { column: 5 })
+    p.does(.DragColumn { column: 2 })
+    assert p.ago() == (6, 0) && p.looked_at(zone) == (Days { from: WEDNESDAY - 4, to: WEDNESDAY - 1 })
+    p.does(.LetGo)
+    assert p.ago() == (4, 1)
+}
+
+test "the arrow keys go from day to day, and with Shift they add days" {
+    let p = page_of([60, 0])
+    p.does(.StepDay { by: -7, adds: false })
+    assert p.ago() == (7, 7)
+    p.does(.StepDay { by: 1, adds: true })
+    p.does(.StepDay { by: 1, adds: true })
+    assert p.ago() == (7, 5)
+    p.does(.StepDay { by: 7, adds: true })
+    assert p.ago() == (7, 0)
+    p.does(.StepDay { by: -7, adds: true })
+    p.does(.StepDay { by: -7, adds: true })
+    assert p.ago() == (7, 7)
+    p.does(.StepDay { by: 7, adds: false })
+    p.does(.StepDay { by: 7, adds: false })
+    assert p.ago() == (0, 0)
+}
+
+test "following one looks at the others beside it, and doing it again lets it go" {
+    let p = page_of([1, 0])
+    p.does(.Follow { facet: .Agent, key: "claude" })
+    assert p.only.agent == .Some(.Claude) && p.facet == .Project
+    p.does(.Follow { facet: .Project, key: "shop" })
+    assert p.facet == .Model && !p.only.is_all()
+    p.does(.Follow { facet: .Agent, key: "claude" })
+    assert p.only.agent.is_none() && p.only.project == .Some("shop") && p.facet == .Agent
+}
+
+test "Escape takes back one thing after the other" {
+    let p = page_of([60, 0])
+    assert p.way_back(WEDNESDAY).is_none()
+    p.does(.Follow { facet: .Agent, key: "claude" })
+    p.does(.Pick { days: Days { from: WEDNESDAY - 30, to: WEDNESDAY - 20 } })
+    p.does(.Find { text: "shop" })
+    p.does(.PressDay { day: WEDNESDAY - 2 })
+    let steps: u64 = 0
+    while p.way_back(WEDNESDAY) is .Some(msg) && steps < 9 {
+        p.does(msg)
+        steps += 1
+        if steps == 1 { assert p.drag.is_none() && p.ago() == (30, 20) && p.find == "shop" }
+        if steps == 2 { assert p.find == "" && p.ago() == (30, 20) }
+        if steps == 3 { assert p.ago() == (6, 0) && p.only.agent.is_some() }
+    }
+    assert steps == 4 && p.only.is_all()
+}
+
+test "a new day takes the choice along only when it ended with today" {
+    let p = page_of([60, 0])
+    p.turn_day(WEDNESDAY, WEDNESDAY + 1)
+    assert p.ago() == (5, -1)
+    p.days = Days { from: WEDNESDAY - 9, to: WEDNESDAY - 8 }
+    p.turn_day(WEDNESDAY + 1, WEDNESDAY + 2)
+    assert p.ago() == (9, 8)
+}
+
+test "a project keeps its colour whatever else shows" {
+    let p = TokenPage {}
+    let reply = a_ledger([
+        Used { ago: 1, session: 1, agent: .Claude, fresh: 500 }, Used {
+            ago: 0, session: 2, agent: .Codex, fresh: 100, is_second: true
+        }
+    ])
+    p.take(reply)
+    assert p.projects[0] == "shop" && p.projects[1] == "docs"
+    // By now the other one has used more.
+    p.take(a_ledger([
+        Used { ago: 1, session: 1, agent: .Claude, fresh: 500 }, Used {
+            ago: 0, session: 2, agent: .Codex, fresh: 900, is_second: true
+        }
+    ]))
+    assert p.projects[0] == "shop" && p.projects[1] == "docs"
+    let pal = State {}.palette()
+    assert p.tint(pal, .Project, "shop") == pal.tint(0) && p.tint(pal, .Project, "") == pal.gone
+}

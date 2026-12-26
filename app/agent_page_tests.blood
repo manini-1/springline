@@ -19,32 +19,33 @@ priv fn by_project(key: str) -> headroom.UsageReply {
 test "an agent's page asks for its own tokens and lines, and the way back leaves everything as it was" {
     let s = with_agents()
     s.screen = .Tokens
-    s.counts.range = .Last30
-    s.counts.by = .Model
+    told(mut s, .Tokens { what: .Period { length: .Month } })
+    told(mut s, .Tokens { what: .Facet { facet: .Model } })
     told(mut s, s.read("agent claude") ?? .Tick)
     assert s.on_agent && s.chrome().title == "Claude Code" && s.chrome().screen == "tokens"
     assert s.asks.any({ a => a is .Connect { id: .Claude } })
-    assert s.asks.any({ a => a is .Usage { range: .Last30, by: .Project, only: .Some(.Claude) } })
+    assert s.asks.any({ a => a is .Usage { range: .Last30, by: .Project, only: .Claude } })
     told(mut s, .Days { range: .Today })
     told(mut s, .Open { id: "claude..weekly" })
     s.asks = []
     told(mut s, s.read("back") ?? .Tick)
     assert !s.on_agent && s.screen is .Tokens && s.open is .Nothing
-    assert s.counts.range == .Last30 && s.counts.by == .Model
-    assert s.asks.len() == 1 && s.asks[0] is .Usage { range: .Last30, by: .Model, only: .None }
+    assert s.tokens.length == .Month && s.tokens.facet == .Model
+    assert s.asks.any({ a => a is .Ledger { .. } }) && !s.asks.any({ a => a is .Usage { .. } })
+    let count = s.asks.len()
     // There is nothing to go back to twice.
     told(mut s, .Back)
-    assert s.asks.len() == 1
+    assert s.asks.len() == count
 }
 
 test "an answer reaches only the page that asked for it" {
     let s = with_agents()
     told(mut s, .OpenAgent { id: .Claude })
-    s.hear(.Usage { range: .Last7, by: .Project, only: .Some(.Codex), usage: by_project("a") })
+    s.hear(.Usage { range: .Last7, by: .Project, only: .Codex, usage: by_project("a") })
     assert s.agent_page.counts.usage is .None
-    s.hear(.Usage { range: .Last7, by: .Project, only: .Some(.Claude), usage: by_project("a") })
-    assert s.agent_page.counts.usage is .Some(_) && s.counts.usage is .None
-    s.hear(.Refused { ask: .Usage { range: .Last7, by: .Agent }, why: "busy" })
+    s.hear(.Usage { range: .Last7, by: .Project, only: .Claude, usage: by_project("a") })
+    assert s.agent_page.counts.usage is .Some(_) && s.tokens.is_empty()
+    s.hear(.Refused { ask: .Usage { range: .Last7, by: .Project, only: .Codex }, why: "busy" })
     assert s.agent_page.counts.range == .Last7
 }
 
@@ -64,8 +65,8 @@ test "tokens that name no project are grouped by model" {
     let s = with_agents()
     told(mut s, .OpenAgent { id: .Devin })
     s.asks = []
-    s.hear(.Usage { range: .Last7, by: .Project, only: .Some(.Devin), usage: by_project("") })
-    assert s.asks.len() == 1 && s.asks[0] is .Usage { by: .Model, only: .Some(.Devin), .. }
+    s.hear(.Usage { range: .Last7, by: .Project, only: .Devin, usage: by_project("") })
+    assert s.asks.len() == 1 && s.asks[0] is .Usage { by: .Model, only: .Devin, .. }
     assert s.chrome().only_models && s.agent_page.counts.usage is .None
     s.asks = []
     told(mut s, .By { by: .Project })

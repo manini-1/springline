@@ -16,8 +16,8 @@ pub fn State.as_text(s: State) -> str {
             }
         }
     }
-    if s.on_agent || s.screen is .Tokens {
-        let usage = s.counts_here().usage ?? return std.text.join(out, "\n")
+    if s.on_agent {
+        let usage = s.agent_page.counts.usage ?? return std.text.join(out, "\n")
         if !out.is_empty() { out.push("") }
         let order = largest_first(usage, s.cache)
         if s.table {
@@ -39,6 +39,44 @@ pub fn State.as_text(s: State) -> str {
             let (name, sum) = (group_name(usage.by, group.key), group.sum)
             out.push("$name\t${sum.fresh}\t${sum.cache_write}\t${sum.output}\t${sum.cache_read}")
         }
+    }
+    if !s.on_agent && s.screen is .Tokens { return s.tokens_as_text() }
+    std.text.join(out, "\n")
+}
+
+/// The Tokens page: what it says, the chart as a table when it shows as one, and every row of the list.
+priv fn State.tokens_as_text(s: State) -> str {
+    let p = s.tokens
+    if p.is_empty() { return "" }
+    let today = s.zone.day(s.at)
+    let sums = p.sums(p.days, s.zone, s.at)
+    let (head, under) = s.token_words(sums)
+    let out: Vec<str> = [days_text(p.days, today), "$head $under".trim().clone(), ""]
+    for figure in sums.figures() { out.push("${figure.name}\t${figure.number}\t${figure.change}".trim_end().clone()) }
+    if s.table && p.days.len() > 1 {
+        let chart = p.chart(sums, s.zone)
+        out.push("")
+        let names: Vec<str> = ["When"]
+        for row in 0..chart.series.len() { names.push(p.series_name(chart, row)) }
+        names.push("Together")
+        out.push(std.text.join(names, "\t"))
+        for column in 0..chart.columns.len() {
+            let line: Vec<str> = [column_name(chart.columns[column], today)]
+            for row in chart.cells { line.push("${row[column]}") }
+            line.push("${chart.total(column)}")
+            out.push(std.text.join(line, "\t"))
+        }
+    }
+    out.push("")
+    if p.facet is .Kind {
+        out.push("Name\tTokens")
+        for group in sums.groups(p.ledger, .Kind, .WithCache) { out.push("${group.key}\t${group.value}") }
+        return std.text.join(out, "\n")
+    }
+    out.push("Name\tFresh input\tCache writes\tOutput\tCache reads")
+    for group in sums.groups(p.ledger, p.facet, .New) {
+        let (name, t) = (facet_name(p.facet, group.key), group.tokens)
+        out.push("$name\t${t.fresh}\t${t.cache_write}\t${t.output}\t${t.cache_read}")
     }
     std.text.join(out, "\n")
 }

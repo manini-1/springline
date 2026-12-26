@@ -1,0 +1,390 @@
+/// The year as squares, one for each day: the more tokens the larger, in the colour of the agent that used the
+/// most. A click chooses a day, and dragging chooses days.
+namespace headroom.app
+
+/// The room at the left for the days of the week, and above for the months.
+priv const DAY_NAMES: f32 = 34.0
+priv const MONTHS_H: f32 = 18.0
+
+/// Where the days lie. Each week is a column that begins with the first day this Mac has.
+@derive(Copy)
+pub struct YearPlan { pub days: Days, pub start: i64, pub columns: i64, pub unit: f32 }
+
+pub fn YearPlan.of(days: Days, zone: headroom.Zone, width: f32) -> YearPlan {
+    let start = zone.week_of(days.from)
+    let columns = (days.to - start) / 7 + 1
+    YearPlan { days, start, columns, unit: width / columns.to_f32() }
+}
+
+pub fn YearPlan.column(y: YearPlan, day: i64) -> i64 { (day - y.start) / 7 }
+pub fn YearPlan.row(y: YearPlan, day: i64) -> i64 { (day - y.start) % 7 }
+
+/// The nearest day to a place, which can be outside while someone drags.
+pub fn YearPlan.nearest(y: YearPlan, x: f32, at_y: f32) -> i64 {
+    let column = std.num.clamp(std.f32.floor(x / y.unit).to_i64(), 0, y.columns - 1)
+    let row = std.num.clamp(std.f32.floor(at_y / y.unit).to_i64(), 0, 6)
+    std.num.clamp(y.start + column * 7 + row, y.days.from, y.days.to)
+}
+
+/// The day at a place, if one is there.
+pub fn YearPlan.at(y: YearPlan, x: f32, at_y: f32) -> Option<i64> {
+    if x < 0.0 || at_y < 0.0 || x >= y.unit * y.columns.to_f32() || at_y >= y.unit * 7.0 { return .None }
+    let day = y.start + (x / y.unit).to_i64() * 7 + (at_y / y.unit).to_i64()
+    if y.days.has(day) { .Some(day) } else { .None }
+}
+
+/// The amount that fills a square: what the seventh largest day had, so that one wild day doesn't make the
+/// others small.
+priv fn full_day(sums: Vec<DaySum>) -> i64 {
+    let all: Vec<i64> = [d.sum for d in sums if d.sum > 0]
+    all.sort_by { a, b => b.cmp(a) }
+    if all.is_empty() { 1i64 } else { all[std.num.min(6u64, all.len() - 1)] }
+}
+
+/// The side of a square, where a whole field is 18 wide.
+priv fn square_side(sum: i64, full: i64) -> f32 {
+    if sum <= 0 { return 3.0 }
+    4.5 + 11.5 * std.f32.sqrt(std.num.min((sum.to_f64() / full.to_f64()).to_f32(), 1.0))
+}
+
+/// How far a column has come when the whole year is `there` far.
+priv fn part_of_column(there: f32, column: i64, columns: i64) -> f32 {
+    std.num.clamp((there * 1.3 - column.to_f32() / columns.to_f32()) / 0.3, 0.0, 1.0)
+}
+
+priv fn year_card(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, there: f32, w: f32) {
+    let p = s.tokens
+    let today = s.zone.day(s.at)
+    let plan = YearPlan.of(p.year(today), s.zone, w - 24.0 - DAY_NAMES)
+    let by_day = p.day_sums(sums.all, plan.days)
+    let box = card(mut v, pal, "year", ui.Insets { left: 12.0, top: 9.0, right: 12.0, bottom: 7.0 })
+    month_row(mut v, s, pal, plan, today)
+    v.row("field", ui.Box {}) { mut v =>
+        v.col("names", ui.Box { w: .Fixed(DAY_NAMES), h: .Fixed(plan.unit * 7.0) }) { mut v =>
+            for row in [0i64, 2, 4, 6] {
+                let at = ui.Rect.new(0.0, plan.unit * (row.to_f32() + 0.5) - 9.0, DAY_NAMES, 18.0)
+                let font = ui.Font.sized(SMALL, SANS)
+                let _ = v.paint_text(
+                    headroom.weekday_short(plan.start + row), ui.PaintText { at, color: pal.mute, font }
+                )
+            }
+        }
+        year_field(mut v, s, pal, plan, by_day, today, there)
+    }
+    year_key(mut v, s, pal, w)
+    v.end(move box)
+}
+
+/// The months over the columns that they begin in. A click chooses one.
+priv fn month_row(mut v: ui.View<Msg>, s: State, pal: Palette, plan: YearPlan, today: i64) {
+    let marks: Vec<(i64, i64)> = []
+    let day = headroom.first_day(plan.days.from, .Month)
+    while day <= plan.days.to {
+        let column = std.num.max((day - plan.start + 6) / 7, 0)
+        marks.push((day, if day < plan.days.from { 0 } else { column }))
+        day = headroom.next_day(day, .Month)
+    }
+    v.row(
+        "months",
+        ui.Box {
+            h: .Fixed(MONTHS_H), pad: ui.Insets { left: DAY_NAMES - 4.0, top: 0.0, right: 0.0, bottom: 0.0 }
+        }
+    ) { mut v =>
+        for i in 0..marks.len() {
+            let (first, column) = marks[i]
+            let next = if i + 1 < marks.len() { marks[i + 1].1 } else { plan.columns }
+            let wide = plan.unit * (next - column).to_f32()
+            // The rest of a month at either end can be too narrow for its name.
+            let name = headroom.month_short(first)
+            let needs = v.measure_text(name, ui.Font.sized(SMALL, SEMIBOLD)) + 8.0
+            if wide < needs && i + 1 < marks.len() { v.spacer("gap-$i", .Fixed(wide), .Fixed(1.0)); continue }
+            let days = Days {
+                from: std.num.max(first, plan.days.from)
+                to: std.num.min(headroom.next_day(first, .Month) - 1, std.num.min(plan.days.to, today))
+            }
+            let on = s.tokens.days == days
+            v.row_ix(i, ui.Box { w: .Fixed(std.num.max(wide, needs)) }) { mut v =>
+                let st = v.style(pal.ringed(ui.Style {
+                    bg: .Some(ui.Color.clear()), hover_bg: .Some(pal.soft), pressed_bg: .Some(pal.press)
+                    radius: 5.0
+                }))
+                v.row(
+                    "m",
+                    ui.Box { style: st, w: .Hug, h: .Fixed(16.0), pad: ui.Insets.xy(4.0, 0.0), align: .Center }
+                ) { mut v =>
+                    v.on_click(tokens(.Pick { days }))
+                    v.describe(if on { ui.SELECTED } else { 0 }, "$name ${headroom.year_of(first)}")
+                    label(
+                        mut v, "t", name, SMALL, if on { SEMIBOLD } else { SANS },
+                        if on { pal.ink } else { pal.mute }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/// The squares, the outline around the chosen days, and what the pointer and the keyboard do.
+priv fn year_field(
+    mut v: ui.View<Msg>, s: State, pal: Palette, plan: YearPlan, by_day: Vec<DaySum>, today: i64, there: f32
+) {
+    let p = s.tokens
+    let (wide, tall) = (plan.unit * plan.columns.to_f32(), plan.unit * 7.0)
+    let ring = v.style(pal.ringed(ui.Style { radius: 6.0 }))
+    v.stack("year", ui.Box { style: ring, w: .Fixed(wide), h: .Fixed(tall) }) { mut v =>
+        let box = ui.Box { w: .Fixed(wide), h: .Fixed(tall) }
+        // A whole year needs no outline.
+        let reach: Option<Reach> = if p.days.len() < YEAR { plan.reach(p.days) } else { .None }
+        if reach is .Some(r) { chosen_ground(mut v, pal, r, plan.unit, box) }
+        // Nothing in it changes while someone points or drags, so then it isn't made anew.
+        let rev = std.hash.xxh64(std.bytes.of_str(
+            "${p.taken} ${s.at / headroom.DAY} ${plan.days.from} $wide $there ${pal.dark} ${s.system.contrast} ${filter_text(p.only)}"
+        ), 0)
+        v.col_rev("squares", rev, box) { mut v =>
+            draw_squares(mut v, pal, plan, by_day, there)
+        }
+        if reach is .Some(r) { chosen_outline(mut v, pal, r, plan.unit, box, ui.Size { w: wide, h: tall }) }
+        if p.day_under is .Some(day) && plan.days.has(day) && p.drag.is_none() {
+            v.col("under", box) { mut v =>
+                let at = ui.Rect.new(
+                    plan.column(day).to_f32() * plan.unit + 0.5, plan.row(day).to_f32() * plan.unit + 0.5
+                    plan.unit - 1.0, plan.unit - 1.0
+                )
+                let ink = ui.Color.mix_srgb(pal.mute, pal.card, 0.3)
+                let _ = v.paint_rect(
+                    ui.PaintRect { at, fill: ui.Color.clear(), radius: 5.0, border_w: 1.0, border_color: ink }
+                )
+            }
+            v.decorative()
+            day_tip(mut v, pal, plan, day, by_day[(day - plan.days.from).to_u64()], wide)
+        }
+    }
+    v.describe(
+        0,
+        "Your year, ${days_text(p.days, today)} chosen. The arrow keys go from day to day, and with Shift they add days."
+    )
+    let (drags, under) = (p.drag is .Some(.Year { .. }), p.day_under)
+    v.on_input { move e =>
+        match e.kind {
+            .Down { button, .. } => if button == .Left {
+                .Send(tokens(.PressDay { day: plan.nearest(e.x, e.y) }))
+            } else {
+                .Pass
+            }
+            .Move => if drags {
+                .Send(tokens(.DragDay { day: plan.nearest(e.x, e.y) }))
+            } else {
+                let day = plan.at(e.x, e.y)
+                if day == under { .Pass } else { .Send(tokens(.PointDay { day })) }
+            }
+            .Up { .. } | .Cancel => if drags { .Send(tokens(.LetGo)) } else { .Pass }
+            .Leave | .Blur => if under is .None { .Pass } else { .Send(tokens(.PointDay { day: .None })) }
+            .Key { key, .. } => {
+                let by: i64 = if key == ui.KeyIn.Left { -7 } else if key == ui.KeyIn.Right { 7 } else if key == ui.KeyIn.Up {
+                    -1
+                } else if key == ui.KeyIn.Down {
+                    1
+                } else {
+                    0
+                }
+                if by == 0 { .Pass } else { .Send(tokens(.StepDay { by, adds: e.mods.shift })) }
+            }
+            _ => .Pass
+        }
+    }
+}
+
+priv fn draw_squares(mut v: ui.View<Msg>, pal: Palette, plan: YearPlan, by_day: Vec<DaySum>, there: f32) {
+    let full = full_day(by_day)
+    for i in 0..by_day.len() {
+        let day = plan.days.from + i.to_i64()
+        let part = part_of_column(there, plan.column(day), plan.columns)
+        if part <= 0.0 { continue }
+        let side = square_side(by_day[i].sum, full) * plan.unit / 18.0 * part
+        let ink = match by_day[i].leader() { .Some(agent) => pal.agent_tint(agent), .None => pal.off }
+        let (x, y) = ((plan.column(day).to_f32() + 0.5) * plan.unit, (plan.row(day).to_f32() + 0.5) * plan.unit)
+        fill_rect(mut v, ui.Rect.new(x - side / 2.0, y - side / 2.0, side, side), ink, side * 0.3)
+    }
+}
+
+/// Which columns some days reach over, in which row they begin, and in which one they end.
+@derive(Copy)
+pub struct Reach { pub first: i64, pub last: i64, pub top: i64, pub low: i64 }
+
+pub fn YearPlan.reach(y: YearPlan, days: Days) -> Option<Reach> {
+    if days.to < y.days.from || days.from > y.days.to { return .None }
+    let (from, to) = (std.num.max(days.from, y.days.from), std.num.min(days.to, y.days.to))
+    .Some(Reach { first: y.column(from), last: y.column(to), top: y.row(from), low: y.row(to) + 1 })
+}
+
+/// A calm ground under the chosen days. The squares lie on it, so that they keep their colours.
+priv fn chosen_ground(mut v: ui.View<Msg>, pal: Palette, r: Reach, u: f32, box: ui.Box) {
+    let fill = pal.ink.with_alpha(if pal.dark { 0.025 } else { 0.06 })
+    v.col("ground", box) { mut v =>
+        for column in r.first..=r.last {
+            let (a, b) = (if column == r.first { r.top } else { 0 }, if column == r.last { r.low } else { 7 })
+            // Where it ends, the outline's round corners need a little room.
+            let in_a: f32 = if column == r.first || a == 0 { 1.0 } else { 0.0 }
+            let at = ui.Rect.new(
+                column.to_f32() * u, a.to_f32() * u + in_a, u, (b - a).to_f32() * u - in_a - 1.0
+            )
+            fill_rect(mut v, at, fill, if r.first == r.last { 5.0 } else { 0.0 })
+        }
+    }
+    v.decorative()
+}
+
+/// One outline around days that follow each other, however many weeks they reach over.
+priv fn chosen_outline(mut v: ui.View<Msg>, pal: Palette, r: Reach, u: f32, box: ui.Box, size: ui.Size) {
+    let ink = ui.Color.mix_srgb(pal.ink, pal.card, 0.12)
+    v.col("chosen", box) { mut v =>
+        // One column, or two that don't touch, are plain round boxes.
+        let boxes: Vec<ui.Rect> = if r.first == r.last {
+            [ui.Rect.new(r.first.to_f32() * u, r.top.to_f32() * u, u, (r.low - r.top).to_f32() * u)]
+        } else if r.last == r.first + 1 && r.low <= r.top {
+            [
+                ui.Rect.new(r.first.to_f32() * u, r.top.to_f32() * u, u, (7 - r.top).to_f32() * u)
+                ui.Rect.new(r.last.to_f32() * u, 0.0, u, r.low.to_f32() * u)
+            ]
+        } else {
+            []
+        }
+        for at in boxes {
+            let _ = v.paint_rect(
+                ui.PaintRect { at, fill: ui.Color.clear(), radius: 5.0, border_w: 1.5, border_color: ink }
+            )
+        }
+        if !boxes.is_empty() { return }
+        v.canvas("line", size) { mut c, _ =>
+            outline(
+                mut c, r.first, r.last, r.top, r.low, u,
+                ui.canvas.StrokeStyle { width: 1.5, ink, caps: ui.CAP_ROUND }
+            )
+        }
+    }
+    v.decorative()
+}
+
+/// The line around columns of which the first can begin lower and the last can end higher.
+priv fn outline(
+    mut c: ui.canvas.Ctx, first: i64, last: i64, top: i64, low: i64, u: f32, line: ui.canvas.StrokeStyle
+) {
+    let corners: Vec<(i64, i64)> = [
+        (first, top), (first + 1, top), (first + 1, 0), (last + 1, 0), (last + 1, low), (last, low), (last, 7)
+        (first, 7)
+    ]
+    // Two that are the same, and one between two others on a straight line, are no corners.
+    let points = without_repeats(corners)
+    let radius: f32 = 5.0
+    let n = points.len()
+    for i in 0..n {
+        let (before, here, after) = (points[(i + n - 1) % n], points[i], points[(i + 1) % n])
+        let (from, to) = (toward(here, before, u, radius), toward(here, after, u, radius))
+        c.quad_bezier(from, ui.canvas.Pt.new(here.0.to_f32() * u, here.1.to_f32() * u), to, line)
+        c.line(to, toward(after, here, u, radius), line)
+    }
+}
+
+/// The point `by` away from a corner on the way to the next one.
+priv fn toward(corner: (i64, i64), next: (i64, i64), u: f32, by: f32) -> ui.canvas.Pt {
+    let (x, y) = (corner.0.to_f32() * u, corner.1.to_f32() * u)
+    if next.0 != corner.0 { return ui.canvas.Pt.new(if next.0 > corner.0 { x + by } else { x - by }, y) }
+    ui.canvas.Pt.new(x, if next.1 > corner.1 { y + by } else { y - by })
+}
+
+priv fn without_repeats(corners: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
+    let once: Vec<(i64, i64)> = []
+    for i in 0..corners.len() { if corners[i] != corners[(i + 1) % corners.len()] { once.push(corners[i]) } }
+    let n = once.len()
+    [
+        once[i] for i in 0..n
+        if !(once[(i + n - 1) % n].0 == once[i].0 && once[i].0 == once[(i + 1) % n].0)
+            && !(once[(i + n - 1) % n].1 == once[i].1 && once[i].1 == once[(i + 1) % n].1)
+    ]
+}
+
+/// What a day had, beside its square.
+priv fn day_tip(mut v: ui.View<Msg>, pal: Palette, plan: YearPlan, day: i64, sum: DaySum, field: f32) {
+    let wide: f32 = 200.0
+    let column = plan.column(day).to_f32()
+    let x = if column * plan.unit > field / 2.0 {
+        (column - 0.4) * plan.unit - wide
+    } else {
+        (column + 1.4) * plan.unit
+    }
+    floating(mut v, pal, x, plan.row(day).to_f32() * plan.unit * 0.5 - 12.0, wide) { mut v =>
+        label(
+            mut v, "day", "${headroom.weekday_name(day)}, ${headroom.short_date(day)}", SMALL, SEMIBOLD, pal.ink
+        )
+        if sum.sum == 0 { label(mut v, "none", "No sessions", SMALL, SANS, pal.mute) }
+        let agents = headroom.Agent.values()
+        let order = [i for i in 0..agents.len() if sum.agents[i] > 0]
+        order.sort_by { a, b => sum.agents[b].cmp(sum.agents[a]) }
+        for i in order {
+            tip_line(
+                mut v, pal, i, pal.agent_tint(agents[i]), agents[i].name(), headroom.num_text(sum.agents[i])
+            )
+        }
+        if order.len() > 1 {
+            v.row("all", ui.Box {}) { mut v =>
+                paragraph(mut v, "n", "Together", SMALL, SANS, pal.mute)
+                label(mut v, "q", headroom.num_text(sum.sum), SMALL, SEMIBOLD, pal.ink)
+            }
+        }
+    }
+}
+
+/// What the sizes and the colours stand for. A click on an agent looks only at that one.
+priv fn year_key(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
+    let p = s.tokens
+    let there: Set<headroom.Agent> = Set.new()
+    for session in p.ledger.sessions { let _ = there.insert(session.agent) }
+    let agents = [agent for agent in headroom.Agent.values() if there.contains(agent)]
+    let long: f32 = 0.0
+    for agent in agents { long += v.measure_text(agent.name(), ui.Font.sized(SMALL, SANS)) + 32.0 }
+    let room = w - 24.0 - DAY_NAMES
+    // In two lines where the names don't fit into one.
+    let half = if long > room { (agents.len() + 1) / 2 } else { agents.len() }
+    v.col("key", ui.Box { pad: ui.Insets { left: DAY_NAMES, top: 6.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        for line in 0..2u64 {
+            let (from, to) = (line * half, std.num.min((line + 1) * half, agents.len()))
+            if from >= to { continue }
+            v.row_ix(line, ui.Box { h: .Fixed(24.0), align: .Center }) { mut v =>
+                if long + 110.0 <= room { key_sizes(mut v, pal) }
+                v.space()
+                for i in from..to { key_agent(mut v, pal, agents[i], i, p.only.agent) }
+            }
+        }
+    }
+}
+
+/// From a day with little to one with much.
+priv fn key_sizes(mut v: ui.View<Msg>, pal: Palette) {
+    v.row("sizes", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+        label(mut v, "less", "Less", SMALL, SANS, pal.mute)
+        for (i, side) in [(0u64, 5.0f32), (1, 8.0), (2, 11.0), (3, 14.0)] {
+            let st = v.style(ui.Style { bg: .Some(pal.gone), radius: side * 0.3 })
+            v.rect("size-$i", ui.Box { style: st, w: .Fixed(side), h: .Fixed(side) })
+        }
+        label(mut v, "more", "More", SMALL, SANS, pal.mute)
+    }
+    v.decorative()
+}
+
+priv fn key_agent(
+    mut v: ui.View<Msg>, pal: Palette, agent: headroom.Agent, i: u64, followed: Option<headroom.Agent>
+) {
+    let on = followed == .Some(agent)
+    let st = v.style(pal.ringed(ui.Style {
+        bg: .Some(if on { pal.soft } else { ui.Color.clear() }), hover_bg: .Some(pal.soft)
+        pressed_bg: .Some(pal.press), radius: 6.0, opacity: if on || followed.is_none() { 1.0 } else { 0.5 }
+    }))
+    let box = ui.Box { style: st, w: .Hug, h: .Fixed(22.0), gap: 6.0, align: .Center, pad: ui.Insets.xy(7.0, 0.0) }
+    v.row_ix(i, box) { mut v =>
+        v.on_click(tokens(.Follow { facet: .Agent, key: agent.id() }))
+        v.describe(if on { ui.SELECTED } else { 0 }, "${agent.name()}. Shows only this agent")
+        colour_dot(mut v, pal.agent_tint(agent))
+        let (face, ink) = if on { (SEMIBOLD, pal.ink) } else { (SANS, pal.mute) }
+        label(mut v, "n", agent.name(), SMALL, face, ink)
+    }
+}

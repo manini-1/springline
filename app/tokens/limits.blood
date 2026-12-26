@@ -1,0 +1,242 @@
+/// What fills the limits that are running now: each limit's bar in the colours of the projects. The makers
+/// don't say how much each kind of token counts, so these are shares of the tokens.
+namespace headroom.app
+
+/// How many projects have a part of their own.
+priv const PARTS: u64 = 5
+
+/// A limit with what is known about it, and the projects in it.
+priv struct Filled { plan: u64, limit: u64, shares: headroom.LimitShares }
+
+/// The limits that anyone used something of. Only the tightest of each agent, unless all are asked for.
+priv fn State.filled(s: State, view: Overview) -> Vec<Filled> {
+    let out: Vec<Filled> = []
+    let now = s.now ?? return out
+    for plan in 0..now.plans.len() {
+        if s.tokens.only.agent is .Some(agent) && agent != now.plans[plan].id { continue }
+        let of_plan: Vec<Filled> = []
+        for limit in 0..now.plans[plan].limits.len() {
+            if now.plans[plan].limits[limit].state is .Unknown { continue }
+            for shares in s.tokens.shares {
+                if shares.id != now.plans[plan].limits[limit].id || shares.projects.is_empty() { continue }
+                of_plan.push(Filled { plan, limit, shares: shares.clone() })
+            }
+        }
+        if s.tokens.all_limits || s.tokens.only.agent.is_some() {
+            for one in of_plan { out.push(one.clone()) }; continue
+        }
+        let best: Option<u64> = .None
+        for i in 0..of_plan.len() {
+            let is_tighter = match best {
+                .Some(b) => view.plans[plan].limits[of_plan[i].limit].left < view.plans[plan].limits[of_plan[b].limit].left
+                .None => true
+            }
+            if is_tighter { best = .Some(i) }
+        }
+        if best is .Some(i) { out.push(of_plan[i].clone()) }
+    }
+    out
+}
+
+/// The largest projects of a limit and the rest as one, each with its sum.
+priv fn parts_of(shares: headroom.LimitShares) -> Vec<(Option<str>, i64)> {
+    let out: Vec<(Option<str>, i64)> = []
+    let rest: i64 = 0
+    for i in 0..shares.projects.len() {
+        let one = shares.projects[i]
+        if i < PARTS { out.push((.Some(one.project.clone()), one.sum)) } else { rest += one.sum }
+    }
+    if rest > 0 { out.push((.None, rest)) }
+    out
+}
+
+priv fn sum_of(shares: headroom.LimitShares) -> i64 {
+    let sum: i64 = 0
+    for one in shares.projects { sum += one.sum }
+    std.num.max(sum, 1)
+}
+
+priv fn limit_shares(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
+    let view = s.overview()
+    let all = s.filled(view)
+    if all.is_empty() { return }
+    let now = s.now ?? return
+    v.row("limits-top", PART_ROW) { mut v =>
+        part_name(mut v, pal, "What fills your limits now", "Each colour is a project")
+    }
+    v.spacer("limits-gap", .Fill, .Fixed(8.0))
+    let box = card(mut v, pal, "limits", ui.Insets { left: 2.0, top: 3.0, right: 2.0, bottom: 3.0 })
+    for i in 0..all.len() {
+        let one = all[i]
+        v.col_at("l", key_number(one.shares.id), ui.Box {}) { mut v =>
+            if i > 0 { row_line(mut v, pal) }
+            filled_row(mut v, s, pal, view.plans[one.plan].limits[one.limit], now.plans[one.plan], one, w - 4.0)
+        }
+    }
+    let known: u64 = 0
+    for shares in s.tokens.shares { if !shares.projects.is_empty() { known += 1 } }
+    if s.tokens.only.agent.is_none() && (s.tokens.all_limits || known > all.len()) {
+        let words = if s.tokens.all_limits { "Show the tightest of each agent" } else { "Show all limits" }
+        more_row(mut v, pal, "more", words, tokens(.AllLimits))
+    }
+    v.end(move box)
+    v.spacer("foot-gap", .Fill, .Fixed(8.0))
+    v.col("foot", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+        let why = "The makers don't say how much each kind of token counts towards a limit"
+        paragraph(mut v, "t", "Shares are counted from tokens. $why, so read them as a good guess.", SMALL, SANS, pal.mute)
+    }
+    v.spacer("s5", .Fill, .Fixed(PART_GAP))
+}
+
+priv fn filled_row(
+    mut v: ui.View<Msg>, s: State, pal: Palette, limit: LimitView, plan: headroom.NowPlan, one: Filled, w: f32
+) {
+    let on = s.tokens.limit == .Some(limit.id.clone())
+    let is_small = w < 700.0
+    let (name_w, amount_w, most_w): (f32, f32, f32) = if is_small { (176.0, 76.0, 0.0) } else { (206.0, 84.0, 150.0) }
+    let bar_w = w - 20.0 - 18.0 - name_w - amount_w - most_w - 12.0
+    let st = v.style(pal.quiet(9.0))
+    let first = one.shares.projects[0]
+    v.row("r", ui.Box { style: st, h: .Fixed(40.0), align: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+        v.on_click(tokens(.Limit { id: limit.id.clone() }))
+        v.describe(
+            if on { ui.SELECTED } else { 0 }, "${limit.aloud}. Mostly ${facet_name(.Project, first.project)}"
+        )
+        v.row("turn", ui.Box { w: .Fixed(18.0) }) { mut v =>
+            symbol(mut v, "i", if on { "chevron.down" } else { "chevron.right" }, 9.0, 12.0, 12.0, pal.mute, 2)
+        }
+        v.row("n", ui.Box { w: .Fixed(name_w), gap: 8.0, align: .Center }) { mut v =>
+            agent_icon(mut v, s, pal, plan.id, 18.0)
+            label(mut v, "a", plan.id.name(), BODY, SANS, pal.ink)
+            label(mut v, "b", limit.kind, SMALL, SANS, pal.mute)
+        }
+        v.col("bar", ui.Box { w: .Fixed(bar_w), h: .Fixed(24.0) }) { mut v =>
+            share_bar(mut v, s, pal, limit, one.shares, bar_w)
+        }
+        v.decorative()
+        let ink = if limit.state is .Low | .Out { pal.warn } else { pal.ink }
+        right_label(mut v, "amount", limit.amount, amount_w + 6.0, BODY, SEMIBOLD, ink)
+        if most_w > 0.0 {
+            let words = if limit.runs_out is .Some(words) { words } else {
+                "Mostly ${facet_name(.Project, first.project)}"
+            }
+            right_label(
+                mut v, "most", fit_text(mut v, words, SMALL, SANS, most_w - 8.0), most_w + 6.0, SMALL, SANS,
+                if limit.runs_out.is_some() { pal.warn } else { pal.mute }
+            )
+        }
+    }
+    let now = plan.limits[one.limit]
+    let story = limit_story(s, plan, one.shares)
+    let tall = curve_height(now) + STEPS_H + paragraph_height(mut v, story, BODY, SANS, w - 64.0) + 64.0
+    drawer(mut v, "open", on, { mut _v => tall }) { mut v =>
+        v.col("in", ui.Box { pad: ui.Insets { left: 22.0, top: 4.0, right: 10.0, bottom: 14.0 } }) { mut v =>
+            limit_curve(mut v, s, pal, now, w - 32.0)
+            step_bars(mut v, s, pal, one.shares, w - 32.0)
+            v.col(
+                "words", ui.Box { pad: ui.Insets { left: 40.0, top: 8.0, right: 0.0, bottom: 0.0 }, gap: 8.0 }
+            ) { mut v =>
+                paragraph(mut v, "story", story, BODY, SANS, pal.ink)
+                share_names(mut v, s, pal, one.shares, w - 72.0)
+            }
+        }
+    }
+}
+
+/// A limit's bar, filled as far as it is used, in the colours of the projects that used it.
+priv fn share_bar(
+    mut v: ui.View<Msg>, s: State, pal: Palette, limit: LimitView, shares: headroom.LimitShares, w: f32
+) {
+    let mid: f32 = 12.0
+    fill_rect(mut v, ui.Rect.new(0.0, mid - 4.0, w, 8.0), pal.soft, 4.0)
+    let (all, whole) = (sum_of(shares), w * limit.used)
+    let x: f32 = 0.0
+    let parts = parts_of(shares)
+    for i in 0..parts.len() {
+        let long = whole * (parts[i].1.to_f64() / all.to_f64()).to_f32()
+        let ink = match parts[i].0 {
+            .Some(project) => s.tokens.tint(pal, .Project, project), .None => pal.gone
+        }
+        // Whoever is followed stands out.
+        let is_other = s.tokens.only.project.is_some() && s.tokens.only.project != parts[i].0
+        let at = ui.Rect.new(
+            x, mid - 4.0, std.num.max(long - (if i + 1 < parts.len() { 1.5 } else { 0.0 }), 0.75), 8.0
+        )
+        let fill = if is_other { ui.Color.mix_srgb(ink, pal.card, 0.72) } else { ink }
+        fill_rect(mut v, at, fill, std.num.min(if i == 0 { 4.0 } else { 1.5 }, at.w / 2.0))
+        x += long
+    }
+    if limit.passed is .Some(passed) && passed >= 0.02 {
+        let at = ui.Rect.new(w * passed - 1.0, mid - 7.0, 2.0, 14.0)
+        fill_rect(mut v, at, even_ink(pal), 1.0)
+    }
+}
+
+priv const STEPS_H: f32 = 44.0
+
+/// When each project used it, under the curve and on the same line of time.
+priv fn step_bars(mut v: ui.View<Msg>, s: State, pal: Palette, shares: headroom.LimitShares, w: f32) {
+    let (left, far): (f32, f32) = (40.0, w - 10.0)
+    let steps = headroom.STEPS.to_u64()
+    let most: i64 = 1
+    for i in 0..steps {
+        let sum: i64 = 0
+        for one in shares.projects { if i < one.steps.len() { sum += one.steps[i] } }
+        most = std.num.max(most, sum)
+    }
+    let wide = (far - left) / steps.to_f32()
+    v.col("steps", ui.Box { w: .Fixed(w), h: .Fixed(STEPS_H) }) { mut v =>
+        fill_rect(mut v, ui.Rect.new(left, STEPS_H - 1.0, far - left, 1.0), pal.line, 0.0)
+        for i in 0..steps {
+            let low = STEPS_H - 2.0
+            for k in 0..shares.projects.len() {
+                let one = shares.projects[k]
+                if i >= one.steps.len() || one.steps[i] <= 0 { continue }
+                let tall = (one.steps[i].to_f64() / most.to_f64()).to_f32() * (STEPS_H - 6.0)
+                if tall < 0.4 { continue }
+                let ink = if k < PARTS { s.tokens.tint(pal, .Project, one.project) } else { pal.gone }
+                let at = ui.Rect.new(left + wide * i.to_f32() + 0.5, low - tall, wide - 1.0, tall)
+                fill_rect(mut v, at, ink, std.num.min(1.0, tall / 2.0))
+                low -= tall
+            }
+        }
+    }
+    v.decorative()
+}
+
+/// Which project took the most, and which session was the biggest.
+priv fn limit_story(s: State, plan: headroom.NowPlan, shares: headroom.LimitShares) -> str {
+    let first = shares.projects[0]
+    let share = share_text(first.sum, sum_of(shares))
+    let words = "${facet_name(.Project, first.project)} took $share of the tokens that ${plan.id.name()} used here."
+    let big = shares.largest ?? return words
+    let when = headroom.on_text(s.zone, big.from, s.at)
+    let sum = headroom.num_text(big.tokens.new_total())
+    "$words The biggest session was ${facet_name(.Project, big.project)} $when, with $sum new tokens."
+}
+
+/// Each project with its share of the tokens.
+priv fn share_names(mut v: ui.View<Msg>, s: State, pal: Palette, shares: headroom.LimitShares, w: f32) {
+    let used: f32 = 0.0
+    v.row("names", ui.Box { gap: 18.0 }) { mut v =>
+        let parts = parts_of(shares)
+        for i in 0..parts.len() {
+            let name = match parts[i].0 {
+                .Some(project) => facet_name(.Project, project), .None => "${shares.projects.len() - PARTS} more"
+            }
+            let share = share_text(parts[i].1, sum_of(shares))
+            used += v.measure_text("$name$share", ui.Font.sized(SMALL, SEMIBOLD)) + 9.0 + 12.0 + 18.0
+            if used > w + 18.0 { break }
+            v.row_ix(i, ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                colour_dot(
+                    mut v,
+                    match parts[i].0 {
+                        .Some(project) => s.tokens.tint(pal, .Project, project), .None => pal.gone
+                    }
+                )
+                label(mut v, "n", name, SMALL, SANS, pal.mute)
+                label(mut v, "q", share, SMALL, SEMIBOLD, pal.ink)
+            }
+        }
+    }
+}

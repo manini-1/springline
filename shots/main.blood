@@ -23,8 +23,6 @@ struct Pose {
     by: headroom.GroupBy = .Agent
     cache: bool = false
     table: bool = false
-    only: str = ""
-    hover: i64 = -1
     down: bool = false
     pop: bool = false
     toast: str = ""
@@ -34,6 +32,81 @@ struct Pose {
     side: f32 = 0.0
     /// The id of the agent whose own page shows.
     agent: str = ""
+    tokens: Tokens = Tokens {}
+}
+
+/// The answers for the Tokens page, and what someone did there. Days are counted back from today.
+@derive(std.Json)
+struct Tokens {
+    ledger: Option<headroom.LedgerReply> = .None
+    blocks: Vec<headroom.Block> = []
+    week: headroom.WeekReply = headroom.WeekReply {}
+    shares: Vec<headroom.LimitShares> = []
+    /// The first and the last day, when they aren't the ones of `days`.
+    pick: Vec<i64> = []
+    /// Someone drags over the days from one column to another.
+    drag: Vec<u64> = []
+    only: Vec<str> = []
+    facet: str = "agent"
+    unit: str = "new"
+    /// "bars", "numbers" or "flow".
+    listing: str = "bars"
+    sort: u64 = 6
+    order: str = "biggest"
+    find: str = ""
+    /// All of the lists.
+    all: bool = false
+    session: i64 = 0
+    block: i64 = 0
+    limit: str = ""
+    /// Where the pointer is: over a day, or over a column.
+    day_under: i64 = -1
+    column_under: i64 = -1
+}
+
+priv fn facet_named(name: str) -> headroom.app.Facet {
+    match name { "project" => .Project, "model" => .Model, "kind" => .Kind, _ => .Agent }
+}
+
+/// Brings the page to where someone would by hand.
+priv fn pose_tokens(mut s: headroom.app.State, p: Tokens, days: i64) {
+    let today = s.zone.day(s.at)
+    s.tokens.turn_day(0, today)
+    if p.ledger is .Some(reply) { s.tokens.take(reply) }
+    s.tokens.week = p.week.clone()
+    s.tokens.shares = p.shares.clone()
+    let did: Vec<headroom.app.TokenMsg> = [
+        .Period { length: match days { 1 => .Day, 30 => .Month, 0 => .Year, _ => .Week } }
+        .Unit {
+            unit: match p.unit {
+                "cache" => .WithCache, "written" => .Written, "sessions" => .Sessions, _ => .New
+            }
+        }
+        .Listing { listing: match p.listing { "numbers" => .Numbers, "flow" => .Flow, _ => .Bars } }
+        .Order { order: match p.order { "latest" => .Latest, "longest" => .Longest, _ => .Biggest } }
+        .Find { text: p.find.clone() }
+    ]
+    if p.pick.len() == 2 {
+        did.push(.Pick { days: headroom.app.Days { from: today - p.pick[0], to: today - p.pick[1] } })
+    }
+    for name in p.only {
+        let parts = name.split("=")
+        did.push(.Follow { facet: facet_named(parts[0]), key: parts[1].clone() })
+    }
+    did.push(.Facet { facet: facet_named(p.facet) })
+    if p.sort != 6 { did.push(.Sort { column: p.sort }) }
+    if p.all { did.push(.AllGroups); did.push(.AllSessions); did.push(.AllLimits) }
+    if p.session != 0 { did.push(.Session { id: p.session }) }
+    if p.block != 0 { did.push(.Block { id: p.block }) }
+    if p.limit != "" { did.push(.Limit { id: p.limit.clone() }) }
+    if p.day_under >= 0 { did.push(.PointDay { day: .Some(today - p.day_under) }) }
+    if p.column_under >= 0 { did.push(.PointColumn { column: .Some(p.column_under.to_u64()) }) }
+    if p.drag.len() == 2 {
+        did.push(.PressColumn { column: p.drag[0] }); did.push(.DragColumn { column: p.drag[1] })
+    }
+    for what in did { s.tokens.on(what, today, s.zone) }
+    s.tokens.blocks = p.blocks.clone()
+    s.tokens.blocks_of = .Some((s.tokens.days.to, s.tokens.only.clone()))
 }
 
 priv fn pose(p: Pose) -> headroom.app.State {
@@ -41,13 +114,11 @@ priv fn pose(p: Pose) -> headroom.app.State {
     let s = headroom.app.State {
         at: p.at, zone: headroom.Zone.fixed(p.offset)
         system: headroom.app.System { dark: p.dark, contrast: p.contrast, side: p.side }
-        settings: headroom.Settings { look: p.look.clone(), ..p.settings.clone() }, sources: p.sources.clone(), now: p.now.clone()
+        settings: headroom.Settings {
+            look: p.look.clone(), ..p.settings.clone()
+        }, sources: p.sources.clone(), now: p.now.clone()
         shows_time: p.last, cache: p.cache, table: p.table
         open: match p.open { "auto" => .Tightest, "" => .Nothing, _ => .Limit { id: p.open.clone() } }
-        counts: headroom.app.Counts {
-            range, by: p.by, picked: if p.only == "" { .None } else { .Some(p.only.clone()) }
-            hover: if p.hover < 0 { .None } else { .Some(p.hover.to_u64()) }
-        }
         toast: if p.toast == "" {
             .None
         } else {
@@ -74,7 +145,11 @@ priv fn pose(p: Pose) -> headroom.app.State {
             is_source_first: s.wants_source_first(id)
         }
     }
-    if p.usage is .Some(usage) { s.hear(.Usage { range, by: p.by, only, usage: usage.clone() }) }
+    if p.usage is .Some(usage) && only is .Some(id) {
+        s.hear(.Usage { range, by: p.by, only: id, usage: usage.clone() })
+    }
+    pose_tokens(mut s, p.tokens, p.days)
+    s.tokens_wait = false
     s
 }
 

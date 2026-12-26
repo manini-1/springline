@@ -1,0 +1,416 @@
+/// What someone chose on the Tokens page: which days, whose tokens, and how to see them.
+namespace headroom.app
+
+/// Days that follow each other, both ends included. They are counted from 1970, as in the ledger.
+@derive(Copy, Eq, Show) pub struct Days { pub from: i64, pub to: i64 }
+
+pub fn Days.len(d: Days) -> i64 { d.to - d.from + 1 }
+pub fn Days.has(d: Days, day: i64) -> bool { day >= d.from && day <= d.to }
+pub fn Days.moved(d: Days, by: i64) -> Days { Days { from: d.from + by, to: d.to + by } }
+/// The days between two, whichever comes first.
+pub fn Days.between(a: i64, b: i64) -> Days { Days { from: std.num.min(a, b), to: std.num.max(a, b) } }
+
+/// The periods to choose from. A year is the last twelve months.
+@derive(Copy, Eq) pub enum Length { Day, Week, Month, Year }
+
+priv const YEAR: i64 = 365
+priv const LENGTHS: [Length; 4] = [.Day, .Week, .Month, .Year]
+
+pub fn Length.days(l: Length) -> i64 { match l { .Day => 1, .Week => 7, .Month => 30, .Year => YEAR } }
+
+/// What the tokens are told apart by.
+@derive(Copy, Eq) pub enum Facet { Agent, Project, Model, Kind }
+
+/// What is counted.
+@derive(Copy, Eq) pub enum Unit { New, WithCache, Written, Sessions }
+
+/// Named as in the menus' commands.
+pub fn Facet.id(f: Facet) -> str {
+    match f { .Agent => "agent", .Project => "project", .Model => "model", .Kind => "kind" }
+}
+pub fn Unit.id(u: Unit) -> str {
+    match u { .New => "new", .WithCache => "cache", .Written => "written", .Sessions => "sessions" }
+}
+
+/// How the list of agents, projects or models shows.
+@derive(Copy, Eq) pub enum Listing { Bars, Numbers, Flow }
+
+@derive(Copy, Eq) pub enum Order { Biggest, Latest, Longest }
+
+/// Where someone drags over days, and from which one.
+@derive(Copy, Eq) pub enum Drag {
+    /// Over the year. `was_chosen` is whether that one day was the choice before, and `before` is what was.
+    Year { from: i64, was_chosen: bool, before: Days }
+    /// Over the chart, from one of its columns to another.
+    Chart { from: u64, to: u64 }
+}
+
+/// The places of the columns that the list can be sorted by: the name, the four kinds, how much came from the
+/// cache, and the new tokens.
+priv const NUMBERS: [str; 7] = [
+    "Name", "Fresh input", "Cache writes", "Output", "Cache reads", "From cache", "New tokens"
+]
+priv const NEW_TOKENS: u64 = 6
+
+pub struct TokenPage {
+    pub ledger: headroom.Ledger = headroom.Ledger {}
+    /// How many answers it has taken in, and when the last one was asked for.
+    pub taken: u64 = 0, pub asked_at: i64 = 0
+    /// When the server had last counted, and how many files it still had to read, when that was asked for.
+    pub counted_at: Option<i64> = .None, pub left: i64 = 0
+    pub days: Days = Days { from: 0, to: 0 }
+    /// The period that Escape goes back to.
+    pub length: Length = .Week
+    /// How many times 52 weeks before today the year ends that is drawn.
+    pub years_back: i64 = 0
+    pub only: headroom.Only = headroom.Only {}
+    pub unit: Unit = .New
+    pub facet: Facet = .Agent
+    pub listing: Listing = .Bars
+    /// The column that all the numbers are sorted by, and whether the smallest comes first.
+    pub sort: u64 = NEW_TOKENS, pub is_rising: bool = false
+    pub order: Order = .Biggest
+    pub find: str = ""
+    pub all_groups: bool = false, pub all_sessions: bool = false, pub all_limits: bool = false
+    /// What is unfolded: a session in the list, one in the day's timeline, and a limit.
+    pub session: Option<i64> = .None, pub block: Option<i64> = .None, pub limit: Option<str> = .None
+    pub day_under: Option<i64> = .None, pub column_under: Option<u64> = .None
+    pub drag: Option<Drag> = .None
+    /// One day's blocks and what they are for, then the same for the hours of the week, and the running limits.
+    pub blocks: Vec<headroom.Block> = [], pub blocks_of: Option<(i64, headroom.Only)> = .None
+    pub week: headroom.WeekReply = headroom.WeekReply {}, pub week_of: Option<headroom.Only> = .None
+    pub shares: Vec<headroom.LimitShares> = []
+    /// The projects and models that have a colour, each at its colour's place.
+    pub projects: Vec<str> = [], pub models: Vec<str> = []
+}
+
+/// Everything that can happen on the page.
+pub enum TokenMsg {
+    Period { length: Length }
+    Earlier
+    Later
+    Today
+    /// The pointer on the year: pressed on a day, dragged to one, and let go.
+    PressDay { day: i64 }
+    DragDay { day: i64 }
+    LetGo
+    PointDay { day: Option<i64> }
+    /// The arrow keys. With `adds` the choice grows instead of moving.
+    StepDay { by: i64, adds: bool }
+    Pick { days: Days }
+    /// Back to the last period.
+    Reset
+    PressColumn { column: u64 }
+    DragColumn { column: u64 }
+    PointColumn { column: Option<u64> }
+    StepColumn { back: bool }
+    EnterColumn
+    /// Looks only at this one, or at all again when it already does.
+    Follow { facet: Facet, key: str }
+    Facet { facet: Facet }
+    Unit { unit: Unit }
+    UnitMenu { under: ui.Rect }
+    Listing { listing: Listing }
+    Sort { column: u64 }
+    Order { order: Order }
+    Find { text: str }
+    AllGroups
+    AllSessions
+    AllLimits
+    Session { id: i64 }
+    Block { id: i64 }
+    Limit { id: str }
+}
+
+pub fn TokenPage.is_empty(p: TokenPage) -> bool { p.ledger.today == 0 }
+
+/// The key that a filter has for a facet.
+pub fn followed(only: headroom.Only, facet: Facet) -> Option<str> {
+    match facet {
+        .Agent => match only.agent { .Some(agent) => .Some(agent.id()), .None => .None }
+        .Project => only.project.clone()
+        .Model => only.model.clone()
+        .Kind => .None
+    }
+}
+
+/// Sets or takes away what is followed for one facet.
+priv fn follow(mut only: headroom.Only, facet: Facet, key: Option<str>) {
+    match facet {
+        .Agent => only.agent = match key { .Some(id) => headroom.Agent.from_id(id), .None => .None }
+        .Project => only.project = key.clone()
+        .Model => only.model = key.clone()
+        .Kind => {}
+    }
+}
+
+/// The first of the others that isn't followed yet.
+priv fn next_facet(only: headroom.Only, but: Facet) -> Facet {
+    for facet in [Facet.Agent, .Project, .Model] {
+        if facet != but && followed(only, facet).is_none() { return facet }
+    }
+    .Kind
+}
+
+/// The first day there is, or today.
+pub fn TokenPage.first_day(p: TokenPage, today: i64) -> i64 {
+    std.num.min(std.num.max(p.ledger.first ?? today, p.ledger.from), today)
+}
+
+/// The days of the year that is drawn. It ends today, or 52 weeks before, or twice that.
+pub fn TokenPage.year(p: TokenPage, today: i64) -> Days {
+    let to = today - p.years_back * 364
+    Days { from: to - YEAR + 1, to }
+}
+
+/// The days that the figures are for. While someone drags over the chart they are a part of the chosen ones.
+pub fn TokenPage.looked_at(p: TokenPage, zone: headroom.Zone) -> Days {
+    if p.drag is .Some(.Chart { from, to }) {
+        let columns = columns_of(p.days, zone)
+        if columns.is_empty() { return p.days }
+        let last = columns.len() - 1
+        return Days {
+            from: columns[std.num.min(std.num.min(from, to), last)].from
+            to: columns[std.num.min(std.num.max(from, to), last)].to
+        }
+    }
+    p.days
+}
+
+/// The days that the sessions are listed for. They wait until someone lets go.
+pub fn TokenPage.settled(p: TokenPage) -> Days {
+    match p.drag { .Some(.Year { before, .. }) => before, _ => p.days }
+}
+
+/// Which period the chosen days are, if they are one.
+pub fn TokenPage.period(p: TokenPage) -> Option<Length> {
+    for length in LENGTHS { if length.days() == p.days.len() { return .Some(length) } }
+    .None
+}
+
+/// Moves the drawn year to where the chosen days are.
+priv fn TokenPage.show_days(mut p: TokenPage, today: i64) {
+    let year = p.year(today)
+    if p.days.to <= year.to && p.days.to >= year.from && (
+        p.days.from >= year.from || p.days.len() > YEAR
+    ) { return }
+    p.years_back = std.num.max((today - p.days.to) / 364, 0)
+}
+
+/// Chooses days, as far as there are any. What belongs to other ones is folded up.
+priv fn TokenPage.choose(mut p: TokenPage, days: Days, today: i64) {
+    // As far back as whole years are drawn that have something in them.
+    let years = std.num.max(today - p.first_day(today) - 1, 0) / 364
+    let least = today - years * 364 - YEAR + 1
+    let to = std.num.clamp(days.to, least, today)
+    let from = std.num.clamp(days.from, least, to)
+    if p.days == (Days { from, to }) { return }
+    p.days = Days { from, to }
+    p.column_under = .None
+    p.session = .None
+    p.block = .None
+    p.all_sessions = false
+}
+
+/// A new day moves the choice along when it ended with today.
+pub fn TokenPage.turn_day(mut p: TokenPage, was: i64, today: i64) {
+    if p.days.to == 0 { p.days = Days { from: today - p.length.days() + 1, to: today }; return }
+    if p.days.to == was { p.days = p.days.moved(today - was) }
+    p.day_under = .None
+}
+
+/// Carries out what someone did. `today` is the day it is.
+pub fn TokenPage.on(mut p: TokenPage, msg: TokenMsg, today: i64, zone: headroom.Zone) {
+    match msg {
+        .Period { length } => {
+            p.length = length
+            // It ends where the choice ended, or later where that would reach too far back.
+            let to = if length is .Year { today } else { p.days.to }
+            p.choose(Days { from: to - length.days() + 1, to }, today)
+            p.show_days(today)
+        }
+        .Earlier => {
+            if p.days.from <= p.first_day(today) { return }
+            p.choose(p.days.moved(-p.stride()), today)
+            p.show_days(today)
+        }
+        .Later => {
+            let by = std.num.min(p.stride(), today - p.days.to)
+            p.choose(p.days.moved(by), today)
+            p.show_days(today)
+        }
+        .Today => {
+            p.choose(p.days.moved(today - p.days.to), today)
+            p.show_days(today)
+        }
+        .PressDay { day } => {
+            let was_chosen = p.days == (Days { from: day, to: day })
+            p.drag = .Some(.Year { from: day, was_chosen, before: p.days })
+            p.day_under = .None
+            p.choose(Days { from: day, to: day }, today)
+        }
+        .DragDay { day } => {
+            let .Some(.Year { from, was_chosen, before }) = p.drag else { return }
+            if day != from && was_chosen { p.drag = .Some(.Year { from, was_chosen: false, before }) }
+            p.choose(Days.between(from, day), today)
+        }
+        .LetGo => {
+            let drag = p.drag ?? return
+            let days = p.looked_at(zone)
+            p.drag = .None
+            match drag {
+                .Year { was_chosen, .. } => if was_chosen { p.reset(today) }
+                .Chart { .. } => p.choose(days, today)
+            }
+        }
+        .PointDay { day } => p.day_under = day
+        .StepDay { by, adds } => {
+            if adds {
+                p.choose(Days { from: p.days.from, to: std.num.max(p.days.to + by, p.days.from) }, today)
+            } else {
+                let day = std.num.clamp(p.days.to + by, p.first_day(today), today)
+                p.choose(Days { from: day, to: day }, today)
+            }
+            p.show_days(today)
+        }
+        .Pick { days } => { p.choose(days, today); p.show_days(today) }
+        .Reset => if p.drag is .Some(.Year { before, .. }) {
+            p.drag = .None
+            p.choose(before, today)
+        } else {
+            p.drag = .None
+            p.reset(today)
+        }
+        .PressColumn { column } => {
+            p.drag = .Some(.Chart { from: column, to: column }); p.column_under = .None
+        }
+        .DragColumn { column } => {
+            if p.drag is .Some(.Chart { from, .. }) { p.drag = .Some(.Chart { from, to: column }) }
+        }
+        .PointColumn { column } => p.column_under = column
+        .StepColumn { back } => {
+            let last = columns_of(p.days, zone).len() - 1
+            p.column_under = .Some(match p.column_under {
+                .None => last
+                .Some(at) => std.num.min(if back { std.num.max(at, 1) - 1 } else { at + 1 }, last)
+            })
+        }
+        .EnterColumn => {
+            let columns = columns_of(p.days, zone)
+            if p.column_under is .Some(at) && at < columns.len() { p.choose(columns[at], today) }
+        }
+        .Follow { facet, key } => {
+            let is_on = followed(p.only, facet) == .Some(key.clone())
+            follow(mut p.only, facet, if is_on { .None } else { .Some(key.clone()) })
+            if is_on { p.facet = facet } else if p.facet == facet { p.facet = next_facet(p.only, facet) }
+            p.all_groups = false
+            p.session = .None
+            p.block = .None
+        }
+        .Facet { facet } => { p.facet = facet; p.all_groups = false }
+        .Unit { unit } => p.unit = unit
+        .UnitMenu { .. } => {}
+        .Listing { listing } => p.listing = listing
+        .Sort { column } => if p.sort == column { p.is_rising = !p.is_rising } else {
+            p.sort = column
+            // Names from A on, and the largest number first.
+            p.is_rising = column == 0
+        }
+        .Order { order } => p.order = order
+        .Find { text } => { p.find = text.clone(); p.session = .None }
+        .AllGroups => p.all_groups = !p.all_groups
+        .AllSessions => p.all_sessions = true
+        .AllLimits => p.all_limits = !p.all_limits
+        .Session { id } => p.session = if p.session == .Some(id) { .None } else { .Some(id) }
+        .Block { id } => p.block = if p.block == .Some(id) { .None } else { .Some(id) }
+        .Limit { id } => p.limit = if p.limit == .Some(id.clone()) { .None } else { .Some(id.clone()) }
+    }
+}
+
+/// What Escape takes back: a drag, then what is searched for, then the days, and at last the filters.
+pub fn TokenPage.way_back(p: TokenPage, today: i64) -> Option<TokenMsg> {
+    if p.drag.is_some() { return .Some(.Reset) }
+    if p.find != "" { return .Some(.Find { text: "" }) }
+    if p.days.to != today || p.days.len() != p.length.days() { return .Some(.Reset) }
+    for facet in [Facet.Model, .Project, .Agent] {
+        if followed(p.only, facet) is .Some(key) { return .Some(.Follow { facet, key }) }
+    }
+    .None
+}
+
+/// How far the arrows go. A year goes back by whole weeks, so that the weekdays stay in their rows.
+priv fn TokenPage.stride(p: TokenPage) -> i64 { if p.days.len() == YEAR { 364 } else { p.days.len() } }
+
+/// A single day that was chosen by itself goes back to a week.
+priv fn TokenPage.reset(mut p: TokenPage, today: i64) {
+    let length: Length = if p.length is .Day { .Week } else { p.length }
+    p.choose(Days { from: today - length.days() + 1, to: today }, today)
+    p.show_days(today)
+}
+
+/// Which of the projects or models have a colour. The ones used most have one, above all in the last month, and
+/// who has one keeps it.
+priv fn coloured(held: Vec<str>, sums: Map<str, i64>) -> Vec<str> {
+    let names = [name.clone() for name in sums.keys_view() if name != ""]
+    names.sort_by { a, b => (sums.lookup(b) ?? 0).cmp(sums.lookup(a) ?? 0) }
+    let out = held.clone()
+    while out.len() < CHART_COLOURS { out.push("") }
+    for i in 0..out.len() { if !sums.contains(out[i]) { out[i] = "" } }
+    for name in names {
+        if out.contains(name) { continue }
+        for i in 0..out.len() { if out[i] == "" { out[i] = name.clone(); break } }
+    }
+    out
+}
+
+/// Takes in the ledger's answer.
+pub fn TokenPage.take(mut p: TokenPage, reply: headroom.LedgerReply) {
+    p.ledger.take(reply)
+    p.taken += 1
+    let (projects, models): (Map<str, i64>, Map<str, i64>) = (Map.new(), Map.new())
+    for e in p.ledger.entries {
+        let weight: i64 = if e.day > p.ledger.today - 30 { 6 } else { 1 }
+        let sum = std.num.min(e.tokens.new_total(), headroom.MOST_TOKENS) * weight
+        let project = p.ledger.sessions[e.session].project
+        projects.insert(project.clone(), (projects.lookup(project) ?? 0) + sum)
+        let model = p.ledger.models[e.model]
+        models.insert(model.clone(), (models.lookup(model) ?? 0) + sum)
+    }
+    p.projects = coloured(p.projects, projects)
+    p.models = coloured(p.models, models)
+}
+
+/// The colour that stands for one, whatever else shows. The rest is grey.
+pub fn TokenPage.tint(p: TokenPage, pal: Palette, facet: Facet, key: str) -> ui.Color {
+    let names = match facet {
+        .Agent => return match headroom.Agent.from_id(key) {
+            .Some(agent) => pal.agent_tint(agent), .None => pal.gone
+        }
+        .Kind => return match key {
+            "Output" => pal.a1, "Fresh input" => pal.a2, "Cache writes" => pal.a3, _ => pal.a4
+        }
+        .Project => p.projects
+        .Model => p.models
+    }
+    if key != "" { for i in 0..names.len() { if names[i] == key { return pal.tint(i) } } }
+    pal.gone
+}
+
+/// Whether it has a colour, or is one of the rest.
+pub fn TokenPage.is_named(p: TokenPage, facet: Facet, key: str) -> bool {
+    match facet {
+        .Agent | .Kind => true
+        .Project => key != "" && p.projects.contains(key)
+        .Model => key != "" && p.models.contains(key)
+    }
+}
+
+/// `Claude Code`, a project's or a model's own name, or a kind of tokens.
+pub fn facet_name(facet: Facet, key: str) -> str {
+    match facet {
+        .Agent => group_name(.Agent, key)
+        .Project => group_name(.Project, key)
+        .Model => group_name(.Model, key)
+        .Kind => key.clone()
+    }
+}

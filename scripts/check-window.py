@@ -229,10 +229,10 @@ def walk(log):
 
     drive("menu Tokens")
     check(
-        "Tokens asks for seven days, by agent",
-        until(lambda: re.search(r"GET /v1/usage\?from=\d+&to=\d+&by=agent&bucket=day", log.read_text())),
+        "Tokens asks once for all the days, for the hours of the week and for what fills the limits",
+        until(lambda: all(f"GET /v1/{what}" in log.read_text().splitlines() for what in ("ledger", "week", "shares"))),
     )
-    check("Tokens shows its chart", shows("Tokens over time", "Written by models"), drive("tree"))
+    check("Tokens shows its chart", shows("New tokens over time", "Written by models"), drive("tree"))
     check("and how old they are", says("Updated 3 hours ago"), drive("status"))
     drive("use Refresh")
     check("the toolbar's Refresh counts the tokens", asked("POST /v1/refresh/tokens"), log.read_text()[-400:])
@@ -246,14 +246,13 @@ def walk(log):
     )
     drive("menu As Table")
     check(
-        "the menu turns the chart into a table", shows("Total") and "Tokens over time" not in drive("tree"),
+        "the menu turns the chart into a table", shows("Together") and "tokens over time" not in drive("tree"),
         drive("tree"),
     )
 
-    page_controls(log)
-    drive("press All", "press Show as Chart")
-    check("the page's period reaches the server", sent("from=0&"), log.read_text()[-400:])
-    check("and its view shows the chart again", shows("Tokens over time"), drive("tree"))
+    page_controls()
+    a_year()
+    check("its view shows the chart again", shows("New tokens over time"), drive("tree"))
 
     drive("menu Agents")
     # The letter that stands in for a missing icon is a picture too, so VoiceOver doesn't read it.
@@ -429,22 +428,69 @@ def settings_beside():
     drive("use Done", "size 1060 740", "wait 0.6")
 
 
-def page_controls(log):
-    """The controls that moved from the toolbar onto the page of the tokens."""
+def in_window(place):
+    """The middle of something in the tree, as the driver's mouse wants it."""
+    x, y, wide, tall = map(int, place)
+    high, left, low = map(int, re.search(r"visible 1 \d+x(\d+) at (-?\d+),(-?\d+)", drive("windows")).groups())
+    return x + wide // 2 - left, high - (y + tall // 2 - low)
+
+
+def page_controls():
+    """The controls on the page of the tokens."""
     tree = drive("tree")
     check("the page says which period and view hold", '"7 Days" = selected' in tree and '"Show as Table" = selected' in tree, tree)
-    high, left, low = map(int, re.search(r"visible 1 \d+x(\d+) at (-?\d+),(-?\d+)", drive("windows")).groups())
-    found = re.search(r'AXButton "By Agent\. Choose what tokens are grouped by" = \((-?\d+),(-?\d+) (\d+)x(\d+)\)', tree)
-    check("the table's first heading is a menu", found, tree)
+    place = r"\((-?\d+),(-?\d+) (\d+)x(\d+)\)"
+    found = re.search(r'AXButton "New tokens\. Choose what is counted" = ' + place, tree)
+    check("what is counted is a menu", found, tree)
     if found:
-        x, y, wide, tall = map(int, found.groups())
-        at = f"{x + wide // 2 - left} {high - (y + tall // 2 - low)}"
-        said = drive(f"pull {at} By Model", "wait 0.6")
-        check("which offers every grouping", all(w in said for w in ("By Agent", "By Model", "By Project")), said)
-        check("and asks for the chosen one", until(lambda: "by=model" in log.read_text()), log.read_text()[-400:])
+        x, y = in_window(found.groups())
+        said = drive(f"pull {x} {y} Written by Models", "wait 0.6")
+        names = ("New Tokens", "With Cache Reads", "Written by Models", "Sessions")
+        check("which offers all four", all(name in said for name in names), said)
+        check("and counts the chosen one", until(lambda: '"Written by models. Choose' in drive("tree")), drive("tree"))
+        drive(f"pull {x} {y} New Tokens", "wait 0.6")
         # A menu keeps the mouse button's release to itself, and the page mustn't wait for it.
-        check("the page takes the next press", "pressed 1" in drive("press Today", "wait 0.3"), drive("tree"))
-    drive("menu By Agent")
+        check("the page takes the next press", "pressed 1" in drive("press Day", "wait 0.3"), drive("tree"))
+    drive("press 7 Days", "press Show as Chart")
+
+
+def a_year():
+    """Days are chosen in the year with the mouse and with the keys, and Escape takes everything back."""
+    shows = lambda *words: until(lambda: all(word in drive("tree") for word in words))
+    place = r"\((-?\d+),(-?\d+) (\d+)x(\d+)\)"
+    year = re.search(r"=Your year.*? " + place, drive("tree"))
+    check("the year is there and says what is chosen", year, drive("tree"))
+    if not year:
+        return
+    x, y = in_window(year.groups())
+    drive(f"move {x} {y}", "wait 0.2", f"down {x} {y}", f"drag {x + 30} {y}", f"drag {x + 70} {y}", "wait 0.2")
+    check("dragging over it chooses days while the button is down", "days before." in drive("tree"), drive("tree"))
+    drive(f"up {x + 70} {y}")
+    check("a button for Today comes with days that are over", shows('AXButton "Today"'), drive("tree"))
+    drive("key left 123", "wait 0.2")
+    one = drive("tree")
+    check("an arrow key goes on to one day", '"Day" = selected' in one, one)
+    drive("key right 124 shift", "wait 0.2")
+    check("and with Shift it adds days", "the 8 days before" in drive("tree"), drive("tree"))
+    drive("key esc 53")
+    check("Escape goes back to the week", shows('"7 Days" = selected', "the week before"), drive("tree"))
+    codex = re.search(r"=Codex\. Shows only this agent " + place, drive("tree"))
+    check("the agents are named below it", codex, drive("tree"))
+    if codex:
+        x, y = in_window(codex.groups())
+        drive(f"click {x} {y}")
+        check("a click on one looks only at that", shows("Codex used", "=Filter Codex"), drive("tree"))
+        drive("press Open Codex", "wait 0.6")
+        check("and its own page is one press away", shows("Where these numbers come from"), drive("tree"))
+        drive("key esc 53", "wait 0.6")
+        check("which goes back to the same", shows("Codex used", "=Filter Codex"), drive("tree"))
+        drive("key esc 53")
+        check("Escape takes the filter away, too", shows("You used"), drive("tree"))
+    frames = lambda: int(drive("frames"))
+    drive("move 5 300", "wait 1")
+    before = frames()
+    time.sleep(1)
+    check("and then nothing is drawn any more", frames() - before <= 1, frames() - before)
 
 
 def screens_are_full():

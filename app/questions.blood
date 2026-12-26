@@ -34,12 +34,44 @@ pub fn Ask.question(ask: Ask, now: i64, zone: headroom.Zone) -> Option<Question>
                 .None => 0
             }
             let bucket = match range { .All => "auto", .Today => "hour", .Last7 | .Last30 => "day" }
-            let agent = match only { .Some(id) => "&agent=$id", .None => "" }
-            let path = "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=$bucket$agent"
+            let path = "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=$bucket&agent=$only"
             .Some(Question { path, ms: 10_000 })
         }
+        .Ledger { from } => {
+            let path = match from { .Some(day) => "/v1/ledger?from=$day", .None => "/v1/ledger" }
+            .Some(Question { path, ms: 10_000 })
+        }
+        .Day { day, only } => .Some(Question { path: "/v1/day?day=$day${filter_text(only)}" })
+        .Week { only } => {
+            let words = filter_text(only)
+            .Some(Question { path: if words == "" { "/v1/week" } else { "/v1/week?${words[1..]}" } })
+        }
+        .Shares => .Some(Question { path: "/v1/shares" })
         .Start | .Restart => .None
     }
+}
+
+/// Whose tokens to look at, as a part of the question. A project can have any name.
+pub fn filter_text(only: headroom.Only) -> str {
+    let agent = match only.agent { .Some(id) => "&agent=$id", .None => "" }
+    let project = match only.project { .Some(name) => "&project=${escaped(name)}", .None => "" }
+    let model = match only.model { .Some(name) => "&model=${escaped(name)}", .None => "" }
+    "$agent$project$model"
+}
+
+/// Everything but plain letters and figures by its number, as an address wants it.
+priv fn escaped(name: str) -> str {
+    let out = ""
+    let signs = "0123456789ABCDEF"
+    let bytes = std.bytes.of_str(name)
+    for i in 0..bytes.len() {
+        let b = bytes[i]
+        let is_plain = (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '-' || b == '_'
+        if is_plain { out.push(name[i..i + 1]); continue }
+        let (high, low) = ((b >> 4).to_u64(), (b & 15).to_u64())
+        out.push("%${signs[high..high + 1]}${signs[low..low + 1]}")
+    }
+    out
 }
 
 /// What the server's answer to an ask means for the window.
@@ -49,6 +81,12 @@ pub fn Ask.answered(ask: Ask, body: str) -> Option<News> fails { std.json.Bad } 
         .Usage { range, by, only } => .Some(.Usage {
             range, by, only, usage: std.json.decode<headroom.UsageReply>(body)?
         })
+        .Ledger { .. } => .Some(.Ledger { reply: std.json.decode<headroom.LedgerReply>(body)? })
+        .Day { day, only } => .Some(.Day {
+            day, only: only.clone(), blocks: std.json.decode<Vec<headroom.Block>>(body)?
+        })
+        .Week { only } => .Some(.Week { only: only.clone(), week: std.json.decode<headroom.WeekReply>(body)? })
+        .Shares => .Some(.Shares { shares: std.json.decode<Vec<headroom.LimitShares>>(body)? })
         .Sources => .Some(.Sources { sources: std.json.decode<Vec<headroom.SourceInfo>>(body)? })
         .Settings => .Some(.Settings { settings: std.json.decode<headroom.Settings>(body)? })
         .Connect { .. } => .Some(.Lines { lines: std.json.decode<headroom.Lines>(body)? })
@@ -64,6 +102,13 @@ priv fn covers(b: Ask, a: Ask) -> bool {
     match (a, b) {
         (.Now, .Now) => true
         (.Usage { only: x, .. }, .Usage { only: y, .. }) => x == y
+        // Only one that reaches as far back.
+        (.Ledger { from: x }, .Ledger { from: y }) => match y {
+            .None => true, .Some(later) => match x { .Some(earlier) => later <= earlier, .None => false }
+        }
+        (.Day { .. }, .Day { .. }) => true
+        (.Week { .. }, .Week { .. }) => true
+        (.Shares, .Shares) => true
         (.Sources, .Sources) => true
         (.Settings, .Settings) => true
         (.Save { .. }, .Save { .. }) => true

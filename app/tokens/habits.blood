@@ -1,0 +1,139 @@
+/// At what times someone works, and their records. Both go by the last months, whatever days are chosen.
+namespace headroom.app
+
+priv fn habits(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, w: f32) {
+    let most: i64 = 0
+    for n in s.tokens.week.hours { most = std.num.max(most, n) }
+    let today = s.zone.day(s.at)
+    let year = Days { from: today - YEAR + 1, to: today }
+    let entries = [e for e in sums.all if year.has(e.day)]
+    if entries.is_empty() { return }
+    // Only one of the two when there were no tokens lately.
+    let left = if most > 0 { std.f32.round((w - 20.0) * 0.6) } else { 0.0 }
+    v.row("habits", ui.Box { gap: 20.0 }) { mut v =>
+        if most > 0 {
+            v.col("week", ui.Box { w: .Fixed(left) }) { mut v => week_card(mut v, s, pal, most, left) }
+        }
+        v.col("records", ui.Box {}) { mut v => records(mut v, s, pal, entries, year) }
+    }
+}
+
+priv const WEEK_ROW: f32 = 21.0
+
+/// The hours of the week, over the last twelve weeks: the more tokens the larger.
+priv fn week_card(mut v: ui.View<Msg>, s: State, pal: Palette, most: i64, w: f32) {
+    let hours = s.tokens.week.hours
+    if hours.len() != 7 * 24 { return }
+    let best: u64 = 0
+    for i in 0..hours.len() { if hours[i] > hours[best] { best = i } }
+    // 5 January 1970 was a Monday.
+    let (day, hour) = ((best / 24).to_i64(), (best % 24).to_i64())
+    let strongest = "Strongest on ${headroom.weekday_name(4 + day)} at ${headroom.hour_text(s.zone, hour)}"
+    v.row("top", PART_ROW) { mut v =>
+        part_name(
+            mut v, pal, "Your week", if w > 420.0 { "Last 12 weeks. $strongest." } else { "Last 12 weeks" }
+        )
+    }
+    v.spacer("gap", .Fill, .Fixed(8.0))
+    let box = card(mut v, pal, "card", ui.Insets { left: 12.0, top: 12.0, right: 12.0, bottom: 8.0 })
+    let step = (w - 24.0 - DAY_NAMES) / 24.0
+    v.stack("hours", ui.Box { w: .Fixed(w - 24.0), h: .Fixed(WEEK_ROW * 7.0 + 22.0) }) { mut v =>
+        for row in 0..7i64 {
+            // Counted from Monday in the answer, and from this Mac's first day on the screen.
+            let day = (row + s.zone.week_start) % 7
+            let mid = (row.to_f32() + 0.5) * WEEK_ROW
+            if row % 2 == 0 {
+                let at = ui.Rect.new(0.0, mid - 9.0, DAY_NAMES, 18.0)
+                let _ = v.paint_text(
+                    headroom.weekday_short(4 + day),
+                    ui.PaintText { at, color: pal.mute, font: ui.Font.sized(SMALL, SANS) }
+                )
+            }
+            for hour in 0..24i64 {
+                let n = hours[(day * 24 + hour).to_u64()]
+                let part = std.f32.sqrt((n.to_f64() / most.to_f64()).to_f32())
+                let side = if part < 0.06 { 3.0 } else { std.num.min(4.0 + 12.0 * part, step - 1.0) }
+                let x = DAY_NAMES + (hour.to_f32() + 0.5) * step
+                fill_rect(
+                    mut v, ui.Rect.new(x - side / 2.0, mid - side / 2.0, side, side),
+                    if part < 0.06 { pal.off } else { week_ink(s, pal) }, side * 0.3
+                )
+            }
+        }
+        for hour in [0i64, 6, 12, 18] {
+            let at = ui.Rect.new(DAY_NAMES + hour.to_f32() * step, WEEK_ROW * 7.0 + 4.0, 60.0, 18.0)
+            let _ = v.paint_text(
+                headroom.hour_text(s.zone, hour),
+                ui.PaintText { at, color: pal.mute, font: ui.Font.sized(SMALL, SANS) }
+            )
+        }
+    }
+    v.describe(0, "$strongest, over the last 12 weeks")
+    v.end(move box)
+}
+
+/// The colour of whoever is followed. All agents together have the first one of the charts.
+priv fn week_ink(s: State, pal: Palette) -> ui.Color {
+    let p = s.tokens
+    if p.only.agent is .Some(agent) { return pal.agent_tint(agent) }
+    if p.only.project is .Some(project) { return p.tint(pal, .Project, project) }
+    if p.only.model is .Some(model) { return p.tint(pal, .Model, model) }
+    pal.a1
+}
+
+priv fn records(mut v: ui.View<Msg>, s: State, pal: Palette, entries: Vec<headroom.Entry>, year: Days) {
+    let p = s.tokens
+    let today = year.to
+    let by_day = [d.sum for d in p.day_sums(entries, year)]
+    let best: u64 = 0
+    for i in 0..by_day.len() { if by_day[i] >= by_day[best] { best = i } }
+    let day = year.from + best.to_i64()
+    let (run, _) = runs(by_day, year, today)
+    let long = session_sums(entries)[0]
+    for one in session_sums(entries) { if one.long > long.long { long = one } }
+    let long_day = s.zone.day(long.from)
+    let project = facet_name(.Project, p.ledger.sessions[long.at].project)
+    let run_end = if run.to == today { "Until today" } else { "Until ${headroom.date_near(run.to, today)}" }
+    let list: Vec<(str, str, str, Days)> = [
+        (
+            "Busiest day", headroom.num_text(by_day[best]), "${headroom.weekday_name(day)}, ${headroom.date_near(day, today)}"
+            Days { from: day, to: day }
+        )
+        (
+            "Longest session", headroom.length_text(long.long),
+            "$project, ${headroom.date_near(long_day, today)}", Days { from: long_day, to: long_day }
+        )
+        (
+            "Longest run", "${run.days} ${if run.days == 1 { "day" } else { "days" }}", run_end,
+            Days { from: run.to - run.days + 1, to: run.to }
+        )
+    ]
+    v.row("top", PART_ROW) { mut v => part_name(mut v, pal, "Records", "") }
+    v.spacer("gap", .Fill, .Fixed(8.0))
+    let box = card(mut v, pal, "card", ui.Insets { left: 2.0, top: 3.0, right: 2.0, bottom: 3.0 })
+    let least = (WEEK_ROW * 7.0 + 42.0 - 6.0) / 3.0
+    for i in 0..list.len() {
+        let (name, what, when, days) = list[i]
+        v.col_ix(i, ui.Box {}) { mut v =>
+            if i > 0 { row_line(mut v, pal) }
+            let st = v.style(pal.quiet(9.0))
+            v.row(
+                "r",
+                ui.Box {
+                    style: st, h: .Fixed(least - if i > 0 { 1.0 } else { 0.0 }), align: .Center
+                    pad: ui.Insets.xy(10.0, 0.0)
+                }
+            ) { mut v =>
+                v.on_click(tokens(.Pick { days }))
+                v.describe(0, "$name: $what, $when. Shows it")
+                v.col("w", ui.Box { gap: 1.0 }) { mut v =>
+                    label(mut v, "n", name, SMALL, SANS, pal.mute)
+                    label(mut v, "q", what, BODY, SEMIBOLD, pal.ink)
+                    label(mut v, "d", when, SMALL, SANS, pal.mute)
+                }
+                symbol(mut v, "c", "chevron.right", 9.0, 10.0, 12.0, pal.mute, 2)
+            }
+        }
+    }
+    v.end(move box)
+}

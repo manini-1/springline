@@ -54,10 +54,13 @@ pub struct State {
     pub shows_time: bool = false
     pub open: Opened = .Tightest
 
-    /// What the Tokens page shows. These two go for an agent's page too.
-    pub counts: Counts = Counts {}
-    pub cache: bool = false
+    /// The Tokens page. Its chart can be a table, and so can the one on an agent's page.
+    pub tokens: TokenPage = TokenPage {}
+    /// Nobody has seen that page yet since the window opened, and it has been drawn once without its figures.
+    pub tokens_wait: bool = true, pub tokens_drawn: bool = false
     pub table: bool = false
+    /// An agent's page counts what came from the cache too.
+    pub cache: bool = false
 
     /// The page of one agent shows, instead of the one that `screen` says.
     pub on_agent: bool = false
@@ -169,11 +172,6 @@ pub fn State.opened_on_agent(s: State) -> Option<str> {
             .None
         }
     }
-}
-
-/// The tokens on the page that shows.
-pub fn State.counts_here(s: State) -> view Counts from { s } {
-    if s.on_agent { s.agent_page.counts } else { s.counts }
 }
 
 /// Starts the wait for a tooltip anew when the pointer is on another row.

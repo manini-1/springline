@@ -1,0 +1,192 @@
+/// The sessions of the chosen days, to look through, and what is in one of them.
+namespace headroom.app
+
+/// How many more sessions show after `Show more`. Whoever looks for one of the others can search.
+priv const MANY: u64 = 60
+priv const ORDERS: [Order; 3] = [.Biggest, .Latest, .Longest]
+
+/// Less than this of its input from the cache, in percent, and a session is worth a word.
+priv const LITTLE_CACHED: i64 = 70
+
+priv fn session_list(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
+    let p = s.tokens
+    let days = p.settled()
+    let entries = [e for e in p.ledger.held(p.only) if days.has(e.day)]
+    if entries.is_empty() { return }
+    let sessions = p.sessions(entries)
+    v.row("sessions-top", PART_ROW) { mut v =>
+        part_name(mut v, pal, "Sessions", "${sessions.len()}")
+        v.space()
+        find_field(mut v, pal, p.find, std.num.clamp(w * 0.2, 120.0, 180.0))
+        let on: u64 = match p.order { .Biggest => 0, .Latest => 1, .Longest => 2 }
+        segments(
+            mut v, pal, "order", ["Biggest", "Latest", "Longest"], on, []
+        ) { i => tokens(.Order { order: ORDERS[i] }) }
+    }
+    v.spacer("sessions-gap", .Fill, .Fixed(8.0))
+    let box = card(mut v, pal, "sessions", ui.Insets { left: 2.0, top: 3.0, right: 2.0, bottom: 3.0 })
+    if sessions.is_empty() {
+        v.row("none", ui.Box { h: .Fixed(40.0), align: .Center, justify: .Center }) { mut v =>
+            label(mut v, "t", "No sessions found.", BODY, SANS, pal.mute)
+        }
+    }
+    let shown = std.num.min(sessions.len(), if p.all_sessions { MANY } else { FEW })
+    for i in 0..shown {
+        let one = sessions[i]
+        v.col_at("s", p.ledger.sessions[one.at].id.to_u64(), ui.Box {}) { mut v =>
+            if i > 0 { row_line(mut v, pal) }
+            session_row(mut v, s, pal, one, w - 4.0)
+        }
+    }
+    if sessions.len() > shown {
+        if !p.all_sessions {
+            more_row(mut v, pal, "more", "Show more", tokens(.AllSessions))
+        } else {
+            divider(mut v, pal, "rest-line")
+            v.row("rest", ui.Box { h: .Fixed(32.0), align: .Center, justify: .Center }) { mut v =>
+                label(
+                    mut v, "t", "${sessions.len() - shown} more. Search, or choose fewer days.", BODY, SANS,
+                    pal.mute
+                )
+            }
+        }
+    }
+    v.end(move box)
+    v.spacer("s7", .Fill, .Fixed(PART_GAP))
+}
+
+priv fn find_field(mut v: ui.View<Msg>, pal: Palette, words: str, w: f32) {
+    let st = v.style(
+        pal.ringed(ui.Style { bg: .Some(pal.soft), radius: 7.0, border_w: 1.0, border: .Some(pal.edge) })
+    )
+    v.row("find", ui.Box {
+        style: st, w: .Fixed(w), h: .Fixed(CHOICE_H), align: .Center, pad: ui.Insets {
+            left: 8.0, top: 0.0, right: 0.0, bottom: 0.0
+        }
+    }) { mut v =>
+        symbol(mut v, "i", "magnifyingglass", 11.0, 13.0, 13.0, pal.mute)
+        let plain = v.style(ui.Style {
+            bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear())
+            font: ui.Font.sized(BODY, SANS), color: .Some(pal.ink)
+        })
+        let spec = ui.FieldSpec { w: .Fixed(w - 21.0), h: .Fixed(20.0), style: plain }
+        v.field("words", if w < 140.0 { "Find" } else { "Find a session" }, words, spec) { move text => tokens(.Find { text: move text }) }
+    }
+}
+
+/// When it began, in the days that show: `9:36 AM` today, `Wed 9:36 AM` or `Dec 3 9:36 AM`.
+priv fn began_text(s: State, at: i64) -> str {
+    let (day, today) = (s.zone.day(at), s.zone.day(s.at))
+    let time = headroom.time_text(s.zone, at)
+    if s.tokens.days.len() == 1 { return time }
+    if day == today { return "Today $time" }
+    if day > today - 7 { return "${headroom.weekday_short(day)} $time" }
+    let date = headroom.date_near(day, today)
+    // A year beside it leaves no room for the time, which says little by then.
+    if headroom.year_of(day) != headroom.year_of(today) { date } else { "$date $time" }
+}
+
+priv fn session_row(mut v: ui.View<Msg>, s: State, pal: Palette, one: SessionSum, w: f32) {
+    let p = s.tokens
+    let session = p.ledger.sessions[one.at]
+    let on = p.session == .Some(session.id)
+    // Beside the settings in a small window, what the row unfolds has to say the rest.
+    let (is_small, is_tiny) = (w < 700.0, w < 560.0)
+    let when_w: f32 = if p.days.len() == 1 { 72.0 } else if is_small { 112.0 } else { 122.0 }
+    let (length_w, cached_w, sum_w): (f32, f32, f32) = if is_small { (78.0, 76.0, 46.0) } else { (92.0, 88.0, 56.0) }
+    if is_tiny { cached_w = 0.0 }
+    let rest = w - 20.0 - when_w - 26.0 - length_w - cached_w - sum_w
+    let st = v.style(pal.quiet(9.0))
+    v.row("r", ui.Box { style: st, h: .Fixed(34.0), align: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+        v.on_click(tokens(.Session { id: session.id }))
+        let aloud = "${facet_name(.Project, session.project)}, ${session.agent.name()}, ${began_text(s, one.from)}"
+        v.describe(
+            if on { ui.SELECTED } else { 0 }, "$aloud, ${headroom.num_text(one.tokens.new_total())} new tokens"
+        )
+        v.row("when", ui.Box { w: .Fixed(when_w) }) { mut v =>
+            label(mut v, "t", began_text(s, one.from), SMALL, SANS, pal.mute)
+        }
+        v.row("who", ui.Box { w: .Fixed(26.0) }) { mut v => agent_icon(mut v, s, pal, session.agent, 18.0) }
+        let (name_w, model_w) = (rest * 0.55, rest * 0.45)
+        v.row("what", ui.Box { w: .Fixed(name_w) }) { mut v =>
+            label(
+                mut v, "t", fit_text(mut v, facet_name(.Project, session.project), BODY, SANS, name_w - 10.0),
+                BODY, SANS, pal.ink
+            )
+        }
+        v.row("model", ui.Box { w: .Fixed(model_w) }) { mut v =>
+            let more = if one.others > 0 { " +${one.others}" } else { "" }
+            let name = fit_text(
+                mut v, facet_name(.Model, p.ledger.models[one.model]), SMALL, SANS,
+                model_w - 10.0 - (if more == "" { 0.0 } else { 18.0 })
+            )
+            label(mut v, "t", "$name$more", SMALL, SANS, pal.mute)
+        }
+        right_label(mut v, "long", headroom.length_text(one.long), length_w, SMALL, SANS, pal.mute)
+        let cached = cached_share(one.tokens)
+        let ink = if cached < LITTLE_CACHED { pal.warn } else { pal.mute }
+        if !is_tiny { right_label(mut v, "cached", "$cached% cached", cached_w, SMALL, SANS, ink) }
+        right_label(mut v, "sum", headroom.num_text(one.tokens.new_total()), sum_w, BODY, SEMIBOLD, pal.ink)
+    }
+    let foot = session_foot(s, session, one)
+    let height = split_height() + paragraph_height(mut v, foot, SMALL, SANS, w - 40.0) + 6.0
+    drawer(mut v, "open", on, { mut _v => height }) { mut v =>
+        v.col("in", ui.Box { pad: ui.Insets { left: 10.0, top: 0.0, right: 10.0, bottom: 0.0 } }) { mut v =>
+            kind_split(mut v, s, pal, one.tokens, foot, w - 20.0)
+        }
+    }
+}
+
+/// `Claude Code, 9:36 AM to 10:14 AM.` or the days it was used on, and a word about a session that read little
+/// from its cache.
+priv fn session_foot(s: State, session: headroom.Session, one: SessionSum) -> str {
+    let today = s.zone.day(s.at)
+    let times = if one.days > 1 {
+        let (first, last) = (
+            headroom.date_near(s.zone.day(one.from), today), headroom.date_near(s.zone.day(one.to), today)
+        )
+        "used on ${one.days} days from $first to $last. The length is from the first reply to the last one on each"
+    } else {
+        "${headroom.time_text(s.zone, one.from)} to ${headroom.time_text(s.zone, one.to)}, from its first reply to its last"
+    }
+    let cached = cached_share(one.tokens)
+    let word = if cached < LITTLE_CACHED && one.tokens.new_total() > 0 {
+        " Only $cached% of its input came from the cache. Sessions like this use up a limit faster."
+    } else {
+        ""
+    }
+    "${session.agent.name()}, $times.$word"
+}
+
+/// How tall `kind_split` is without its last line.
+priv fn split_height() -> f32 { 12.0 + 6.0 + line_height(SMALL) + 12.0 }
+
+/// The four kinds of tokens as parts of one bar, in numbers, and a line under them.
+priv fn kind_split(mut v: ui.View<Msg>, s: State, pal: Palette, sum: headroom.Tokens, foot: str, w: f32) {
+    let all = std.num.max(sum.total(true), 1)
+    v.col(
+        "split", ui.Box { pad: ui.Insets { left: 0.0, top: 2.0, right: 0.0, bottom: 10.0 }, gap: 6.0 }
+    ) { mut v =>
+        v.col("bar", ui.Box { h: .Fixed(10.0) }) { mut v =>
+            let x: f32 = 0.0
+            for i in 0..4u64 {
+                let part = (kind_of(sum, i).to_f64() / all.to_f64()).to_f32()
+                if part <= 0.0 { continue }
+                let wide = std.num.max(part * (w - 6.0), 2.0)
+                fill_rect(mut v, ui.Rect.new(x, 0.0, wide, 10.0), s.tokens.tint(pal, .Kind, KINDS[i]), 2.0)
+                x += wide + 2.0
+            }
+        }
+        v.decorative()
+        v.row("kinds", ui.Box { gap: 18.0 }) { mut v =>
+            for i in 0..4u64 {
+                v.row_ix(i, ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                    colour_dot(mut v, s.tokens.tint(pal, .Kind, KINDS[i]))
+                    label(mut v, "n", KINDS[i], SMALL, SANS, pal.mute)
+                    label(mut v, "q", headroom.num_text(kind_of(sum, i)), SMALL, SEMIBOLD, pal.ink)
+                }
+            }
+        }
+        if foot != "" { paragraph(mut v, "foot", foot, SMALL, SANS, pal.mute) }
+    }
+}

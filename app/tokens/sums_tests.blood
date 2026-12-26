@@ -1,0 +1,186 @@
+/// What the ledger adds up to, and what the page says about it.
+namespace headroom.app
+
+priv fn State.sums(s: State) -> Sums { s.tokens.sums(s.tokens.days, s.zone, s.at) }
+priv fn State.says(s: State) -> (str, str) { s.token_words(s.sums()) }
+
+/// A day of 2026.
+priv fn date(month: i64, day: i64) -> i64 {
+    let first = WEDNESDAY - 356
+    for _ in 1..month { first = headroom.next_day(first, .Month) }
+    first + day - 1
+}
+
+test "the days before are as many, and end at the same time of the day as today" {
+    // Now it is 2 PM. Yesterday's session went on from 1:30 to 2:30 PM, so half of it was by this time.
+    let s = on_wednesday([
+        Used { ago: 0, session: 1, agent: .Claude, fresh: 300 }, Used {
+            ago: 1, session: 2, agent: .Claude, fresh: 100, hour: 13
+        }
+        Used {
+            ago: 1, session: 3, agent: .Claude, fresh: 1_000, hour: 20
+        }, Used { ago: 9, session: 4, agent: .Claude, fresh: 1 }
+    ])
+    s.at = AT - 30 * headroom.MINUTE
+    s.tokens.days = Days { from: WEDNESDAY, to: WEDNESDAY }
+    let sums = s.sums()
+    assert sums.compares && total_of(sums.now).new_total() == 300
+    assert total_of(sums.before).new_total() == 50
+    // A day that is over is compared with all of the day before.
+    s.tokens.days = Days { from: WEDNESDAY - 1, to: WEDNESDAY - 1 }
+    assert total_of(s.sums().now).new_total() == 1_100 && s.sums().before.is_empty()
+}
+
+test "nothing is compared with days before the first one" {
+    let s = on_wednesday(
+        [
+            Used { ago: 8, session: 1, agent: .Claude, fresh: 5 }
+            Used { ago: 0, session: 2, agent: .Claude, fresh: 5 }
+        ]
+    )
+    assert !s.sums().compares
+    assert s.says().0 == "You used 5 new tokens."
+    for figure in s.sums().figures() { assert figure.change == "" }
+}
+
+test "a session over midnight counts on both days with its own part, and once in the sessions" {
+    let s = on_wednesday([
+        Used {
+            ago: 1, session: 1, agent: .Codex, fresh: 40, hour: 23
+        }, Used { ago: 0, session: 1, agent: .Codex, fresh: 60, hour: 0 }
+    ])
+    assert sessions_in(s.sums().now) == 1 && days_in(s.sums().now) == 2
+    s.tokens.days = Days { from: WEDNESDAY - 1, to: WEDNESDAY - 1 }
+    assert total_of(s.sums().now).new_total() == 40
+    s.tokens.days = Days { from: WEDNESDAY - 6, to: WEDNESDAY }
+    let sessions = s.tokens.sessions(s.sums().now)
+    assert sessions.len() == 1 && sessions[0].days == 2
+    // An hour on each day. The time between them doesn't count.
+    assert sessions[0].long == 2 * headroom.HOUR && sessions[0].tokens.new_total() == 100
+}
+
+test "a session with several models has the main one and how many others" {
+    let s = on_wednesday([
+        Used { ago: 0, session: 1, agent: .Claude, fresh: 10 }, Used {
+            ago: 0, session: 1, agent: .Claude, fresh: 90, is_mini: true
+        }
+    ])
+    let one = s.tokens.sessions(s.sums().now)[0]
+    assert s.tokens.ledger.models[one.model] == "mini" && one.others == 1
+}
+
+test "up to two months show as days, and more as weeks that begin as on this Mac" {
+    let days = Days { from: date(1, 31), to: date(3, 1) }
+    let zone = headroom.Zone.fixed(0)
+    assert columns_of(days, zone).len() == 30
+    let long = Days { from: date(1, 1), to: date(3, 31) }
+    let weeks = columns_of(long, zone)
+    // 1 January 2026 was a Thursday.
+    assert weeks[0] == (Days { from: long.from, to: long.from + 3 }) && weeks[1].len() == 7
+    assert weeks[weeks.len() - 1].to == long.to
+    let all: i64 = 0
+    for week in weeks { all += week.len() }
+    assert all == long.len()
+    let from_sunday = columns_of(long, zone.with_habits(false, 6))
+    assert from_sunday[0].len() == 3
+}
+
+test "a day with a clock change is one day, and its hours lie where the clock shows them" {
+    // Two hours ahead, and three from 1 AM UTC on Sunday 29 March 2026.
+    let sunday = date(3, 29)
+    let change = sunday * headroom.DAY + headroom.HOUR
+    let zone = headroom.Zone.scan(change + headroom.DAY, { at => if at < change { 7_200 } else { 10_800 } })
+    assert zone.day(zone.day_start(sunday)) == sunday && zone.day(zone.day_start(sunday + 1) - 1) == sunday
+    assert zone.day_start(sunday + 1) - zone.day_start(sunday) == 23 * headroom.HOUR
+    for hour in [0i64, 2, 9, 23] { assert zone.local(hour_at(zone, sunday, hour)).time.hour.to_i64() == hour }
+    let plan = DayPlan { from: zone.day_start(sunday), to: zone.day_start(sunday + 1), width: 230.0 }
+    assert plan.x(hour_at(zone, sunday, 23)) == 220.0
+}
+
+test "the groups are sorted by size, and each has what it had before" {
+    let s = on_wednesday([
+        Used {
+            ago: 20, session: 9, agent: .Claude, fresh: 1
+        }, Used { ago: 8, session: 1, agent: .Codex, fresh: 70 }
+        Used { ago: 1, session: 2, agent: .Codex, fresh: 40 }, Used {
+            ago: 0, session: 3, agent: .Claude, fresh: 60
+        }
+    ])
+    let groups = s.sums().groups(s.tokens.ledger, .Agent, .New)
+    assert [(g.key.clone(), g.value, g.was) for g in groups] == [("claude", 60, 0), ("codex", 40, 70)]
+    let kinds = s.sums().groups(s.tokens.ledger, .Kind, .WithCache)
+    assert kinds[0].key == "Cache reads" && kinds[0].value == 300
+}
+
+test "the page says how much, and compared with what" {
+    let s = on_wednesday([
+        Used { ago: 13, session: 1, agent: .Claude, fresh: 100 }, Used {
+            ago: 1, session: 2, agent: .Codex, fresh: 30, is_second: true
+        }
+        Used { ago: 0, session: 3, agent: .Claude, fresh: 90 }
+    ])
+    let (head, under) = s.says()
+    assert head == "You used 120 new tokens, 20% more than the week before."
+    assert under == "shop took 75% of it and Claude Code did the most work. The busiest day was Wednesday."
+    told(mut s, .Tokens { what: .Follow { facet: .Project, key: "docs" } })
+    assert s.says().0.starts_with("docs used 30 new tokens")
+    told(mut s, .Tokens { what: .Period { length: .Day } })
+    assert s.says() == ("Nothing from docs on this day.", "Pick another day, or take a filter away.")
+}
+
+test "a year is about the days, and a run goes on until today or yesterday" {
+    let days = Days { from: 100, to: 109 }
+    assert runs([1, 1, 1, 0, 0, 1, 1, 0, 1, 1], days, 109) == (
+        Run { days: 3, to: 102 }, Run { days: 2, to: 109 }
+    )
+    // Nobody has done anything yet this morning.
+    assert runs([0, 0, 0, 0, 0, 0, 0, 1, 1, 0], days, 109).1.days == 2
+    assert runs([0, 0, 0, 0, 0, 0, 0, 1, 0, 0], days, 109).1.days == 0
+    let s = on_wednesday([Used { ago: n, session: n + 1, agent: .Claude, fresh: 10 } for n in [0i64, 1, 2, 9]])
+    told(mut s, .Tokens { what: .Period { length: .Year } })
+    assert s.says() == (
+        "You have worked 3 days in a row.", "40 new tokens on 4 days. It is your longest run so far."
+    )
+}
+
+test "the days are called as someone would say them" {
+    assert days_text(Days { from: WEDNESDAY, to: WEDNESDAY }, WEDNESDAY) == "Today"
+    assert days_text(Days { from: WEDNESDAY - 1, to: WEDNESDAY - 1 }, WEDNESDAY) == "Yesterday"
+    assert days_text(Days { from: WEDNESDAY - 5, to: WEDNESDAY - 5 }, WEDNESDAY) == "Friday, Dec 18"
+    assert days_text(Days { from: WEDNESDAY - 6, to: WEDNESDAY }, WEDNESDAY) == "Dec 17 to Dec 23"
+    assert days_text(Days { from: WEDNESDAY - 364, to: WEDNESDAY }, WEDNESDAY) == "Last 12 months"
+}
+
+test "the outline around days has a corner wherever it turns" {
+    // From Thursday of one week to Tuesday two weeks later.
+    let corners = without_repeats([(1, 3), (2, 3), (2, 0), (4, 0), (4, 2), (3, 2), (3, 7), (1, 7)])
+    assert corners.len() == 8
+    // Whole weeks are a plain box.
+    assert without_repeats([(1, 0), (2, 0), (2, 0), (4, 0), (4, 7), (3, 7), (3, 7), (1, 7)]).len() == 4
+}
+
+test "every square says which day it is, also at the ends of the year" {
+    let zone = headroom.Zone.fixed(0)
+    let plan = YearPlan.of(Days { from: WEDNESDAY - 364, to: WEDNESDAY }, zone, 530.0)
+    assert plan.columns == 53
+    for day in [WEDNESDAY - 364, WEDNESDAY - 100, WEDNESDAY] {
+        let (x, y) = ((plan.column(day).to_f32() + 0.5) * plan.unit, (plan.row(day).to_f32() + 0.5) * plan.unit)
+        assert plan.at(x, y) == .Some(day) && plan.nearest(x, y) == day
+    }
+    assert plan.at(-1.0, 5.0).is_none() && plan.at(529.0, 6.5 * plan.unit).is_none()
+    assert plan.nearest(9_000.0, 9_000.0) == WEDNESDAY && plan.nearest(-9.0, -9.0) == WEDNESDAY - 364
+}
+
+test "the parts of the flow are as thick at both ends, and names never touch" {
+    let s = on_wednesday([Used {
+        ago: 0, session: n, agent: if n % 2 == 0 { .Claude } else { .Codex }, fresh: n * n * 50
+        is_second: n > 3, is_mini: n == 5
+    } for n in 1i64..7])
+    let flow = flow_of(s.tokens, s.sums().now)
+    let (left, right): (f32, f32) = (0.0, 0.0)
+    for stop in flow.projects { left += stop.tall }
+    for stop in flow.models { right += stop.tall }
+    assert std.f32.abs(left - right) < 0.1
+    for i in 1..flow.agents.len() { assert flow.agents[i].mid - flow.agents[i - 1].mid >= 43.9 }
+    assert flow.first[0][0].0 + flow.first[0][1].0 == flow.projects[0].sum
+}

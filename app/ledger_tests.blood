@@ -1,0 +1,53 @@
+/// Small ledgers for the tests of the Tokens page.
+namespace headroom.app
+
+/// Wednesday 23 December 2026, counted from 1970, and 2 PM on it.
+priv const WEDNESDAY: i64 = 20_810
+priv const AT: i64 = WEDNESDAY * headroom.DAY + 14 * headroom.HOUR
+
+/// What one session used on one day, in fresh input. It lasts an hour from `hour` on.
+@derive(Copy)
+priv struct Used {
+    ago: i64, session: i64, agent: headroom.Agent, fresh: i64, hour: i64 = 9, is_second: bool = false
+    is_mini: bool = false
+}
+
+/// Sessions of the project shop, or of docs, with the models opus and mini.
+priv fn a_ledger(used: Vec<Used>, from_ago: i64 = 400) -> headroom.LedgerReply {
+    let sessions: Vec<headroom.Session> = []
+    let entries: Vec<Vec<i64>> = []
+    let first = WEDNESDAY
+    let in_order = used.clone()
+    in_order.sort_by { a, b => b.ago.cmp(a.ago) }
+    for u in in_order {
+        let at = sessions.len()
+        for i in 0..sessions.len() { if sessions[i].id == u.session { at = i } }
+        if at == sessions.len() {
+            sessions.push(
+                headroom.Session {
+                    id: u.session, agent: u.agent, project: if u.is_second { "docs" } else { "shop" }
+                }
+            )
+        }
+        let day = WEDNESDAY - u.ago
+        first = std.num.min(first, day)
+        let from = day * headroom.DAY + u.hour * headroom.HOUR
+        let model: i64 = if u.is_mini { 1 } else { 0 }
+        entries.push([at.to_i64(), model, day, from, from + headroom.HOUR, u.fresh, 0, 0, u.fresh * 3])
+    }
+    headroom.LedgerReply {
+        from: WEDNESDAY - from_ago, today: WEDNESDAY, first: .Some(first), sessions, models: ["opus", "mini"], entries
+    }
+}
+
+/// The Tokens page on that Wednesday, with the week before it chosen.
+priv fn on_wednesday(used: Vec<Used>) -> State {
+    let s = still_state()
+    s.at = AT
+    s.zone = headroom.Zone.fixed(0)
+    s.screen = .Tokens
+    s.hear(.Ledger { reply: a_ledger(used) })
+    s.tokens.turn_day(0, WEDNESDAY)
+    s.tokens_wait = false
+    s
+}

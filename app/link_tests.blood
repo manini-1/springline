@@ -5,7 +5,9 @@ const NOW: i64 = 1_798_024_800
 
 priv fn sent(a: Ask) -> str {
     let question = a.question(NOW, headroom.Zone.fixed(10_800)) ?? return "nothing"
-    let method = match question.method { .Get => "GET", .Put => "PUT", .Post => "POST", .Patch => "PATCH", _ => "?" }
+    let method = match question.method {
+        .Get => "GET", .Put => "PUT", .Post => "POST", .Patch => "PATCH", _ => "?"
+    }
     "$method ${question.path} ${question.body ?? ""}".trim().clone()
 }
 
@@ -13,7 +15,9 @@ test "each ask goes to the address the server has for it" {
     assert sent(.Now) == "GET /v1/now"
     assert sent(.Refresh) == "POST /v1/refresh"
     assert sent(.Connect { id: .Antigravity }) == "GET /v1/connect/agy"
-    assert sent(.Switch { id: .OpenCode, on: true }) == "PATCH /v1/sources/go {\"enabled\":true,\"key\":null,\"site\":null}"
+    assert sent(
+        .Switch { id: .OpenCode, on: true }
+    ) == "PATCH /v1/sources/go {\"enabled\":true,\"key\":null,\"site\":null}"
     assert sent(.Key { id: .ZCode, key: "k", site: .Some("bigmodel.cn") })
         == "PATCH /v1/sources/zcode {\"enabled\":null,\"key\":\"k\",\"site\":\"bigmodel.cn\"}"
     assert sent(.Save { settings: headroom.Settings {} }).starts_with("PUT /v1/settings {")
@@ -22,23 +26,40 @@ test "each ask goes to the address the server has for it" {
 
 test "days are counted back from today's midnight, and all of them from 0" {
     assert sent(.Usage {
-        range: .Last7, by: .Model
-    }) == "GET /v1/usage?from=1797454800&to=1798024801&by=model&bucket=day"
+        range: .Last7, by: .Model, only: .Claude
+    }) == "GET /v1/usage?from=1797454800&to=1798024801&by=model&bucket=day&agent=claude"
     assert sent(.Usage {
-        range: .Today, by: .Agent
-    }) == "GET /v1/usage?from=1797973200&to=1798024801&by=agent&bucket=hour"
+        range: .Today, by: .Project, only: .OpenCode
+    }) == "GET /v1/usage?from=1797973200&to=1798024801&by=project&bucket=hour&agent=go"
     assert sent(.Usage {
-        range: .All, by: .Project
-    }) == "GET /v1/usage?from=0&to=1798024801&by=project&bucket=auto"
+        range: .All, by: .Project, only: .Codex
+    }) == "GET /v1/usage?from=0&to=1798024801&by=project&bucket=auto&agent=codex"
     assert sent(.Usage {
-        range: .Today, by: .Model, only: .Some(.Antigravity)
+        range: .Today, by: .Model, only: .Antigravity
     }) == "GET /v1/usage?from=1797973200&to=1798024801&by=model&bucket=hour&agent=agy"
+}
+
+test "the Tokens page asks for its days, and names that hold any sign arrive as they are" {
+    assert sent(.Ledger { from: .None }) == "GET /v1/ledger"
+    assert sent(.Ledger { from: .Some(20_809) }) == "GET /v1/ledger?from=20809"
+    assert sent(.Shares) == "GET /v1/shares"
+    assert sent(.Week { only: headroom.Only {} }) == "GET /v1/week"
+    assert sent(.Week { only: headroom.Only { agent: .Some(.Codex) } }) == "GET /v1/week?agent=codex"
+    let only = headroom.Only { agent: .Some(.Claude), project: .Some("a & b/ü"), model: .Some("") }
+    assert sent(.Day { day: 20_810, only }) == "GET /v1/day?day=20810&agent=claude&project=a%20%26%20b%2F%C3%BC&model="
 }
 
 test "a later question makes the same earlier one pointless, but never a switch" {
     assert covers(.Now, .Now)
-    assert covers(.Usage { range: .Last7, by: .Agent }, .Usage { range: .Today, by: .Model })
-    assert !covers(.Usage { range: .Today, by: .Model }, .Usage { range: .Today, by: .Model, only: .Some(.Codex) })
+    assert covers(
+        .Usage { range: .Last7, by: .Project, only: .Codex }, .Usage { range: .Today, by: .Model, only: .Codex }
+    )
+    assert !covers(
+        .Usage { range: .Today, by: .Model, only: .Claude }, .Usage { range: .Today, by: .Model, only: .Codex }
+    )
+    assert covers(.Day { day: 1, only: headroom.Only {} }, .Day { day: 2, only: headroom.Only {} })
+    // All of the history says more than its last days.
+    assert covers(.Ledger { from: .None }, .Ledger { from: .None })
     assert !covers(.Now, .Sources)
     assert !covers(.Switch { id: .Claude, on: true }, .Switch { id: .Codex, on: true })
 }

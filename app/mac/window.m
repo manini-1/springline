@@ -220,6 +220,17 @@ static uint32_t accent_in(NSAppearance *appearance) {
     return rgb;
 }
 
+uint32_t headroom_habits(void) {
+    @autoreleasepool {
+        NSLocale *here = NSLocale.currentLocale;
+        // `j` stands for the hour as this Mac writes it, which has an `a` for AM and PM.
+        NSString *hour = [NSDateFormatter dateFormatFromTemplate:@"j" options:0 locale:here];
+        // macOS counts from Sunday, which is 1.
+        uint32_t first = (uint32_t)(NSCalendar.currentCalendar.firstWeekday + 5) % 7;
+        return first | ([hour containsString:@"a"] ? 0 : 8);
+    }
+}
+
 uint32_t headroom_wishes(float *side, uint32_t *accent) {
     @autoreleasepool {
         NSAppearance *now = NSApp ? NSApp.effectiveAppearance : NSAppearance.currentDrawingAppearance;

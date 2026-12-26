@@ -1,0 +1,60 @@
+/// When the Tokens page asks the server, and for what.
+namespace headroom.app
+
+pub fn State.shows_tokens(s: State) -> bool { s.shown && s.screen is .Tokens && !s.on_agent }
+
+pub fn State.files_left(s: State) -> i64 {
+    let left: i64 = 0
+    for source in s.sources { if source.enabled { left += source.left } }
+    left
+}
+
+/// How long to wait between two looks at all of the history while it is still being read.
+priv const READING_REST: i64 = 5
+
+/// Asks for new entries, if there can be any.
+pub fn State.want_ledger(mut s: State) {
+    let today = s.zone.day(s.at)
+    if s.tokens.days.to == 0 { s.tokens.turn_day(0, today) }
+    let counted_at: Option<i64> = match s.now { .Some(now) => now.counted_at, .None => .None }
+    let (left, itself) = (s.files_left(), s.settings.counts_by_itself)
+    let (is_empty, asked_at) = (s.tokens.is_empty(), s.tokens.asked_at)
+    let is_known = !is_empty && s.tokens.ledger.today == today
+    let from: Option<i64> = if is_known && left == 0 && s.tokens.left == 0 && itself {
+        // Whatever is new is of today, or of yesterday when a day has just begun.
+        .Some(std.num.min(today, s.zone.day(asked_at)) - 1)
+    } else {
+        if is_known && !itself && left == s.tokens.left && counted_at == s.tokens.counted_at { return }
+        if left > 0 && !is_empty && s.at - asked_at < READING_REST { return }
+        .None
+    }
+    s.tokens.asked_at = s.at
+    s.tokens.counted_at = counted_at
+    s.tokens.left = left
+    s.asks.push(.Ledger { from })
+}
+
+/// Asks for the blocks of the chosen day, if it is one. `is_new` is whether there may be more in it by now.
+pub fn State.want_day(mut s: State, is_new: bool = false) {
+    if !s.shows_tokens() || s.tokens.days.len() != 1 || s.tokens.drag.is_some() { return }
+    let (day, only) = (s.tokens.days.to, s.tokens.only.clone())
+    if !is_new && s.tokens.blocks_of == .Some((day, only.clone())) { return }
+    s.asks.push(.Day { day, only })
+}
+
+/// Asks for everything on the page.
+pub fn State.want_tokens(mut s: State) {
+    s.want_ledger()
+    if !s.shows_tokens() { return }
+    s.want_day()
+    s.asks.push(.Week { only: s.tokens.only.clone() })
+    s.asks.push(.Shares)
+}
+
+pub fn State.on_tokens(mut s: State, move what: TokenMsg) {
+    if what is .UnitMenu { under } { s.errands.push(.UnitMenu { under }); return }
+    let only = s.tokens.only.clone()
+    s.tokens.on(what, s.zone.day(s.at), s.zone)
+    if s.tokens.only != only { s.asks.push(.Week { only: s.tokens.only.clone() }) }
+    s.want_day()
+}

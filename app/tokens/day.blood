@@ -1,0 +1,194 @@
+/// One day as a timeline: a lane for each agent, and in it a block for each stretch of a session. How long a
+/// block is goes from its first reply to its last one, which isn't the time that someone worked.
+namespace headroom.app
+
+priv const LANE_NAMES: f32 = 122.0
+priv const BLOCK_H: f32 = 25.0
+priv const BLOCK_STEP: f32 = 28.0
+
+/// The day's blocks. Until the server has cut them at their pauses they are as long as their sessions.
+priv fn day_blocks(p: TokenPage) -> Vec<headroom.Block> {
+    let day = p.days.to
+    if p.blocks_of == .Some((day, p.only.clone())) { return p.blocks.clone() }
+    let out = [
+        headroom.Block {
+            session: p.ledger.sessions[one.at].id, agent: p.ledger.sessions[one.at].agent
+            project: p.ledger.sessions[one.at].project.clone(), model: p.ledger.models[one.model].clone()
+            others: one.others.to_i64(), from: one.from, to: one.to, tokens: one.tokens
+        } for one in session_sums([e for e in p.ledger.held(p.only) if e.day == day])
+    ]
+    out.sort_by { a, b => a.from.cmp(b.from) }
+    out
+}
+
+/// Where the hours lie. A quiet night before 7 is left out. On a day with a clock change some hour is longer or
+/// shorter.
+@derive(Copy)
+pub struct DayPlan { pub from: i64, pub to: i64, pub width: f32 }
+
+pub fn DayPlan.of(blocks: Vec<headroom.Block>, day: i64, zone: headroom.Zone, width: f32) -> DayPlan {
+    let hour: i64 = 7
+    for block in blocks { hour = std.num.min(hour, zone.local(block.from).time.hour.to_i64()) }
+    DayPlan { from: hour_at(zone, day, hour), to: zone.day_start(day + 1), width }
+}
+
+/// The moment that the clock shows this hour on a day.
+priv fn hour_at(zone: headroom.Zone, day: i64, hour: i64) -> i64 {
+    let start = zone.day_start(day)
+    let guess = start + hour * headroom.HOUR
+    guess - (zone.offset(guess) - zone.offset(start))
+}
+
+pub fn DayPlan.x(d: DayPlan, at: i64) -> f32 {
+    ((at - d.from).to_f64() / (d.to - d.from).to_f64()).to_f32() * d.width
+}
+/// A single reply takes no time and is a block all the same.
+pub fn DayPlan.wide(d: DayPlan, block: headroom.Block) -> f32 {
+    std.num.max(d.x(block.to) - d.x(block.from), 9.0)
+}
+
+/// Which row of its lane each block lies in, so that none covers another.
+priv fn rows_of(d: DayPlan, blocks: Vec<headroom.Block>) -> (Vec<u64>, u64) {
+    let (ends, out): (Vec<f32>, Vec<u64>) = ([], [])
+    for block in blocks {
+        let (left, right) = (d.x(block.from), d.x(block.from) + d.wide(block))
+        let row = ends.len()
+        for i in 0..ends.len() { if ends[i] <= left - 1.0 { row = i; break } }
+        if row == ends.len() { ends.push(right) } else { ends[row] = right }
+        out.push(row)
+    }
+    (out, ends.len())
+}
+
+priv fn day_card(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
+    let p = s.tokens
+    let blocks = day_blocks(p)
+    if blocks.is_empty() { return }
+    let day = p.days.to
+    let plan = DayPlan.of(blocks, day, s.zone, w - 24.0 - LANE_NAMES)
+    let agents = [agent for agent in headroom.Agent.values() if blocks.any({ b => b.agent == agent })]
+    let lanes = [[b.clone() for b in blocks if b.agent == agent] for agent in agents]
+    let places = [rows_of(plan, lane) for lane in lanes]
+    let tall: f32 = 0.0
+    for (_, rows) in places { tall += rows.to_f32() * BLOCK_STEP + 9.0 }
+    let box = card(mut v, pal, "day", ui.Insets { left: 12.0, top: 8.0, right: 12.0, bottom: 8.0 })
+    // Each day comes in calmly, whichever one was there before.
+    let comes = v.style(ui.Style { fade_enter: !s.tokens_wait })
+    v.stack("lanes-$day", ui.Box { style: comes, h: .Fixed(tall + 22.0) }) { mut v =>
+        hour_lines(mut v, s, pal, plan, day, tall)
+        let top: f32 = 0.0
+        for i in 0..agents.len() {
+            let (rows, count) = places[i]
+            v.row_ix(i, ui.Box { pad: ui.Insets { left: 0.0, top, right: 0.0, bottom: 0.0 } }) { mut v =>
+                v.row(
+                    "who", ui.Box { w: .Fixed(LANE_NAMES), h: .Fixed(BLOCK_H + 8.0), gap: 8.0, align: .Center }
+                ) { mut v =>
+                    agent_icon(mut v, s, pal, agents[i], 18.0)
+                    label(mut v, "n", agents[i].name(), BODY, SANS, pal.ink)
+                }
+                v.stack(
+                    "rail", ui.Box { w: .Fixed(plan.width), h: .Fixed(count.to_f32() * BLOCK_STEP + 9.0) }
+                ) { mut v =>
+                    for k in 0..lanes[i].len() {
+                        draw_block(mut v, s, pal, lanes[i][k], k, plan, 5.0 + rows[k].to_f32() * BLOCK_STEP)
+                    }
+                }
+            }
+            top += count.to_f32() * BLOCK_STEP + 9.0
+        }
+    }
+    opened_block(mut v, s, pal, blocks, w - 24.0)
+    v.end(move box)
+}
+
+priv fn hour_lines(mut v: ui.View<Msg>, s: State, pal: Palette, plan: DayPlan, day: i64, tall: f32) {
+    let font = ui.Font.aligned(SMALL, SANS, .Center)
+    let every: i64 = if plan.width < 460.0 { 6 } else { 3 }
+    for step in 0..(24 / every) {
+        let at = hour_at(s.zone, day, step * every)
+        if at < plan.from { continue }
+        let x = LANE_NAMES + plan.x(at)
+        fill_rect(mut v, ui.Rect.new(x, 0.0, 1.0, tall), pal.line, 0.0)
+        let words = ui.Rect.new(x - 30.0, tall + 5.0, 60.0, 18.0)
+        let _ = v.paint_text(
+            headroom.hour_text(s.zone, step * every), ui.PaintText { at: words, color: pal.mute, font }
+        )
+    }
+    if s.at >= plan.from && s.at < plan.to {
+        let at = ui.Rect.new(LANE_NAMES + plan.x(s.at / 60 * 60), 0.0, 1.5, tall)
+        fill_rect(mut v, at, pal.red, 0.0)
+    }
+}
+
+/// `shop, GPT Codex +1, 9:36 AM, 38 min, 806K new tokens`
+priv fn block_aloud(block: headroom.Block, zone: headroom.Zone) -> str {
+    let more = if block.others > 0 { " +${block.others}" } else { "" }
+    let when = "${headroom.time_text(zone, block.from)}, ${headroom.length_text(block.to - block.from)}"
+    let what = "${facet_name(.Project, block.project)}, ${facet_name(.Model, block.model)}$more"
+    "$what, $when, ${headroom.num_text(block.tokens.new_total())} new tokens"
+}
+
+priv fn draw_block(
+    mut v: ui.View<Msg>, s: State, pal: Palette, block: headroom.Block, k: u64, plan: DayPlan, top: f32
+) {
+    let ink = pal.agent_tint(block.agent)
+    let on = s.tokens.block == .Some(block.session)
+    let (left, wide) = (plan.x(block.from), plan.wide(block))
+    v.row_ix(
+        k, ui.Box { w: .Fixed(left + wide), pad: ui.Insets { left, top, right: 0.0, bottom: 0.0 } }
+    ) { mut v =>
+        let st = v.style(ui.Style {
+            bg: .Some(ui.Color.mix_srgb(ink, pal.card, if on { 0.5 } else { 0.72 }))
+            hover_bg: .Some(ui.Color.mix_srgb(ink, pal.card, 0.55))
+            pressed_bg: .Some(ui.Color.mix_srgb(ink, pal.card, 0.45))
+            border_w: 1.0, border: .Some(ui.Color.mix_srgb(ink, pal.card, 0.25))
+            radius: std.num.min(6.0, wide / 2.0)
+            hover_border: .Some(ui.Color.mix_srgb(ink, pal.card, 0.25)), clip_children: true
+            pressed_border: .Some(if s.system.keys { pal.ring } else { ui.Color.mix_srgb(ink, pal.card, 0.25) })
+        })
+        v.row(
+            "b",
+            ui.Box {
+                style: st, w: .Fixed(wide), h: .Fixed(BLOCK_H), gap: 7.0, align: .Center
+                pad: ui.Insets.xy(7.0, 0.0)
+            }
+        ) { mut v =>
+            v.on_click(tokens(.Block { id: block.session }))
+            v.describe(if on { ui.SELECTED } else { 0 }, block_aloud(block, s.zone))
+            let (name, sum) = (facet_name(.Project, block.project), headroom.num_text(block.tokens.new_total()))
+            let (a, b) = (
+                v.measure_text(name, ui.Font.sized(SMALL, MEDIUM)),
+                v.measure_text(sum, ui.Font.sized(SMALL, SANS))
+            )
+            if a + 15.0 <= wide { label(mut v, "n", name, SMALL, MEDIUM, pal.ink) }
+            if a + b + 23.0 <= wide { label(mut v, "q", sum, SMALL, SANS, pal.ink) }
+        }
+    }
+}
+
+/// What the block is that someone clicked on, right under it.
+priv fn opened_block(mut v: ui.View<Msg>, s: State, pal: Palette, blocks: Vec<headroom.Block>, w: f32) {
+    let open: Option<headroom.Block> = .None
+    for block in blocks {
+        if s.tokens.block != .Some(block.session) { continue }
+        // All blocks of a session belong together.
+        open = .Some(match open {
+            .None => block.clone()
+            .Some(first) => {
+                let tokens = first.tokens
+                tokens.add(block.tokens)
+                headroom.Block { to: std.num.max(first.to, block.to), tokens, ..first.clone() }
+            }
+        })
+    }
+    let height = split_height()
+    drawer(mut v, "open", open.is_some(), { mut _v => height + 34.0 }) { mut v =>
+        let block = open ?? return
+        divider(mut v, pal, "line")
+        v.row("what", ui.Box { h: .Fixed(30.0), gap: 8.0, align: .Center }) { mut v =>
+            colour_dot(mut v, pal.agent_tint(block.agent))
+            paragraph(mut v, "t", block_aloud(block, s.zone), BODY, SANS, pal.ink)
+        }
+        kind_split(mut v, s, pal, block.tokens, "", w)
+    }
+}
