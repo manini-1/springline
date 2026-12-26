@@ -431,10 +431,20 @@ priv fn tooltip(mut v: ui.View<Msg>, pal: Palette, text: str, mid: f32, least: f
 
 /// The sentence at the top of a page, in lines of about the same length, so that no word is left alone in the
 /// last one. It breaks after a comma where that comes to nearly the same.
-priv fn title_text(mut v: ui.View<Msg>, words: str, size: f32, face: u8, ink: ui.Color, w: f32) {
+/// `marked` is a part of it that has the colour `mark`.
+priv fn title_text(
+    mut v: ui.View<Msg>, words: str, size: f32, face: u8, ink: ui.Color, w: f32, marked: str = ""
+    mark: ui.Color = ui.Color.clear()
+) {
     let tall = paragraph_height(mut v, words, size, face, w)
     let st = v.style(font(size, face, ink))
-    if tall < 1.5 * line_height(size) { v.text_box("title", words, .Fill, .Hug, st); return }
+    let has_mark = marked != "" && words.contains(marked)
+    if tall < 1.5 * line_height(size) {
+        if has_mark { marked_text(mut v, words, marked, ui.Font.sized(size, face), ink, mark, w) } else {
+            v.text_box("title", words, .Fill, .Hug, st)
+        }
+        return
+    }
     let (narrow, wide) = (w / 2.0, w)
     for _ in 0..7u64 {
         let middle = (narrow + wide) / 2.0
@@ -446,13 +456,66 @@ priv fn title_text(mut v: ui.View<Msg>, words: str, size: f32, face: u8, ink: ui
         let longer = std.num.max(first, v.measure_text(halves[1], ui.Font.sized(size, face)))
         if longer <= 1.15 * wide { wide = std.num.min(longer, w) }
     }
-    v.text_box("title", words, .Fixed(std.num.min(std.f32.round(wide) + 2.0, w)), .Hug, st)
+    let wide = std.num.min(std.f32.round(wide) + 2.0, w)
+    if has_mark { marked_text(mut v, words, marked, ui.Font.sized(size, face), ink, mark, wide); return }
+    v.text_box("title", words, .Fixed(wide), .Hug, st)
+}
+
+/// Words of which some have another colour. Blood gives a text only one, so each line is a row of up to three
+/// texts, and breaks here. A comma or full stop goes with the word before it.
+priv fn marked_text(
+    mut v: ui.View<Msg>, words: str, marked: str, font: ui.Font, ink: ui.Color, mark: ui.Color, w: f32
+) {
+    let gap = v.measure_text("a a", font) - 2.0 * v.measure_text("a", font)
+    let widths: Vec<f32> = [v.measure_text(word, font) for word in words.split(" ")]
+    let lines = marked_lines(words, marked, widths, gap, w)
+    v.col("title", ui.Box { w: .Fixed(w) }) { mut v =>
+        v.describe(0, words)
+        for i in 0..lines.len() {
+            v.row_ix(i, ui.Box { w: .Hug, gap }) { mut v =>
+                for k in 0..lines[i].len() {
+                    let (text, is_marked) = lines[i][k]
+                    let st = v.style(ui.Style { font, color: .Some(if is_marked { mark } else { ink }) })
+                    v.text("t$k", text, st)
+                    v.decorative()
+                }
+            }
+        }
+    }
+}
+
+/// `words` in lines no wider than `w`, each as its pieces, and whether a piece is of what is `marked`. `widths` are
+/// those of the words, with `gap` between them.
+priv fn marked_lines(words: str, marked: str, widths: [f32], gap: f32, w: f32) -> Vec<Vec<(str, bool)>> {
+    let all = words.split(" ")
+    let wanted = marked.split(" ")
+    let from = all.len()
+    for i in 0..all.len() {
+        if i + wanted.len() > all.len() || from < all.len() { break }
+        let here: Vec<str> = [all[k].clone() for k in i..i + wanted.len()]
+        if std.text.join(here, " ").starts_with(marked) { from = i }
+    }
+    let out: Vec<Vec<(str, bool)>> = [[]]
+    let x: f32 = 0.0
+    for i in 0..all.len() {
+        if x > 0.0 && x + gap + widths[i] > w { out.push([]); x = 0.0 }
+        x += if x > 0.0 { gap + widths[i] } else { widths[i] }
+        let is_marked = i >= from && i < from + wanted.len()
+        let at = out.len() - 1
+        let last = out[at].len()
+        if last > 0 && out[at][last - 1].1 == is_marked {
+            out[at][last - 1].0 = "${out[at][last - 1].0} ${all[i]}"
+        } else {
+            out[at].push((all[i].clone(), is_marked))
+        }
+    }
+    out
 }
 
 /// The big line at the top of a screen and the quiet one under it.
-priv fn headline(mut v: ui.View<Msg>, pal: Palette, a: str, b: str, w: f32) {
+priv fn headline(mut v: ui.View<Msg>, pal: Palette, a: str, b: str, w: f32, marked: str = "") {
     v.col("head", ui.Box { gap: 4.0, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
-        title_text(mut v, a, 26.0, SERIF, pal.ink, w - 24.0)
+        title_text(mut v, a, 26.0, SERIF, pal.ink, w - 24.0, marked, pal.warn)
         if b != "" { paragraph(mut v, "sub", b, BODY, SANS, pal.mute) }
     }
     v.spacer("t2", .Fill, .Fixed(18.0))

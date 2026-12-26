@@ -3,7 +3,7 @@ namespace headroom.app
 
 priv fn classic_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, view: Overview) {
     limits_notices(mut v, s, pal, view)
-    headline(mut v, pal, view.head, view.under, room.w)
+    headline(mut v, pal, view.head, view.under, room.w, view.soon)
     let .Some(now) = s.now else { return }
     // A limit that is used up, or hasn't started, has no mark for its pace.
     let is_marked = view.has_pace && s.shows_time

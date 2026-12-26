@@ -92,6 +92,8 @@ pub fn PlanView.aloud_both(plan: PlanView, i: u64) -> str {
 pub struct Overview {
     /// The most important sentence, and the one after it.
     pub head: str, pub under: str
+    /// The words in `head` that say how soon a limit runs out.
+    pub soon: str = ""
     /// The one sentence that the panel has room for, and a shorter one for when it doesn't fit.
     pub glance: str, pub glance_brief: str
     /// A warm word before the sentence, for a look that talks like a friend. Empty when only the plain sentence
@@ -131,7 +133,7 @@ pub fn State.overview(s: State) -> Overview {
     let (head, under) = if only_tokens(s, now) { NO_LIMITS } else { now.say(s.zone, s.says_left(), true) }
     let (glance, glance_brief) = glances(s, now)
     Overview {
-        head, under, glance, glance_brief, cheer: cheer(s, now), warm: warm(s, now)
+        head, under, soon: if only_tokens(s, now) { "" } else { now.soon(s.zone) }, glance, glance_brief, cheer: cheer(s, now), warm: warm(s, now)
         notice: now.notice.clone(), is_asking: now.asking, has_pace: now.has_pace(), hero: hero(now)
         plans: [plan_view(s, plan) for plan in now.plans]
     }

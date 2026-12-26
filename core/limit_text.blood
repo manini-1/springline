@@ -301,6 +301,14 @@ priv fn Now.around(now: Now, zone: Zone, at: i64, away: bool) -> str {
     "in about ${gap_text((gap + step / 2) / step * step)}"
 }
 
+/// How soon the limit of the headline runs out, as the headline has it when it says how far away that is: `30 minutes`.
+/// Empty when it is about something else.
+pub fn Now.soon(now: Now, zone: Zone) -> str {
+    let limit = now.at_spot(now.tightest() ?? return "")
+    if !(limit.state is .Low) { return "" }
+    now.around(zone, limit.dry_at ?? return "", true).replace("in about ", "")
+}
+
 /// The headline where there is little room: without how long before the reset a limit runs out.
 pub fn Now.say_briefly(now: Now, zone: Zone, away: bool = false) -> str {
     let (head, _) = now.say(zone, true, away)

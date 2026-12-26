@@ -1,0 +1,20 @@
+namespace headroom.app
+
+/// As if every letter were as wide as a space.
+priv fn lines_of(words: str, marked: str, w: f32) -> Vec<Vec<(str, bool)>> {
+    let widths: Vec<f32> = [word.len().to_f32() for word in words.split(" ")]
+    marked_lines(words, marked, widths, 1.0, w)
+}
+
+test "the time in a headline is a piece of its own, wherever the lines break" {
+    let words = "Codex runs out in about 30 minutes, 2 hours before it resets."
+    let wide = lines_of(words, "30 minutes", 1_000.0)
+    assert wide == [[("Codex runs out in about", false), ("30 minutes,", true), ("2 hours before it resets.", false)]]
+    let narrow = lines_of(words, "30 minutes", 27.0)
+    assert narrow == [
+        [("Codex runs out in about", false), ("30", true)], [("minutes,", true), ("2 hours before it", false)]
+        [("resets.", false)]
+    ]
+    // The words stay the same without it.
+    assert lines_of("All fine.", "soon", 100.0) == [[("All fine.", false)]]
+}

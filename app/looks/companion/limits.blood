@@ -14,8 +14,14 @@ priv fn companion_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room
         renewed(mut v, view.head, s.page_waits, 4.0) { mut v =>
             let title = if view.warm == "" { view.head } else { view.warm }
             let sub = if view.warm == "" { view.under.clone() } else { "${view.head} ${view.under}" }
-            title_text(mut v, title, 28.0, ROUND_BOLD, c.ink, room.w - 24.0)
-            paragraph(mut v, "sub", sub, 14.0, ROUND, c.mute)
+            title_text(mut v, title, 28.0, ROUND_BOLD, c.ink, room.w - 24.0, view.soon, c.warn)
+            if view.warm != "" && view.soon != "" {
+                v.col("sub", ui.Box {}) { mut v =>
+                    marked_text(mut v, sub, view.soon, ui.Font.sized(14.0, ROUND), c.mute, c.warn, room.w - 24.0)
+                }
+            } else {
+                paragraph(mut v, "sub", sub, 14.0, ROUND, c.mute)
+            }
         }
     }
     let .Some(now) = s.now else { return }

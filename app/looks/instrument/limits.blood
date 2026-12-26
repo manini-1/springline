@@ -13,7 +13,7 @@ priv fn instrument_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Roo
     let pad = ui.Insets { left: 12.0, top: 0.0, right: 12.0, bottom: 20.0 }
     v.col("head", ui.Box { gap: 4.0, pad }) { mut v =>
         renewed(mut v, view.head, s.page_waits, 4.0) { mut v =>
-            title_text(mut v, view.head, 24.0, SEMIBOLD, m.ink, room.w - 24.0)
+            title_text(mut v, view.head, 24.0, SEMIBOLD, m.ink, room.w - 24.0, view.soon, m.warn)
             paragraph(mut v, "sub", view.under, BODY, SANS, m.mute)
         }
     }
