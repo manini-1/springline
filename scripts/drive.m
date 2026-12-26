@@ -7,7 +7,7 @@
 //   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | watch FOLDER MS (the window) | icon (where the item's is) | frames | alerts | states | size W H | tree | press LABEL | close | front (opened again) | active | quit [MS] | quit-event |
 //   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | status | beside | notes |
 //   other-space | other-app | back [[white|black] pop|settings] | cover [off] | minimise | behind | key-window | menu TITLE | menus | right X Y | pull X Y [CHOICE] | wish contrast|solid|still|
-//   no-apps [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
+//   save FOLDER (in the panel that asks where a file goes) | no-apps [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import <UserNotifications/UserNotifications.h>
@@ -832,6 +832,15 @@ static void act(NSArray<NSString *> *a) {
         fprintf(g_out, "%s\n", NSWorkspace.sharedWorkspace.frontmostApplication.localizedName.UTF8String);
     if ([c isEqual:@"full"]) [w toggleFullScreen:nil];
     if ([c isEqual:@"close"]) [to performClose:nil];
+    // Ends the panel that asks where a file goes as Save does. macOS lets no program press its buttons.
+    if ([c isEqual:@"save"] && a.count == 2 && [w.attachedSheet isKindOfClass:NSSavePanel.class]) {
+        NSSavePanel *panel = (NSSavePanel *)w.attachedSheet;
+        // The panel's own answer would be the folder that this person saved to last.
+        NSURL *file = [[NSURL fileURLWithPath:a[1] isDirectory:YES] URLByAppendingPathComponent:panel.nameFieldStringValue];
+        Method m = class_getInstanceMethod(panel.class, @selector(URL));
+        method_setImplementation(m, imp_implementationWithBlock(^NSURL *(NSSavePanel *p) { return file; }));
+        [w endSheet:panel returnCode:NSModalResponseOK];
+    }
     // As on a screen with room for a window of this height only.
     if ([c isEqual:@"low"]) {
         if (!g_low) {

@@ -26,6 +26,7 @@ priv extern service Mac {
     fn notify(title: [u8], body: [u8]) -> i32 = "headroom_notify"
     fn muted() -> u32 = "headroom_muted"
     fn open_notes() = "headroom_open_notes"
+    fn export_file(name: [u8], text: [u8]) = "headroom_export"
     fn app(id: [u8], mut out: [u8]) -> u64 = "headroom_app"
     fn icon(path: [u8], side: u32, mut out: [u8]) -> i32 = "headroom_icon"
 }

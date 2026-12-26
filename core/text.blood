@@ -170,6 +170,13 @@ pub fn weekday_name(day: i64) -> str {
 pub fn month_short(day: i64) -> str { std.time.month_short(date_of(day).month).clone() }
 pub fn year_of(day: i64) -> i64 { date_of(day).year.to_i64() }
 
+/// `2026-12-17`, for other programs.
+pub fn iso_date(day: i64) -> str {
+    let date = date_of(day)
+    let (month, day) = (date.month.to_i64(), date.day.to_i64())
+    "${date.year.to_i64()}-${if month < 10 { "0" } else { "" }}$month-${if day < 10 { "0" } else { "" }}$day"
+}
+
 /// `Dec 17`, with its year when that isn't the one of `today`.
 pub fn date_near(day: i64, today: i64) -> str {
     if year_of(day) == year_of(today) { short_date(day) } else { "${short_date(day)}, ${year_of(day)}" }

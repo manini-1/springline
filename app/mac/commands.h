@@ -28,6 +28,7 @@
     line(HeadroomBack, "back")                   \
     line(HeadroomPressStatus, "status")          \
     line(HeadroomCopy, "copy")                   \
+    line(HeadroomExport, "export")               \
     line(HeadroomOpenSettings, "settings open")  \
     line(HeadroomCloseSettings, "settings close") \
     line(HeadroomOpenAgents, "settings agents")  \

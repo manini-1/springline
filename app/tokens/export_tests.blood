@@ -1,0 +1,35 @@
+namespace headroom.app
+
+test "Export writes a line for each day and agent, with whole numbers and dates that other programs read" {
+    let s = on_wednesday([
+        Used { ago: 1, session: 1, agent: .Claude, fresh: 6 }
+        Used { ago: 0, session: 2, agent: .Codex, fresh: 1_234_567, is_second: true }
+        Used { ago: 0, session: 3, agent: .Claude, fresh: 9 }
+    ])
+    assert s.tokens_as_csv() == std.text.join([
+        "Date,Agent,New tokens", "2026-12-22,Claude Code,6", "2026-12-23,Codex,1234567", "2026-12-23,Claude Code,9", ""
+    ], "\r\n")
+    assert s.csv_name() == "Headroom 2026-12-17 to 2026-12-23.csv"
+    // It follows the measure, the grouping, the filter and the days of the page.
+    told(mut s, .Tokens { what: .Unit { unit: .Replies } })
+    told(mut s, .Tokens { what: .Facet { facet: .Project } })
+    told(mut s, .Tokens { what: .Follow { facet: .Agent, key: "codex" } })
+    told(mut s, .Tokens { what: .Period { length: .Day } })
+    assert s.tokens_as_csv() == "Date,Project,Replies\r\n2026-12-23,docs,1\r\n"
+    assert s.csv_name() == "Headroom Codex 2026-12-23.csv"
+}
+
+test "a name with a comma or a quote stays one field" {
+    assert csv_line(["a", "b, c", "say \"hi\"", "two\nlines", ""]) == "a,\"b, c\",\"say \"\"hi\"\"\",\"two\nlines\","
+}
+
+test "Export is only for the Tokens page" {
+    let s = on_wednesday([Used { ago: 0, session: 1, agent: .Claude, fresh: 5 }])
+    s.errands = []
+    told(mut s, .ExportAll)
+    assert s.errands.len() == 1
+    s.errands = []
+    s.screen = .Limits
+    told(mut s, .ExportAll)
+    assert s.errands.is_empty()
+}

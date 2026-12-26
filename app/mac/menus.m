@@ -99,6 +99,10 @@ static NSString *refresh_words(void) {
         if (i.tag == HeadroomModeLast) self.modesEnd.hidden = i.hidden;
         // Agents is a place in the settings, not a page that shows instead of another.
         i.state = i.tag != HeadroomOpenAgents && HeadroomHolds(i.tag) ? NSControlStateValueOn : NSControlStateValueOff;
+        // The Tokens page, as it is in the window.
+        if (i.tag == HeadroomExport) {
+            return HeadroomWindow() && HeadroomIs(@"screen", @"tokens") && HeadroomIs(@"agent", @"") && !HeadroomYes(@"first");
+        }
         if (i.tag == HeadroomBack) return !HeadroomIs(@"agent", @"");
         // Sessions and replies are of no kind.
         if (i.tag == HeadroomByKind && (HeadroomIs(@"unit", @"sessions") || HeadroomIs(@"unit", @"replies"))) return NO;
@@ -144,6 +148,8 @@ static void put(NSMenu *menu, NSArray<NSMenuItem *> *items) {
     file.submenu = [[NSMenu alloc] initWithTitle:@"File"];
     for (NSMenuItem *i in window.itemArray.copy) if ([i.keyEquivalent isEqual:@"w"]) [window removeItem:i];
     [file.submenu addItemWithTitle:@"Close Window" action:@selector(performClose:) keyEquivalent:@"w"];
+    [file.submenu addItem:NSMenuItem.separatorItem];
+    [file.submenu addItem:[self choice:@"Export as CSV…" does:HeadroomExport]];
     [main insertItem:file atIndex:1];
 
     NSMutableArray<NSMenuItem *> *items = [NSMutableArray new];

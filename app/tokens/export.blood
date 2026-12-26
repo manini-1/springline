@@ -1,0 +1,57 @@
+/// Export as CSV, in the File menu: what the Tokens page is about, as one table for another program.
+namespace headroom.app
+
+/// A line for every day, or for every hour while the page shows those, and for each agent, project, model or kind that
+/// had something then. The page's own days, filter and measure hold. Numbers are whole and dates are `2026-12-23`.
+pub fn State.tokens_as_csv(s: State) -> str {
+    let p = s.tokens
+    let sums = p.sums(p.days, s.zone, s.at)
+    let hours: Option<Sums> = if p.shows_hours() { p.hour_sums(sums, s.zone) } else { .None }
+    let is_hours = hours.is_some()
+    let entries = if hours is .Some(by_minute) { by_minute.now } else { sums.now }
+    let count = if is_hours { 24 } else { sums.days.len().to_u64() }
+    let parts: Vec<Vec<headroom.Entry>> = [[] for _ in 0..count]
+    for e in entries {
+        let at = if is_hours { hour_of(s.zone, e) } else { (e.day - sums.days.from).to_u64() }
+        parts[at].push(e.clone())
+    }
+    let head: Vec<str> = if is_hours { ["Date", "Hour"] } else { ["Date"] }
+    head.push(p.facet.one())
+    head.push(p.unit.name())
+    let out: Vec<str> = [csv_line(head)]
+    for i in 0..count {
+        let day = if is_hours { sums.days.from } else { sums.days.from + i.to_i64() }
+        let part = Sums { days: Days { from: day, to: day }, all: [], now: parts[i].clone(), before: [], compares: false }
+        for group in part.groups(p.ledger, p.facet, p.unit) {
+            // A session that also used this one counts where it used the most.
+            if group.value == 0 { continue }
+            let line: Vec<str> = [headroom.iso_date(day)]
+            if is_hours { line.push("$i") }
+            line.push(facet_name(p.facet, group.key))
+            line.push("${group.value}")
+            out.push(csv_line(line))
+        }
+    }
+    "${std.text.join(out, "\r\n")}\r\n"
+}
+
+/// `Headroom 2026-12-17 to 2026-12-23.csv`, with whoever is followed.
+pub fn State.csv_name(s: State) -> str {
+    let p = s.tokens
+    let days = p.days
+    let when = headroom.iso_date(days.from)
+    if days.len() > 1 { when = "$when to ${headroom.iso_date(days.to)}" }
+    let whose = if p.only.is_all() { "" } else { " ${who(p.only)}" }
+    // The Finder shows a colon as a slash, and a slash can't be in a name.
+    "Headroom$whose $when.csv".replace("/", "-").replace(":", "-")
+}
+
+/// A field with a comma, a quote or a new line in it goes in quotes, and its own quotes are doubled.
+priv fn csv_line(fields: [str]) -> str {
+    let out: Vec<str> = []
+    for field in fields {
+        let is_plain = !field.contains(",") && !field.contains("\"") && !field.contains("\n") && !field.contains("\r")
+        out.push(if is_plain { field.clone() } else { "\"${field.replace("\"", "\"\"")}\"" })
+    }
+    std.text.join(out, ",")
+}

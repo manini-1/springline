@@ -304,6 +304,10 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Settings { open } => { if open { s.open_settings() } else { s.settings_open = false } }
         .Agents => { s.open_settings(); s.errands.push(.ShowAgents) }
         .GroupMenu { under } => s.errands.push(.GroupMenu { under })
+        .ExportAll => {
+            if !s.shows_tokens() || s.tokens.is_empty() { return }
+            s.errands.push(.Export { name: s.csv_name(), text: s.tokens_as_csv() })
+        }
         .CopyAll => {
             let text = s.as_text()
             if text != "" { s.errands.push(.Copy { text }); s.say("Copied") }

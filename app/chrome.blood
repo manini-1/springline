@@ -163,6 +163,7 @@ pub fn State.read(s: State, line: str) -> Option<Msg> {
         "back" => .Some(.Back)
         "status" => .Some(if s.troubled().len() == 1 && s.is_up() { .OpenAgent { id: s.troubled()[0] } } else { .Agents })
         "copy" => .Some(.CopyAll)
+        "export" => .Some(.ExportAll)
         "settings open" => .Some(.Settings { open: true })
         "settings close" => .Some(.Settings { open: false })
         "settings agents" => .Some(.Agents)

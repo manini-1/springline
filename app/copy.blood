@@ -60,8 +60,8 @@ priv fn State.tokens_as_text(s: State) -> str {
     std.text.join(out, "\n")
 }
 
-/// The chart, when it shows as a table or by hours, and the list below it, both as they are on screen, with all their rows. The
-/// first line of each says what the numbers are.
+/// The chart, when it shows as a table or by hours, and the list below it, both as they are on screen, with all
+/// their rows. The first line of each says what the numbers are.
 pub fn State.token_sheets(s: State, sums: Sums) -> Vec<Vec<Vec<str>>> {
     let p = s.tokens
     let out: Vec<Vec<Vec<str>>> = []

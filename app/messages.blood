@@ -27,6 +27,8 @@ pub fn Range.days(r: Range) -> Option<i64> {
     /// The page of System Settings where macOS keeps alerts back or lets them through.
     OpenAlertSettings
     Copy { text: str }
+    /// Asks where to save a file, and writes it there.
+    Export { name: str, text: str }
     /// Reads an agent's key from the clipboard, so that it never shows on screen.
     PasteKey { id: headroom.Agent, site: str }
     Notify { alert: headroom.Alert }
@@ -139,4 +141,5 @@ pub enum Msg {
     GroupMenu { under: ui.Rect }
     /// Puts what is on screen on the clipboard, as text.
     CopyAll
+    ExportAll
 }

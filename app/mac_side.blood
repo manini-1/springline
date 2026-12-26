@@ -143,6 +143,7 @@ priv fn run_errands(mut s: State, mut runner: ui.app.Runner<Win, Msg>) -> bool n
             .Copy { text } => {
                 let _ = runner.with_window(.Main, { mut w => let _ = w.clipboard_write(text) })
             }
+            .Export { name, text } => Mac.export_file(name, text)
             .PasteKey { id, site } => {
                 match key_from_clipboard(mut runner) {
                     .Some(key) => s.asks.push(.Key { id, key: key.clone(), site: .Some(site.clone()) })
