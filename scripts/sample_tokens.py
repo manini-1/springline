@@ -16,7 +16,7 @@ MORE = {"devin": (60, 0.5, 0.9, ("Devin",)), "zcode": (45, 0.6, 0.8, ("Open mode
 PROJECTS = {
     "storefront": (419, 0, 10), "mobile-app": (300, 0, 7), "billing-api": (240, 0, 5), "scripts": (419, 0, 2),
     "docs-site": (400, 30, 3), "photo-import": (380, 230, 6), "infra": (190, 3, 2), "weather-widget": (120, 60, 4),
-    "design-tokens": (90, 10, 2), "notes": (60, 0, 1),
+    "theme-kit": (90, 10, 2), "notes": (60, 0, 1),
 }
 LONG = "customer-storefront-checkout-experiments-2026"
 KINDS = ("fresh", "cache_write", "output", "cache_read")
