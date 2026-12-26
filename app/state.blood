@@ -81,6 +81,10 @@ pub struct State {
     /// The row under the pointer that has a tooltip. Drawing it sets this, since Blood says only
     /// then what the pointer is on.
     pub pointed: std.cell.Cell<ui.Id> = std.cell.Cell.new<ui.Id>(ui.Id.none())
+    /// The unfolded session's row in the list, also set by drawing it, so that the page can scroll there.
+    pub unfolded: std.cell.Cell<ui.Id> = std.cell.Cell.new<ui.Id>(ui.Id.none())
+    /// The page that scrolls, set the same way.
+    pub page_at: std.cell.Cell<ui.Id> = std.cell.Cell.new<ui.Id>(ui.Id.none())
     /// The row that the wait for a tooltip is for, how many waits there were, and whether it is over.
     pub resting: ui.Id = ui.Id.none()
     pub rests: u64 = 0

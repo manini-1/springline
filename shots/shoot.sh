@@ -14,7 +14,9 @@ last {"last":true}
 tokens {"screen":"tokens"} 1060 2200
 tokens-30 {"screen":"tokens","days":30,"tokens":{"facet":"model"}}
 tokens-today {"screen":"tokens","days":1,"tokens":{"facet":"project"}} 1060 1800
-tokens-day {"screen":"tokens","days":1,"every":true,"tokens":{"pick":[1,1],"block":1}} 1060 2000
+tokens-day {"screen":"tokens","days":1,"every":true,"tokens":{"pick":[1,1],"session":1}} 1060 2000
+tokens-hours {"screen":"tokens","days":1,"tokens":{"hours":true}} 1060 900
+tokens-hours-tip {"screen":"tokens","days":1,"dark":true,"every":true,"tokens":{"pick":[1,1],"hours":true,"unit":"replies","facet":"project","column_under":14}} 1060 900
 tokens-table {"screen":"tokens","table":true,"tokens":{"facet":"project","listing":"numbers"}} 1060 2200
 tokens-year {"screen":"tokens","days":0,"tokens":{"column_under":30}}
 tokens-year-table {"screen":"tokens","days":0,"table":true,"reading":true}

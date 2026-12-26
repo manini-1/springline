@@ -32,7 +32,7 @@ pub fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
         v.spacer("s3", .Fill, .Fixed(18.0))
     }
     chart_head(mut v, s, pal, room.w)
-    if p.days.len() == 1 {
+    if p.days.len() == 1 && !p.by_hour {
         day_card(mut v, s, pal, room.w)
     } else {
         chart_card(mut v, s, pal, there, room.w)

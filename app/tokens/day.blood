@@ -97,7 +97,6 @@ priv fn day_card(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
             top += count.to_f32() * BLOCK_STEP + 9.0
         }
     }
-    opened_block(mut v, s, pal, blocks, w - 24.0)
     v.end(move box)
 }
 
@@ -132,7 +131,7 @@ priv fn draw_block(
     mut v: ui.View<Msg>, s: State, pal: Palette, block: headroom.Block, k: u64, plan: DayPlan, top: f32
 ) {
     let ink = pal.agent_tint(block.agent)
-    let on = s.tokens.block == .Some(block.session)
+    let on = s.tokens.session == .Some(block.session)
     let (left, wide) = (plan.x(block.from), plan.wide(block))
     v.row_ix(
         k, ui.Box { w: .Fixed(left + wide), pad: ui.Insets { left, top, right: 0.0, bottom: 0.0 } }
@@ -141,7 +140,9 @@ priv fn draw_block(
             bg: .Some(ui.Color.mix_srgb(ink, pal.card, if on { 0.5 } else { 0.72 }))
             hover_bg: .Some(ui.Color.mix_srgb(ink, pal.card, 0.55))
             pressed_bg: .Some(ui.Color.mix_srgb(ink, pal.card, 0.45))
-            border_w: 1.0, border: .Some(ui.Color.mix_srgb(ink, pal.card, 0.25))
+            // The session that is unfolded in the list has a strong edge.
+            border_w: if on { 2.0 } else { 1.0 }
+            border: .Some(if on { ink } else { ui.Color.mix_srgb(ink, pal.card, 0.25) })
             radius: std.num.min(6.0, wide / 2.0)
             hover_border: .Some(ui.Color.mix_srgb(ink, pal.card, 0.25)), clip_children: true
             pressed_border: .Some(if s.system.keys { pal.ring } else { ui.Color.mix_srgb(ink, pal.card, 0.25) })
@@ -153,8 +154,8 @@ priv fn draw_block(
                 pad: ui.Insets.xy(7.0, 0.0)
             }
         ) { mut v =>
-            v.on_click(tokens(.Block { id: block.session }))
-            v.describe(if on { ui.SELECTED } else { 0 }, block_aloud(block, s.zone))
+            v.on_click(tokens(.Seek { id: block.session }))
+            v.describe(if on { ui.SELECTED } else { 0 }, "${block_aloud(block, s.zone)}. Opens the session below")
             let (name, sum) = (facet_name(.Project, block.project), headroom.num_text(block.tokens.new_total()))
             let (a, b) = (
                 v.measure_text(name, ui.Font.sized(SMALL, MEDIUM)),
@@ -163,32 +164,5 @@ priv fn draw_block(
             if a + 15.0 <= wide { label(mut v, "n", name, SMALL, MEDIUM, pal.ink) }
             if a + b + 23.0 <= wide { label(mut v, "q", sum, SMALL, SANS, pal.ink) }
         }
-    }
-}
-
-/// What the block is that someone clicked on, right under it.
-priv fn opened_block(mut v: ui.View<Msg>, s: State, pal: Palette, blocks: Vec<headroom.Block>, w: f32) {
-    let open: Option<headroom.Block> = .None
-    for block in blocks {
-        if s.tokens.block != .Some(block.session) { continue }
-        // All blocks of a session belong together.
-        open = .Some(match open {
-            .None => block.clone()
-            .Some(first) => {
-                let tokens = first.tokens
-                tokens.add(block.tokens)
-                headroom.Block { to: std.num.max(first.to, block.to), tokens, ..first.clone() }
-            }
-        })
-    }
-    let height = split_height()
-    drawer(mut v, "open", open.is_some(), { mut _v => height + 34.0 }) { mut v =>
-        let block = open ?? return
-        divider(mut v, pal, "line")
-        v.row("what", ui.Box { h: .Fixed(30.0), gap: 8.0, align: .Center }) { mut v =>
-            colour_dot(mut v, pal.agent_tint(block.agent))
-            paragraph(mut v, "t", block_aloud(block, s.zone), BODY, SANS, pal.ink)
-        }
-        kind_split(mut v, s, pal, block.tokens, "", w)
     }
 }

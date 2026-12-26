@@ -1,0 +1,33 @@
+/// Scrolls the page to a session that a block in the day's timeline has unfolded.
+namespace headroom.app
+
+/// Where the row comes to, and how much of what it unfolds should show below it.
+priv const SEEK_TOP: f32 = 110.0
+priv const SEEK_ROOM: f32 = 250.0
+
+priv const SEEK: ui.motion.Spring = ui.motion.Spring { duration: 0.4, bounce: 0.0 }
+
+/// Goes there from wherever the page is, unless the row can be seen well already. Says whether the row has been drawn
+/// yet: until then there is nowhere to go.
+pub fn seek(mut scene: ui.Scene<Msg>, page: ui.Id, row: ui.Id, is_still: bool) -> bool {
+    let (at, view) = (scene.rect_of(row) ?? return false, scene.rect_of(page) ?? return false)
+    let range = scene.scroll_range(view.x + view.w / 2.0, view.y + view.h / 2.0) ?? return true
+    if at.y >= TOP_BAR && at.y + SEEK_ROOM <= view.y + view.h { return true }
+    let now = scene.now_ns
+    let spring: Option<ui.motion.Spring> = if is_still { .None } else { .Some(SEEK) }
+    let _ = scene.eph.pan(page, at.y - SEEK_TOP, range.most, range.height, now, spring)
+    scene.invalidate()
+    true
+}
+
+/// The same for the window, once a turn. Says whether it has to come back for it.
+pub fn State.follow_seek(mut s: State, mut runner: ui.app.Runner<Win, Msg>) -> bool {
+    if !s.tokens.is_seeking { return false }
+    if !s.shows_tokens() { s.tokens.is_seeking = false; return false }
+    let ix = runner.find_slot(.Main) ?? return false
+    let slot = runner.take_slot(ix) ?? return false
+    let is_there = seek(mut slot.session.scene, s.page_at.get(), s.unfolded.get(), s.system.still)
+    runner.restore_slot(ix, move slot)
+    if is_there { s.tokens.is_seeking = false }
+    true
+}

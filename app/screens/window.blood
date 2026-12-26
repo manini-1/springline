@@ -65,6 +65,7 @@ priv fn draw_overview(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     let name = if s.is_first_start() { "first" } else { match s.screen { .Limits => "limits", .Tokens => "tokens" } }
     v.stack("page-${s.openings}", ui.Box.fill()) { mut v =>
         v.scroll(name, ui.Box.fill()) { mut v =>
+            s.page_at.set(v.scope_id())
             v.stack("all", ui.Box { w: .Fill, h: .Hug }) { mut v =>
                 // It goes on under the settings, so that nothing bare shows while they slide.
                 if is_limits { limits_back(mut v, s, pal, room) }

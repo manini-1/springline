@@ -57,7 +57,7 @@ struct Tokens {
     /// All of the lists.
     all: bool = false
     session: i64 = 0
-    block: i64 = 0
+    hours: bool = false
     limit: str = ""
     /// Where the pointer is: over a day, or over a column.
     day_under: i64 = -1
@@ -97,7 +97,7 @@ priv fn pose_tokens(mut s: headroom.app.State, p: Tokens, days: i64) {
     if p.sort != 6 { did.push(.Sort { column: p.sort }) }
     if p.all { did.push(.AllGroups); did.push(.AllSessions); did.push(.AllLimits) }
     if p.session != 0 { did.push(.Session { id: p.session }) }
-    if p.block != 0 { did.push(.Block { id: p.block }) }
+    if p.hours { did.push(.ByHour { on: true }) }
     if p.limit != "" { did.push(.Limit { id: p.limit.clone() }) }
     if p.day_under >= 0 { did.push(.PointDay { day: .Some(today - p.day_under) }) }
     if p.column_under >= 0 { did.push(.PointColumn { column: .Some(p.column_under.to_u64()) }) }

@@ -31,6 +31,10 @@ priv fn session_list(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
         }
     }
     let shown = std.num.min(sessions.len(), if p.all_sessions { MANY } else { FEW })
+    // The unfolded one shows wherever it stands, since a block in the timeline can have opened it.
+    for i in shown..sessions.len() {
+        if p.session == .Some(p.ledger.sessions[sessions[i].at].id) { shown = i + 1; break }
+    }
     for i in 0..shown {
         let one = sessions[i]
         v.col_at("s", p.ledger.sessions[one.at].id.to_u64(), ui.Box {}) { mut v =>
@@ -99,6 +103,7 @@ priv fn session_row(mut v: ui.View<Msg>, s: State, pal: Palette, one: SessionSum
     let rest = w - 20.0 - when_w - 26.0 - length_w - cached_w - sum_w
     let st = v.style(pal.quiet(9.0))
     v.row("r", ui.Box { style: st, h: .Fixed(34.0), align: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+        if on { s.unfolded.set(v.scope_id()) }
         v.on_click(tokens(.Session { id: session.id }))
         let aloud = "${facet_name(.Project, session.project)}, ${session.agent.name()}, ${began_text(s, one.from)}"
         v.describe(

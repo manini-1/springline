@@ -138,6 +138,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         if follow_panel(mut s, mut runner) { changed = true }
         if s.follow_page() { changed = true }
         if s.follow_tokens() { changed = true }
+        if s.follow_seek(mut runner) { changed = true }
         for ask in std.mem.replace(mut s.asks, []) { let _ = asks.send(ask.clone()) }
         let turns_up_or_goes = s.shown != told_shown
         if turns_up_or_goes {

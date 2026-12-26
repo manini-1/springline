@@ -196,12 +196,12 @@ def sample_tokens(pose, now, is_laid_around, plans):
     only = dict(name.split("=") for name in page.get("only", []))
     last = page.get("pick", [0, 0])
     chosen = [r for r in held(told, only) if last[1] <= day_of(now) - day_of(r[0]) <= last[0]]
-    if page.get("session") or page.get("block"):
+    if page.get("session"):
         # The largest one of the days is the one that someone opens.
         sums = {}
         for r in chosen:
             sums[r[1]] = sums.get(r[1], 0) + new(r[5])
-        page.update({key: max(sums, key=sums.get) for key in ("session", "block") if page.get(key)})
+        page["session"] = max(sums, key=sums.get)
     # Every day that the page could want: before each period and before the chosen days, and these themselves.
     today = day_of(now)
     wanted = {today - ago for ago in (1, 7, 30, 365, last[0] + 1)} | {today - ago for ago in range(last[1], min(last[0], last[1] + 60) + 1)}

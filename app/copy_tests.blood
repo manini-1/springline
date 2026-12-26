@@ -53,6 +53,24 @@ test "Copy goes by what is counted, and by how the list shows" {
     assert s.as_text().ends_with("Model\tNew tokens\ndocs\tCodex\topus\t60\nshop\tClaude Code\topus\t6")
 }
 
+test "with the hours of a day, Copy takes them, also up to the same time yesterday" {
+    let s = two_days()
+    told(mut s, .Tokens { what: .Period { length: .Day } })
+    told(mut s, .Tokens { what: .ByHour { on: true } })
+    assert !s.as_text().contains("9 AM to 10 AM")
+    let nine = WEDNESDAY * headroom.DAY + 9 * headroom.HOUR
+    let day = headroom.LedgerReply {
+        from: 0, today: WEDNESDAY, models: ["opus"], sessions: [headroom.Session { id: 2, agent: .Codex, project: "docs" }]
+        entries: [[0, 0, WEDNESDAY, nine, nine, 20, 0, 0, 0, 1], [0, 0, WEDNESDAY, nine + 3_600, nine + 3_600, 40, 0, 0, 0, 2]]
+    }
+    s.tokens.take_minutes([WEDNESDAY, WEDNESDAY - 1], day, WEDNESDAY, s.zone)
+    assert s.as_text().contains("\n9 AM to 10 AM\t20\t20\n10 AM to 11 AM\t40\t40\n11 AM to 12 PM\t0\t0\n")
+    // The keys go from hour to hour, and an hour can't be chosen.
+    told(mut s, .Tokens { what: .StepColumn { back: true } })
+    told(mut s, .Tokens { what: .EnterColumn })
+    assert s.tokens.column_under == .Some(23) && s.tokens.days.len() == 1
+}
+
 test "Copy takes only whoever is followed" {
     let s = two_days()
     told(mut s, .Tokens { what: .Follow { facet: .Project, key: "docs" } })

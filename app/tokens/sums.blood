@@ -225,9 +225,14 @@ pub fn Sums.groups(sums: Sums, ledger: headroom.Ledger, facet: Facet, unit: Unit
 /// The chart: what each group used in each column. The groups without a colour are one, at the end, which has
 /// no key.
 pub struct Chart {
+    /// The columns are the hours of one day, all with the same day.
+    pub is_hours: bool = false
     pub columns: Vec<Days>, pub series: Vec<Option<str>>, pub rest: u64 = 0
     pub cells: Vec<Vec<i64>>, pub was: Vec<i64>, pub top: i64
 }
+
+/// The hour on the clock in which a minute began.
+priv fn hour_of(zone: headroom.Zone, e: headroom.Entry) -> u64 { (clock_at(zone, e.from) / headroom.HOUR).to_u64() }
 
 pub fn Chart.total(c: Chart, column: u64) -> i64 {
     let sum: i64 = 0
@@ -235,11 +240,12 @@ pub fn Chart.total(c: Chart, column: u64) -> i64 {
     sum
 }
 
-pub fn TokenPage.chart(p: TokenPage, sums: Sums, zone: headroom.Zone) -> Chart {
-    let columns = columns_of(sums.days, zone)
+/// `is_hours` is for the sums that `hour_sums` gives.
+pub fn TokenPage.chart(p: TokenPage, sums: Sums, zone: headroom.Zone, is_hours: bool = false) -> Chart {
+    let columns = if is_hours { [sums.days for _ in 0..24u64] } else { columns_of(sums.days, zone) }
     // Which column each of the days is in.
     let place: Vec<u64> = []
-    for i in 0..columns.len() { for _ in columns[i].from..=columns[i].to { place.push(i) } }
+    if !is_hours { for i in 0..columns.len() { for _ in columns[i].from..=columns[i].to { place.push(i) } } }
     let groups = Groups.of(p.ledger, p.facet)
     let (named, rest): (Vec<Option<str>>, u64) = ([], 0)
     // Where the groups' rows are in the chart. The largest is at the bottom.
@@ -260,7 +266,7 @@ pub fn TokenPage.chart(p: TokenPage, sums: Sums, zone: headroom.Zone) -> Chart {
     let main: Map<u64, u64> = if p.unit is .Sessions { main_models(sums.now) } else { Map.new() }
     let seen: Set<(u64, u64)> = Set.new()
     for e in sums.now {
-        let column = place[(e.day - sums.days.from).to_u64()]
+        let column = if is_hours { hour_of(zone, e) } else { place[(e.day - sums.days.from).to_u64()] }
         if p.facet is .Kind {
             for i in 0..kinds_in(p.unit) {
                 if rows.lookup(KINDS[i]) is .Some(row) { cells[row][column] += kind_of(e.tokens, i) }
@@ -278,14 +284,16 @@ pub fn TokenPage.chart(p: TokenPage, sums: Sums, zone: headroom.Zone) -> Chart {
     }
     let seen_before: Set<(u64, u64)> = Set.new()
     for e in sums.before {
-        let column = place[(e.day + sums.days.len() - sums.days.from).to_u64()]
+        let column = if is_hours { hour_of(zone, e) } else {
+            place[(e.day + sums.days.len() - sums.days.from).to_u64()]
+        }
         if p.unit is .Sessions && !(p.facet is .Kind) {
             if e.is_known && seen_before.insert((e.session, column)) { was[column] += 1 }
         } else {
             was[column] += p.unit.of(e)
         }
     }
-    let chart = Chart { columns, series: named, rest, cells, was, top: 1 }
+    let chart = Chart { is_hours, columns, series: named, rest, cells, was, top: 1 }
     let most: i64 = 1
     for i in 0..chart.was.len() { most = std.num.max(most, std.num.max(chart.was[i], chart.total(i))) }
     chart.top = if p.unit is .Sessions { std.num.max((most + 3) / 4 * 4, 4) } else { scale_top(most) }

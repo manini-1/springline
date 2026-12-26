@@ -60,12 +60,16 @@ priv fn State.tokens_as_text(s: State) -> str {
     std.text.join(out, "\n")
 }
 
-/// The chart, when it shows as a table, and the list below it, both as they are on screen, with all their rows. The
+/// The chart, when it shows as a table or by hours, and the list below it, both as they are on screen, with all their rows. The
 /// first line of each says what the numbers are.
 pub fn State.token_sheets(s: State, sums: Sums) -> Vec<Vec<Vec<str>>> {
     let p = s.tokens
     let out: Vec<Vec<Vec<str>>> = []
-    if s.table && p.days.len() > 1 { out.push(s.chart_sheet(sums)) }
+    if p.shows_hours() {
+        if p.hour_sums(sums, s.zone) is .Some(hours) { out.push(s.chart_sheet(p.chart(hours, s.zone, true))) }
+    } else if s.table && p.days.len() > 1 {
+        out.push(s.chart_sheet(p.chart(sums, s.zone)))
+    }
     out.push(match p.listing {
         .Bars => p.bar_sheet(sums, sums.before_name(s.zone, s.zone.day(s.at)))
         .Numbers => if p.facet is .Kind {
@@ -78,15 +82,14 @@ pub fn State.token_sheets(s: State, sums: Sums) -> Vec<Vec<Vec<str>>> {
     out
 }
 
-priv fn State.chart_sheet(s: State, sums: Sums) -> Vec<Vec<str>> {
+priv fn State.chart_sheet(s: State, chart: Chart) -> Vec<Vec<str>> {
     let p = s.tokens
-    let chart = p.chart(sums, s.zone)
     let head: Vec<str> = [p.unit.name()]
     for row in 0..chart.series.len() { head.push(p.series_name(chart, row)) }
     head.push("Together")
     let out: Vec<Vec<str>> = [head]
     for column in 0..chart.columns.len() {
-        let line: Vec<str> = [column_name(chart.columns[column], s.zone.day(s.at))]
+        let line: Vec<str> = [chart.column_name(column, s.zone, s.zone.day(s.at))]
         for row in chart.cells { line.push("${row[column]}") }
         line.push("${chart.total(column)}")
         out.push(line)

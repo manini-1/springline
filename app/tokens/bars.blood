@@ -33,8 +33,13 @@ pub fn TokenPage.series_name(p: TokenPage, chart: Chart, row: u64) -> str {
     match chart.series[row] { .Some(key) => facet_name(p.facet, key), .None => "${chart.rest} more" }
 }
 
-/// `Friday, Dec 18` or `Dec 14 to Dec 20`.
-pub fn column_name(days: Days, today: i64) -> str {
+/// `Friday, Dec 18`, `Dec 14 to Dec 20`, or `2 PM to 3 PM`.
+pub fn Chart.column_name(c: Chart, column: u64, zone: headroom.Zone, today: i64) -> str {
+    if c.is_hours {
+        let hour = column.to_i64()
+        return "${headroom.hour_text(zone, hour)} to ${headroom.hour_text(zone, hour + 1)}"
+    }
+    let days = c.columns[column]
     if days.len() > 1 { return days_text(days, today) }
     "${headroom.weekday_name(days.from)}, ${headroom.date_near(days.from, today)}"
 }
@@ -47,8 +52,7 @@ priv fn chart_head(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
     let at = open.len()
     for i in 0..open.len() { if open[i] == p.facet { at = i } }
     let names: Vec<str> = [facet.many() for facet in open]
-    let has_ways = p.days.len() > 1
-    let rest = segments_width(mut v, names) + 20.0 + if has_ways { 10.0 + 76.0 } else { 0.0 }
+    let rest = segments_width(mut v, names) + 20.0 + 10.0 + 76.0
     let words = if rest + pull_width(mut v, p.unit.name()) <= w { p.unit.name() } else { p.unit.short_name() }
     let has_names = rest + pull_width(mut v, words) <= w
     v.row("chart-top", ui.Box { h: .Fixed(28.0), gap: 10.0, align: .Center }) { mut v =>
@@ -61,11 +65,16 @@ priv fn chart_head(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
         }
         v.space()
         pull_down(mut v, pal, "unit", words, "Choose what is counted") { under => tokens(.UnitMenu { under }) }
-        if has_ways {
+        if p.days.len() > 1 {
             segments(
                 mut v, pal, "ways", ["Show as Chart", "Show as Table"], if s.table { 1 } else { 0 }
                 ["chart.bar.xaxis", "tablecells"]
             ) { i => .ShowTable { on: i == 1 } }
+        } else {
+            segments(
+                mut v, pal, "day-ways", ["Show Sessions", "Show Hours"], if p.by_hour { 1 } else { 0 }
+                ["calendar.day.timeline.left", "chart.bar.xaxis"]
+            ) { i => tokens(.ByHour { on: i == 1 }) }
         }
     }
     v.spacer("chart-gap", .Fill, .Fixed(8.0))
@@ -73,12 +82,25 @@ priv fn chart_head(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
 
 priv fn chart_card(mut v: ui.View<Msg>, s: State, pal: Palette, there: f32, w: f32) {
     let p = s.tokens
-    let sums = p.sums(p.days, s.zone, s.at)
-    let chart = p.chart(sums, s.zone)
+    let (sums, is_hours) = (p.sums(p.days, s.zone, s.at), p.shows_hours())
+    if is_hours {
+        // Until its minutes are here the card stays empty for a moment.
+        sums = p.hour_sums(sums, s.zone) ?? {
+            let box = card(mut v, pal, "chart", ui.Insets { left: 12.0, top: 10.0, right: 12.0, bottom: 8.0 })
+            if p.failed.contains(.Minutes) {
+                missing_part(mut v, pal, .Minutes, "The hours couldn't be loaded.")
+            } else {
+                v.spacer("wait", .Fill, .Fixed(PLOT_H))
+            }
+            v.end(move box)
+            return
+        }
+    }
+    let chart = p.chart(sums, s.zone, is_hours)
     let before = sums.before_name(s.zone, s.zone.day(s.at))
     let box = card(mut v, pal, "chart", ui.Insets { left: 12.0, top: 10.0, right: 12.0, bottom: 8.0 })
     series_names(mut v, s, pal, chart, before, w - 24.0)
-    if s.table { chart_table(mut v, s, pal, chart, w - 24.0) } else {
+    if s.table && !is_hours { chart_table(mut v, s, pal, chart, w - 24.0) } else {
         chart_plot(mut v, s, pal, chart, before, there, w - 24.0)
     }
     v.end(move box)
@@ -161,12 +183,15 @@ priv fn chart_plot(
             let is_out = match chosen { .Some((from, to)) => column < from || column > to, .None => false }
             plot_column(mut v, p, pal, chart, plot, column, there, is_out)
         }
-        plot_dates(mut v, pal, chart, plot)
+        plot_dates(mut v, s.zone, pal, chart, plot)
         if under is .Some(column) { plot_tip(mut v, s, pal, chart, before, plot, column, w) }
     }
     v.describe(0, match under {
         .Some(column) => column_aloud(s, chart, column)
-        .None => "${p.unit.name()} over time. The left and right arrow keys read each column, and Return chooses it."
+        .None => {
+            let more = if chart.is_hours { "." } else { ", and Return chooses it." }
+            "${p.unit.name()} over time. The left and right arrow keys read each column$more"
+        }
     })
     let (drags, hovered) = (chosen.is_some(), p.column_under)
     v.on_input { move e =>
@@ -218,7 +243,8 @@ priv fn plot_column(
 ) {
     let height = std.f32.round(PLOT_LOW - plot.y(chart.total(column)))
     // Other days have columns of their own, which are there at once.
-    let name = "column-${chart.columns[column].from}-${plot.n}-${p.unit.id()}-${p.facet.id()}"
+    let which = if chart.is_hours { "hour-$column-" } else { "" }
+    let name = "column-$which${chart.columns[column].from}-${plot.n}-${p.unit.id()}-${p.facet.id()}"
     // One after the other, and the first one too starts from the ground.
     let begins = there > ARRIVED * column.to_f32() / plot.n.to_f32()
     let part = filling(mut v, name, height, if begins { there + ARRIVED } else { 0.0 }) / std.num.max(height, 1.0)
@@ -255,8 +281,8 @@ priv fn plot_column(
 }
 
 /// The day under every column, or under some of them when there is no room for all. A chart of weeks names the
-/// months.
-priv fn plot_dates(mut v: ui.View<Msg>, pal: Palette, chart: Chart, plot: Plot) {
+/// months, and one of hours every third or sixth.
+priv fn plot_dates(mut v: ui.View<Msg>, zone: headroom.Zone, pal: Palette, chart: Chart, plot: Plot) {
     let font = ui.Font.aligned(SMALL, SANS, .Center)
     let is_weeks = chart.columns.any({ days => days.len() > 1 })
     let every = std.num.max(std.f32.ceil(58.0 / plot.step).to_u64(), 1)
@@ -264,7 +290,10 @@ priv fn plot_dates(mut v: ui.View<Msg>, pal: Palette, chart: Chart, plot: Plot) 
     for column in 0..plot.n {
         let days = chart.columns[column]
         let mid = plot.left(column) + plot.step / 2.0
-        let words = if is_weeks {
+        let words = if chart.is_hours {
+            if column % (if plot.step < 20.0 { 6 } else { 3 }) != 0 { continue }
+            headroom.hour_text(zone, column.to_i64())
+        } else if is_weeks {
             // The first week of each month.
             let first = headroom.first_day(days.to, .Month)
             if !days.has(first) { continue }
@@ -294,7 +323,7 @@ priv fn column_aloud(s: State, chart: Chart, column: u64) -> str {
         if n > 0 { parts.push("${p.series_name(chart, row)} ${s.unit_text(n)}") }
     }
     let was = if chart.was[column] > 0 { " Before that ${s.unit_text(chart.was[column])}." } else { "" }
-    let when = column_name(chart.columns[column], today)
+    let when = chart.column_name(column, s.zone, today)
     "$when: ${s.unit_text(chart.total(column))}. ${std.text.join(parts, ", ")}.$was"
 }
 
@@ -309,7 +338,7 @@ priv fn plot_tip(
     let right = plot.left(column + 1) + 10.0
     let x = if right + wide > w { plot.left(column) - 10.0 - wide } else { right }
     floating(mut v, pal, x, 4.0, wide) { mut v =>
-        label(mut v, "day", column_name(chart.columns[column], today), SMALL, SEMIBOLD, pal.ink)
+        label(mut v, "day", chart.column_name(column, s.zone, today), SMALL, SEMIBOLD, pal.ink)
         let count: u64 = 0
         for i in 0..chart.series.len() {
             // As they are stacked.

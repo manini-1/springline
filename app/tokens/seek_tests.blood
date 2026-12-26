@@ -1,0 +1,38 @@
+namespace headroom.app
+
+priv fn draw_seen(s: State, mut v: ui.View<Msg>) { draw_window(mut v, s) }
+
+/// Presses the block of a session on a busy day, and says where its row comes to and how far the page scrolled.
+priv fn sought(id: i64, is_still: bool, turns: u64) -> (f32, f32) {
+    let s = on_wednesday([
+        Used { ago: 0, session: n, agent: .Claude, fresh: 1_000 - n * 10, hour: n % 12 } for n in 1..=20i64
+    ])
+    told(mut s, .Tokens { what: .Period { length: .Day } })
+    let (scene, shell) = (ui.Scene.open<Msg>(4_096, 1_060.0, 740.0), ui.Window.headless(.Light))
+    for turn in 0..10 + turns {
+        if turn == 10 { told(mut s, .Tokens { what: .Seek { id } }); scene.invalidate() }
+        scene.input_with(mut s, .Tick { now_ns: turn * 16_000_000 }, draw_seen, step)
+        let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw_seen)
+        if !s.tokens.is_seeking { continue }
+        s.tokens.is_seeking = !seek(mut scene, s.page_at.get(), s.unfolded.get(), is_still)
+    }
+    ((scene.rect_of(s.unfolded.get()) ?? ui.Rect.zero()).y, scene.scroll_of(s.page_at.get()))
+}
+
+test "a block in the timeline unfolds its session, and the page goes there" {
+    let (at, far) = sought(3, false, 60)
+    assert at >= TOP_BAR && at < 740.0 - 200.0 && far > 100.0
+    assert sought(3, true, 5).1 == far
+    // One that isn't among the first shows all the same.
+    let last = sought(19, false, 60)
+    assert last.0 >= TOP_BAR && last.0 < 740.0 && last.1 > far
+}
+
+test "a second press on a block folds its session up again and stays where it is" {
+    let s = on_wednesday([Used { ago: 0, session: 1, agent: .Claude, fresh: 5 }])
+    told(mut s, .Tokens { what: .Find { text: "nobody" } })
+    told(mut s, .Tokens { what: .Seek { id: 1 } })
+    assert s.tokens.session == .Some(1) && s.tokens.is_seeking && s.tokens.find == ""
+    told(mut s, .Tokens { what: .Seek { id: 1 } })
+    assert s.tokens.session.is_none() && !s.tokens.is_seeking
+}
