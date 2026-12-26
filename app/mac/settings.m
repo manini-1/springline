@@ -64,7 +64,7 @@ static NSColor *deep_accent(void) {
 @property NSScrollView *scroll;
 @property HeadroomAgents *agents;
 @property NSArray<NSView *> *agentsSection;
-@property NSSwitch *icon, *dry, *near, *back, *count;
+@property NSSwitch *login, *icon, *dry, *near, *back, *count;
 @property NSSlider *level;
 @property NSTextField *percent, *status, *address, *file;
 @property NSPopUpButton *tray;
@@ -206,10 +206,18 @@ static NSString *const COUNT_NOTE = @"Looks for them every 10 seconds. When this
 static NSString *const ICON_NOTE = @"Headroom then opens without its window. To see it, click the icon and choose "
                                     "Open Headroom.";
 
+static NSString *const LOGIN_NOTE = @"Only the icon in the menu bar, without a window.";
 static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu bar shows what is left.";
 
 @implementation HeadroomSettings
 - (void)start:(NSSwitch *)s { HeadroomStartWithIcon(s.state == NSControlStateValueOn); }
+- (void)logIn:(NSSwitch *)s {
+    uint32_t now = headroom_open_at_login(s.state == NSControlStateValueOn);
+    if (now == HEADROOM_LOGIN_WAITS) headroom_login_settings();
+    if (now == HEADROOM_LOGIN_FAILED) NSBeep();
+    [self set:self.login to:@(now == HEADROOM_LOGIN_ON)];
+    [self set:self.icon to:@(HeadroomStartsWithIcon())];
+}
 - (void)press:(NSButton *)b { HeadroomDo(b.tag); }
 - (void)changed:(NSControl *)c { HeadroomDoWith(c.tag, @(c.integerValue).stringValue); }
 - (void)pick:(NSPopUpButton *)p { HeadroomDoWith(HeadroomTray, p.selectedItem.representedObject ?: @""); }
@@ -238,13 +246,18 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
     self.icon.controlSize = NSControlSizeMini;
     self.icon.target = self;
     self.icon.action = @selector(start:);
+    self.login = [NSSwitch new];
+    self.login.controlSize = NSControlSizeMini;
+    self.login.target = self;
+    self.login.action = @selector(logIn:);
     self.count = [self toggle:HeadroomCount];
     self.status = value();
     self.address = value();
     self.file = value();
     self.restart = [self button:@"Restart" does:HeadroomRestart];
     return group(@[
-        noted_row(@"Start with only the menu bar icon", ICON_NOTE, self.icon, YES),
+        noted_row(@"Open when I log in", LOGIN_NOTE, self.login, YES),
+        noted_row(@"Start with only the menu bar icon", ICON_NOTE, self.icon, NO),
         noted_row(@"Count new tokens automatically", COUNT_NOTE, self.count, NO),
         row(@"Server", self.status, NO), row(@"Address", self.address, NO), row(@"Data file", self.file, NO),
         row(@"Restart if something looks stuck", self.restart, NO),
@@ -353,6 +366,7 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
     [self section:@"Alerts" with:self.alertsGroup];
     [self section:@"General" with:self.generalGroup];
     self.muted.hidden = !HeadroomYes(@"muted");
+    [self set:self.login to:@(headroom_at_login() == HEADROOM_LOGIN_ON)];
 
     self.scroll = [NSScrollView new];
     self.scroll.drawsBackground = NO;

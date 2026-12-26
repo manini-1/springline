@@ -9,6 +9,7 @@ static NSStatusItem *g_item;
 static NSDictionary<NSString *, id> *g_shown; // what the item was last told to show
 static BOOL g_away;                           // its icon is in the panel
 static BOOL g_open;                           // the panel was last wanted open
+static BOOL g_by_itself;                      // and no click opened it, so the menu bar doesn't know
 
 // Many wakes at once need only one event. It has to be made on the main thread.
 void headroom_wake(void) {
@@ -74,6 +75,7 @@ static void stop_watching(void) {
 
 // The panel opens or closes. The app hears of the last of them only, however late it asks.
 static void panel_wanted(BOOL open) {
+    g_by_itself = NO;
     g_open = open;
     if (open) watch_clicks(); else stop_watching();
     atomic_fetch_and(&g_events, ~(uint32_t)(HEADROOM_BEGAN | HEADROOM_OUTSIDE));
@@ -141,6 +143,12 @@ API_AVAILABLE(macos(27.0))
 @implementation HeadroomSession
 - (void)statusItem:(NSStatusItem *)item didBeginExpandedInterfaceSession:(NSStatusItemExpandedInterfaceSession *)s {
     if (same_click()) {
+        [s cancel];
+        return;
+    }
+    // A click on the item closes the panel that is open, whoever opened it.
+    if (g_open && g_by_itself) {
+        panel_wanted(NO);
         [s cancel];
         return;
     }
@@ -272,6 +280,32 @@ static NSImage *gauge(void) {
     return image;
 }
 
+// The arch of the app's icon with someone under it, for the first minute.
+static NSImage *small_arch(void) {
+    NSImage *image = [NSImage imageWithSize:NSMakeSize(20, 20) flipped:YES drawingHandler:^BOOL(NSRect rect) {
+        NSAffineTransform *place = [NSAffineTransform transform];
+        [place scaleBy:NSWidth(rect) / 724];
+        [place translateXBy:-150 yBy:-150];
+        [place concat];
+        NSBezierPath *path = [NSBezierPath bezierPath];
+        [path moveToPoint:NSMakePoint(280, 770)];
+        [path lineToPoint:NSMakePoint(280, 480)];
+        [path appendBezierPathWithArcWithCenter:NSMakePoint(512, 480) radius:232 startAngle:180 endAngle:360 clockwise:NO];
+        [path lineToPoint:NSMakePoint(744, 770)];
+        path.lineWidth = 108;
+        path.lineCapStyle = NSLineCapStyleRound;
+        [NSColor.blackColor set];
+        [path stroke];
+        [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(422, 652, 180, 180)] fill];
+        return YES;
+    }];
+    image.template = YES;
+    return image;
+}
+
+// What stands for no agent.
+static NSImage *own_picture(void) { return [g_shown[@"arch"] boolValue] ? small_arch() : gauge(); }
+
 // An app's icon has air around it, a tenth of its size on each side. So its picture is larger than
 // what the eye sees, which is 16 points for the item's own agent and 12 for another one's warning.
 static const CGFloat ICON = 20, SMALL_ICON = 15;
@@ -374,7 +408,7 @@ static NSImage *wide_gauge(void) {
 static void show_icon(void) {
     NSImage *icon = HeadroomAgentPicture(g_shown, ICON);
     if (icon && g_away) icon = wide_gauge();
-    g_item.button.image = icon ?: gauge();
+    g_item.button.image = icon ?: own_picture();
 }
 
 void HeadroomItemIsAway(BOOL away) {
@@ -384,11 +418,40 @@ void HeadroomItemIsAway(BOOL away) {
 }
 
 NSRect HeadroomItemIcon(NSImage **picture) {
-    *picture = HeadroomAgentPicture(g_shown, 128) ?: gauge();
+    *picture = HeadroomAgentPicture(g_shown, 128) ?: own_picture();
     NSStatusBarButton *button = g_item.button;
     NSRect at = [button.cell imageRectForBounds:button.bounds];
     at = [button.window convertRectToScreen:[button convertRect:at toView:nil]];
     return NSInsetRect(at, NSWidth(at) / 10, NSHeight(at) / 10);
+}
+
+// The screen that something in the menu bar is on, if it is on one at all.
+static NSScreen *screen_of(NSRect frame) {
+    double middle = NSMidX(frame);
+    for (NSScreen *screen in NSScreen.screens) {
+        if (middle < NSMinX(screen.frame) || middle > NSMaxX(screen.frame)) continue;
+        if (NSMinY(frame) >= NSMinY(screen.frame) && NSMinY(frame) <= NSMaxY(screen.frame)) return screen;
+    }
+    return nil;
+}
+
+// A full menu bar has no room for the item, and macOS puts it behind the camera or off the screen.
+BOOL HeadroomItemPlace(NSRect *place) {
+    NSWindow *bar = g_item.button.window;
+    NSScreen *screen = bar ? screen_of(bar.frame) : nil;
+    if (!screen || !g_item.visible || NSWidth(bar.frame) < 4 || !(bar.occlusionState & NSWindowOcclusionStateVisible)) return NO;
+    double from = NSMaxX(screen.auxiliaryTopLeftArea), to = NSMinX(screen.auxiliaryTopRightArea);
+    if (to > from && NSMaxX(bar.frame) > from && NSMinX(bar.frame) < to) return NO;
+    NSImage *picture;
+    *place = NSInsetRect(HeadroomItemIcon(&picture), -1, -1);
+    return NSWidth(*place) > 4;
+}
+
+void headroom_show_panel(void) {
+    if (!g_item) return;
+    g_open = g_by_itself = YES;
+    watch_clicks();
+    HeadroomHappened(HEADROOM_CLICKED);
 }
 
 int32_t headroom_item(const uint8_t *json, uint64_t len) {
@@ -422,7 +485,7 @@ int32_t headroom_item(const uint8_t *json, uint64_t len) {
 
 void HeadroomLightItem(BOOL on) {
     if (!on) {
-        g_open = NO;
+        g_open = g_by_itself = NO;
         stop_watching();
     }
     if (@available(macOS 27.0, *)) {
@@ -443,12 +506,16 @@ uint32_t headroom_events(float *x, float *y, float *left, float *right) {
         if (!(events & (HEADROOM_CLICKED | HEADROOM_BEGAN)) || !bar) return events;
         NSRect frame = bar.frame;
         double middle = NSMidX(frame);
-        for (NSScreen *screen in NSScreen.screens) {
-            if (middle < NSMinX(screen.frame) || middle > NSMaxX(screen.frame)) continue;
-            if (NSMinY(frame) < NSMinY(screen.frame) || NSMinY(frame) > NSMaxY(screen.frame)) continue;
+        NSScreen *screen = screen_of(frame);
+        if (screen) {
             *left = (float)NSMinX(screen.frame);
             *right = (float)NSMaxX(screen.frame);
-            break;
+        } else if ((screen = NSScreen.mainScreen)) {
+            // There is no item to open it under, so it opens where the menu bar's items end.
+            *left = (float)NSMinX(screen.frame);
+            *right = (float)NSMaxX(screen.frame);
+            middle = NSMaxX(screen.frame);
+            frame.origin.y = NSMaxY(screen.visibleFrame);
         }
         *x = (float)middle;
         *y = (float)NSMinY(frame);

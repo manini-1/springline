@@ -41,7 +41,7 @@ priv fn State.fetch(mut s: State) {
     if (s.screen is .Tokens && !s.on_agent) || (s.shown && s.tokens.is_empty()) { s.want_tokens() }
 }
 
-priv fn State.save(mut s: State) { s.asks.push(.Save { settings: s.settings.clone() }) }
+pub fn State.save(mut s: State) { s.asks.push(.Save { settings: s.settings.clone() }) }
 
 /// Takes the message at the bottom away when its time is over. Says whether it did.
 pub fn State.end_toast(mut s: State) -> bool {
@@ -66,9 +66,11 @@ pub fn State.hear(mut s: State, move news: News) {
             s.now = .Some(move now)
             // A refresh has ended, and there may be new tokens.
             if s.shows_tokens() { s.want_ledger() }
+            s.follow_reading()
         }
         .Ledger { reply } => {
             s.tokens.take(reply)
+            s.follow_reading()
             s.want_minutes()
         }
         .Minutes { days, reply } => {
@@ -92,9 +94,6 @@ pub fn State.hear(mut s: State, move news: News) {
             s.agent_page.counts.take(range, by, s.cache, move usage)
         }
         .Sources { sources } => {
-            if s.is_first_start() {
-                for source in sources { if !source.found { let _ = s.unticked.insert(source.id) } }
-            }
             s.sources = move sources
             if s.shows_tokens() { s.want_ledger() }
         }
@@ -141,6 +140,7 @@ priv fn State.refresh_tokens(mut s: State) {
 priv fn State.undo(mut s: State, ask: Ask, why: str) {
     match ask {
         .Save { .. } => { s.settings = s.saved.clone(); s.say("That setting wasn't saved: $why") }
+        .Begin { .. } => { s.settings = s.saved.clone(); s.first = First {}; s.say("That wasn't saved: $why") }
         .Switch { id, on } => {
             for i in 0..s.sources.len() { if s.sources[i].id == id { s.sources[i].enabled = !on } }
             s.say("That agent is still ${if on { "off" } else { "on" }}: $why")
@@ -214,6 +214,8 @@ priv fn State.open_settings(mut s: State) {
 pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
         .Go { screen } => {
+            // While the history is read both pages can be looked at. At its end, going elsewhere is an answer too.
+            if s.first.step is .Ready && s.shows_first() { s.end_first() }
             s.screen = screen
             s.on_agent = false
             s.shown = true
@@ -262,13 +264,16 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.asks.push(.Switch { id, on })
         }
         .Choose { id, on } => { let _ = if on { s.unticked.remove(id) } else { s.unticked.insert(id) } }
-        .Begin => {
-            for id in headroom.Agent.values() { s.asks.push(.Switch { id, on: !s.unticked.contains(id) }) }
-            s.settings.setup = true
-            s.save()
-            s.screen = .Limits
-            s.say("Reading your agents")
-        }
+        .Folders => s.first.shows_folders = !s.first.shows_folders
+        .Begin { history } => s.begin(history)
+        .LookAgain => s.asks.push(.Sources)
+        .ReadHistory => s.read_history()
+        .Decide { habit, on } => s.set_habit(habit, on)
+        .Done => if s.first.step is .Ready { s.first.leaves = true }
+        .ArchLanded => if s.first.step is .Flying { s.end_first() }
+        // Whoever has closed the window meanwhile has other things to do.
+        .ShowPanelOnce => if s.shown { s.point_up() }
+        .OpenLogin => s.errands.push(.OpenLoginSettings)
         .Copy { id } => {
             for lines in s.lines { if lines.id == id { s.errands.push(.Copy { text: lines.text.clone() }) } }
             s.copied = .Some(id)
@@ -288,7 +293,7 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Start => { s.server = .Starting; s.asks.push(.Start) }
         .Restart => { s.server = .Starting; s.asks.push(.Restart) }
         // The settings aren't there again when the window next opens.
-        .Hide => { s.shown = false; s.settings_open = false; s.on_agent = false }
+        .Hide => { s.end_first(); s.shown = false; s.settings_open = false; s.on_agent = false }
         .Show => { s.shown = true; s.on_agent = false; s.panel_open = false; if !s.is_first_start() { s.screen = .Limits }; if s.tokens.is_empty() { s.want_tokens() } }
         .ShowLimit { id } => {
             s.shown = true

@@ -77,7 +77,7 @@ priv fn follow_panel(mut s: State, mut runner: ui.app.Runner<Win, Msg>) -> bool
             send_in(s)
             s.panel = if s.panel_icons.is_empty() { .Empty } else { .Drawn }
         }
-        .Gone => { s.panel = .Closed; s.panel_icons = Map.new() }
+        .Gone => { s.first.points_up = false; s.panel = .Closed; s.panel_icons = Map.new() }
     }
     true
 }

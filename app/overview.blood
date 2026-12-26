@@ -149,6 +149,7 @@ priv fn hero(now: headroom.Now) -> Option<u64> {
 
 priv fn glances(s: State, now: headroom.Now) -> (str, str) {
     if s.is_first_start() { return ("Nothing is being read yet.", "Nothing is being read yet.") }
+    if s.first.points_up { return ("Your headroom is always up here.", "It is always up here.") }
     if !s.is_up() { return (STOPPED.clone(), STOPPED.clone()) }
     if only_tokens(s, now) { return (NO_LIMITS.0.clone(), NO_LIMITS.0.clone()) }
     let (head, _) = now.say(s.zone, true, true)
@@ -170,6 +171,7 @@ priv const PLENTY_USED: f64 = 75.0
 /// How the other plans are, next to the one that the headline is about.
 priv fn cheer(s: State, now: headroom.Now) -> str {
     if s.is_first_start() || !s.is_up() { return "" }
+    if s.first.points_up { return "Click the icon whenever you want to know." }
     let spot = now.tightest() ?? return ""
     let (others, plenty, last) = (false, true, true)
     for i in 0..now.plans.len() {
@@ -201,7 +203,7 @@ priv fn cheer(s: State, now: headroom.Now) -> str {
 
 /// How the agent that the headline is about is doing.
 priv fn warm(s: State, now: headroom.Now) -> str {
-    if s.is_first_start() || !s.is_up() { return "" }
+    if s.is_first_start() || !s.is_up() || s.first.points_up { return "" }
     let spot = now.tightest() ?? return ""
     let name = now.plans[spot.plan].name
     match now.at_spot(spot).state {
@@ -313,14 +315,15 @@ priv fn is_stale(s: State, plan: headroom.NowPlan) -> bool {
 
 /// Why a plan has no limits yet, and what brings them. `place` is where its key can be saved.
 priv fn why_no_limits(s: State, id: headroom.Agent, place: str) -> str {
+    let tokens = if s.settings.reads_history { "Tokens are counted. " } else { "" }
     match id {
         .Claude => "Asking Claude Code for its limits."
-        .Antigravity => "Tokens are counted. Press Refresh to ask Antigravity's command line tool for its limits."
+        .Antigravity => "${tokens}Press Refresh to ask Antigravity's command line tool for its limits."
         .OpenCode => match s.source(.OpenCode) {
             .Some(go) => if go.has_key {
                 "Asking OpenCode for your Go limits."
             } else {
-                "Tokens are counted. Limits need your OpenCode Go key, which you can save $place."
+                "${tokens}Limits need your OpenCode Go key, which you can save $place."
             }
             .None => "No limits read yet."
         }
@@ -328,7 +331,7 @@ priv fn why_no_limits(s: State, id: headroom.Agent, place: str) -> str {
         .ZCode => if s.source(.ZCode) is .Some(source) && source.has_key {
             "Asking for your limits."
         } else {
-            "Tokens are counted. Limits need your GLM key, which you can save $place."
+            "${tokens}Limits need your GLM key, which you can save $place."
         }
         .Devin => "Devin only shows its limits itself."
     }

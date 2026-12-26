@@ -4,7 +4,7 @@
 // Reads one command a line from the file HEADROOM_DRIVE (a FIFO) and answers in HEADROOM_DRIVE.out:
 //   windows | app-menu | low HEIGHT | item-menu [CHOICE] (its right button's) | click X Y | down X Y | drag X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
 //   real-click [MS [eager]] (on the item, as macOS 27 tells of it) | control-press (on it)
-//   item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | watch FOLDER MS (the window) | icon (where the item's is) | frames | alerts | states | size W H | tree | press LABEL | close | front (opened again) | active | quit [MS] | quit-event |
+//   no-item (as if nobody could see it) | item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | film-all FOLDER MS | watch FOLDER MS (the window) | icon (where the item's is) | frames | alerts | states | size W H | tree | press LABEL | close | front (opened again) | active | quit [MS] | quit-event |
 //   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | status | beside | notes |
 //   other-space | other-app | back [[white|black] pop|settings] | cover [off] | minimise | behind | key-window | menu TITLE | menus | right X Y | pull X Y [CHOICE] | wish contrast|solid|still|
 //   save FOLDER (in the panel that asks where a file goes) | no-apps [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
@@ -28,6 +28,8 @@ static _Atomic int g_frames;
 // `cover` or `minimise` was asked for. Otherwise the test's window counts as seen: it is behind others, and the
 // app draws nothing that nobody can see.
 static BOOL g_covered;
+// As if the menu bar had no room for the item.
+static BOOL g_no_item;
 
 static void swap(Class c, NSString *name, id block) {
     Method m = class_getInstanceMethod(c, NSSelectorFromString(name));
@@ -62,6 +64,7 @@ static void quiet(void) {
     SEL seen = @selector(occlusionState);
     NSWindowOcclusionState (*state)(id, SEL) = (void *)class_getMethodImplementation(NSWindow.class, seen);
     swap(NSWindow.class, @"occlusionState", ^NSWindowOcclusionState(NSWindow *w) {
+        if (g_no_item && [NSStringFromClass(w.class) hasPrefix:@"NSStatusBar"]) return (NSWindowOcclusionState)0;
         return state(w, seen) | (g_covered || !w.visible ? 0 : NSWindowOcclusionStateVisible);
     });
     BOOL (^looks)(NSWindow *) = ^BOOL(NSWindow *w) { return g_active && ![w.title isEqual:@"Backdrop"]; };
@@ -423,6 +426,35 @@ static void film(NSString *folder, int ms) {
     });
 }
 
+// Films every window of this app for this many milliseconds, on the whole of the main screen and without anything else.
+static void film_all(NSString *folder, int ms) {
+    FromArray shot = (FromArray)dlsym(RTLD_DEFAULT, "CGWindowListCreateImageFromArray");
+    CGRect place = NSScreen.screens.firstObject.frame;
+    CFTimeInterval start = CACurrentMediaTime();
+    dispatch_async(dispatch_queue_create("film all", DISPATCH_QUEUE_SERIAL), ^{
+        for (int now = 0; now < ms; now = (int)((CACurrentMediaTime() - start) * 1000)) @autoreleasepool {
+            __block CFMutableArrayRef list = CFArrayCreateMutable(NULL, 0, NULL);
+            dispatch_sync(dispatch_get_main_queue(), ^{
+                NSArray<NSWindow *> *all = [NSApp.windows sortedArrayUsingComparator:^NSComparisonResult(NSWindow *a, NSWindow *b) {
+                    return a.level > b.level ? NSOrderedAscending : a.level < b.level ? NSOrderedDescending : NSOrderedSame;
+                }];
+                for (NSWindow *w in all) if (w.visible && w.alphaValue > 0 && w.windowNumber > 0 && NSMaxY(w.frame) > 0 && NSMinX(w.frame) >= 0)
+                    CFArrayAppendValue(list, (void *)(uintptr_t)w.windowNumber);
+            });
+            CGImageRef image = CFArrayGetCount(list) ? shot(place, list, 1 | 16) : NULL;
+            CFRelease(list);
+            if (!image) { usleep(2000); continue; }
+            NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithCGImage:image];
+            CGImageRelease(image);
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+                NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+                [png writeToFile:[folder stringByAppendingFormat:@"/%05d.png", now] atomically:YES];
+            });
+            usleep(12000);
+        }
+    });
+}
+
 // How much is drawn on a part of the page: the points that aren't like the ground at the left of their row.
 static int ink(const uint8_t *points, size_t row, NSRect part) {
     int drawn = 0;
@@ -553,6 +585,7 @@ static void act(NSArray<NSString *> *a) {
                     v.occlusionState & NSWindowOcclusionStateVisible ? "" : " covered");
         fprintf(g_out, "policy %ld active %d\n", NSApp.activationPolicy, NSApp.active);
     }
+    if ([c isEqual:@"no-item"]) g_no_item = YES;
     if ([c isEqual:@"states"]) {
         NSArray *both = @[NSAppearanceNameAqua, NSAppearanceNameDarkAqua];
         NSAppearanceName look = [settings().effectiveAppearance bestMatchFromAppearancesWithNames:both];
@@ -679,6 +712,7 @@ static void act(NSArray<NSString *> *a) {
     if ([c isEqual:@"title"]) fprintf(g_out, "%s\n", item().title.UTF8String);
     if ([c isEqual:@"lit"]) lit(item().window, a.count > 1 ? a[1] : nil);
     if ([c isEqual:@"film"]) film(a[1], a[2].intValue);
+    if ([c isEqual:@"film-all"]) film_all(a[1], a[2].intValue);
     if ([c isEqual:@"watch"]) watch(a[1], a[2].intValue);
     if ([c isEqual:@"icon"]) fprintf(g_out, "%s\n", item().image.template ? "panel" : "menu bar");
     if ([c isEqual:@"frames"]) fprintf(g_out, "%d\n", atomic_load(&g_frames));

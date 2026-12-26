@@ -45,6 +45,9 @@ priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>) {
     if s.awaits_rest() { sh.every("rest-${s.rests}", TOOLTIP_AFTER, .Rested) }
 }
 
+/// Ten pictures a second while the first reading goes on, and none while nothing in it moves.
+priv const BEAT: u64 = 100_000_000
+
 /// Runs until the app quits.
 fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.Channel<News>)
     needs { ui.WindowHost, Mac, std.sys.Clock } {
@@ -77,6 +80,8 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
     // The window's picture is older than what is known, because nobody could see it.
     let is_old = false
     let panel_closed_at: Option<u64> = .None
+    // When the first reading's last picture was made.
+    let beat_at: u64 = 0
     while runner.next(
         mut s
         { s, mut sh => declare(s, mut sh) }
@@ -121,9 +126,8 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         }
         if s.end_toast() { changed = true }
         s.follow_pointer()
-        if tick || s.errands.contains(.ToFront) {
-            let muted = Mac.muted() == 1
-            if muted != s.muted { s.muted = muted; changed = true }
+        if tick || s.errands.contains(.ToFront) || s.first.asks_alerts {
+            if s.hear_muted(Mac.muted() == 1) { changed = true }
         }
         // First, because what the system wants can depend on the appearance that someone has just chosen.
         let chrome = std.json.encode(s.chrome())
@@ -139,6 +143,14 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         if s.follow_page() { changed = true }
         if s.follow_tokens() { changed = true }
         if s.follow_seek(mut runner) { changed = true }
+        if follow_flight(mut s, mut runner) { changed = true }
+        // News from the server waits for the next of these pictures, or there would be twice as many.
+        let waits_for_beat = s.first_moves() && std.sys.Clock.now() < beat_at + BEAT
+        if s.first_moves() && !waits_for_beat {
+            beat_at = std.sys.Clock.now()
+            s.on_beat()
+            changed = true
+        }
         for ask in std.mem.replace(mut s.asks, []) { let _ = asks.send(ask.clone()) }
         let turns_up_or_goes = s.shown != told_shown
         if turns_up_or_goes {
@@ -151,13 +163,19 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         }
         show_item(s, mut told_item)
         if changed { is_old = true; runner.invalidate(.Panel) }
-        let draws = is_old && s.is_seen()
+        let draws = is_old && s.is_seen() && !waits_for_beat
         if draws {
             is_old = false
             s.catches_up = was_old && !s.page_waits
             runner.invalidate(.Main)
         }
-        runner.set_idle_wait_ms(if s.toast.is_some() { 1_000 } else { (10 - at % 10).to_u64() * 1_000 })
+        runner.set_idle_wait_ms(if s.first_moves() {
+            BEAT / 1_000_000
+        } else if s.toast.is_some() {
+            1_000
+        } else {
+            (10 - at % 10).to_u64() * 1_000
+        })
         let steps_on = turns_up_or_goes || s.is_dressed != was_dressed
         if draws || steps_on || (changed && (had_panel || !(s.panel is .Closed))) {
             runner.wake_now()

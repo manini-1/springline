@@ -32,6 +32,14 @@ pub fn Range.days(r: Range) -> Option<i64> {
     /// Reads an agent's key from the clipboard, so that it never shows on screen.
     PasteKey { id: headroom.Agent, site: str }
     Notify { alert: headroom.Alert }
+    /// Has macOS ask whether alerts may show.
+    AskForAlerts
+    OpenAtLogin { on: bool }
+    /// Asks macOS whether it opens Headroom at login.
+    LookAtLogin
+    OpenLoginSettings
+    /// Opens the panel, as a click on the menu bar item does.
+    ShowPanel
 }
 
 @derive(Eq) priv enum Server { Starting, Up, Down { since: i64, why: Option<str> } }
@@ -51,6 +59,8 @@ pub enum Ask {
     Sources
     Settings
     Save { settings: headroom.Settings }
+    /// What someone chose on the first page.
+    Begin { begin: headroom.Begin }
     Switch { id: headroom.Agent, on: bool }
     /// Without a key the saved one goes. `site` is where it comes from.
     Key { id: headroom.Agent, key: str, site: Option<str> }
@@ -111,7 +121,19 @@ pub enum Msg {
     Switch { id: headroom.Agent, on: bool }
     /// Ticks an agent on the first start's page, or takes the tick away.
     Choose { id: headroom.Agent, on: bool }
-    Begin
+    /// Shows where the agents' files are, or no longer.
+    Folders
+    Begin { history: bool }
+    /// Looks once more for agents on this Mac.
+    LookAgain
+    ReadHistory
+    /// A switch at the end of the first minute.
+    Decide { habit: Habit, on: bool }
+    Done
+    /// The arch has come to rest in the menu bar, and then the panel should show itself.
+    ArchLanded
+    ShowPanelOnce
+    OpenLogin
     Copy { id: headroom.Agent }
     AlertDry
     AlertNear

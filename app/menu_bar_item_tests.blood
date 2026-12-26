@@ -49,7 +49,7 @@ test "what isn't known has no plus" {
 test "without an agent the item is Headroom's own" {
     assert State {}.menu_bar_item() == MenuBarItem {}
     let first = State { settings: headroom.Settings { setup: false } }.menu_bar_item()
-    assert first == MenuBarItem { title: "Set up", said: "Set up" }
+    assert first == MenuBarItem { arch: true, said: "not set up yet" }
     let empty = State { now: .Some(headroom.Now { at: 1 }) }
     assert empty.menu_bar_item() == MenuBarItem {}
 }

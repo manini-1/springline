@@ -869,6 +869,68 @@ def set_up_first(log):
     check("whoever hasn't set Headroom up gets the window all the same", seen, drive("windows"))
 
 
+def first_minute():
+    """From the first page to the menu bar, with a server and made-up agents of its own."""
+    global port
+    port = free_port()
+    with tempfile.TemporaryDirectory(prefix="headroom-first-") as d:
+        home, data = pathlib.Path(d) / "home", pathlib.Path(d) / "data"
+        home.mkdir()
+        data.mkdir()
+        small = {**os.environ, "HEADROOM_PADDING": "2000", "HEADROOM_TIMES": "8"}
+        subprocess.run([sys.executable, "scripts/first_minute.py", "--home", str(home)], cwd=ROOT, env=small, check=True)
+        env = {**os.environ, "APP": str(APP), "HOME": str(home), "USER": "ada", "PATH": f"{home}/bin:/usr/bin:/bin:/usr/sbin:/sbin"}
+        start_with(False)
+        opened = subprocess.run(["scripts/drive.sh", "open", str(data), str(port)], cwd=ROOT, env=env, capture_output=True, text=True)
+        check("the app starts", opened.returncode == 0, opened.stdout + opened.stderr)
+        pid = int((PARTS / "app.pid").read_text())
+        try:
+            from_the_choice_to_the_menu_bar()
+        finally:
+            if runs(pid):
+                drive("quit")
+            check("Quit ends the app and its server", until(lambda: not runs(pid) and not listens(port)))
+
+
+def from_the_choice_to_the_menu_bar():
+    ours = lambda: visible("Headroom limits")
+    says = lambda words, where="tree": words in drive(where)
+    frames = lambda: int(drive("frames"))
+    check("the first page counts the agents", until(lambda: says("Headroom found four agents on this Mac.")), drive("tree"))
+    time.sleep(1.5)
+    before = frames()
+    time.sleep(1.5)
+    check("and rests until someone chooses", frames() - before < 4, frames() - before)
+    drive("press Read My History")
+    check("the reading begins in the same window", until(lambda: says("new tokens so far")), drive("tree"))
+    # The limits' bars have filled by then.
+    until(lambda: says("back to "))
+    before, began = frames(), time.time()
+    time.sleep(1.5)
+    pace = (frames() - before) / (time.time() - began)
+    check("and draws about ten pictures a second", pace < 16, pace)
+    drive("cover")
+    # macOS takes a moment to say so.
+    time.sleep(2.5)
+    before = frames()
+    time.sleep(1)
+    check("and none while nobody can see it", frames() - before < 2, frames() - before)
+    drive("cover off")
+    check("then it looks back", until(lambda: says("You were active on"), 40), drive("tree"))
+    switches = re.findall(r'AXCheckBox ".*?" =(\d)', drive("tree"))
+    check("with all three switches off", switches == ["0", "0", "0"], switches)
+    drive("press Done")
+    check("the arch leaves and the panel opens under the item", until(lambda: "Headroom limits" in ours(), 6), drive("windows"))
+    check("and says once where it is", until(lambda: says("Your headroom is always up here.", "tree pop")), drive("tree pop"))
+    check("while the window shows the Tokens page", says("You used "), drive("tree"))
+    drive("tray")
+    until(lambda: "Headroom limits" not in ours())
+    time.sleep(0.5)
+    drive("tray")
+    until(lambda: "Headroom limits" in ours())
+    check("the next time it says how the limits are", not says("Your headroom is always up here.", "tree pop"))
+
+
 def runs(pid):
     return subprocess.run(["kill", "-0", str(pid)], capture_output=True).returncode == 0
 
@@ -942,6 +1004,7 @@ PART = {
     "quits": lambda: quits([case for case in QUITS if not on_bar(case)]),
     "quits-on-icon": lambda: quits([case for case in QUITS if on_bar(case)]),
     "starts": starts,
+    "first": first_minute,
 }
 
 

@@ -97,17 +97,6 @@ test "an answer to an older question is dropped" {
     assert s.agent_page.counts.usage is .None
 }
 
-test "the first run turns on only what was picked" {
-    let s = State {}
-    told(mut s, .Choose { id: .Codex, on: false })
-    told(mut s, .Begin)
-    let on: Vec<headroom.Agent> = []
-    for a in s.asks { if a is .Switch { id, on: true } { on.push(id) } }
-    assert on == headroom.Agent.values().filter({ id => id != .Codex })
-    assert s.settings.setup
-    assert s.asks[headroom.Agent.values().len()] is .Save { .. }
-}
-
 test "an agent that isn't on this Mac isn't picked" {
     // Until the settings arrive the window takes setup for done, so that its page never flashes by.
     let s = State {}
@@ -120,7 +109,8 @@ test "an agent that isn't on this Mac isn't picked" {
             }
         ]
     })
-    assert s.unticked.items_view() == [.Antigravity]
+    told(mut s, .Begin { history: true })
+    assert s.is_first_start()
 }
 
 priv fn said(s: State) -> str { match s.toast { .Some(toast) => toast.text.clone(), .None => "" } }

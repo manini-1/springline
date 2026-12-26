@@ -69,6 +69,8 @@ pub struct State {
 
     /// The settings show, beside the page or over it.
     pub settings_open: bool = false
+    /// The first minute, once the choice on its first page is made.
+    pub first: First = First {}
     /// The agents without a tick on the first start's page.
     pub unticked: Set<headroom.Agent> = Set.new()
     /// Where each agent's app is on this Mac, for its icon. Not everyone has the app.

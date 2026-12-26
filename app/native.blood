@@ -23,6 +23,12 @@ priv extern service Mac {
     fn habits() -> u32 = "headroom_habits"
     fn dock(shown: u32) = "headroom_dock"
     fn veil(on: u32) = "headroom_veil"
+    fn fly(x: f32, y: f32, side: f32) -> u32 = "headroom_fly"
+    fn show_panel() = "headroom_show_panel"
+    fn at_login() -> u32 = "headroom_at_login"
+    fn open_at_login(on: u32) -> u32 = "headroom_open_at_login"
+    fn login_settings() = "headroom_login_settings"
+    fn ask_for_notes() = "headroom_ask_for_notes"
     fn notify(title: [u8], body: [u8]) -> i32 = "headroom_notify"
     fn muted() -> u32 = "headroom_muted"
     fn open_notes() = "headroom_open_notes"
@@ -44,6 +50,11 @@ priv const QUIT: u32 = 8
 priv const BEGAN: u32 = 16
 priv const LANDED: u32 = 32
 priv const GONE: u32 = 64
+
+priv const LOGIN_OFF: u32 = 0
+priv const LOGIN_ON: u32 = 1
+priv const LOGIN_WAITS: u32 = 2
+priv const LOGIN_FAILED: u32 = 3
 
 priv const DARK: u32 = 1
 priv const CONTRAST: u32 = 2

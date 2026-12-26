@@ -1,0 +1,220 @@
+/// The first reading of the history, and the look back at its end. Both have the year in the same place, which is
+/// where the Tokens page has it.
+namespace headroom.app
+
+pub fn draw_first(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
+    server_banner(mut v, s, pal)
+    let p = s.tokens
+    let today = s.zone.day(s.at)
+    let days = p.year(today)
+    let plan = YearPlan.of(days, s.zone, room.w - 24.0 - DAY_NAMES)
+    let by_day = p.day_sums(p.ledger.entries, days)
+    let is_ready = s.first.step is .Ready
+    let (head, under) = if is_ready { look_back(by_day, days, today) } else {
+        let from: Option<i64> = match s.now { .Some(now) => match now.reading {
+            .Some(r) => if r.whole > 0 { .Some(r.from) } else { .None }, .None => .None
+        }, .None => .None }
+        reading_words(s.first.total.to_i64(), from, s.zone, s.at)
+    }
+    let joy = v.spring("joy", if is_ready { 1.0 } else { 0.0 }, JOY)
+    let share = if is_ready { 1.0 } else { s.first.share }
+    let aloud = if is_ready { "Everything has been read" } else { "${(share * 100.0).to_i64()}% read" }
+    first_head(mut v, s, pal, share, jump(joy), aloud, head, under, room.w)
+    growing_year(mut v, s, pal, plan, by_day, is_ready)
+    v.spacer("s-year", .Fill, .Fixed(24.0))
+    if is_ready { habit_list(mut v, s, pal) } else { first_limits(mut v, s, pal, room.w) }
+}
+
+priv const JOY: ui.motion.Token = ui.motion.Token {
+    enter: ui.motion.Spring { duration: 0.9, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.2, bounce: 0.0 }
+}
+
+/// How high someone is who jumps for joy once at the end, and a little once more.
+priv fn jump(part: f32) -> f32 {
+    if part <= 0.0 || part >= 1.0 { return 0.0 }
+    if part < 0.7 { std.f32.sin(3.14159 * part / 0.7) } else { 0.24 * std.f32.sin(3.14159 * (part - 0.7) / 0.3) }
+}
+
+/// The year as on the Tokens page, only to look at. A square comes up when its day has been read.
+priv fn growing_year(
+    mut v: ui.View<Msg>, s: State, pal: Palette, plan: YearPlan, by_day: Vec<DaySum>, is_ready: bool
+) {
+    let box = card(mut v, pal, "year", ui.Insets { left: 12.0, top: 9.0, right: 12.0, bottom: 7.0 })
+    let field = ui.Box { w: .Fixed(plan.unit * plan.columns.to_f32()), h: .Fixed(plan.unit * 7.0) }
+    v.row("months", ui.Box { h: .Fixed(MONTHS_H) }) { mut v =>
+        let last: f32 = -100.0
+        let day = headroom.first_day(plan.days.from, .Month)
+        while day <= plan.days.to {
+            let x = DAY_NAMES + std.num.max((day - plan.start + 6) / 7, 0).to_f32() * plan.unit
+            // The rest of a month at the left can be too narrow for its name.
+            if x - last > 26.0 && day >= plan.days.from {
+                let at = ui.Rect.new(x, 0.0, 40.0, 16.0)
+                let _ = v.paint_text(headroom.month_short(day), ui.PaintText {
+                    at, color: pal.mute, font: ui.Font.sized(SMALL, SANS)
+                })
+                last = x
+            }
+            day = headroom.next_day(day, .Month)
+        }
+    }
+    v.decorative()
+    v.row("field", ui.Box {}) { mut v =>
+        weekday_names(mut v, pal, plan)
+        v.col("squares", field) { mut v =>
+            // A day without tokens keeps its small dot from the start.
+            draw_squares(mut v, pal, plan, by_day) { day =>
+                if is_ready || by_day[(day - plan.days.from).to_u64()].sum <= 0 { 1.0 } else { s.first.size_of(day) }
+            }
+        }
+        let active = by_day.filter({ d => d.sum > 0 }).len()
+        v.describe(0, "Your last 12 months, $active active ${if active == 1 { "day" } else { "days" }} so far")
+    }
+    let there: Set<headroom.Agent> = Set.new()
+    for session in s.tokens.ledger.sessions { let _ = there.insert(session.agent) }
+    v.row("key", ui.Box {
+        h: .Fixed(30.0), align: .Center, gap: 14.0, pad: ui.Insets { left: DAY_NAMES, top: 6.0, right: 0.0, bottom: 0.0 }
+    }) { mut v =>
+        label(mut v, "size", "Size: new tokens", SMALL, SANS, pal.mute)
+        v.space()
+        for agent in headroom.Agent.values() {
+            if !there.contains(agent) { continue }
+            v.row(agent.id(), ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                colour_dot(mut v, pal.agent_tint(agent))
+                label(mut v, "n", agent.name(), SMALL, SANS, pal.mute)
+            }
+        }
+    }
+    v.end(move box)
+}
+
+/// The limits as they come in: for each agent the 5-hour one and the longer one to worry about first.
+priv fn first_limits(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
+    let view = s.overview()
+    if view.plans.is_empty() { return }
+    let is_there = view.plans.any({ plan => !plan.limits.is_empty() })
+    label(mut v, "name", if is_there { "Your limits, already" } else { "Your limits" }, 14.0, SEMIBOLD, pal.ink)
+    v.spacer("s-limits", .Fill, .Fixed(9.0))
+    let box = card(mut v, pal, "limits", ui.Insets.xy(12.0, 0.0))
+    let row: u64 = 0
+    for plan in view.plans {
+        let shown: Vec<u64> = []
+        if plan.first is .Some(first) {
+            shown.push(first)
+            if plan.mate(first) is .Some(mate) { shown.push(mate) }
+            shown.sort()
+        }
+        for i in shown {
+            if row > 0 { divider(mut v, pal, "l$row") }
+            first_limit(mut v, s, pal, plan, .Some(plan.limits[i].clone()), row, w - 24.0)
+            row += 1
+        }
+        // Its answer can still come. Without a key, or before a press, the line below says what is missing.
+        if shown.is_empty() && s.is_asked(plan.id) {
+            if row > 0 { divider(mut v, pal, "l$row") }
+            first_limit(mut v, s, pal, plan, .None, row, w - 24.0)
+            row += 1
+        }
+    }
+    if row == 0 { label(mut v, "none", "None to show yet", BODY, SANS, pal.mute) }
+    v.end(move box)
+    let to_come = s.limits_to_come()
+    if to_come == "" { return }
+    v.spacer("s-come", .Fill, .Fixed(9.0))
+    v.row("come", ui.Box { pad: ui.Insets.xy(4.0, 0.0) }) { mut v => paragraph(mut v, "t", to_come, BODY, SANS, pal.mute) }
+}
+
+/// An agent that is asked for its limits by itself.
+priv fn State.is_asked(s: State, id: headroom.Agent) -> bool {
+    let facts = id.facts()
+    let has_key = match s.source(id) { .Some(source) => source.has_key, .None => false }
+    !facts.waits_for_refresh && (facts.key.is_none() || has_key)
+}
+
+priv fn first_limit(
+    mut v: ui.View<Msg>, s: State, pal: Palette, plan: PlanView, limit: Option<LimitView>, at: u64, w: f32
+) {
+    let is_narrow = w < 640.0
+    let (name_w, kind_w, amount_w, when_w): (f32, f32, f32, f32) = if is_narrow {
+        (96.0, 58.0, 74.0, 118.0)
+    } else {
+        (112.0, 74.0, 84.0, 150.0)
+    }
+    v.row_ix(at, ui.Box { h: .Fixed(40.0), gap: 10.0, align: .Center }) { mut v =>
+        agent_icon(mut v, s, pal, plan.id, 20.0)
+        v.row("n", ui.Box { w: .Fixed(name_w) }) { mut v => label(mut v, "t", plan.id.name(), BODY, SEMIBOLD, pal.ink) }
+        let kind = match limit { .Some(l) => l.kind.clone(), .None => "" }
+        v.row("k", ui.Box { w: .Fixed(kind_w) }) { mut v => label(mut v, "t", kind, BODY, SANS, pal.mute) }
+        let fill = v.spring("fill", match limit { .Some(l) => l.fill, .None => 0.0 }, FILLING)
+        let is_short = match limit { .Some(l) => l.state is .Low | .Out, .None => false }
+        let long = std.num.max(w - 20.0 - name_w - kind_w - amount_w - when_w - 50.0, 20.0)
+        v.col("bar", ui.Box { w: .Fixed(long), h: .Fixed(8.0) }) { mut v =>
+            fill_rect(mut v, ui.Rect.new(0.0, 0.0, long, 8.0), pal.soft, 4.0)
+            if fill > 0.0 {
+                fill_rect(mut v, ui.Rect.new(0.0, 0.0, std.num.max(long * fill, 8.0), 8.0), if is_short { pal.a3 } else { pal.a1 }, 4.0)
+            }
+        }
+        let words = match limit { .Some(l) => l.amount.clone(), .None => "" }
+        right_label(mut v, "a", words, amount_w, BODY, SEMIBOLD, pal.ink)
+        let when = match limit { .Some(l) => if is_narrow { l.when_short.clone() } else { l.when.clone() }, .None => "" }
+        right_label(mut v, "w", when, when_w, BODY, SANS, pal.mute)
+        if limit is .Some(l) { v.describe(0, l.aloud) } else { v.describe(0, "${plan.id.name()}, on its way") }
+    }
+}
+
+/// What Headroom should do by itself.
+priv fn habit_list(mut v: ui.View<Msg>, s: State, pal: Palette) {
+    label(mut v, "name", "What should it do by itself?", 14.0, SEMIBOLD, pal.ink)
+    v.spacer("s-habits", .Fill, .Fixed(9.0))
+    let box = card(mut v, pal, "habits", ui.Insets.xy(16.0, 0.0))
+    let habits: [Habit; 3] = [.Count, .Warn, .Login]
+    for i in 0..habits.len() {
+        let habit = habits[i]
+        let on = s.has_habit(habit)
+        let (name, words) = habit.words()
+        v.col_ix(i, ui.Box {}) { mut v =>
+            if i > 0 { divider(mut v, pal, "l") }
+            v.row("r", ui.Box { gap: 14.0, align: .Center, pad: ui.Insets.xy(0.0, 10.0) }) { mut v =>
+                v.col("w", ui.Box { gap: 1.0 }) { mut v =>
+                    label(mut v, "a", name, 14.0, SEMIBOLD, pal.ink)
+                    if habit is .Warn && s.first.is_refused {
+                        paragraph(
+                            mut v, "no", "macOS holds them back. Allow notifications for Headroom in System Settings, then switch this on.",
+                            BODY, SANS, pal.warn
+                        )
+                    } else if habit is .Login && s.first.login_trouble != "" {
+                        paragraph(mut v, "no", s.first.login_trouble, BODY, SANS, pal.warn)
+                    } else {
+                        paragraph(mut v, "b", words, BODY, SANS, pal.mute)
+                    }
+                }
+                if habit is .Warn && s.first.is_refused {
+                    button(mut v, pal, "allow", "Open System Settings…", false, .AllowAlerts)
+                } else if habit is .Login && s.first.login_trouble != "" {
+                    button(mut v, pal, "allow", "Open System Settings…", false, .OpenLogin)
+                }
+                toggle(mut v, pal, "s", name, on, .Decide { habit, on: !on })
+            }
+        }
+    }
+    v.end(move box)
+}
+
+/// Tokens, for whoever wanted only the limits.
+pub fn draw_unread(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
+    server_banner(mut v, s, pal)
+    let (size, face) = headline_font(s.look())
+    v.col("head", ui.Box { gap: 4.0, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+        title_text(mut v, "Your history hasn't been read yet.", size, face, pal.ink, room.w - 24.0)
+        paragraph(mut v, "sub", "Your limits work without it.", BODY, SANS, pal.mute)
+    }
+    v.spacer("s0", .Fill, .Fixed(18.0))
+    let box = card(mut v, pal, "blank", ui.Insets.xy(16.0, 20.0))
+    v.row("r", ui.Box { gap: 16.0, align: .Center }) { mut v =>
+        paragraph(
+            mut v, "t", "Your year is built from what your agents already saved on this Mac. It usually takes less than a minute.",
+            BODY, SANS, pal.mute
+        )
+        big_button(mut v, pal, "read", "Read My History", true, s.is_up(), .ReadHistory)
+    }
+    v.end(move box)
+}

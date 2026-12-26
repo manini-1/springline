@@ -29,6 +29,15 @@ void HeadroomHearNotes(void) {
     UNUserNotificationCenter.currentNotificationCenter.delegate = g_notifier;
 }
 
+void headroom_ask_for_notes(void) {
+    if (!NSBundle.mainBundle.bundleIdentifier) return;
+    @autoreleasepool {
+        [UNUserNotificationCenter.currentNotificationCenter
+            requestAuthorizationWithOptions:UNAuthorizationOptionAlert
+                          completionHandler:^(BOOL granted, NSError *error) { headroom_wake(); }];
+    }
+}
+
 int32_t headroom_notify(const uint8_t *title, uint64_t title_len, const uint8_t *body, uint64_t body_len) {
     if (!NSBundle.mainBundle.bundleIdentifier) return 0;
     @autoreleasepool {

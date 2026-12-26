@@ -44,6 +44,14 @@ tokens-nothing {"screen":"tokens","days":1,"tokens":{"pick":[100,100]}}
 tokens-empty {"screen":"tokens","case":"none"}
 tokens-long {"screen":"tokens","long":true,"tokens":{"facet":"project"}} 720 2300
 first {"first":true}
+first-folders {"first":true,"moment":"folders","every":true}
+first-nobody {"first":true,"nobody":true}
+first-reading {"screen":"tokens","moment":"reading"}
+first-ready {"screen":"tokens","moment":"ready"}
+first-unread {"screen":"tokens","moment":"unread"}
+first-smallest {"first":true,"every":true} 720 520
+first-reading-smallest {"screen":"tokens","moment":"reading","look":"companion","dark":true} 720 900
+first-ready-smallest {"screen":"tokens","moment":"ready","look":"air"} 720 740
 down {"down":true}
 limit {"out":true}
 asking {"asking":true}
@@ -58,6 +66,9 @@ wide {} 1600 900
 contrast {"contrast":true}
 contrast-dark {"contrast":true,"dark":true,"screen":"tokens","tokens":{"way":"bars"}}
 first-dark {"first":true,"dark":true}
+first-nobody-dark {"first":true,"nobody":true,"dark":true} 720 740
+first-reading-dark {"screen":"tokens","moment":"reading","dark":true,"look":"instrument"}
+first-ready-dark {"screen":"tokens","moment":"ready","dark":true}
 last-dark {"dark":true,"last":true,"out":true}
 pop {"pop":true}
 pop-dark {"pop":true,"dark":true}

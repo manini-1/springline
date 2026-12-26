@@ -18,6 +18,9 @@ pub fn Ask.question(ask: Ask, now: i64, zone: headroom.Zone) -> Option<Question>
         .Save { settings } => .Some(Question {
             method: .Put, path: "/v1/settings", body: .Some(std.json.encode(settings))
         })
+        .Begin { begin } => .Some(Question {
+            method: .Post, path: "/v1/begin", body: .Some(std.json.encode(begin))
+        })
         .Switch { id, on } => {
             let body = std.json.encode(headroom.SourcePatch { enabled: .Some(on) })
             .Some(Question { method: .Patch, path: "/v1/sources/$id", body: .Some(body) })
@@ -90,7 +93,7 @@ pub fn Ask.answered(ask: Ask, body: str) -> Option<News> fails { std.json.Bad } 
         .Week { only } => .Some(.Week { only: only.clone(), week: std.json.decode<headroom.WeekReply>(body)? })
         .Shares => .Some(.Shares { shares: std.json.decode<Vec<headroom.LimitShares>>(body)? })
         .Sources => .Some(.Sources { sources: std.json.decode<Vec<headroom.SourceInfo>>(body)? })
-        .Settings => .Some(.Settings { settings: std.json.decode<headroom.Settings>(body)? })
+        .Settings | .Begin { .. } => .Some(.Settings { settings: std.json.decode<headroom.Settings>(body)? })
         .Connect { .. } => .Some(.Lines { lines: std.json.decode<headroom.Lines>(body)? })
         .Save { settings } => .Some(.Settings { settings: settings.clone() })
         .Switch { .. } => .Some(.Changed)

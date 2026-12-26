@@ -1,0 +1,236 @@
+/// The first minute with Headroom: whom it found, the first reading of their history, and a look back at it. The
+/// window itself is the welcome. Nothing of this is saved: whoever closes the window or goes elsewhere has seen it.
+namespace headroom.app
+
+/// Where someone is after their choice. Before it `State.is_first_start` holds.
+@derive(Copy, Eq) pub enum FirstStep {
+    /// Not in the first minute, or no longer.
+    Over
+    Reading
+    /// Everything has been read once.
+    Ready
+    /// The arch is on its way up to the menu bar.
+    Flying
+}
+
+/// What Headroom does by itself, which someone decides at the end.
+@derive(Copy, Eq) pub enum Habit { Count, Warn, Login }
+
+pub struct First {
+    pub step: FirstStep = .Over
+    /// The rows say where each agent's files are, not what there is to show.
+    pub shows_folders: bool = false
+    /// Everything has been read, but its tokens are still on their way here.
+    pub is_read: bool = false
+    /// Counts the pictures of the reading, ten a second while something moves.
+    pub beat: i64 = 0
+    /// What the arch and the headline show. They go after the real figures.
+    pub share: f32 = 0.0
+    pub total: f64 = 0.0
+    /// The picture in which each day turned up, and the last of them.
+    pub born: Map<i64, i64> = Map.new()
+    pub last_born: i64 = 0
+    /// macOS was just asked whether alerts may show, and then didn't allow them.
+    pub asks_alerts: bool = false
+    pub is_refused: bool = false
+    /// Headroom opens when someone logs in, as macOS says, and what is wrong with that.
+    pub at_login: bool = false
+    pub login_trouble: str = ""
+    /// The arch, set by drawing it, so that it can leave from there.
+    pub mark: std.cell.Cell<ui.Id> = std.cell.Cell.new<ui.Id>(ui.Id.none())
+    /// It should leave now.
+    pub leaves: bool = false
+    /// The panel says once where it is always to be found.
+    pub points_up: bool = false
+}
+
+/// How many pictures a square needs to come up, and over how many the squares of one answer are spread.
+priv const POP: [f32; 5] = [0.35, 0.8, 1.12, 1.05, 1.0]
+priv const SPREAD: i64 = 7
+
+/// The first minute shows instead of the Tokens page.
+pub fn State.shows_first(s: State) -> bool {
+    s.first.step is .Reading | .Ready && s.screen is .Tokens && !s.on_agent
+}
+
+/// How large the square of a day is by now, where 1 is its own size.
+pub fn First.size_of(f: First, day: i64) -> f32 {
+    let born = f.born.lookup(day) ?? return 0.0
+    let age = f.beat - born
+    if age < 0 { 0.0 } else if age.to_u64() < POP.len() { POP[age.to_u64()] } else { 1.0 }
+}
+
+/// Takes in the days that have tokens. Those that weren't there before come up one after another, the latest first.
+pub fn First.take(mut f: First, days: Vec<i64>, is_still: bool) {
+    let fresh = [day for day in days if !f.born.contains(day)]
+    fresh.sort_by { a, b => b.cmp(a) }
+    let n = fresh.len().to_i64()
+    for i in 0..fresh.len() {
+        let at = if is_still { f.beat - POP.len().to_i64() } else { f.beat + 1 + i.to_i64() * SPREAD / std.num.max(n, 1) }
+        f.born.insert(fresh[i], at)
+        f.last_born = std.num.max(f.last_born, at)
+    }
+}
+
+/// How much of everything has been read, from 0 to 1. Nothing is known before every agent has been looked at.
+pub fn read_share(now: headroom.Now) -> f32 {
+    let reading = now.reading ?? return 0.0
+    if reading.whole <= 0 { return 0.0 }
+    std.num.clamp((reading.done.to_f64() / reading.whole.to_f64()).to_f32(), 0.0, 1.0)
+}
+
+priv fn State.share_there(s: State) -> f32 {
+    if s.first.is_read || !(s.first.step is .Reading) { return 1.0 }
+    match s.now { .Some(now) => read_share(now), .None => 0.0 }
+}
+
+priv fn State.total_there(s: State) -> f64 {
+    let sum: i64 = 0
+    for e in s.tokens.ledger.entries { sum += std.num.min(e.tokens.new_total(), headroom.MOST_TOKENS) }
+    sum.to_f64()
+}
+
+/// Whether the next picture would be another one. Otherwise nothing is drawn until there is news.
+pub fn State.first_moves(s: State) -> bool {
+    if !(s.first.step is .Reading) || !s.shows_first() || !s.is_seen() { return false }
+    s.first.beat < s.first.last_born + POP.len().to_i64() || s.first.share < s.share_there() || s.first.total != s.total_there()
+}
+
+/// One picture on. The figures cover a good part of what they lack each time.
+pub fn State.on_beat(mut s: State) {
+    let (share, total) = (s.share_there(), s.total_there())
+    s.first.beat += 1
+    // The arch never goes back, also when an agent turns out to have more.
+    let more = share - s.first.share
+    s.first.share = if s.system.still || more < 0.004 { std.num.max(share, s.first.share) } else { s.first.share + more * 0.3 }
+    let lack = total - s.first.total
+    let is_near = std.f64.abs(lack) < total * 0.002
+    s.first.total = if s.system.still || is_near { total } else { s.first.total + lack * 0.35 }
+}
+
+/// Someone has made their choice. The page changes at once. The server's next answer says how it really is.
+pub fn State.begin(mut s: State, history: bool) {
+    let agents = [source.id for source in s.sources if source.found && !s.unticked.contains(source.id)]
+    if agents.is_empty() || !s.is_first_start() { return }
+    for i in 0..s.sources.len() { s.sources[i].enabled = agents.contains(s.sources[i].id) }
+    s.settings = headroom.Settings {
+        setup: true, reads_history: history, counts_by_itself: false, alert_dry: false, alert_near: false
+        alert_back: false, ..s.settings.clone()
+    }
+    s.asks.push(.Begin { begin: headroom.Begin { agents, history } })
+    // So that nothing calls it up to date meanwhile.
+    if s.now is .Some(now) { s.now = .Some(headroom.Now { counting: history, ..now.clone() }) }
+    if history { s.start_reading() } else { s.screen = .Limits }
+}
+
+priv fn State.start_reading(mut s: State) {
+    s.first = First { step: .Reading, at_login: s.first.at_login }
+    s.screen = .Tokens
+    s.on_agent = false
+}
+
+/// Whoever wanted only the limits at first can have their history read later.
+pub fn State.read_history(mut s: State) {
+    if s.settings.reads_history || s.is_first_start() { return }
+    s.settings.reads_history = true
+    s.save()
+    s.start_reading()
+}
+
+/// Follows the first reading with what the server has said last.
+pub fn State.follow_reading(mut s: State) {
+    if !(s.first.step is .Reading) { return }
+    let days: Set<i64> = Set.new()
+    for e in s.tokens.ledger.entries { if e.tokens.new_total() > 0 { let _ = days.insert(e.day) } }
+    s.first.take([day for day in days.items_view()], s.system.still)
+    // An answer from before the choice says that nothing is being read.
+    let now = s.now ?? return
+    if !s.saved.setup || !s.saved.reads_history || now.counting || now.reading.is_some() { return }
+    s.first.is_read = true
+    if s.tokens.ledger.change == now.change && !s.tokens.is_empty() {
+        s.first.step = .Ready
+        s.errands.push(.LookAtLogin)
+    }
+}
+
+/// The first minute is over, wherever it was.
+pub fn State.end_first(mut s: State) {
+    if s.first.step is .Over { return }
+    s.first = First { at_login: s.first.at_login, points_up: s.first.points_up }
+}
+
+/// Whether Headroom does something by itself.
+pub fn State.has_habit(s: State, habit: Habit) -> bool {
+    match habit {
+        .Count => s.settings.counts_by_itself
+        .Warn => s.settings.alert_dry && s.settings.alert_near
+        .Login => s.first.at_login
+    }
+}
+
+pub fn State.set_habit(mut s: State, habit: Habit, on: bool) {
+    if s.has_habit(habit) == on { return }
+    match habit {
+        .Count => { s.settings.counts_by_itself = on; s.save() }
+        .Warn => {
+            s.first.is_refused = false
+            // macOS is asked only now, and the switch goes back when it says no.
+            if on { s.first.asks_alerts = true; s.errands.push(.AskForAlerts) }
+            s.settings.alert_dry = on
+            s.settings.alert_near = on
+            s.save()
+        }
+        .Login => s.errands.push(.OpenAtLogin { on })
+    }
+}
+
+/// Takes in what came of switching the start at login on or off.
+pub fn State.hear_login(mut s: State, on: bool, now: u32) {
+    s.first.at_login = now == LOGIN_ON
+    s.first.login_trouble = if now == LOGIN_FAILED {
+        "macOS didn't take that. Headroom may have to be in your Applications folder first."
+    } else if on && now == LOGIN_WAITS {
+        "macOS waits for your word: allow Headroom under Login Items in System Settings."
+    } else {
+        ""
+    }
+}
+
+/// Has the panel show itself, once, with the words that say where it always is.
+pub fn State.point_up(mut s: State) {
+    s.first.points_up = true
+    s.errands.push(.ShowPanel)
+}
+
+/// Sends the arch up to the menu bar after the last button. Where it can't fly, or nothing should move, the panel opens
+/// at once. Says whether the window has to be drawn again.
+priv fn follow_flight(mut s: State, mut runner: ui.app.Runner<Win, Msg>) -> bool needs { ui.WindowHost, Mac } {
+    if !s.first.leaves { return false }
+    s.first.leaves = false
+    let from: Option<ui.Rect> = .None
+    if runner.find_slot(.Main) is .Some(ix) { if move runner.take_slot(ix) is .Some(slot) {
+        from = slot.session.scene.rect_of(s.first.mark.get())
+        runner.restore_slot(ix, move slot)
+    } }
+    // Someone may have scrolled it away.
+    if !s.system.still && from is .Some(at) && at.y > 0.0 && Mac.fly(at.x, at.y, at.w) == 1 {
+        s.first.step = .Flying
+        return true
+    }
+    s.end_first()
+    s.point_up()
+    true
+}
+
+/// Takes in whether macOS holds the alerts back. Says whether that changed anything.
+pub fn State.hear_muted(mut s: State, muted: bool) -> bool {
+    let changed = muted != s.muted
+    s.muted = muted
+    if !muted || !s.first.asks_alerts { return changed }
+    s.first.asks_alerts = false
+    s.first.is_refused = true
+    s.settings.alert_dry = false
+    s.settings.alert_near = false
+    s.save()
+    true
+}

@@ -1,0 +1,108 @@
+/// The first page: whom Headroom found on this Mac, and what of them it may read. Nothing is read before that.
+namespace headroom.app
+
+pub fn draw_found(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
+    server_banner(mut v, s, pal)
+    let found = s.agents_found()
+    let (head, under) = s.found_words()
+    // The arch lights up and someone comes to stand under it.
+    let lit = v.spring("lit", if s.page_waits { 0.0 } else { LIT_FIRST }, HELLO)
+    let up = v.spring("up", if s.page_waits { 1.0 } else { 0.0 }, HOP)
+    first_head(mut v, s, pal, lit, up, "Headroom", head, under, room.w)
+    if s.sources.is_empty() { return }
+    if found.is_empty() { draw_nobody(mut v, s, pal, room); return }
+    let box = card(mut v, pal, "found", ui.Insets.xy(16.0, 0.0))
+    for i in 0..found.len() {
+        let agent = found[i]
+        let on = !s.unticked.contains(agent)
+        let there = arrival(mut v, s.page_waits, i)
+        let st = v.style(ui.Style { opacity: there })
+        v.col_ix(i, ui.Box { style: st }) { mut v =>
+            if i > 0 { divider(mut v, pal, "l") }
+            v.row("r", ui.Box { h: .Hug, min_h: 58.0, gap: 14.0, align: .Center, pad: ui.Insets.xy(0.0, 9.0) }) { mut v =>
+                let faint = v.style(ui.Style { opacity: if on { 1.0 } else { 0.45 } })
+                v.row("i", ui.Box { style: faint, w: .Hug }) { mut v => agent_icon(mut v, s, pal, agent, 32.0) }
+                v.col("w", ui.Box { gap: 1.0 }) { mut v =>
+                    label(mut v, "a", agent.name(), 14.0, SEMIBOLD, if on { pal.ink } else { pal.mute })
+                    if s.first.shows_folders {
+                        paragraph(mut v, "folder", folder_text(agent), 12.0, MONO, pal.mute)
+                    } else {
+                        paragraph(mut v, "offers", agent.offers(), BODY, SANS, pal.mute)
+                    }
+                }
+                toggle(mut v, pal, "s", "Read ${agent.name()}", on, .Choose { id: agent, on: !on })
+            }
+        }
+    }
+    v.end(move box)
+    v.spacer("s-word", .Fill, .Fixed(16.0))
+    v.col("word", ui.Box { gap: 3.0, max_w: 640.0, pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
+        paragraph(mut v, "keeps", KEEPS, BODY, MEDIUM, pal.ink)
+        paragraph(mut v, "stays", STAYS, BODY, SANS, pal.mute)
+        v.spacer("s-folders", .Fill, .Fixed(3.0))
+        v.row("f", ui.Box { pad: ui.Insets { left: 0.0, top: 2.0, right: 0.0, bottom: 2.0 } }) { mut v =>
+            button(
+                mut v, pal, "folders", if s.first.shows_folders { "Hide the Folders" } else { "Show the Folders" }, false, .Folders
+            )
+        }
+    }
+}
+
+/// The promise. What the data file holds and what goes over the network has to keep it.
+priv const KEEPS: str = "It keeps token counts, times, and the names of projects and models. It never keeps your prompts."
+priv const STAYS: str = "There is no account and no tracking, and your history stays on this Mac."
+
+priv const HELLO: ui.motion.Token = ui.motion.Token {
+    enter: ui.motion.Spring { duration: 0.9, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.9, bounce: 0.0 }
+}
+priv const HOP: ui.motion.Token = ui.motion.Token {
+    enter: ui.motion.Spring { duration: 0.7, bounce: 0.35 }, exit: ui.motion.Spring { duration: 0.7, bounce: 0.35 }
+}
+
+/// The agents that Headroom knows, for a Mac without any.
+priv fn draw_nobody(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
+    let agents = headroom.Agent.values()
+    let columns: u64 = if room.w < 700.0 { 2 } else { 3 }
+    let wide = (room.w - 32.0) / columns.to_f32()
+    let box = card(mut v, pal, "known", ui.Insets.xy(16.0, 8.0))
+    for line in 0..(agents.len() + columns - 1) / columns {
+        v.row_ix(line, ui.Box { h: .Fixed(58.0), align: .Center }) { mut v =>
+            for i in line * columns..std.num.min((line + 1) * columns, agents.len()) {
+                v.row_ix(i, ui.Box { w: .Fixed(wide), gap: 12.0, align: .Center }) { mut v =>
+                    let faint = v.style(ui.Style { opacity: 0.55 })
+                    v.row("i", ui.Box { style: faint, w: .Hug }) { mut v => agent_icon(mut v, s, pal, agents[i], 30.0) }
+                    label(mut v, "n", agents[i].name(), 14.0, MEDIUM, pal.ink)
+                }
+            }
+        }
+    }
+    v.end(move box)
+}
+
+/// The bar at the bottom, while a page of the first minute shows that has one.
+pub fn has_dock(s: State) -> bool {
+    if s.is_first_start() { return !s.sources.is_empty() }
+    s.shows_first() && s.first.step is .Ready
+}
+
+pub fn draw_dock(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
+    if !s.is_first_start() {
+        dock(mut v, pal, room, "All three stay in Settings.") { mut v =>
+            big_button(mut v, pal, "done", "Done", true, true, .Done)
+        }
+        v.key(ui.KeyIn.Enter, ui.Mods {}, .Done)
+        return
+    }
+    let found = s.agents_found()
+    if found.is_empty() {
+        dock(mut v, pal, room, "") { mut v => big_button(mut v, pal, "again", "Look Again", true, true, .LookAgain) }
+        v.key(ui.KeyIn.Enter, ui.Mods {}, .LookAgain)
+        return
+    }
+    let can = s.is_up() && found.any({ agent => !s.unticked.contains(agent) })
+    dock(mut v, pal, room, "It usually takes less than a minute.") { mut v =>
+        big_button(mut v, pal, "limits", "Only Show Limits", false, can, .Begin { history: false })
+        big_button(mut v, pal, "read", "Read My History", true, can, .Begin { history: true })
+    }
+    v.key(ui.KeyIn.Enter, ui.Mods {}, .Begin { history: true })
+}

@@ -8,6 +8,8 @@ pub struct MenuBarItem {
     pub title: str = ""
     /// The same in full, for the tooltip and for VoiceOver.
     pub said: str = ""
+    /// The arch of Headroom's own icon, during the first minute.
+    pub arch: bool = false
     /// The app whose icon it is. Without one, a letter on a colour. Without both, Headroom's gauge.
     pub app: str = ""
     pub letter: str = ""
@@ -52,9 +54,11 @@ pub fn State.urgent_spot(s: State) -> Option<headroom.Spot> {
 }
 
 pub fn State.menu_bar_item(s: State) -> MenuBarItem {
-    let idle = if s.is_first_start() { "Set up" } else { "" }
-    let now = s.now ?? return MenuBarItem { title: idle.clone(), said: idle }
-    let spot = s.tray_spot() ?? return MenuBarItem { title: idle.clone(), said: idle }
+    if s.is_first_start() { return MenuBarItem { arch: true, said: "not set up yet" } }
+    // The agent's icon comes once the arch has landed there.
+    if !(s.first.step is .Over) { return MenuBarItem { arch: true, said: "reading your history" } }
+    let now = s.now ?? return MenuBarItem {}
+    let spot = s.tray_spot() ?? return MenuBarItem {}
     let plan = now.plans[spot.plan]
     let limit = now.at_spot(spot)
     let of_left = s.says_left()

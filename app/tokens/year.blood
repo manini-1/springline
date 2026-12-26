@@ -3,8 +3,8 @@
 namespace headroom.app
 
 /// The room at the left for the days of the week, and above for the months.
-priv const DAY_NAMES: f32 = 34.0
-priv const MONTHS_H: f32 = 18.0
+pub const DAY_NAMES: f32 = 34.0
+pub const MONTHS_H: f32 = 18.0
 
 /// Where the days lie. Each week is a column that begins with the first day this Mac has.
 @derive(Copy)
@@ -60,19 +60,24 @@ priv fn year_card(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, there
     let box = card(mut v, pal, "year", ui.Insets { left: 12.0, top: 9.0, right: 12.0, bottom: 7.0 })
     month_row(mut v, s, pal, plan, today)
     v.row("field", ui.Box {}) { mut v =>
-        v.col("names", ui.Box { w: .Fixed(DAY_NAMES), h: .Fixed(plan.unit * 7.0) }) { mut v =>
-            for row in [0i64, 2, 4, 6] {
-                let at = ui.Rect.new(0.0, plan.unit * (row.to_f32() + 0.5) - 9.0, DAY_NAMES, 18.0)
-                let font = ui.Font.sized(SMALL, SANS)
-                let _ = v.paint_text(
-                    headroom.weekday_short(plan.start + row), ui.PaintText { at, color: pal.mute, font }
-                )
-            }
-        }
+        weekday_names(mut v, pal, plan)
         year_field(mut v, s, pal, plan, by_day, today, there)
     }
     year_key(mut v, s, pal, w)
     v.end(move box)
+}
+
+/// Every second day of the week, at the left of its row.
+pub fn weekday_names(mut v: ui.View<Msg>, pal: Palette, plan: YearPlan) {
+    v.col("names", ui.Box { w: .Fixed(DAY_NAMES), h: .Fixed(plan.unit * 7.0) }) { mut v =>
+        for row in [0i64, 2, 4, 6] {
+            let at = ui.Rect.new(0.0, plan.unit * (row.to_f32() + 0.5) - 9.0, DAY_NAMES, 18.0)
+            let font = ui.Font.sized(SMALL, SANS)
+            let _ = v.paint_text(
+                headroom.weekday_short(plan.start + row), ui.PaintText { at, color: pal.mute, font }
+            )
+        }
+    }
 }
 
 /// The months over the columns that they begin in. A click chooses one.
@@ -142,7 +147,7 @@ priv fn year_field(
             "${p.taken} ${s.at / headroom.DAY} ${plan.days.from} $wide $there $looks"
         ), 0)
         v.col_rev("squares", rev, box) { mut v =>
-            draw_squares(mut v, pal, plan, by_day, there)
+            draw_squares(mut v, pal, plan, by_day) { day => part_of_column(there, plan.column(day), plan.columns) }
         }
         if reach is .Some(r) { chosen_outline(mut v, pal, r, plan.unit, box, ui.Size { w: wide, h: tall }) }
         if p.day_under is .Some(day) && plan.days.has(day) && p.drag.is_none() {
@@ -196,13 +201,16 @@ priv fn year_field(
     }
 }
 
-priv fn draw_squares(mut v: ui.View<Msg>, pal: Palette, plan: YearPlan, by_day: Vec<DaySum>, there: f32) {
+/// `part` says how far a day's square has come up, where 1 is its own size.
+pub fn draw_squares(
+    mut v: ui.View<Msg>, pal: Palette, plan: YearPlan, by_day: Vec<DaySum>, part: |i64| -> f32
+) {
     let full = full_day(by_day)
     for i in 0..by_day.len() {
         let day = plan.days.from + i.to_i64()
-        let part = part_of_column(there, plan.column(day), plan.columns)
-        if part <= 0.0 { continue }
-        let side = square_side(by_day[i].sum, full) * plan.unit / 18.0 * part
+        let up = part(day)
+        if up <= 0.0 { continue }
+        let side = square_side(by_day[i].sum, full) * plan.unit / 18.0 * up
         let ink = match by_day[i].leader() { .Some(agent) => pal.agent_tint(agent), .None => pal.off }
         let (x, y) = ((plan.column(day).to_f32() + 0.5) * plan.unit, (plan.row(day).to_f32() + 0.5) * plan.unit)
         fill_rect(mut v, ui.Rect.new(x - side / 2.0, y - side / 2.0, side, side), ink, side * 0.3)

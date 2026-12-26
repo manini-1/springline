@@ -41,6 +41,8 @@
     line(HeadroomDarkLook, "appearance dark")    \
     line(HeadroomRestart, "restart")             \
     line(HeadroomAlertSettings, "notes")         \
+    line(HeadroomArchLanded, "landed")      \
+    line(HeadroomShowOnce, "unfold")         \
     /* These come with a value behind them: 0 or 1, a percentage, or an id from the app's own list. */ \
     line(HeadroomAlertDry, "dry")                \
     line(HeadroomAlertNear, "near")              \

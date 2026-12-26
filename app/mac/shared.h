@@ -37,6 +37,8 @@ NSImage *_Nullable HeadroomAgentPicture(NSDictionary<NSString *, id> *agent, CGF
 void HeadroomLightItem(BOOL on);
 // Where the item's icon is on the screen, as large as it is to the eye, and a large picture of it.
 NSRect HeadroomItemIcon(NSImage *_Nonnull *_Nonnull picture);
+// Where the item's picture is on the screen. NO when nobody can see it: the menu bar is full, or hidden.
+BOOL HeadroomItemPlace(NSRect *place);
 // While the icon is in the panel, Headroom's own gauge stands in for it.
 void HeadroomItemIsAway(BOOL away);
 

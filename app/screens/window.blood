@@ -59,29 +59,44 @@ priv fn Room.of_page(room: Room) -> ui.Box {
     ui.Box { pad: ui.Insets { left: room.pad, top: TOP_BAR + 12.0, right: room.rest, bottom: 24.0 } }
 }
 
-/// Limits or Tokens, or the first start.
+/// Limits or Tokens, or the first minute.
 priv fn draw_overview(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     let is_limits = !s.is_first_start() && s.screen == .Limits
-    let name = if s.is_first_start() { "first" } else { match s.screen { .Limits => "limits", .Tokens => "tokens" } }
     v.stack("page-${s.openings}", ui.Box.fill()) { mut v =>
-        v.scroll(name, ui.Box.fill()) { mut v =>
-            s.page_at.set(v.scope_id())
-            v.stack("all", ui.Box { w: .Fill, h: .Hug }) { mut v =>
-                // It goes on under the settings, so that nothing bare shows while they slide.
-                if is_limits { limits_back(mut v, s, pal, room) }
-                v.col("view", room.of_page()) { mut v =>
-                    if s.is_first_start() {
-                        draw_welcome(mut v, s, pal, room)
-                    } else {
-                        match s.screen {
-                            .Limits => limits_page(mut v, s, pal, room, s.overview())
-                            .Tokens => draw_tokens(mut v, s, pal, room)
-                        }
+        if has_dock(s) {
+            v.col("docked", ui.Box.fill()) { mut v =>
+                scrolled_page(mut v, s, pal, room, is_limits)
+                draw_dock(mut v, s, pal, room)
+            }
+        } else {
+            scrolled_page(mut v, s, pal, room, is_limits)
+        }
+        page_edge(mut v, if is_limits { limits_edge(s, pal) } else { pal.paper })
+    }
+}
+
+priv fn scrolled_page(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, is_limits: bool) {
+    let name = if s.is_first_start() { "first" } else if s.shows_first() { "reading" } else {
+        match s.screen { .Limits => "limits", .Tokens => "tokens" }
+    }
+    v.scroll(name, ui.Box.fill()) { mut v =>
+        s.page_at.set(v.scope_id())
+        v.stack("all", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+            // It goes on under the settings, so that nothing bare shows while they slide.
+            if is_limits { limits_back(mut v, s, pal, room) }
+            v.col("view", room.of_page()) { mut v =>
+                if s.is_first_start() {
+                    draw_found(mut v, s, pal, room)
+                } else {
+                    match s.screen {
+                        .Limits => limits_page(mut v, s, pal, room, s.overview())
+                        .Tokens if s.shows_first() => draw_first(mut v, s, pal, room)
+                        .Tokens if !s.settings.reads_history => draw_unread(mut v, s, pal, room)
+                        .Tokens => draw_tokens(mut v, s, pal, room)
                     }
                 }
             }
         }
-        page_edge(mut v, if is_limits { limits_edge(s, pal) } else { pal.paper })
     }
 }
 

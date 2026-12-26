@@ -151,6 +151,11 @@ priv fn run_errands(mut s: State, mut runner: ui.app.Runner<Win, Msg>) -> bool n
                 }
                 changed = true
             }
+            .AskForAlerts => Mac.ask_for_notes()
+            .LookAtLogin => { s.first.at_login = Mac.at_login() == LOGIN_ON; changed = true }
+            .OpenAtLogin { on } => { s.hear_login(on, Mac.open_at_login(if on { 1 } else { 0 })); changed = true }
+            .OpenLoginSettings => Mac.login_settings()
+            .ShowPanel => Mac.show_panel()
             .Notify { alert } => { let _ = Mac.notify(alert.title, alert.body) }
         }
     }

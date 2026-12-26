@@ -33,6 +33,8 @@ struct Pose {
     /// The id of the agent whose own page shows.
     agent: str = ""
     tokens: Tokens = Tokens {}
+    /// Where someone is in the first minute: "folders", "reading", "ready", or "unread" with only the limits.
+    moment: str = ""
 }
 
 /// The answers for the Tokens page, and what someone did there. Days are counted back from today.
@@ -111,6 +113,24 @@ priv fn pose_tokens(mut s: headroom.app.State, p: Tokens, days: i64) {
     }
 }
 
+/// Brings the first minute to where it would be by then, with nothing on its way any more.
+priv fn pose_first(mut s: headroom.app.State, moment: str) {
+    s.first.shows_folders = moment == "folders"
+    s.settings.reads_history = moment != "unread"
+    if moment != "reading" && moment != "ready" { return }
+    s.first.step = .Reading
+    s.system.still = true
+    s.follow_reading()
+    if moment == "ready" {
+        s.first.step = .Ready
+        // As the choice leaves them.
+        s.settings.alert_dry = false
+        s.settings.alert_near = false
+    }
+    s.on_beat()
+    s.system.still = false
+}
+
 priv fn pose(p: Pose) -> headroom.app.State {
     let range: headroom.app.Range = match p.days { 1 => .Today, 30 => .Last30, 0 => .All, _ => .Last7 }
     let s = headroom.app.State {
@@ -154,6 +174,7 @@ priv fn pose(p: Pose) -> headroom.app.State {
     s.tokens_wait = false
     s.tokens.draws_in = false
     s.tokens.has_lines = p.tokens.way != "bars"
+    pose_first(mut s, p.moment)
     s
 }
 

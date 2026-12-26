@@ -1,0 +1,136 @@
+/// What the first minute says.
+namespace headroom.app
+
+priv const NUMBERS: [str; 9] = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
+
+priv fn number_word(n: u64) -> str { if n >= 1 && n <= NUMBERS.len() { NUMBERS[n - 1].clone() } else { "$n" } }
+
+pub fn State.agents_found(s: State) -> Vec<headroom.Agent> {
+    // In the order of the list that everything goes by.
+    [agent for agent in headroom.Agent.values() if (match s.source(agent) { .Some(source) => source.found, .None => false })]
+}
+
+/// The sentence on the first page, and the one under it.
+pub fn State.found_words(s: State) -> (str, str) {
+    // Until the server has looked, there is nothing to say about this Mac.
+    if s.sources.is_empty() { return ("Welcome to Headroom.", "It is looking for your agents.") }
+    let n = s.agents_found().len()
+    if n == 0 {
+        let all = number_word(headroom.Agent.values().len())
+        return (
+            "There is no agent on this Mac yet.",
+            "These are the $all that Headroom knows. Install one, then press Look Again."
+        )
+    }
+    let what = if n == 1 { "one agent" } else { "${number_word(n)} agents" }
+    let choice = if n == 1 { "Nothing has been read yet." } else {
+        "Nothing has been read yet. Switch off any you want to leave out."
+    }
+    ("Headroom found $what on this Mac.", choice)
+}
+
+/// Where an agent's files are, as in Terminal.
+pub fn folder_text(agent: headroom.Agent) -> str {
+    std.text.join(["~/$place" for place in agent.facts().reads], ", ")
+}
+
+/// While the history is read. `whole_from` is the moment from which on every reply is there.
+pub fn reading_words(total: i64, whole_from: Option<i64>, zone: headroom.Zone, at: i64) -> (str, str) {
+    let today = zone.day(at)
+    let from: Option<i64> = match whole_from { .Some(moment) if moment > 0 && moment < at => .Some(zone.day(moment)), _ => .None }
+    let back = match from {
+        // Today and yesterday are no way back.
+        .Some(day) if today - day > 1 => ", back to ${month_text(day, today)}"
+        _ => ""
+    }
+    let head = if total <= 0 { "Reading your history." } else { "${headroom.num_text(total)} new tokens so far$back." }
+    let is_week_there = match whole_from { .Some(moment) => moment <= zone.day_start(today - 6), .None => false }
+    let order = if is_week_there {
+        "It reads the newest first, so this week is already complete."
+    } else {
+        "It reads the newest first."
+    }
+    (head, "$order Look around if you like.")
+}
+
+/// `March`, or `March 2025` where that could be taken for this year's.
+priv fn month_text(day: i64, today: i64) -> str {
+    let name = headroom.month_name(day)
+    if headroom.year_of(day) == headroom.year_of(today) { name } else { "$name ${headroom.year_of(day)}" }
+}
+
+/// With fewer days than this the strongest day of the week says nothing.
+priv const DAYS_FOR_A_HABIT: u64 = 14
+
+/// The look back once everything has been read: what `sums` has for each day, and each agent's part of it.
+pub fn look_back(sums: Vec<DaySum>, days: Days, today: i64) -> (str, str) {
+    let active = [i for i in 0..sums.len() if sums[i].sum > 0]
+    if active.is_empty() {
+        return ("There is nothing to count yet.", "As soon as one of your agents answers, it shows here.")
+    }
+    if active.len() == 1 {
+        let day = days.from + active[0].to_i64()
+        let when = if day == today { "today" } else { "on ${headroom.date_near(day, today)}" }
+        return ("You were active on one day so far, $when.", "The rest of your year fills in from here.")
+    }
+    let by_weekday: Vec<i64> = [0 for _ in 0..7u64]
+    let by_agent: Vec<i64> = [0 for _ in headroom.Agent.values()]
+    for i in active {
+        let day = days.from + i.to_i64()
+        by_weekday[(day % 7).to_u64()] += sums[i].sum
+        for k in 0..by_agent.len() { by_agent[k] += sums[i].agents[k] }
+    }
+    let habit = ""
+    if active.len() >= DAYS_FOR_A_HABIT {
+        if only_largest(by_weekday) is .Some(k) { habit = ", most of all on ${headroom.weekday_name(k.to_i64())}s" }
+    }
+    let (longest, _) = runs([d.sum for d in sums], days, today)
+    let streak = if longest.days > 1 { "our longest streak is ${longest.days} days" } else { "" }
+    let is_shared = by_agent.filter({ n => n > 0 }).len() > 1
+    let most: Option<u64> = if is_shared { only_largest(by_agent) } else { .None }
+    let under = match most {
+        .Some(k) => {
+            let who = "${headroom.Agent.values()[k].name()} did the most work"
+            if streak == "" { "$who." } else { "$who, and y$streak." }
+        }
+        .None => if streak == "" { "The rest of your year fills in from here." } else { "Y$streak." }
+    }
+    ("You were active on ${active.len()} days$habit.", under)
+}
+
+/// The place of the largest one, unless another is as large.
+priv fn only_largest(all: Vec<i64>) -> Option<u64> {
+    let best: u64 = 0
+    for i in 0..all.len() { if all[i] > all[best] { best = i } }
+    if all.filter({ n => n == all[best] }).len() == 1 { .Some(best) } else { .None }
+}
+
+/// What brings the limits of those that show none yet.
+pub fn State.limits_to_come(s: State) -> str {
+    let out: Vec<str> = []
+    let plans = match s.now { .Some(now) => now.plans.clone(), .None => [] }
+    for source in s.sources {
+        if !source.enabled || !source.id.has_limits() { continue }
+        if plans.any({ plan => plan.id == source.id && !plan.limits.is_empty() }) { continue }
+        let facts = source.id.facts()
+        if facts.key.is_some() && !source.has_key {
+            out.push("${facts.name} shows limits once you add its key.")
+        } else if facts.waits_for_refresh && source.last_limits.is_none() {
+            out.push("${facts.name} answers when you press Refresh.")
+        }
+    }
+    std.text.join(out, " ")
+}
+
+/// The three things to decide, each with what it means.
+pub fn Habit.words(habit: Habit) -> (str, str) {
+    match habit {
+        .Count => (
+            "Count new tokens as you work", "Looks for new replies every 10 seconds. Without it, you press Refresh."
+        )
+        .Warn => (
+            "Warn me before a limit runs out", "macOS asks you once if Headroom may send notifications."
+        )
+        .Login => ("Open when I log in", "Only the icon in the menu bar, without a window.")
+    }
+}

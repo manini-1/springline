@@ -87,6 +87,21 @@ void headroom_dock(uint32_t shown);
 // 1 before the window comes up: it stays unseen, because it has no picture yet. 0 once it has one.
 void headroom_veil(uint32_t on);
 
+// Sends the arch from there in the window, with that side, up to the menu bar item. Then come the commands `landed`
+// and `unfold`. Returns 0 when it can't fly: the item can't be seen, or there is no window.
+uint32_t headroom_fly(float x, float y, float side);
+// Opens the panel as a click on the item does.
+void headroom_show_panel(void);
+
+enum { HEADROOM_LOGIN_OFF = 0, HEADROOM_LOGIN_ON = 1, HEADROOM_LOGIN_WAITS = 2, HEADROOM_LOGIN_FAILED = 3 };
+// Whether macOS opens the app when someone logs in. It waits when someone has to allow it in System Settings first.
+uint32_t headroom_at_login(void);
+// Changes that, and says how it is now. Such a start shows only the menu bar icon.
+uint32_t headroom_open_at_login(uint32_t on);
+void headroom_login_settings(void);
+
+// Has macOS ask whether this app may show notifications. It asks only once. `headroom_muted` has the answer.
+void headroom_ask_for_notes(void);
 // Returns 0 when the app isn't packaged, which macOS requires for notifications.
 int32_t headroom_notify(const uint8_t *title, uint64_t title_len, const uint8_t *body, uint64_t body_len);
 // Returns 1 while macOS holds this app's notifications back. Nobody having been asked yet is not that.

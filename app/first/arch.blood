@@ -1,0 +1,113 @@
+/// Headroom's arch with someone standing under it, as in the app's icon. While the history is read it fills up.
+namespace headroom.app
+
+/// The icon's own measures, of which the arch needs this much from its left and its top.
+priv const ARCH_FROM: f32 = 150.0
+priv const ARCH_WIDE: f32 = 724.0
+priv const ARCH_LINE: f32 = 124.0
+/// From the foot of the left side straight up, over the top, and down again.
+priv const ARCH_FOOT: f32 = 770.0
+priv const ARCH_TURN: f32 = 480.0
+priv const ARCH_RADIUS: f32 = 232.0
+priv const ARCH_LONG: f32 = 2.0 * (ARCH_FOOT - ARCH_TURN) + 3.14159 * ARCH_RADIUS
+/// The one under it.
+priv const HEAD_AT: f32 = 742.0
+priv const HEAD_RADIUS: f32 = 90.0
+
+/// How large it is beside the headline.
+priv const MARK: f32 = 58.0
+/// How much of it is lit before anything is read, as in the icon.
+priv const LIT_FIRST: f32 = 0.6
+
+/// `share` of it is lit, and the head is `up` in the air, both from 0 to 1.
+priv fn draw_arch(mut v: ui.View<Msg>, pal: Palette, side: f32, share: f32, up: f32, aloud: str) {
+    let (track, lit, head) = if pal.dark {
+        (rgb_color(0x4c5247), rgb_color(0x7cc863), rgb_color(0xf3f5f0))
+    } else {
+        (rgb_color(0xd3d9cd), rgb_color(0x5aa744), rgb_color(0x2b2e29))
+    }
+    v.canvas("arch", ui.Size { w: side, h: side }) { mut c, _ =>
+        arch_line(mut c, side, 1.0, track)
+        if share > 0.0 { arch_line(mut c, side, std.num.min(share, 1.0), lit) }
+        let k = side / ARCH_WIDE
+        let at = ui.canvas.Pt.new(side / 2.0, (HEAD_AT - ARCH_FROM - up * 190.0) * k)
+        // A ring as thick as it is wide is a disc.
+        let r = HEAD_RADIUS * k
+        c.arc(at, r / 2.0, 0.0, 6.2832, ui.canvas.StrokeStyle { width: r, ink: head })
+    }
+    v.describe(0, aloud)
+}
+
+/// The first `share` of the arch, from its left foot on.
+priv fn arch_line(mut c: ui.canvas.Ctx, side: f32, share: f32, ink: ui.Color) {
+    let k = side / ARCH_WIDE
+    let line = ui.canvas.StrokeStyle { width: ARCH_LINE * k, ink, caps: ui.CAP_ROUND }
+    let (middle, left, right) = (side / 2.0, side / 2.0 - ARCH_RADIUS * k, side / 2.0 + ARCH_RADIUS * k)
+    let (foot, turn) = ((ARCH_FOOT - ARCH_FROM) * k, (ARCH_TURN - ARCH_FROM) * k)
+    let (leg, bend) = (ARCH_FOOT - ARCH_TURN, 3.14159 * ARCH_RADIUS)
+    let long = ARCH_LONG * share
+    // Never nothing, or its round end wouldn't show.
+    let first = std.num.max(std.num.min(long, leg), 0.5) * k
+    c.line(ui.canvas.Pt.new(left, foot), ui.canvas.Pt.new(left, foot - first), line)
+    if long > leg {
+        let part = std.num.min((long - leg) / bend, 1.0)
+        c.arc(ui.canvas.Pt.new(middle, turn), ARCH_RADIUS * k, 3.14159, 3.14159 * (1.0 + part), line)
+    }
+    if long > leg + bend {
+        c.line(ui.canvas.Pt.new(right, turn), ui.canvas.Pt.new(right, turn + (long - leg - bend) * k), line)
+    }
+}
+
+/// The arch beside the headline of the first minute and the words under that, all in the same place from page to page.
+priv fn first_head(
+    mut v: ui.View<Msg>, s: State, pal: Palette, share: f32, up: f32, aloud: str, head: str, under: str, w: f32
+) {
+    let (size, face) = headline_font(s.look())
+    v.row("top", ui.Box { gap: 18.0, pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
+        v.col("mark", ui.Box { w: .Fixed(MARK), h: .Fixed(MARK) }) { mut v =>
+            s.first.mark.set(v.scope_id())
+            draw_arch(mut v, pal, MARK, share, up, aloud)
+        }
+        // As high as with a headline of one line, so that nothing below jumps from page to page.
+        v.col("say", ui.Box { gap: 5.0, min_h: 62.0 }) { mut v =>
+            title_text(mut v, head, size, face, pal.ink, w - 8.0 - MARK - 18.0)
+            paragraph(mut v, "sub", under, 14.0, SANS, pal.mute)
+        }
+    }
+    v.spacer("s-top", .Fill, .Fixed(18.0))
+}
+
+/// The bar at the bottom of the window, with what goes on from here.
+priv const DOCK: f32 = 64.0
+
+priv fn dock(mut v: ui.View<Msg>, pal: Palette, room: Room, words: str, buttons: |mut ui.View<Msg>| -> ()) {
+    let st = v.style(ui.Style { bg: .Some(pal.paper) })
+    v.col("dock", ui.Box { style: st, h: .Fixed(DOCK) }) { mut v =>
+        divider(mut v, pal, "line")
+        v.row("do", ui.Box {
+            h: .Fill, gap: 10.0, align: .Center
+            pad: ui.Insets { left: room.pad + 4.0, top: 0.0, right: room.rest + 4.0, bottom: 0.0 }
+        }) { mut v =>
+            paragraph(mut v, "w", words, BODY, SANS, pal.mute)
+            buttons(mut v)
+        }
+    }
+}
+
+/// A larger button than elsewhere. `main` is the one that Return presses. Without `can` it does nothing.
+priv fn big_button(mut v: ui.View<Msg>, pal: Palette, key: str, words: str, main: bool, can: bool, move msg: Msg) {
+    let (bg, press, ink) = if main {
+        (pal.deep, ui.Color.mix_srgb(pal.deep, rgb_color(0x000000), 0.14), rgb_color(0xffffff))
+    } else {
+        (pal.soft, pal.press, pal.ink)
+    }
+    let st = v.style(pal.ringed(ui.Style {
+        bg: .Some(bg), hover_bg: .Some(bg), pressed_bg: .Some(press), corners: .Capsule, opacity: if can { 1.0 } else { 0.45 }
+    }))
+    v.row(key, ui.Box {
+        style: st, w: .Hug, h: .Fixed(32.0), pad: ui.Insets.xy(16.0, 0.0), align: .Center, justify: .Center
+    }) { mut v =>
+        if can { v.on_click(move msg) }
+        label(mut v, "t", words, BODY, MEDIUM, ink)
+    }
+}

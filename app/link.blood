@@ -56,7 +56,7 @@ priv fn answer_asks(
                 headroom.client.Failed { text, down } => {
                     // A server that is gone is the listener's news, and it says so once. But a change
                     // that was shown as done has to be taken back.
-                    let changes = list[i] is .Save { .. } | .Switch { .. } | .Key { .. } | .Refresh | .RefreshTokens
+                    let changes = list[i] is .Save { .. } | .Begin { .. } | .Switch { .. } | .Key { .. } | .Refresh | .RefreshTokens
                     if !down || changes {
                         send_news(news, .Refused {
                             ask: list[i].clone(), why: if down { "the server isn't running" } else { text }

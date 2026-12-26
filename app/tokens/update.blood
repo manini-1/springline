@@ -14,6 +14,8 @@ pub fn State.files_left(s: State) -> i64 {
 
 /// How long to wait between two looks at all of the history while it is still being read.
 priv const READING_REST: i64 = 5
+/// The same while someone watches the first reading.
+priv const WATCHED_REST: i64 = 1
 
 /// Asks for new entries, if there can be any.
 pub fn State.want_ledger(mut s: State) {
@@ -24,7 +26,7 @@ pub fn State.want_ledger(mut s: State) {
     let is_empty = s.tokens.is_empty()
     if !is_empty && s.tokens.ledger.today == today {
         if !itself && left == s.tokens.left && counted_at == s.tokens.counted_at { return }
-        if left > 0 && s.at - s.tokens.asked_at < READING_REST { return }
+        if left > 0 && s.at - s.tokens.asked_at < (if s.first.step is .Reading { WATCHED_REST } else { READING_REST }) { return }
         let change = match s.now { .Some(now) => now.change, .None => 0 }
         if change == s.tokens.ledger.change { return }
     }

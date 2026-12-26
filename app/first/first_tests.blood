@@ -1,0 +1,209 @@
+namespace headroom.app
+
+/// A Mac with these agents, before anything is chosen.
+priv fn new_here(found: Vec<headroom.Agent>) -> State {
+    let s = State { at: NEW_AT, zone: headroom.Zone.fixed(0), server: .Up }
+    let nothing = headroom.Settings {}
+    s.settings = nothing.clone()
+    s.saved = nothing
+    s.hear(.Now { now: headroom.Now { at: NEW_AT, setup: false } })
+    s.hear(.Sources { sources: [
+        headroom.SourceInfo {
+            id: agent, name: agent.name(), enabled: false, found: found.contains(agent), limits: .None, tokens: .None
+        } for agent in headroom.Agent.values()
+    ] })
+    s.asks = []
+    s
+}
+
+priv const NEW_AT: i64 = 1_798_286_400
+
+priv fn does(mut s: State, move msg: Msg) {
+    let cmds = ui.Cmds.new<Msg>()
+    State.on(mut s, move msg, mut cmds)
+}
+
+/// The ledger with one session of Claude Code's that used so much on each of these days, counted back from today.
+priv fn used(s: State, days: Vec<(i64, i64)>, change: i64) -> News {
+    let today = s.zone.day(s.at)
+    .Ledger { reply: headroom.LedgerReply {
+        from: 0, today, first: .Some(today - 400), change, models: ["m"]
+        sessions: [headroom.Session { id: 1, agent: .Claude }]
+        entries: [[0, 0, today - ago, s.at - ago * headroom.DAY, s.at - ago * headroom.DAY, n, 0, 0, 0, 1] for (ago, n) in days]
+    } }
+}
+
+test "the first page counts the agents in words, one of them and none included" {
+    assert new_here([.Claude, .Codex, .OpenCode, .Antigravity]).found_words().0 == "Headroom found four agents on this Mac."
+    assert new_here(headroom.Agent.values()).found_words().0 == "Headroom found six agents on this Mac."
+    let one = new_here([.Devin])
+    assert one.found_words() == ("Headroom found one agent on this Mac.", "Nothing has been read yet.")
+    assert new_here([]).found_words().0 == "There is no agent on this Mac yet."
+    assert State {}.found_words().0 == "Welcome to Headroom."
+}
+
+test "each agent says what it can show and where its files are, from its own entry" {
+    let said = [agent.offers() for agent in headroom.Agent.values()]
+    assert said == [
+        "Limits and tokens", "Limits and tokens", "Tokens now, limits once you add your Go key"
+        "Tokens now, limits when you press Refresh", "Tokens only. It has no way to tell its limits"
+        "Tokens now, limits once you add your GLM key"
+    ]
+    assert folder_text(.Claude) == "~/.claude/projects"
+    assert folder_text(.Codex) == "~/.codex/sessions, ~/.codex/archived_sessions"
+}
+
+test "one press sends the whole choice at once, and everything that Headroom would do by itself is off" {
+    let s = new_here([.Claude, .Codex, .OpenCode])
+    does(mut s, .Choose { id: .Codex, on: false })
+    does(mut s, .Begin { history: true })
+    assert s.asks.len() == 1
+    let sent: Option<headroom.Begin> = match s.asks[0] { .Begin { begin } => .Some(begin.clone()), _ => .None }
+    assert sent == .Some(headroom.Begin { agents: [.Claude, .OpenCode], history: true })
+    assert !s.is_first_start() && s.first.step is .Reading && s.shows_first()
+    for habit in [Habit.Count, .Warn, .Login] { assert !s.has_habit(habit) }
+    assert !s.settings.alert_back
+    // A second press while the answer is on its way does nothing.
+    does(mut s, .Begin { history: true })
+    assert s.asks.len() == 1
+}
+
+test "without an agent there is nothing to begin" {
+    let s = new_here([.Claude])
+    does(mut s, .Choose { id: .Claude, on: false })
+    does(mut s, .Begin { history: true })
+    assert s.is_first_start() && s.asks.is_empty()
+}
+
+test "a choice that the server refuses leads back to the first page" {
+    let s = new_here([.Claude])
+    does(mut s, .Begin { history: true })
+    let ask = s.asks[0].clone()
+    s.hear(.Refused { ask, why: "no room" })
+    assert s.is_first_start() && s.first.step is .Over
+}
+
+test "only the limits: Limits shows, and Tokens offers the history, which can be read later" {
+    let s = new_here([.Claude])
+    does(mut s, .Begin { history: false })
+    assert s.screen is .Limits && s.first.step is .Over && !s.settings.reads_history
+    s.hear(.Settings { settings: s.settings.clone() })
+    s.asks = []
+    does(mut s, .Go { screen: .Tokens })
+    assert !s.shows_first()
+    does(mut s, .ReadHistory)
+    assert s.settings.reads_history && s.shows_first()
+    assert s.asks.any({ ask => ask is .Save { .. } })
+}
+
+/// Someone who has just pressed "Read My History", with the server's answer to that.
+priv fn reading() -> State {
+    let s = new_here([.Claude])
+    does(mut s, .Begin { history: true })
+    s.hear(.Settings { settings: s.settings.clone() })
+    s
+}
+
+priv fn hears_reading(mut s: State, done: i64, change: i64, is_over: bool = false) {
+    let reading: Option<headroom.HistoryRead> = if is_over { .None } else {
+        .Some(headroom.HistoryRead { done, whole: 100, from: NEW_AT - 40 * headroom.DAY })
+    }
+    s.hear(.Now { now: headroom.Now { at: NEW_AT, change, counting: !is_over, counted_at: if is_over { .Some(NEW_AT) } else { .None }, reading } })
+}
+
+test "the reading ends once everything is read and here, and not with an answer from before the choice" {
+    let s = new_here([.Claude])
+    does(mut s, .Begin { history: true })
+    // The server said this before it heard of the choice.
+    s.hear(.Now { now: headroom.Now { at: NEW_AT, setup: false } })
+    assert s.first.step is .Reading && !s.first.is_read
+    s.hear(.Settings { settings: s.settings.clone() })
+    hears_reading(mut s, 40, 3)
+    s.hear(used(s, [(0, 500), (1, 300)], 3))
+    assert s.first.step is .Reading
+    hears_reading(mut s, 100, 9, true)
+    assert s.first.is_read && s.first.step is .Reading
+    s.hear(used(s, [(0, 500), (1, 300), (200, 80)], 9))
+    assert s.first.step is .Ready
+}
+
+test "the arch and the figures go after the real ones, never back, and then rest" {
+    let s = reading()
+    hears_reading(mut s, 40, 3)
+    s.hear(used(s, [(0, 500), (1, 300), (2, 200)], 3))
+    assert s.first_moves()
+    let before: f32 = 0.0
+    for _ in 0..60u64 {
+        s.on_beat()
+        assert s.first.share >= before && s.first.share <= 0.4
+        before = s.first.share
+    }
+    assert s.first.share == 0.4 && s.first.total == 1000.0 && !s.first_moves()
+    // One more agent has turned out to have a lot.
+    hears_reading(mut s, 20, 3)
+    s.on_beat()
+    assert s.first.share == 0.4
+    // Nothing is drawn for someone who looks at the limits meanwhile, or at nothing.
+    hears_reading(mut s, 80, 3)
+    assert s.first_moves()
+    does(mut s, .Go { screen: .Limits })
+    assert !s.first_moves()
+}
+
+test "squares come up the latest first, each once, and stand still with Reduce Motion" {
+    let f = First {}
+    f.take([10, 12, 11], false)
+    assert f.size_of(12) == 0.0 && f.size_of(9) == 0.0
+    for _ in 0..3u64 { f.beat += 1 }
+    assert f.size_of(12) > f.size_of(11) && f.size_of(11) > f.size_of(10)
+    for _ in 0..12u64 { f.beat += 1 }
+    for day in [10i64, 11, 12] { assert f.size_of(day) == 1.0 }
+    let last = f.last_born
+    f.take([10, 11, 12], false)
+    assert f.last_born == last
+    let still = First {}
+    still.take([10, 12], true)
+    assert still.size_of(10) == 1.0 && still.size_of(12) == 1.0
+}
+
+test "closing the window or going elsewhere at the end counts as done" {
+    let s = reading()
+    does(mut s, .Hide)
+    assert s.first.step is .Over && !s.is_first_start()
+    let s = reading()
+    s.first.step = .Ready
+    does(mut s, .Go { screen: .Limits })
+    assert s.first.step is .Over
+    // During the reading both pages can be looked at.
+    let s = reading()
+    does(mut s, .Go { screen: .Limits })
+    does(mut s, .Go { screen: .Tokens })
+    assert s.shows_first()
+}
+
+test "macOS is asked for alerts only by the switch, which goes back when the answer is no" {
+    let s = reading()
+    s.first.step = .Ready
+    assert !s.errands.contains(.AskForAlerts)
+    does(mut s, .Decide { habit: .Warn, on: true })
+    assert s.errands.contains(.AskForAlerts) && s.has_habit(.Warn)
+    assert s.hear_muted(true)
+    assert !s.has_habit(.Warn) && s.first.is_refused
+    // Later on, macOS holding them back is only told, and nobody's settings change.
+    let old = State {}
+    let _ = old.hear_muted(true)
+    assert old.settings.alert_dry && old.muted
+}
+
+test "the menu bar shows the arch until it has landed there" {
+    assert new_here([.Claude]).menu_bar_item().arch
+    let s = reading()
+    assert s.menu_bar_item().arch
+    s.first.step = .Flying
+    assert s.menu_bar_item().arch
+    does(mut s, .ArchLanded)
+    assert !s.menu_bar_item().arch
+    does(mut s, .ShowPanelOnce)
+    assert s.first.points_up && s.errands.contains(.ShowPanel)
+    assert s.overview().glance == "Your headroom is always up here."
+}

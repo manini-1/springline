@@ -14,6 +14,7 @@ A pose says what shots/main.blood should draw. These keys change the day itself:
     reading  the agents' files aren't read to the end yet
     long     names that are longer than usual
     every    every agent is on this Mac, not only the first four
+    nobody   no agent is
     wrong    the id of an agent that gave no answer
     off      the id of an agent that isn't read
     agent    the id of an agent whose own page shows, with only its tokens
@@ -23,7 +24,7 @@ A pose says what shots/main.blood should draw. These keys change the day itself:
 import datetime, json, math, os, sys, time
 
 # These only change the day. The rest of a pose is passed on to the picture.
-DAY_ONLY = ("first", "out", "asking", "reading", "long", "case", "amounts", "every", "wrong", "off")
+DAY_ONLY = ("first", "out", "asking", "reading", "long", "case", "amounts", "every", "wrong", "off", "nobody")
 
 NAMES = {
     "agent": ["claude", "codex", "go", "agy"],
@@ -295,6 +296,7 @@ def usage(pose, clock):
 
 def sources(pose, clock):
     def source(id, name, ago, first_day, limits="official", sealed=0, here=True):
+        here = here and not pose.get("nobody")
         return {
             "id": id, "name": name, "enabled": here and pose.get("off") != id, "found": here, "last_seen": clock.now - ago if here else None,
             "last_limits": None, "last_tokens": None, "limits": limits, "tokens": "local" if here else "none",
@@ -317,12 +319,15 @@ def sample_day(pose, around=None, with_tokens=False):
     """The whole day as one value. `around` is a time to lay it around, for an app that runs now."""
     pose = {"screen": "limits", "days": 7, "by": "agent", **pose}
     clock = Clock(around)
-    started = not pose.get("first")
+    started, is_reading = not pose.get("first"), pose.get("moment") == "reading"
     offset = datetime.datetime.fromtimestamp(clock.time(23)).astimezone().utcoffset()
     shown = [plan for plan in plans(pose, clock) if plan["id"] != pose.get("off")]
     if with_tokens:
         from sample_tokens import sample_tokens
         pose["tokens"] = sample_tokens(pose, clock.now, around is not None, shown)
+        if is_reading:
+            told = pose["tokens"]["ledger"]
+            told["entries"] = [entry for entry in told["entries"] if entry[2] > told["today"] - 130]
     return {
         "at": clock.now, "offset": int(offset.total_seconds()), "open": "auto",
         "settings": {
@@ -332,7 +337,8 @@ def sample_day(pose, around=None, with_tokens=False):
         "sources": sources(pose, clock),
         "now": {
             "at": clock.now, "setup": started, "asking": bool(pose.get("asking")),
-            "counting": False, "counted_at": clock.now - 3 * 3600,
+            "counting": is_reading, "reading": {"done": 46, "whole": 100, "from": clock.now - 130 * 86400} if is_reading else None,
+            "counted_at": clock.now - 3 * 3600,
             "plans": shown,
         },
         "usage": usage(pose, clock),
