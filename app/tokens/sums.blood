@@ -69,10 +69,10 @@ pub fn total_of(entries: Vec<headroom.Entry>) -> headroom.Tokens {
     sum
 }
 
-/// How many sessions there are, and on how many days.
+/// How many sessions there are, and on how many days. Replies that name no session are in none.
 pub fn sessions_in(entries: Vec<headroom.Entry>) -> i64 {
     let seen: Set<u64> = Set.new()
-    for e in entries { let _ = seen.insert(e.session) }
+    for e in entries { if e.is_known { let _ = seen.insert(e.session) } }
     seen.len().to_i64()
 }
 pub fn days_in(entries: Vec<headroom.Entry>) -> i64 {
@@ -125,11 +125,12 @@ pub fn Groups.of(ledger: headroom.Ledger, facet: Facet) -> Groups {
 }
 
 /// The group that an entry is in. Its kinds are in all of theirs.
-pub fn Groups.place(groups: Groups, e: headroom.Entry) -> u64 {
-    match groups.facet { .Model => e.model, .Kind => 0, .Agent | .Project => groups.places[e.session] }
+pub fn Groups.place(groups: Groups, e: headroom.Entry) -> u64 { groups.place_of(e.session, e.model) }
+priv fn Groups.place_of(groups: Groups, session: u64, model: u64) -> u64 {
+    match groups.facet { .Model => model, .Kind => 0, .Agent | .Project => groups.places[session] }
 }
 
-/// What each group has. Sessions are counted once in each.
+/// What each group has. A session counts once, for the model that it used the most.
 pub fn Groups.values(groups: Groups, entries: Vec<headroom.Entry>, unit: Unit) -> Vec<i64> {
     let out: Vec<i64> = [0 for _ in groups.keys]
     if groups.facet is .Kind {
@@ -137,20 +138,40 @@ pub fn Groups.values(groups: Groups, entries: Vec<headroom.Entry>, unit: Unit) -
         for i in 0..kinds_in(unit) { out[i] = kind_of(sum, i) }
         return out
     }
+    if unit is .Sessions {
+        for one in session_sums(entries) { out[groups.place_of(one.at, one.model)] += 1 }
+        return out
+    }
+    for e in entries { out[groups.place(e)] += unit.of(e.tokens) }
+    out
+}
+
+/// How many sessions used each model beside another one that they used more.
+priv fn Groups.beside(groups: Groups, entries: Vec<headroom.Entry>) -> Vec<i64> {
+    let out: Vec<i64> = [0 for _ in groups.keys]
+    if !(groups.facet is .Model) { return out }
+    let main = main_models(entries)
     let seen: Set<(u64, u64)> = Set.new()
     for e in entries {
-        let place = groups.place(e)
-        if unit is .Sessions {
-            if seen.insert((e.session, place)) { out[place] += 1 }
-        } else {
-            out[place] += unit.of(e.tokens)
-        }
+        if !e.is_known || main.lookup(e.session) == .Some(e.model) { continue }
+        if seen.insert((e.session, e.model)) { out[e.model] += 1 }
     }
     out
 }
 
+/// The model that each session used the most.
+priv fn main_models(entries: Vec<headroom.Entry>) -> Map<u64, u64> {
+    let out: Map<u64, u64> = Map.new()
+    for one in session_sums(entries) { out.insert(one.at, one.model) }
+    out
+}
+
 /// One agent, project, model or kind, with what it had before.
-pub struct GroupSum { pub key: str, pub value: i64, pub was: i64, pub tokens: headroom.Tokens }
+pub struct GroupSum {
+    pub key: str, pub value: i64, pub was: i64, pub tokens: headroom.Tokens
+    /// In how many sessions more a model was used beside the main one.
+    pub beside: i64 = 0
+}
 
 /// Every group that has something now, largest first.
 pub fn Sums.groups(sums: Sums, ledger: headroom.Ledger, facet: Facet, unit: Unit) -> Vec<GroupSum> {
@@ -158,11 +179,13 @@ pub fn Sums.groups(sums: Sums, ledger: headroom.Ledger, facet: Facet, unit: Unit
     let (now, was) = (groups.values(sums.now, unit), groups.values(sums.before, unit))
     let tokens: Vec<headroom.Tokens> = [headroom.Tokens {} for _ in groups.keys]
     if !(facet is .Kind) { for e in sums.now { tokens[groups.place(e)].add(e.tokens) } }
+    let beside = if unit is .Sessions { groups.beside(sums.now) } else { [0 for _ in groups.keys] }
     let out = [
-        GroupSum { key: groups.keys[i].clone(), value: now[i], was: was[i], tokens: tokens[i] }
-        for i in 0..now.len() if now[i] > 0
+        GroupSum {
+            key: groups.keys[i].clone(), value: now[i], was: was[i], tokens: tokens[i], beside: beside[i]
+        } for i in 0..now.len() if now[i] > 0 || beside[i] > 0
     ]
-    out.sort_by { a, b => b.value.cmp(a.value) }
+    out.sort_by { a, b => if a.value == b.value { b.beside.cmp(a.beside) } else { b.value.cmp(a.value) } }
     out
 }
 
@@ -189,6 +212,7 @@ pub fn TokenPage.chart(p: TokenPage, sums: Sums, zone: headroom.Zone) -> Chart {
     // Where the groups' rows are in the chart. The largest is at the bottom.
     let rows: Map<str, u64> = Map.new()
     for group in sums.groups(p.ledger, p.facet, p.unit) {
+        if group.value == 0 { continue }
         if p.is_named(p.facet, group.key) {
             rows.insert(group.key.clone(), named.len())
             named.push(.Some(group.key.clone()))
@@ -200,7 +224,8 @@ pub fn TokenPage.chart(p: TokenPage, sums: Sums, zone: headroom.Zone) -> Chart {
     if rest > 0 { named.push(.None) }
     let cells: Vec<Vec<i64>> = [[0 for _ in columns] for _ in named]
     let was: Vec<i64> = [0 for _ in columns]
-    let seen: Set<(u64, u64, u64)> = Set.new()
+    let main: Map<u64, u64> = if p.unit is .Sessions { main_models(sums.now) } else { Map.new() }
+    let seen: Set<(u64, u64)> = Set.new()
     for e in sums.now {
         let column = place[(e.day - sums.days.from).to_u64()]
         if p.facet is .Kind {
@@ -209,10 +234,11 @@ pub fn TokenPage.chart(p: TokenPage, sums: Sums, zone: headroom.Zone) -> Chart {
             }
             continue
         }
-        let row = rows.lookup(groups.keys[groups.place(e)]) ?? others
+        let model = main.lookup(e.session) ?? e.model
+        let row = rows.lookup(groups.keys[groups.place_of(e.session, model)]) ?? others
         if row >= cells.len() { continue }
         if p.unit is .Sessions {
-            if seen.insert((e.session, row, column)) { cells[row][column] += 1 }
+            if e.is_known && seen.insert((e.session, column)) { cells[row][column] += 1 }
         } else {
             cells[row][column] += p.unit.of(e.tokens)
         }
@@ -221,7 +247,7 @@ pub fn TokenPage.chart(p: TokenPage, sums: Sums, zone: headroom.Zone) -> Chart {
     for e in sums.before {
         let column = place[(e.day + sums.days.len() - sums.days.from).to_u64()]
         if p.unit is .Sessions && !(p.facet is .Kind) {
-            if seen_before.insert((e.session, column)) { was[column] += 1 }
+            if e.is_known && seen_before.insert((e.session, column)) { was[column] += 1 }
         } else {
             was[column] += p.unit.of(e.tokens)
         }
@@ -246,6 +272,7 @@ pub struct SessionSum {
     pub days: i64 = 1, pub long: i64 = 0
 }
 
+/// Each session, in the order of its first day. Replies that name none are left out.
 pub fn session_sums(entries: Vec<headroom.Entry>) -> Vec<SessionSum> {
     let out: Vec<SessionSum> = []
     let places: Map<u64, u64> = Map.new()
@@ -255,6 +282,7 @@ pub fn session_sums(entries: Vec<headroom.Entry>) -> Vec<SessionSum> {
     // order.
     let last: Vec<(i64, i64, i64)> = []
     for e in entries {
+        if !e.is_known { continue }
         let place = places.lookup(e.session) ?? {
             let next = out.len()
             places.insert(e.session, next)

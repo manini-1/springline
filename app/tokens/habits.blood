@@ -89,10 +89,11 @@ priv fn records(mut v: ui.View<Msg>, s: State, pal: Palette, entries: Vec<headro
     for i in 0..by_day.len() { if by_day[i] >= by_day[best] { best = i } }
     let day = year.from + best.to_i64()
     let (run, _) = runs(by_day, year, today)
-    let long = session_sums(entries)[0]
-    for one in session_sums(entries) { if one.long > long.long { long = one } }
-    let long_day = s.zone.day(long.from)
-    let project = facet_name(.Project, p.ledger.sessions[long.at].project)
+    let longest: Option<SessionSum> = .None
+    for one in session_sums(entries) {
+        if longest is .Some(long) { if one.long <= long.long { continue } }
+        longest = .Some(one)
+    }
     let run_end = if run.to == today { "Until today" } else { "Until ${headroom.date_near(run.to, today)}" }
     let list: Vec<(str, str, str, Days)> = [
         (
@@ -100,19 +101,23 @@ priv fn records(mut v: ui.View<Msg>, s: State, pal: Palette, entries: Vec<headro
             "${headroom.weekday_name(day)}, ${headroom.date_near(day, today)}"
             Days { from: day, to: day }
         )
-        (
-            "Longest session", headroom.length_text(long.long),
-            "$project, ${headroom.date_near(long_day, today)}", Days { from: long_day, to: long_day }
-        )
-        (
-            "Longest run", "${run.days} ${if run.days == 1 { "day" } else { "days" }}", run_end,
-            Days { from: run.to - run.days + 1, to: run.to }
-        )
     ]
+    if longest is .Some(long) {
+        let day = s.zone.day(long.from)
+        let project = facet_name(.Project, p.ledger.sessions[long.at].project)
+        list.push((
+            "Longest session", headroom.length_text(long.long), "$project, ${headroom.date_near(day, today)}"
+            Days { from: day, to: day }
+        ))
+    }
+    list.push((
+        "Longest run", "${run.days} ${if run.days == 1 { "day" } else { "days" }}", run_end,
+        Days { from: run.to - run.days + 1, to: run.to }
+    ))
     v.row("top", PART_ROW) { mut v => part_name(mut v, pal, "Records", "") }
     v.spacer("gap", .Fill, .Fixed(8.0))
     let box = card(mut v, pal, "card", ui.Insets { left: 2.0, top: 3.0, right: 2.0, bottom: 3.0 })
-    let least = (WEEK_ROW * 7.0 + 42.0 - 6.0) / 3.0
+    let least = (WEEK_ROW * 7.0 + 42.0 - 6.0) / list.len().to_f32()
     for i in 0..list.len() {
         let (name, what, when, days) = list[i]
         v.col_ix(i, ui.Box {}) { mut v =>

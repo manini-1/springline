@@ -213,3 +213,53 @@ test "a folder that has only a number says so, and keeps enough of it to tell tw
         assert !facet_name(.Project, name).starts_with("Unnamed")
     }
 }
+
+test "sessions add up to the same number whatever they are told apart by, in the list and in the chart" {
+    // The first one goes on for two days, with mini more than opus in all, but not on the second day.
+    let s = on_wednesday([
+        Used { ago: 1, session: 1, agent: .Claude, fresh: 90, is_mini: true }
+        Used { ago: 0, session: 1, agent: .Claude, fresh: 10, is_mini: true }
+        Used { ago: 0, session: 1, agent: .Claude, fresh: 40 }
+        Used { ago: 0, session: 2, agent: .Codex, fresh: 5, is_second: true }
+    ])
+    s.tokens.unit = .Sessions
+    for facet in [Facet.Agent, .Project, .Model] {
+        s.tokens.facet = facet
+        let count: i64 = 0
+        for group in s.sums().groups(s.tokens.ledger, facet, .Sessions) { count += group.value }
+        assert count == 2
+        let chart = s.tokens.chart(s.sums(), s.zone)
+        assert chart.total(5) == 1 && chart.total(6) == 2
+    }
+    // Each counts for its main model. Where else it was used is said beside that.
+    let models = s.sums().groups(s.tokens.ledger, .Model, .Sessions)
+    assert [(g.key.clone(), g.value, g.beside) for g in models] == [("opus", 1, 1), ("mini", 1, 0)]
+}
+
+test "a model that was only used beside others is still in the list" {
+    let s = on_wednesday([
+        Used { ago: 0, session: 1, agent: .Claude, fresh: 90 }
+        Used { ago: 0, session: 1, agent: .Claude, fresh: 10, is_mini: true }
+    ])
+    s.tokens.unit = .Sessions
+    s.tokens.facet = .Model
+    let models = s.sums().groups(s.tokens.ledger, .Model, .Sessions)
+    assert [(g.key.clone(), g.value, g.beside) for g in models] == [("opus", 1, 0), ("mini", 0, 1)]
+    assert s.tokens.chart(s.sums(), s.zone).series == [.Some("opus")]
+}
+
+test "a reply without a session counts its tokens and is no session" {
+    let s = on_wednesday([
+        Used { ago: 0, session: -7, agent: .Claude, fresh: 100 }
+        Used { ago: 0, session: 2, agent: .Claude, fresh: 60 }
+    ])
+    let sums = s.sums()
+    assert total_of(sums.now).new_total() == 160 && sessions_in(sums.now) == 1
+    assert s.tokens.sessions(sums.now).len() == 1
+    s.tokens.unit = .Sessions
+    assert sums.groups(s.tokens.ledger, .Agent, .Sessions)[0].value == 1
+    assert s.tokens.chart(sums, s.zone).total(6) == 1
+    // The average is over the replies that belong to one.
+    s.tokens.days = Days { from: WEDNESDAY, to: WEDNESDAY }
+    assert s.sums().figures(s.zone)[0].number == "60"
+}

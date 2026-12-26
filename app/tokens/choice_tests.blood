@@ -163,3 +163,18 @@ test "a project keeps its colour whatever else shows" {
     let pal = State {}.palette()
     assert p.tint(pal, .Project, "shop") == pal.tint(0) && p.tint(pal, .Project, "") == pal.gone
 }
+
+test "sessions have no kinds, so the two are never chosen together" {
+    let p = page_of([0])
+    p.does(.Facet { facet: .Kind })
+    p.does(.Unit { unit: .Sessions })
+    assert p.facet == .Agent
+    // Whoever asks for the kinds in the menu wants to see tokens.
+    p.does(.Facet { facet: .Kind })
+    assert p.facet == .Kind && p.unit == .New
+    p.does(.Unit { unit: .Sessions })
+    for (facet, key) in [(Facet.Agent, "claude"), (.Project, "shop"), (.Model, "opus")] {
+        p.does(.Follow { facet, key: key.clone() })
+        assert !(p.facet is .Kind)
+    }
+}

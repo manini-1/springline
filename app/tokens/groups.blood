@@ -22,8 +22,7 @@ priv fn group_list(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, ther
                 if w > 620.0 { "Each colour is an agent. Click a name to follow it." } else { "" }
             )
         } else {
-            // What is followed already has only one of its kind left.
-            let open = [facet for facet in FACETS if followed(p.only, facet).is_none()]
+            let open = p.facets()
             let at = open.len()
             for i in 0..open.len() { if open[i] == p.facet { at = i } }
             let names: Vec<str> = [facet.many() for facet in open]
@@ -109,7 +108,8 @@ priv fn group_row(
         }
         v.row("hit", box) { mut v =>
             if !(p.facet is .Kind) { v.on_click(tokens(.Follow { facet: p.facet, key: group.key.clone() })) }
-            v.describe(0, "$name, ${s.unit_text(group.value)}, ${share_text(group.value, all)}")
+            let more = if group.beside > 0 { ", and ${group.beside} more beside another model" } else { "" }
+            v.describe(0, "$name, ${s.unit_text(group.value)}, ${share_text(group.value, all)}$more")
             facet_mark(mut v, s, pal, p.facet, group.key)
             v.row(
                 "n",
@@ -128,7 +128,9 @@ priv fn group_row(
                 change_bar(mut v, pal, ink, part, was, bar_w)
             }
             v.decorative()
-            right_label(mut v, "sum", s.unit_text(group.value), sum_w + 12.0, BODY, SEMIBOLD, pal.ink)
+            let sum = s.unit_text(group.value)
+            let words = if group.beside > 0 { "$sum +${group.beside}" } else { sum }
+            right_label(mut v, "sum", words, sum_w + 12.0, BODY, SEMIBOLD, pal.ink)
             right_label(mut v, "share", share_text(group.value, all), share_w, BODY, FIGURES, pal.mute)
             right_label(
                 mut v, "change", change_or_new(group.value, group.was, compares), change_w, SMALL, SANS,
@@ -148,7 +150,7 @@ priv const FOLLOWS: ui.motion.Token = ui.motion.Token {
 priv fn share_text(n: i64, all: i64) -> str {
     if all <= 0 { return "" }
     let share = (n.to_f64() * 100.0 / all.to_f64() + 0.5).to_i64()
-    if share == 0 { "<1%" } else { "$share%" }
+    if share == 0 && n > 0 { "<1%" } else { "$share%" }
 }
 
 /// The way to an agent's own page, at the end of its row.

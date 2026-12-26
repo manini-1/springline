@@ -122,6 +122,13 @@ pub enum TokenMsg {
     Limit { id: str }
 }
 
+/// What the page can be told apart by. What is followed already has only one of its kind left.
+pub fn TokenPage.facets(p: TokenPage) -> Vec<Facet> {
+    [facet for facet in FACETS if match facet {
+        .Kind => p.unit.has_kinds(), .Agent | .Project | .Model => followed(p.only, facet).is_none()
+    }]
+}
+
 pub fn TokenPage.is_empty(p: TokenPage) -> bool { p.ledger.today == 0 }
 
 /// The key that a filter has for a facet.
@@ -145,11 +152,16 @@ priv fn follow(mut only: headroom.Only, facet: Facet, key: Option<str>) {
 }
 
 /// The first of the others that isn't followed yet.
-priv fn next_facet(only: headroom.Only, but: Facet) -> Facet {
+priv fn TokenPage.next_facet(p: TokenPage, but: Facet) -> Facet {
     for facet in [Facet.Agent, .Project, .Model] {
-        if facet != but && followed(only, facet).is_none() { return facet }
+        if facet != but && followed(p.only, facet).is_none() { return facet }
     }
-    .Kind
+    if p.unit.has_kinds() { .Kind } else { .Agent }
+}
+
+/// Only tokens are of a kind. A session has some of each.
+pub fn Unit.has_kinds(unit: Unit) -> bool {
+    match unit { .New | .WithCache | .Written => true, .Sessions => false }
 }
 
 /// The first day there is, or today.
@@ -302,13 +314,21 @@ pub fn TokenPage.on(mut p: TokenPage, msg: TokenMsg, today: i64, zone: headroom.
         .Follow { facet, key } => {
             let is_on = followed(p.only, facet) == .Some(key.clone())
             follow(mut p.only, facet, if is_on { .None } else { .Some(key.clone()) })
-            if is_on { p.facet = facet } else if p.facet == facet { p.facet = next_facet(p.only, facet) }
+            if is_on { p.facet = facet } else if p.facet == facet { p.facet = p.next_facet(facet) }
             p.all_groups = false
             p.session = .None
             p.block = .None
         }
-        .Facet { facet } => { p.facet = facet; p.all_groups = false }
-        .Unit { unit } => p.unit = unit
+        .Facet { facet } => {
+            p.facet = facet
+            // Whoever wants to see the kinds means tokens.
+            if facet is .Kind && !p.unit.has_kinds() { p.unit = .New }
+            p.all_groups = false
+        }
+        .Unit { unit } => {
+            p.unit = unit
+            if p.facet is .Kind && !unit.has_kinds() { p.facet = p.next_facet(.Kind) }
+        }
         .UnitMenu { .. } => {}
         .Listing { listing } => p.listing = listing
         .Sort { column } => if p.sort == column { p.is_rising = !p.is_rising } else {

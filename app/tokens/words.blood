@@ -178,14 +178,20 @@ priv fn change_or_new(now: i64, was: i64, compares: bool) -> str {
     } else { headroom.change_text(now, was) }
 }
 
+/// The tokens of the replies that name their session.
+priv fn in_sessions(entries: Vec<headroom.Entry>) -> headroom.Tokens {
+    total_of([e for e in entries if e.is_known])
+}
+
 pub fn Sums.figures(sums: Sums, zone: headroom.Zone) -> Vec<Figure> {
     let (now, was) = (total_of(sums.now), total_of(sums.before))
     let (count, count_was) = (sessions_in(sums.now), sessions_in(sums.before))
     let one = sums.days.len() == 1
     // Only the days that had any count, or a holiday would make the others look calmer than they were.
     let (parts, parts_was) = if one { (count, count_was) } else { (days_in(sums.now), days_in(sums.before)) }
-    let each = now.new_total() / std.num.max(parts, 1)
-    let each_was = was.new_total() / std.num.max(parts_was, 1)
+    let (whole, whole_was) = if one { (in_sessions(sums.now), in_sessions(sums.before)) } else { (now, was) }
+    let each = whole.new_total() / std.num.max(parts, 1)
+    let each_was = whole_was.new_total() / std.num.max(parts_was, 1)
     let c = sums.compares
     [
         Figure {
