@@ -1,0 +1,103 @@
+/// Tests of the order that the panel and the pages share.
+namespace headroom.app
+
+priv const SORTED_AT: i64 = 1_798_113_600
+
+priv fn with_limits(id: headroom.Agent) -> headroom.NowPlan {
+    let limit = headroom.NowLimit { id: "$id-5h", kind: "five_hour", pool: "", used: 20.0, read_at: SORTED_AT, state: .Fine }
+    headroom.NowPlan { id, name: id.name(), read_at: .Some(SORTED_AT), limits: [move limit] }
+}
+
+priv fn without(id: headroom.Agent) -> headroom.NowPlan {
+    headroom.NowPlan { id, name: id.name(), error: "The key was refused." }
+}
+
+/// Claude and OpenCode have no limits, and an answer of the server comes in its own order.
+priv fn two_without() -> Vec<headroom.NowPlan> {
+    [without(.Claude), with_limits(.Codex), without(.OpenCode), with_limits(.Antigravity), with_limits(.ZCode)]
+}
+
+priv fn hears(mut s: State, plans: Vec<headroom.NowPlan>) {
+    s.hear(.Now { now: headroom.Now { at: SORTED_AT, setup: true, plans: plans.clone() } })
+}
+
+priv fn shown(s: State) -> Vec<headroom.Agent> { [plan.id for plan in s.overview().plans] }
+
+priv const SORTED: [headroom.Agent; 5] = [.Codex, .Antigravity, .ZCode, .Claude, .OpenCode]
+
+test "in every look whoever has limits comes first, in the panel as on the page" {
+    for (_, name) in headroom.LOOKS {
+        let page = State { at: SORTED_AT, server: .Up, shown: true }
+        page.settings.look = name.clone()
+        hears(mut page, two_without())
+        let _ = page.follow_order()
+        let panel = State { at: SORTED_AT, server: .Up, panel: .Shown }
+        panel.settings.look = name.clone()
+        hears(mut panel, two_without())
+        let _ = panel.follow_order()
+        assert shown(page) == SORTED[..] && shown(panel) == shown(page)
+        // Where the icons rest, from the first to the last. Only Classic has a row for those without limits.
+        let view = panel.overview()
+        let there = [agent for agent in SORTED[..] if panel_icon(panel, view, agent).is_some()]
+        assert there == (if name == "classic" { SORTED[..] } else { SORTED[0..3] })
+    }
+}
+
+test "in Classic's panel they lie below each other in that order" {
+    let s = State { at: SORTED_AT, server: .Up, panel: .Shown }
+    hears(mut s, two_without())
+    let _ = s.follow_order()
+    let view = s.overview()
+    let y: f32 = 0.0
+    for agent in SORTED[..] {
+        let icon = panel_icon(s, view, agent) ?? ui.Rect.zero()
+        assert icon.y > y
+        y = icon.y
+    }
+}
+
+test "nothing moves while someone looks, and the next time it is right" {
+    for on_page in [true, false] {
+        let s = State { at: SORTED_AT, server: .Up, shown: on_page, panel: if on_page { .Closed } else { .Shown } }
+        hears(mut s, two_without())
+        assert s.follow_order()
+        // Claude has its first limits, ZCode was switched off, and Devin on.
+        let later: Vec<headroom.NowPlan> = [with_limits(.Claude), with_limits(.Codex), without(.OpenCode), with_limits(.Antigravity), without(.Devin)]
+        hears(mut s, later)
+        assert !s.follow_order()
+        assert shown(s) == [.Codex, .Antigravity, .Claude, .OpenCode, .Devin]
+        // The panel over the page, or the page behind the panel, is still the same look at it.
+        if on_page { s.panel = .Shown } else { s.shown = true }
+        assert !s.follow_order()
+        // Nor when they come back from an agent's page.
+        if on_page {
+            s.on_agent = true
+            assert !s.follow_order()
+            s.on_agent = false
+        }
+        s.panel = .Closed
+        s.screen = .Tokens
+        assert s.follow_order()
+        assert shown(s) == [.Claude, .Codex, .Antigravity, .OpenCode, .Devin]
+        s.screen = .Limits
+        assert !s.follow_order()
+    }
+}
+
+test "one missed answer moves nobody" {
+    let s = State { at: SORTED_AT, server: .Up }
+    hears(mut s, [with_limits(.Claude), with_limits(.Codex)])
+    let _ = s.follow_order()
+    hears(mut s, [headroom.NowPlan { error: "It gave no answer.", ..with_limits(.Claude) }, with_limits(.Codex)])
+    assert !s.follow_order()
+    assert shown(s) == [.Claude, .Codex]
+}
+
+test "the menu bar's agent stays the same one whatever the order" {
+    let s = State { at: SORTED_AT, server: .Up }
+    s.settings.tray = "zcode"
+    hears(mut s, two_without())
+    let before = s.menu_bar_item()
+    let _ = s.follow_order()
+    assert s.menu_bar_item() == before && before.said.starts_with("ZCode")
+}

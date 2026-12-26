@@ -114,6 +114,11 @@ pub struct State {
     pub panel_at: ui.app.Point = ui.app.Point { x: 0.0, y: 0.0 }
     /// How far it is with that, and whether the menu bar's icon has come down into it.
     pub panel: PanelStep = .Closed
+    /// The order of the plans in the panel and on the pages, that of the server, and who saw it last, see
+    /// `app/order.blood`.
+    pub plan_order: Vec<headroom.Agent> = []
+    pub told_order: Vec<headroom.Agent> = []
+    pub order_seen: Eyes = .Nobody
     pub panel_has_icon: bool = false
     /// The arrow on its Refresh button is drawn by the system, so that it can turn, see `mac/wheel.m`.
     pub has_wheel: bool = false

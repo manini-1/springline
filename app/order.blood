@@ -1,0 +1,54 @@
+/// The order of the agents in the panel and on the pages: whoever has limits before whoever has none. There is one for
+/// all of them, kept in `State.now`, so that they can never differ. It never changes under someone's eyes.
+namespace headroom.app
+
+/// Who looks at the order now.
+@derive(Copy, Eq) pub enum Eyes { Nobody, Welcome, Page, Panel }
+
+priv fn State.eyes(s: State) -> Eyes {
+    if !(s.first.step is .Over) { return .Welcome }
+    // An agent's page counts too, so that whoever comes back finds everything where it was.
+    if s.is_seen() && s.screen is .Limits { return .Page }
+    if s.panel is .Closed { .Nobody } else { .Panel }
+}
+
+/// Otherwise they lie as the server tells them, which is `told`. Old figures count as limits, so one missed answer
+/// moves nobody.
+priv fn limits_first(plans: Vec<headroom.NowPlan>, told: Vec<headroom.Agent>) -> Vec<headroom.Agent> {
+    let (out, without): (Vec<headroom.Agent>, Vec<headroom.Agent>) = ([], [])
+    for agent in told {
+        for plan in plans {
+            if plan.id != agent { continue }
+            if plan.limits.is_empty() { without.push(agent) } else { out.push(agent) }
+        }
+    }
+    for agent in without { out.push(agent) }
+    out
+}
+
+/// Whoever is new, such as an agent that was just switched on, comes last until the next time.
+priv fn arrange(mut now: headroom.Now, order: Vec<headroom.Agent>) {
+    let plans: Vec<headroom.NowPlan> = []
+    for agent in order { for plan in now.plans { if plan.id == agent { plans.push(plan.clone()) } } }
+    for plan in now.plans { if !order.contains(plan.id) { plans.push(plan.clone()) } }
+    now.plans = plans
+}
+
+/// Puts an answer of the server into the order that is there.
+pub fn State.keep_order(mut s: State, mut now: headroom.Now) {
+    s.told_order = [plan.id for plan in now.plans]
+    arrange(mut now, s.plan_order)
+}
+
+/// Finds the order anew while nobody looks, and when someone begins to. Says whether that changed anything.
+pub fn State.follow_order(mut s: State) -> bool {
+    let eyes = s.eyes()
+    let is_looked_at = eyes is .Page | .Panel && s.order_seen is .Page | .Panel
+    s.order_seen = eyes
+    if is_looked_at && !s.plan_order.is_empty() { return false }
+    let order = match s.now { .Some(now) => limits_first(now.plans, s.told_order), .None => return false }
+    if order == s.plan_order { return false }
+    s.plan_order = order.clone()
+    if move std.mem.replace(mut s.now, .None) is .Some(now) { arrange(mut now, order); s.now = .Some(move now) }
+    true
+}

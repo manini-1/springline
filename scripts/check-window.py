@@ -733,11 +733,15 @@ def fresh(log):
     check("and tells when one couldn't be read", until(lambda: wheel("window") == "failed"), drive("wheels"))
     check("then it rests again", until(lambda: wheel("window") == "rests"), drive("wheels"))
 
+    names = ("Codex", "Claude", "Antigravity", "OpenCode Go", "ZCode")
+    order = lambda tree: sorted(names, key=lambda name: (at := re.search(rf"[\"=]{name}\b", tree)) and at.start() or 1 << 30)
+    check("whoever has no limits comes last on the page", order(drive("tree")) == list(names), drive("tree"))
     drive("tray", "wait 1.4")
     size = re.search(r'"Headroom limits" visible 1 (\d+)x(\d+)', drive("windows"))
     check("the panel opens", bool(size), drive("windows"))
     if size:
         pop = lambda: drive("tree pop")
+        check("and in the panel", order(pop()) == list(names), pop())
         check("it says how old its figures are and when the next ones come", "Updated " in pop() and "Next check in 5 min" in pop(), pop())
         before = log.read_text().count("POST /v1/refresh")
         click = f"click {int(size[1]) - 61} {int(size[2]) - 26} pop"

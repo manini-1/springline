@@ -142,6 +142,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
             told_apps = s.apps.clone()
             changed = true
         }
+        if s.follow_order() { changed = true }
         if follow_panel(mut s, mut runner) { changed = true }
         if s.follow_page() { changed = true }
         if s.follow_tokens() { changed = true }

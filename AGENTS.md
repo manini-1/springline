@@ -26,6 +26,8 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - Whatever the server starts must end with it at once: use `run_to_end` or `next_line`, not `Process.run_status`.
 - How old figures are, when the next ones come and what a press of Refresh does is all in `app/freshness.blood`. A time
   there must be true for every figure it stands for, and nothing may hide it, an error least of all.
+- The order of the agents is one for the panel and the pages, see `app/order.blood`: whoever has limits comes first, and
+  nothing moves while someone looks. `State.now` is kept in it, so never sort the plans anywhere else.
 - The arrow on the Refresh buttons is a Core Animation layer (`app/mac/wheel.m`), so that turning costs no picture.
 - `/v1/watch` tells the server whether someone looks. Only then does it send news of who is being asked.
 - Paths between packages are always full: `core/` is the package `headroom`. A subfolder adds nothing to a name.

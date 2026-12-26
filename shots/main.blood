@@ -179,6 +179,8 @@ priv fn pose(p: Pose) -> headroom.app.State {
     s.tokens.draws_in = false
     s.tokens.has_lines = p.tokens.way != "bars"
     pose_first(mut s, p.moment)
+    if s.now is .Some(now) { s.told_order = [plan.id for plan in now.plans] }
+    let _ = s.follow_order()
     s
 }
 
