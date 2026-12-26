@@ -626,10 +626,13 @@ static void act(NSArray<NSString *> *a) {
                               : [a[1] isEqual:@"return"] ? @"\r"
                               : [a[1] isEqual:@"down"]   ? @"\uF701"
                               : [a[1] isEqual:@"up"]     ? @"\uF700"
+                              : [a[1] isEqual:@"left"]   ? @"\uF702"
+                              : [a[1] isEqual:@"right"]  ? @"\uF703"
                                                          : a[1];
             NSEvent *e = [NSEvent keyEventWithType:up ? NSEventTypeKeyUp : NSEventTypeKeyDown
                                           location:NSZeroPoint
-                                     modifierFlags:[a containsObject:@"cmd"] ? NSEventModifierFlagCommand : 0
+                                     modifierFlags:([a containsObject:@"cmd"] ? NSEventModifierFlagCommand : 0) |
+                                                   ([a containsObject:@"shift"] ? NSEventModifierFlagShift : 0)
                                          timestamp:NSProcessInfo.processInfo.systemUptime
                                       windowNumber:to.windowNumber
                                            context:nil

@@ -18,6 +18,7 @@ A pose says what shots/main.blood should draw. These keys change the day itself:
     off      the id of an agent that isn't read
     agent    the id of an agent whose own page shows, with only its tokens
     case     one of the unusual days below, such as "old"
+    tokens   what someone chose on the Tokens page, see `Tokens` in shots/main.blood
 """
 import datetime, json, math, os, sys, time
 
@@ -312,12 +313,16 @@ def sources(pose, clock):
     ]
 
 
-def sample_day(pose, around=None):
+def sample_day(pose, around=None, with_tokens=False):
     """The whole day as one value. `around` is a time to lay it around, for an app that runs now."""
     pose = {"screen": "limits", "days": 7, "by": "agent", **pose}
     clock = Clock(around)
     started = not pose.get("first")
     offset = datetime.datetime.fromtimestamp(clock.time(23)).astimezone().utcoffset()
+    shown = [plan for plan in plans(pose, clock) if plan["id"] != pose.get("off")]
+    if with_tokens:
+        from sample_tokens import sample_tokens
+        pose["tokens"] = sample_tokens(pose, clock.now, around is not None, shown)
     return {
         "at": clock.now, "offset": int(offset.total_seconds()), "open": "auto",
         "settings": {
@@ -328,7 +333,7 @@ def sample_day(pose, around=None):
         "now": {
             "at": clock.now, "setup": started, "asking": bool(pose.get("asking")),
             "counting": False, "counted_at": clock.now - 3 * 3600,
-            "plans": [plan for plan in plans(pose, clock) if plan["id"] != pose.get("off")],
+            "plans": shown,
         },
         "usage": usage(pose, clock),
         **{key: value for key, value in pose.items() if key not in DAY_ONLY},
@@ -339,4 +344,4 @@ if __name__ == "__main__":
     # The pictures are the same on every Mac, wherever it is and whatever its clocks do in a year.
     os.environ["TZ"] = "UTC"
     time.tzset()
-    print(json.dumps(sample_day(json.loads(sys.argv[1]) if len(sys.argv) > 1 else {})))
+    print(json.dumps(sample_day(json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}, with_tokens=True)))

@@ -9,6 +9,7 @@ sample_day.py. Everything the app asks for is printed, which check-window.py loo
 """
 import datetime, http.server, json, os, pathlib, sys, threading, time, urllib.parse
 
+import sample_tokens
 from sample_day import sample_day
 
 POSE = json.loads(sys.argv[3]) if len(sys.argv) > 3 else {}
@@ -34,6 +35,23 @@ class Changes:
 
 
 CHANGES = Changes()
+
+
+def tokens(what, query):
+    """The answers for the Tokens page. After each refresh the newest session has a few more tokens."""
+    now = DAY["now"]["at"]
+    told = list(sample_tokens.replies(now, True, bool(POSE.get("every"))))
+    if POSE.get("more"):
+        at, *who, sums = told[-1]
+        told.append((at, *who, (0, 0, 400_000 * POSE["more"], 0)))
+    only = {key: query[key][0] for key in ("agent", "project", "model") if key in query}
+    if what == "ledger":
+        return sample_tokens.ledger(told, now, int(query.get("from", [0])[0]))
+    if what == "day":
+        return sample_tokens.day(told, int(query["day"][0]), only)
+    if what == "week":
+        return sample_tokens.week(told, now, only)
+    return sample_tokens.shares(told, DAY["now"]["plans"])
 
 
 def usage(query):
@@ -91,6 +109,8 @@ class Answers(http.server.BaseHTTPRequestHandler):
             self.send({**DAY["now"], "plans": [plan for plan in DAY["now"]["plans"] if plan["id"] in on]})
         elif what == "usage":
             self.send(usage(urllib.parse.parse_qs(url.query)))
+        elif what in ("ledger", "day", "week", "shares"):
+            self.send(tokens(what, urllib.parse.parse_qs(url.query, keep_blank_values=True)))
         elif what == "settings":
             if self.command == "PUT":
                 DAY["settings"].update(json.loads(body))
