@@ -38,7 +38,7 @@ Python 3.14 or newer and Xcode's command line tools. While you work, `blood chec
 | `scripts/check-faults.py` | Damaged files, a full disk, a locked database |
 | `scripts/check-bridge.py` | Whether Blood and `app/mac/` know the same commands, values and numbers |
 | `scripts/check-window.py` | The real app: its window, menus and what it asks the server |
-| `shots/shoot.sh` | 31 pictures. `check-all.sh --accept` takes new ones for right |
+| `shots/shoot.sh` | Pictures of every screen. `check-all.sh --accept` takes new ones for right |
 
 To look at the app yourself without anyone's own numbers, build it into another folder and drive it:
 
