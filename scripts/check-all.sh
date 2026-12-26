@@ -21,7 +21,10 @@ before=$(in_use)
 step() { # NAME COMMAND...
     local name=$1; shift
     if "$@" >"$out/$name.txt" 2>&1; then echo "ok    $name"; else
-        wrong=1; echo "FAIL  $name"; grep -v '^ok\|lint' "$out/$name.txt" | tail -40 | sed 's/^/      /'
+        wrong=1; echo "FAIL  $name"
+        # First every check that failed, with the part it belongs to, and then what was said last.
+        awk '/^# /{part = $2} /FAIL/{print (part ? part ": " : "") $0}' "$out/$name.txt" | sed 's/^/      /'
+        grep -v '^ok\|lint\|^FAIL\|^all passed\|^# \|^$' "$out/$name.txt" | tail -40 | sed 's/^/      /'
     fi
 }
 

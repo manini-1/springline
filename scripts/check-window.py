@@ -915,14 +915,15 @@ def all_parts(names):
         env = {**os.environ, "HEADROOM_PARTS": f"build/parts-{name}"}
         return subprocess.run([sys.executable, __file__, str(APP), name], env=env, capture_output=True, text=True)
 
-    wrong = 0
+    wrong = []
     with concurrent.futures.ThreadPoolExecutor(1) as bar, concurrent.futures.ThreadPoolExecutor(1) as aside:
         work = [(name, (aside if name in ASIDE else bar).submit(run, name)) for name in names]
         for name, done in ((name, job.result()) for name, job in work):
             print(f"# {name}\n{done.stdout}{done.stderr}", flush=True)
-            wrong += done.returncode != 0
+            if done.returncode:
+                wrong.append(name)
             shutil.rmtree(ROOT / f"build/parts-{name}", ignore_errors=True)
-    print(f"{wrong} parts failed" if wrong else "all parts passed")
+    print("FAIL  in the parts " + ", ".join(wrong) if wrong else "all parts passed")
     return wrong
 
 
