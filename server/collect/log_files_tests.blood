@@ -195,10 +195,40 @@ test "a file that another one has replaced is read from its start, whatever its 
         // It only grew, or was only touched.
         assert read_one(mut s, mut cursors, "$a$b$c", T + 1)? == "c"
         assert read_one(mut s, mut cursors, "$a$b$c", T + 2)? == ""
-        assert cursors.values_view().all({ it => it.seen == T + 2 })
+        assert cursors.values_view().all({ it => it.seen == (T + 2) * 1_000_000_000 })
         // As long as before, longer, and shorter.
         assert read_one(mut s, mut cursors, "$a$c$b", T + 3)? == "acb"
         assert read_one(mut s, mut cursors, "$c$b$a$a", T + 4)? == "cbaa"
         assert read_one(mut s, mut cursors, b, T + 5)? == "b"
+    }
+}
+
+/// Reads a file's new lines as the server does, and says how far it got.
+priv fn read_on(path: str, from: CursorRow) -> CursorRow
+    needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let s = std.sys.Fs.stat(path)?
+    let log = Log { path: path.clone(), len: s.len.to_i64(), modified: s.modified.ns }
+    let out = std.sync.Channel.new<Found>(8)
+    defer std.sync.Channel.release(move out)
+    read_log(.Claude, log, from, std.sys.Clock.now() + 5 * SECOND, out)?
+}
+
+test "another file of the same length is noticed by its beginning, also when it ends the same" {
+    provide { std.sys.Host } {
+        let dir = std.test.TempDir.new()?
+        defer std.test.TempDir.close_quiet(move dir)
+        let path = "${dir.path()}/a.jsonl"
+        let odd = "{\"type\":\"assistant\",\"message\":{\"usage\":\n"
+        let rest = std.text.join(["{\"type\":\"user\"}" for _ in 0..60u64], "\n")
+        std.sys.write_text(path, "$odd$rest\n")?
+        let read = read_on(path, CursorRow { path: path.clone() })?
+        assert read.strange == 1 && read.mark.split(" ").len() == 3
+        // Nothing new.
+        assert read_on(path, read)?.strange == 1
+        std.sys.write_text(path, "${"x".repeat(odd.len() - 1)}\n$rest\n")?
+        assert read_on(path, read)?.strange == 0
+        // A mark of an earlier version says less, and still does as well as it did.
+        let parts = read.mark.split(" ")
+        assert read_on(path, CursorRow { mark: "${parts[0]} ${parts[1]}", ..read.clone() })?.strange == 1
     }
 }

@@ -6,10 +6,14 @@ priv const PART: u64 = 400
 /// The longest one source reads files before the next one gets its turn.
 priv const TURN: u64 = 2 * SECOND
 
-@derive(Eq) priv struct Log { pub path: str, pub len: i64, pub modified: i64 }
+@derive(Eq) priv struct Log {
+    pub path: str, pub len: i64
+    /// Its updated time in nanoseconds, since a file can be replaced twice in a second.
+    pub modified: i64
+}
 
-/// How long a file counts as recent after it changed, in seconds.
-priv const RECENT: i64 = headroom.DAY
+/// How long a file counts as recent after it changed, in nanoseconds.
+priv const RECENT: i64 = headroom.DAY * 1_000_000_000
 
 /// What the last look found in one folder.
 priv struct Folder {
@@ -56,11 +60,11 @@ priv fn find_logs(
     let all_open = true
     for i in 0..found.logs.len() {
         // A time in the future counts as recent too.
-        if !is_same || now - found.logs[i].modified < RECENT {
+        if !is_same || now * 1_000_000_000 - found.logs[i].modified < RECENT {
             let path = found.logs[i].path.clone()
             let s = std.sys.Fs.stat(path) catch { _ => { gaps.couldnt_open(path); all_open = false; continue } }
             found.logs[i].len = s.len.to_i64()
-            found.logs[i].modified = s.modified.ns / 1_000_000_000
+            found.logs[i].modified = s.modified.ns
         }
         out.push(found.logs[i].clone())
     }
@@ -132,24 +136,40 @@ priv fn take_lines(
     if start == 0 && buf.len() > LINE_MAX { buf.len() } else { start }
 }
 
+/// How much of a file's beginning, and of the text before a position, it is known by.
+priv const MARKED: i64 = 512
+
 /// What the text before a position is known by: how much of it, and its hash. The text itself is someone's
 /// conversation and isn't kept.
 priv fn mark_of(text: [u8]) -> str {
-    let part = text[text.len() - std.num.min(text.len(), 512)..]
+    let part = text[text.len() - std.num.min(text.len(), MARKED.to_u64())..]
     "${part.len()} ${std.hash.xxh64(part, 0)}"
 }
 
-/// Whether a file still has the text that a reading ended with. If not, another file has taken its place.
-priv fn is_same_text(fd: view std.os.Fd, c: CursorRow) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
-    if c.mark == "" { return true }
-    let len = std.num.parse_i64(c.mark.split(" ")[0]) ?? return false
-    if len < 0 || len > c.offset { return false }
+/// The hash of a file's beginning, as far as it has been read.
+priv fn head_of(fd: view std.os.Fd, offset: i64) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    "${std.hash.xxh64(part_of(fd, 0, std.num.min(offset, MARKED))?, 0)}"
+}
+
+/// So many bytes of a file, or fewer when it ends before.
+priv fn part_of(fd: view std.os.Fd, from: i64, len: i64) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
     let text = std.bytes.Bytes.new()
     while text.len().to_i64() < len {
-        let at = c.offset - len + text.len().to_i64()
-        if std.sys.Fs.read_at(fd, at.to_u64(), len.to_u64() - text.len(), mut text)? == 0 { return false }
+        let at = from.to_u64() + text.len()
+        if std.sys.Fs.read_at(fd, at, len.to_u64() - text.len(), mut text)? == 0 { break }
     }
-    mark_of(text.view_of()) == c.mark
+    text.view_of().to_vec()
+}
+
+/// Whether a file still has the text that it began with and that a reading ended with. If not, another file has
+/// taken its place. Marks from before a file's beginning was looked at have only the second.
+priv fn is_same_text(fd: view std.os.Fd, c: CursorRow) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    if c.mark == "" { return true }
+    let parts = c.mark.split(" ")
+    let len = std.num.parse_i64(parts[0]) ?? return false
+    if len < 0 || len > c.offset || parts.len() < 2 { return false }
+    if mark_of(part_of(fd, c.offset - len, len)?) != "${parts[0]} ${parts[1]}" { return false }
+    parts.len() < 3 || head_of(fd, c.offset)? == parts[2]
 }
 
 /// Reads the new whole lines of one file and hands over the replies in it. It stops at `until`, on
@@ -175,7 +195,7 @@ priv fn read_log(
         let done = take_lines(source, mut codex, buf.view_of(), had, mut usages, mut cur.strange)
         cur.offset += done.to_i64()
         cur.note = codex.note()
-        if done > 0 { cur.mark = mark_of(buf.view_of()[0..done]) }
+        if done > 0 { cur.mark = "${mark_of(buf.view_of()[0..done])} ${head_of(fd, cur.offset)?}" }
         buf.consume(done)
         if !usages.is_empty() || cur.offset >= log.len { hand_over(source, usages, before, cur, out) }
         if done > 0 && std.sys.Clock.now() >= until { break }
