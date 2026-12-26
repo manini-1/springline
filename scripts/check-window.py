@@ -86,6 +86,12 @@ def glass():
         drive("auto")
 
 
+def used_ago():
+    """How many seconds ago someone used the mouse or the keys of this Mac. The driver's own clicks don't count."""
+    seen = subprocess.run(["ioreg", "-c", "IOHIDSystem", "-r", "-d", "1"], capture_output=True, text=True).stdout
+    return int(re.search(r'"HIDIdleTime" = (\d+)', seen)[1]) / 1e9
+
+
 def motion(is_open, look):
     """The panel grows out of the item, comes to rest and leaves nothing behind. Leaves it open."""
     parts = ("Headroom icon", "Headroom limits", "Headroom shadow")
@@ -111,6 +117,11 @@ def motion(is_open, look):
     share, drawn = (cpu_seconds() - before) * 10, int(drive("frames")) - drawn
     check(f"while {look} is open it only draws what the clock changes", drawn < 40, drawn)
     check(f"while {look} is open and nothing moves the app takes less than 2% of a processor", share < 2, share)
+    if not is_open() and used_ago() < 20:
+        # A click anywhere else closes a panel, also a click of whoever is using this Mac meanwhile.
+        print("      someone clicked elsewhere, which closed the panel, so it is opened again")
+        drive("tray", "wait 1")
+    check("it stays open until then", is_open(), drive("windows"))
     drive("tray")
     check("it closes and leaves nothing behind", until(lambda: not left()), left())
     check("the icon is back in the menu bar", drive("icon").strip() == "menu bar", drive("icon"))
