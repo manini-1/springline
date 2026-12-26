@@ -185,7 +185,10 @@ pub fn Sums.groups(sums: Sums, ledger: headroom.Ledger, facet: Facet, unit: Unit
             key: groups.keys[i].clone(), value: now[i], was: was[i], tokens: tokens[i], beside: beside[i]
         } for i in 0..now.len() if now[i] > 0 || beside[i] > 0
     ]
-    out.sort_by { a, b => if a.value == b.value { b.beside.cmp(a.beside) } else { b.value.cmp(a.value) } }
+    // Many have as many sessions. Then the one that used more comes first.
+    out.sort_by { a, b =>
+        if a.value != b.value { b.value.cmp(a.value) } else { b.tokens.new_total().cmp(a.tokens.new_total()) }
+    }
     out
 }
 
@@ -324,7 +327,17 @@ pub fn session_sums(entries: Vec<headroom.Entry>) -> Vec<SessionSum> {
 /// The sessions that `find` names, in their order.
 pub fn TokenPage.sessions(p: TokenPage, entries: Vec<headroom.Entry>) -> Vec<SessionSum> {
     let words = p.find.trim().lower()
-    let out = [s for s in session_sums(entries) if words == "" || p.has_words(s, words)]
+    let models: Map<u64, str> = Map.new()
+    if words != "" {
+        for e in entries {
+            let name = p.ledger.models[e.model]
+            let known = models.lookup(e.session) ?? ""
+            if !known.contains(name) { models.insert(e.session, "$known $name") }
+        }
+    }
+    let out = [
+        s for s in session_sums(entries) if words == "" || p.has_words(s, models.lookup(s.at) ?? "", words)
+    ]
     match p.order {
         .Biggest => out.sort_by { a, b => b.tokens.new_total().cmp(a.tokens.new_total()) }
         .Latest => out.sort_by { a, b => b.to.cmp(a.to) }
@@ -333,9 +346,10 @@ pub fn TokenPage.sessions(p: TokenPage, entries: Vec<headroom.Entry>) -> Vec<Ses
     out
 }
 
-priv fn TokenPage.has_words(p: TokenPage, s: SessionSum, words: str) -> bool {
+/// Whether a session's agent, project or any of its models is named.
+priv fn TokenPage.has_words(p: TokenPage, s: SessionSum, models: str, words: str) -> bool {
     let session = p.ledger.sessions[s.at]
-    let text = "${session.agent.name()} ${facet_name(.Project, session.project)} ${p.ledger.models[s.model]}".lower()
+    let text = "${session.agent.name()} ${facet_name(.Project, session.project)} $models".lower()
     words.split(" ").all({ word => text.contains(word) })
 }
 

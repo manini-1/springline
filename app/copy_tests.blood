@@ -14,9 +14,9 @@ test "with the chart, Copy takes what the page says, its figures and the list, t
     assert lines[0] == "Dec 17 to Dec 23"
     assert lines[1].starts_with("You used 66 new tokens.")
     assert lines[3] == "New tokens per active day\t33"
-    assert lines[8] == "Name\tFresh input\tCache writes\tOutput\tCache reads"
-    assert lines[9] == "Codex\t60\t0\t0\t180"
-    assert lines[10] == "Claude Code\t6\t0\t0\t18"
+    assert lines[8] == "Agent\tNew tokens\tShare"
+    assert lines[9] == "Codex\t60\t91%"
+    assert lines[10] == "Claude Code\t6\t9%"
     assert lines.len() == 11
 }
 
@@ -24,18 +24,39 @@ test "with the table, Copy takes the days too, as they are on screen" {
     let s = two_days()
     s.table = true
     let lines = s.as_text().split("\n")
-    assert lines[8] == "When\tCodex\tClaude Code\tTogether"
+    assert lines[8] == "New tokens\tCodex\tClaude Code\tTogether"
     assert lines[14] == "Tuesday, Dec 22\t0\t6\t6"
     assert lines[15] == "Wednesday, Dec 23\t60\t0\t60"
-    assert lines[16] == "" && lines[18] == "Codex\t60\t0\t0\t180"
+    assert lines[16] == "" && lines[18] == "Codex\t60\t91%"
     told(mut s, .Tokens { what: .Unit { unit: .WithCache } })
-    assert s.as_text().split("\n")[15] == "Wednesday, Dec 23\t240\t0\t240"
+    let lines = s.as_text().split("\n")
+    assert lines[8].starts_with("With cache reads\t") && lines[15] == "Wednesday, Dec 23\t240\t0\t240"
+}
+
+test "Copy goes by what is counted, and by how the list shows" {
+    let s = two_days()
+    s.table = true
+    told(mut s, .Tokens { what: .Unit { unit: .Sessions } })
+    let lines = s.as_text().split("\n")
+    assert lines[8] == "Sessions\tCodex\tClaude Code\tTogether" && lines[15] == "Wednesday, Dec 23\t1\t0\t1"
+    assert lines[17] == "Agent\tSessions\tShare" && lines[18] == "Codex\t1\t50%"
+    s.table = false
+    told(mut s, .Tokens { what: .Unit { unit: .New } })
+    told(mut s, .Tokens { what: .Facet { facet: .Kind } })
+    // The kinds add up to the same as everything else.
+    assert s.as_text().ends_with("Kind\tNew tokens\tShare\nFresh input\t66\t100%")
+    told(mut s, .Tokens { what: .Facet { facet: .Project } })
+    told(mut s, .Tokens { what: .Listing { listing: .Numbers } })
+    told(mut s, .Tokens { what: .Sort { column: 0 } })
+    assert s.as_text().ends_with("New tokens\ndocs\t60\t0\t0\t180\t75%\t60\nshop\t6\t0\t0\t18\t75%\t6")
+    told(mut s, .Tokens { what: .Listing { listing: .Flow } })
+    assert s.as_text().ends_with("Model\tNew tokens\ndocs\tCodex\topus\t60\nshop\tClaude Code\topus\t6")
 }
 
 test "Copy takes only whoever is followed" {
     let s = two_days()
     told(mut s, .Tokens { what: .Follow { facet: .Project, key: "docs" } })
-    assert s.as_text().contains("docs used 60 new tokens") && s.as_text().ends_with("Codex\t60\t0\t0\t180")
+    assert s.as_text().contains("docs used 60 new tokens") && s.as_text().ends_with("Codex\t60\t100%")
 }
 
 test "a figure from before a reset isn't copied as if it still held" {

@@ -10,6 +10,11 @@ priv fn Facet.many(f: Facet) -> str {
     match f { .Agent => "Agents", .Project => "Projects", .Model => "Models", .Kind => "Kinds" }
 }
 
+/// The name of one of them, as the head of a table's first column.
+pub fn Facet.one(f: Facet) -> str {
+    match f { .Agent => "Agent", .Project => "Project", .Model => "Model", .Kind => "Kind" }
+}
+
 priv fn group_list(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, there: f32, w: f32) {
     let p = s.tokens
     let is_flow = p.listing is .Flow
@@ -147,7 +152,7 @@ priv const FOLLOWS: ui.motion.Token = ui.motion.Token {
 }
 
 /// `38%`, and `<1%` for what is there all the same.
-priv fn share_text(n: i64, all: i64) -> str {
+pub fn share_text(n: i64, all: i64) -> str {
     if all <= 0 { return "" }
     let share = (n.to_f64() * 100.0 / all.to_f64() + 0.5).to_i64()
     if share == 0 && n > 0 { "<1%" } else { "$share%" }
@@ -188,14 +193,20 @@ priv const NUMBER_SHARE: [f32; 7] = [0.25, 0.125, 0.135, 0.105, 0.135, 0.12, 0.1
 /// The same where the names are short, so that none is cut.
 priv const NUMBER_TIGHT: [f32; 7] = [0.25, 0.12, 0.125, 0.125, 0.125, 0.14, 0.115]
 
-priv fn GroupSum.number(g: GroupSum, column: u64) -> i64 {
+pub fn GroupSum.number(g: GroupSum, column: u64) -> i64 {
     match column {
         1 => g.tokens.fresh, 2 => g.tokens.cache_write, 3 => g.tokens.output, 4 => g.tokens.cache_read
         5 => cached_share(g.tokens), _ => g.tokens.new_total()
     }
 }
 
-priv fn sorted_by(groups: Vec<GroupSum>, facet: Facet, column: u64, is_rising: bool) -> Vec<u64> {
+/// The same in words, exactly or short.
+pub fn GroupSum.number_text(g: GroupSum, column: u64, is_exact: bool) -> str {
+    let n = g.number(column)
+    if column == 5 { "$n%" } else if is_exact { "$n" } else { headroom.num_text(n) }
+}
+
+pub fn sorted_by(groups: Vec<GroupSum>, facet: Facet, column: u64, is_rising: bool) -> Vec<u64> {
     let order = [i for i in 0..groups.len()]
     order.sort_by { a, b =>
         let (first, second) = if is_rising { (a, b) } else { (b, a) }
@@ -216,7 +227,7 @@ priv fn numbers_table(mut v: ui.View<Msg>, s: State, pal: Palette, groups: Vec<G
     v.row("h", ui.Box { h: .Fixed(30.0), align: .Center }) { mut v =>
         for i in 0..7u64 {
             let on = p.sort == i
-            let name = if i == 0 { p.facet.many()[..p.facet.many().len() - 1].clone() } else {
+            let name = if i == 0 { p.facet.one() } else {
                 if is_small {
                     ["", "Fresh", "Writes", "Output", "Reads", "Cached", "New"][i].clone()
                 } else { NUMBERS[i].clone() }
@@ -265,7 +276,7 @@ priv fn numbers_table(mut v: ui.View<Msg>, s: State, pal: Palette, groups: Vec<G
                     label(mut v, "n", fit_text(mut v, name, BODY, SANS, wide[0] - 46.0), BODY, SANS, pal.ink)
                 }
                 for i in 1..7u64 {
-                    let words = if i == 5 { "${group.number(i)}%" } else { headroom.num_text(group.number(i)) }
+                    let words = group.number_text(i, false)
                     v.row_ix(
                         i,
                         ui.Box {
