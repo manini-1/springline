@@ -21,20 +21,18 @@ pub fn State.want_ledger(mut s: State) {
     if s.tokens.days.to == 0 { s.tokens.turn_day(0, today) }
     let counted_at: Option<i64> = match s.now { .Some(now) => now.counted_at, .None => .None }
     let (left, itself) = (s.files_left(), s.settings.counts_by_itself)
-    let (is_empty, asked_at) = (s.tokens.is_empty(), s.tokens.asked_at)
-    let is_known = !is_empty && s.tokens.ledger.today == today
-    let from: Option<i64> = if is_known && left == 0 && s.tokens.left == 0 && itself {
-        // Whatever is new is of today, or of yesterday when a day has just begun.
-        .Some(std.num.min(today, s.zone.day(asked_at)) - 1)
-    } else {
-        if is_known && !itself && left == s.tokens.left && counted_at == s.tokens.counted_at { return }
-        if left > 0 && !is_empty && s.at - asked_at < READING_REST { return }
-        .None
+    let is_empty = s.tokens.is_empty()
+    if !is_empty && s.tokens.ledger.today == today {
+        if !itself && left == s.tokens.left && counted_at == s.tokens.counted_at { return }
+        if left > 0 && s.at - s.tokens.asked_at < READING_REST { return }
+        let change = match s.now { .Some(now) => now.change, .None => 0 }
+        if change == s.tokens.ledger.change { return }
     }
     s.tokens.asked_at = s.at
     s.tokens.counted_at = counted_at
     s.tokens.left = left
-    s.asks.push(.Ledger { from })
+    // Old replies can turn up at any time, so the server says from which day on something is new.
+    s.asks.push(.Ledger { since: if is_empty { .None } else { .Some(s.tokens.ledger.change) } })
 }
 
 /// Asks for the blocks of the chosen day, if it is one. `is_new` is whether there may be more in it by now.

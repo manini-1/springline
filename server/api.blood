@@ -107,6 +107,7 @@ priv fn answer(
             reply.asking = wishes.asking && wishes.unsaved_since.is_none()
             reply.counting = wishes.counting && wishes.unsaved_since.is_none()
             reply.counted_at = wishes.counted_at
+            reply.change = Store.last_change()?
             for i in 0..reply.plans.len() { reply.plans[i].needs_key = needs_key(wishes, reply.plans[i].id) }
             if wishes.unsaved_since is .Some(since) { reply.notice = unsaved_text(since, now) }
             http.Response.json(200, reply)
@@ -245,7 +246,7 @@ priv fn take_status(source: headroom.Agent, status: headroom.Status)
     sql.tx_write({ mut tx: sql.Tx =>
         provide { sql.InTx(tx.id()) } {
             news = take_limits(source, status)?
-            Store.put_session(status.session, status.project)?
+            Store.put_session(source, status.session, status.project)?
         }
     })?
     if news { tell_windows() }

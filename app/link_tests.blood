@@ -40,8 +40,8 @@ test "days are counted back from today's midnight, and all of them from 0" {
 }
 
 test "the Tokens page asks for its days, and names that hold any sign arrive as they are" {
-    assert sent(.Ledger { from: .None }) == "GET /v1/ledger"
-    assert sent(.Ledger { from: .Some(20_809) }) == "GET /v1/ledger?from=20809"
+    assert sent(.Ledger { since: .None }) == "GET /v1/ledger"
+    assert sent(.Ledger { since: .Some(42) }) == "GET /v1/ledger?since=42"
     assert sent(.Shares) == "GET /v1/shares"
     assert sent(.Week { only: headroom.Only {} }) == "GET /v1/week"
     assert sent(.Week { only: headroom.Only { agent: .Some(.Codex) } }) == "GET /v1/week?agent=codex"
@@ -58,8 +58,10 @@ test "a later question makes the same earlier one pointless, but never a switch"
         .Usage { range: .Today, by: .Model, only: .Claude }, .Usage { range: .Today, by: .Model, only: .Codex }
     )
     assert covers(.Day { day: 1, only: headroom.Only {} }, .Day { day: 2, only: headroom.Only {} })
-    // All of the history says more than its last days.
-    assert covers(.Ledger { from: .None }, .Ledger { from: .None })
+    // All of the history says more than its last changes, and more changes say more than fewer.
+    assert covers(.Ledger { since: .None }, .Ledger { since: .Some(7) })
+    assert covers(.Ledger { since: .Some(5) }, .Ledger { since: .Some(7) })
+    assert !covers(.Ledger { since: .Some(9) }, .Ledger { since: .Some(7) })
     assert !covers(.Now, .Sources)
     assert !covers(.Switch { id: .Claude, on: true }, .Switch { id: .Codex, on: true })
 }

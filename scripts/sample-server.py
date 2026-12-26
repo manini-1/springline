@@ -14,6 +14,7 @@ from sample_day import sample_day
 
 POSE = json.loads(sys.argv[3]) if len(sys.argv) > 3 else {}
 DAY = sample_day(POSE, time.time())
+DAY["now"]["change"] = 1
 
 
 class Changes:
@@ -46,7 +47,9 @@ def tokens(what, query):
         told.append((at, *who, (0, 0, 400_000 * POSE["more"], 0)))
     only = {key: query[key][0] for key in ("agent", "project", "model") if key in query}
     if what == "ledger":
-        return sample_tokens.ledger(told, now, int(query.get("from", [0])[0]))
+        # Whatever is new is of today or, just after midnight, of yesterday.
+        start = sample_tokens.day_of(now) - 1 if "since" in query else 0
+        return {**sample_tokens.ledger(told, now, start), "change": DAY["now"]["change"]}
     if what == "day":
         return sample_tokens.day(told, int(query["day"][0]), only)
     if what == "week":
@@ -86,7 +89,7 @@ def count():
     """Looks busy for as long. Then the newest hour has a few more tokens."""
 
     def done():
-        DAY["now"].update(counting=False, counted_at=int(time.time()))
+        DAY["now"].update(counting=False, counted_at=int(time.time()), change=DAY["now"]["change"] + 1)
         POSE["more"] = POSE.get("more", 0) + 1
         CHANGES.tell()
 

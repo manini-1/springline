@@ -9,7 +9,8 @@ pub const LEDGER_DAYS: i64 = 3 * 366
 /// A session, with the project it began in.
 @derive(Eq, Show, std.Json)
 pub struct Session {
-    /// A number made from the session's own id, which nobody else needs to know.
+    /// A number made from the session's own id, which nobody else needs to know. Below zero it stands for the
+    /// replies of a project that name no session.
     pub id: i64
     pub agent: Agent
     pub project: str = ""
@@ -26,6 +27,8 @@ pub struct Entry {
     pub from: i64
     pub to: i64
     pub tokens: Tokens
+    /// Whether these replies name a session.
+    pub is_known: bool = true
 }
 
 /// The ledger from a day on, as it goes over the wire.
@@ -35,6 +38,8 @@ pub struct LedgerReply {
     pub from: i64
     pub today: i64
     pub first: Option<i64> = .None
+    /// The number of the last change that is in it. The next question names it, and gets only what came after.
+    pub change: i64 = 0
     pub sessions: Vec<Session> = []
     pub models: Vec<str> = []
     /// Nine numbers for each entry, in the order of `Entry` and `Tokens`: thousands of them come at once.
@@ -56,6 +61,7 @@ priv fn entry_from(n: [i64], reply: LedgerReply) -> Option<Entry> {
     .Some(Entry {
         session, model, day: n[2], from: n[3], to: n[4]
         tokens: Tokens { fresh: n[5], cache_write: n[6], output: n[7], cache_read: n[8] }
+        is_known: reply.sessions[session].id >= 0
     })
 }
 
@@ -64,6 +70,7 @@ pub struct Ledger {
     pub from: i64 = 0
     pub today: i64 = 0
     pub first: Option<i64> = .None
+    pub change: i64 = 0
     pub sessions: Vec<Session> = []
     pub models: Vec<str> = []
     pub entries: Vec<Entry> = []
@@ -74,6 +81,7 @@ pub fn Ledger.take(mut ledger: Ledger, reply: LedgerReply) {
     if ledger.today == 0 || reply.from <= ledger.from { ledger = Ledger { from: reply.from } }
     ledger.today = reply.today
     ledger.first = reply.first
+    ledger.change = reply.change
     ledger.entries = [e for e in ledger.entries if e.day < reply.from]
     let (sessions, models): (Map<i64, u64>, Map<str, u64>) = (Map.new(), Map.new())
     for i in 0..ledger.sessions.len() { sessions.insert(ledger.sessions[i].id, i) }

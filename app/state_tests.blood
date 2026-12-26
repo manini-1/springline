@@ -464,8 +464,26 @@ test "the tokens are asked for once at the start, and then only while they are o
     assert s.asks.len() == 3 && !s.asks.any({ a => a is .Ledger { .. } })
     s.screen = .Tokens
     s.settings.counts_by_itself = true
-    s.hear(.Changed)
-    assert s.asks.any({ a => a is .Ledger { .. } })
+    s.hear(.Now { now: headroom.Now { at: AT, change: 3 } })
+    assert s.asks.any({ a => a is .Ledger { since: .Some(0) } })
+}
+
+test "replies of an earlier day are asked for as soon as the server has them, and nothing without a change" {
+    let s = on_wednesday([Used { ago: 0, session: 1, agent: .Claude, fresh: 5 }])
+    s.settings.counts_by_itself = true
+    s.tokens.ledger.change = 7
+    s.asks = []
+    s.hear(.Now { now: headroom.Now { at: AT, change: 7 } })
+    assert s.asks.is_empty()
+    s.hear(.Now { now: headroom.Now { at: AT, change: 8 } })
+    assert s.asks.len() == 1 && s.asks[0] is .Ledger { since: .Some(7) }
+    // Without counting by itself it waits for the end of a refresh, and then asks for the same.
+    s.settings.counts_by_itself = false
+    s.asks = []
+    s.hear(.Now { now: headroom.Now { at: AT, change: 9 } })
+    assert s.asks.is_empty()
+    s.hear(.Now { now: headroom.Now { at: AT, change: 9, counted_at: .Some(AT) } })
+    assert s.asks.len() == 1 && s.asks[0] is .Ledger { since: .Some(7) }
 }
 
 test "a window is worth drawing while someone can see it" {

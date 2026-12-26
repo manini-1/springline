@@ -17,15 +17,21 @@ priv fn only_in(req: http.Request) -> headroom.Only fails { Refused } {
     headroom.Only { agent, project: query_name(req, "project"), model: query_name(req, "model") }
 }
 
-/// Everything from the day `from` on, which is a number of days since 1970. Without it, all there is.
+/// Everything from the earliest day on that has changed after the change `since`. Without it, all there is.
 priv fn ledger_answer(req: http.Request, now: i64) -> http.Response
     needs { sql.Db, std.sys.Clock } fails { sql.Error, Refused } {
     let zone = headroom.client.local_zone(now)
     let today = zone.day(now)
     let first: Option<i64> = match Store.first_reply()? { .Some(at) => .Some(zone.day(at)), .None => .None }
     let earliest = std.num.max(std.num.min(first ?? today, today), today - headroom.LEDGER_DAYS + 1)
-    let from = std.num.clamp(query_number(req, "from", 0)?, earliest, today)
-    http.Response.json(200, Store.ledger(from, first, zone, now)?)
+    let since = query_number(req, "since", 0)?
+    // A number that this file hasn't reached is from another one.
+    if since <= 0 || since > Store.last_change()? {
+        return http.Response.json(200, Store.ledger(earliest, first, zone, now)?)
+    }
+    // Its days begin at midnight in UTC, which is on the same day here or on the one before.
+    let from = match Store.changed_from(since)? { .Some(at) => zone.day(at), .None => today + 1 }
+    http.Response.json(200, Store.ledger(std.num.clamp(from, earliest, today + 1), first, zone, now, since)?)
 }
 
 priv fn day_answer(req: http.Request, now: i64) -> http.Response

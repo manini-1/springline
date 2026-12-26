@@ -85,6 +85,25 @@ pub fn Store.migrations() -> Vec<sql.Migration> {
           SELECT c.path FROM file_cursor c JOIN (
             SELECT DISTINCT session FROM usage_event WHERE source_id = 'codex' AND model = '' AND session <> ''
           ) m ON instr(c.path, m.session) > 0);
+        """ }, sql.Migration { version: 8, name: "sessions by agent", up: """
+        -- Two agents can give a session the same id. Which agents used it says whose it is. One without a reply so
+        -- far was told by Claude Code's status line.
+        CREATE TABLE agent_session (
+          source_id TEXT NOT NULL, session TEXT NOT NULL, project TEXT NOT NULL, at INTEGER,
+          -- The change that this project came with, as in `ledger_day`.
+          change INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (source_id, session));
+        INSERT INTO agent_session (source_id, session, project, at)
+          SELECT DISTINCT u.source_id, p.session, p.project, p.at
+          FROM session_project p JOIN usage_event u ON u.session = p.session;
+        INSERT OR IGNORE INTO agent_session (source_id, session, project, at)
+          SELECT 'claude', p.session, p.project, p.at FROM session_project p
+          WHERE p.session NOT IN (SELECT session FROM usage_event);
+        DROP TABLE session_project;
+        -- For each day that something changed on, counted from 1970 in UTC, the number of its last change. The app
+        -- asks from the earliest day that it doesn't know yet, wherever the new replies are.
+        CREATE TABLE ledger_day (day INTEGER PRIMARY KEY, change INTEGER NOT NULL);
+        CREATE INDEX ledger_day_change ON ledger_day (change);
         """ }]
 }
 

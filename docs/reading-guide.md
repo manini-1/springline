@@ -154,7 +154,10 @@ write at once. The one thing that is shared, `Wanted`, sits behind a lock.
 ### 7. `server/store/`: SQL that can't be injected
 
 ```blood
-    let is_new = sql"INSERT OR IGNORE INTO session_project (session, project) VALUES ($session, $project)".exec()? > 0
+    let is_new = sql"""
+        INSERT OR IGNORE INTO agent_session (source_id, session, project, change)
+        VALUES (${source.id()}, $session, $project, ${Store.last_change()? + 1})
+        """.exec()? > 0
 ```
 
 This looks like putting text together, but `sql"..."` sends `$session` as a value beside the query.
@@ -163,6 +166,10 @@ This looks like putting text together, but `sql"..."` sends `$session` as a valu
 In `save.blood`, `sql.tx_write` saves the replies and the position of the reading together or not at all.
 A crash in between can then neither lose replies nor count them twice. In `replies.blood`,
 `ON CONFLICT (id)` makes a reply that arrives by two ways count once.
+
+Each saved reply also gives its day a new number in `ledger_day`. The app says which number it has seen, and gets
+everything from the earliest day on that has a higher one. So a reply from last month that is found today still
+reaches the Tokens page, and usually only today is sent.
 
 ### 8. `server/serve.blood` and `api.blood`: handing in the real world
 

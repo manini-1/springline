@@ -112,3 +112,73 @@ test "a running limit is told by project, and one that has reset isn't" {
         assert largest.project == "shop" && largest.tokens.new_total() == 46
     }
 }
+
+/// What the app has after an answer.
+priv fn kept(l: headroom.Ledger) -> Vec<str> {
+    let out = [
+        "${l.sessions[e.session]} ${l.models[e.model]} ${e.day} ${e.from} ${e.to} ${e.tokens}"
+        for e in l.entries
+    ]
+    out.sort_by { a, b => a.cmp(b) }
+    out
+}
+
+test "only the days since a change, one after the other, come to the same as everything at once" {
+    provide {
+        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
+    } {
+        let zone = headroom.Zone.fixed(-18_000)
+        let now = DAY0 + 50_000
+        let (today, first) = (zone.day(now), zone.day(now) - 40)
+        let app = headroom.Ledger {}
+        app.take(Store.ledger(first, .Some(first), zone, now)?)
+        let day = headroom.DAY
+        let batches: Vec<Vec<headroom.Usage>> = [
+            [made("a", "s1", now), made("b", "s2", now - 5 * day, 40)]
+            // An old file turns up, then a reply that grows, and one whose first copy was made later.
+            [made("old", "s3", now - 30 * day)]
+            [made("b", "s2", now - 5 * day, 90)]
+            [made("a", "s1", now - 2 * day)]
+            // The session began in another folder, on a day that nothing else is new on.
+            [headroom.Usage { project: "docs", ..made("c", "s2", now - 6 * day) }]
+            [made("d", "", now - 9 * day), headroom.Usage { project: "docs", ..made("e", "", now - 9 * day) }]
+        ]
+        for batch in batches {
+            for usage in batch { Store.put_reply(usage)? }
+            let from = zone.day(Store.changed_from(app.change)? ?? now)
+            app.take(Store.ledger(from, .Some(first), zone, now, app.change)?)
+            let all = headroom.Ledger {}
+            all.take(Store.ledger(first, .Some(first), zone, now)?)
+            assert kept(app) == kept(all) && app.change == all.change && app.today == today
+        }
+        assert Store.changed_from(app.change)?.is_none()
+        // Replies that name no session are apart by folder, and in none.
+        let without = [e for e in app.entries if !e.is_known]
+        assert without.len() == 2
+        assert app.sessions[without[0].session].project != app.sessions[without[1].session].project
+        assert Store.blocks(today - 9, headroom.Only {}, zone)?.is_empty()
+    }
+}
+
+test "one session id at two agents is two sessions, each with its own project" {
+    let before = Store.migrations()[0..7].to_vec()
+    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: before }) } {
+        let _ = sql"""
+            INSERT INTO usage_event VALUES
+              ('claude:a', 'claude', $DAY0, 'same', 'opus', 'shop', 10, 0, 0, 0, 0),
+              ('codex:b', 'codex', $DAY0, 'same', 'gpt', 'docs', 10, 0, 0, 0, 0)
+            """.exec()?
+        let _ = sql"""
+            INSERT INTO session_project (session, project, at) VALUES ('same', 'shop', $DAY0), ('told', 'shop', NULL)
+            """.exec()?
+        assert sql.migrate(Store.migrations())? == 1
+        assert sql"SELECT count(*) FROM agent_session".scalar<i64>()? == 3
+        // The next look at either file puts it right.
+        Store.put_reply(headroom.Usage {
+            source: .Codex, project: "docs", ..made("codex:b", "same", DAY0 - 1)
+        })?
+        Store.put_session(.Codex, "same", "elsewhere")?
+        let l = Store.ledger(20_000, .None, headroom.Zone.fixed(0), DAY0 + 1)?
+        assert [(s.agent, s.project.clone()) for s in l.sessions] == [(.Codex, "docs"), (.Claude, "shop")]
+    }
+}

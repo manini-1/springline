@@ -41,7 +41,8 @@ pub enum Ask {
     Usage { range: Range, by: headroom.GroupBy, only: headroom.Agent }
     /// What the Tokens page is made from: the ledger from a day on, or all of it, one day's blocks, the hours
     /// of the week, and what fills the limits.
-    Ledger { from: Option<i64> }
+    /// What has changed after that change. Nothing asks for everything.
+    Ledger { since: Option<i64> }
     Day { day: i64, only: headroom.Only }
     Week { only: headroom.Only }
     Shares

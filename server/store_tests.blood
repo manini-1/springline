@@ -77,7 +77,7 @@ test "a session's folder reaches replies stored before it was known" {
         })
     } {
         Store.put_reply(reply("claude:req_1", T))?
-        Store.put_session("s1", "billing-api")?
+        Store.put_session(.Claude, "s1", "billing-api")?
         Store.put_reply(reply("claude:req_2", T + 5))?
         assert sql"SELECT count(*) FROM usage_event WHERE project = 'billing-api'".scalar<i64>()? == 2
     }
@@ -409,7 +409,7 @@ test "a data file from the first version keeps its replies and settings, and lea
             """.exec()?
         Store.put_settings(headroom.Settings { level: 65, setup: true })?
 
-        assert sql.migrate(Store.migrations())? == 6
+        assert sql.migrate(Store.migrations())? == 7
         Store.set_aside()?
         let u = Store.usage(T - 86_400, T + 1, .Agent, .Day, headroom.Zone.fixed(0))?
         assert u.groups.len() == 1
@@ -509,12 +509,12 @@ test "what a status line says is saved whole or not at all" {
             migrations: Store.migrations()
         })
     } {
-        Store.put_reply(reply("a", T))?
+        Store.put_reply(headroom.Usage { source: .Codex, ..reply("a", T) })?
         let status = headroom.Status { readings: [reading(20.0, T)], session: "s1", project: "shop" }
         let _ = sql"CREATE TRIGGER no BEFORE UPDATE ON usage_event BEGIN SELECT RAISE(ABORT, 'full'); END".exec()?
         let saved: Option<()> = try take_status(.Codex, status)
         assert saved is .None
-        assert sql"SELECT count(*) FROM session_project".scalar<i64>()? == 0
+        assert sql"SELECT count(*) FROM agent_session".scalar<i64>()? == 0
         assert sql"SELECT count(*) FROM limit_window".scalar<i64>()? == 0
         let _ = sql"DROP TRIGGER no".exec()?
         // The next one has the folder for the reply too, which it wouldn't if the session were known already.
@@ -552,7 +552,7 @@ test "a session belongs to the project it began in, in whatever order its replie
             let u = Store.usage(T - 86_400, T + 86_400, .Project, .Day, headroom.Zone.fixed(0))?
             for group in u.groups { assert group.sum.new_total() == if group.key == "shop" { 105 } else { 35 } }
             // A status line comes from wherever the session is now.
-            Store.put_session("s1", "elsewhere")?
+            Store.put_session(.Claude, "s1", "elsewhere")?
             assert projects()? == ["other", "shop"]
         }
     }
@@ -575,7 +575,7 @@ test "reading everything again finds the projects, and leaves replies alone whos
               || cache_write || ',' || output || ',' || reasoning, ' ') FROM (SELECT * FROM usage_event ORDER BY id)
             """
         let stored = everything.scalar<str>()?
-        assert sql.migrate(Store.migrations())? == 2
+        assert sql.migrate(Store.migrations())? == 3
         assert projects()? == ["", "billing", "fix-cart"]
         // Only one session still has its file.
         for (id, at, folder) in [("here2", T + 60, "shop/server"), ("here1", T, "shop/.claude/worktrees/fix-cart")] {
@@ -602,7 +602,7 @@ test "only what holds a reply without a model is read again, and that fills in n
               ('/Users/ada/.codex/sessions/rollout-t1.jsonl.zst', 900), ('/Users/ada/.codex/sessions/rollout-t2.jsonl', 900),
               ('/Users/ada/.claude/projects/c1.jsonl', 700), ('/Users/ada/zcode.db', 5), ('/Users/ada/zcode.db, older replies', 1)
             """.exec()?
-        assert sql.migrate(Store.migrations())? == 1
+        assert sql.migrate(Store.migrations())? == 2
         let left = [c.path.clone() for c in Store.cursors()?]
         assert left.len() == 3 && !left.any({ path => path.contains("t1") || path.ends_with("older replies") })
 

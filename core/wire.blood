@@ -51,6 +51,8 @@ pub struct Now {
     /// The agents' files are being read, because someone wished it. And when that was last done, to the end.
     pub counting: bool = false
     pub counted_at: Option<i64> = .None
+    /// The number of the last change to the stored replies.
+    pub change: i64 = 0
     /// Something about Headroom's own data that a person should know, in words.
     pub notice: str = ""
     pub plans: Vec<NowPlan> = []

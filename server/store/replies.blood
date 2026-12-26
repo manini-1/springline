@@ -7,7 +7,9 @@ namespace headroom.server
 pub fn Store.put_reply(usage: headroom.Usage) needs { sql.Db } fails { sql.Error } {
     // A lookup of its own: Blood's SQLite engine refuses a subquery inside VALUES.
     let project = if usage.project != "" || usage.session == "" { usage.project.clone() } else {
-        sql"SELECT project FROM session_project WHERE session = ${usage.session}".scalar_opt<str>()? ?? ""
+        sql"""
+            SELECT project FROM agent_session WHERE source_id = ${usage.source.id()} AND session = ${usage.session}
+            """.scalar_opt<str>()? ?? ""
     }
     let _ = sql"""
         INSERT INTO usage_event (id, source_id, at, session, model, project, input_fresh, cache_read, cache_write, output, reasoning)
@@ -20,21 +22,54 @@ pub fn Store.put_reply(usage: headroom.Usage) needs { sql.Db } fails { sql.Error
           project = CASE WHEN project = '' THEN excluded.project ELSE project END,
           model = CASE WHEN model = '' THEN excluded.model ELSE model END
         """.exec()?
+    // It can have been there already, with an earlier time.
+    let change = Store.note_change(sql"SELECT at FROM usage_event WHERE id = ${usage.id}".scalar<i64>()?)?
     if usage.session == "" || usage.project == "" { return }
     // A session belongs to the project it began in, wherever it goes after that. Its files are read in any order.
     let _ = sql"""
-        INSERT INTO session_project (session, project, at) VALUES (${usage.session}, ${usage.project}, ${usage.at})
-        ON CONFLICT (session) DO UPDATE SET project = excluded.project, at = excluded.at
+        INSERT INTO agent_session (source_id, session, project, at, change)
+        VALUES (${usage.source.id()}, ${usage.session}, ${usage.project}, ${usage.at}, $change)
+        ON CONFLICT (source_id, session) DO UPDATE SET project = excluded.project, at = excluded.at,
+          change = CASE WHEN project = excluded.project THEN change ELSE excluded.change END
         WHERE at IS NULL OR excluded.at < at OR (excluded.at = at AND excluded.project < project)
         """.exec()?
 }
 
+/// Counts a change to the replies of the day that `at` is on, and says its number.
+priv fn Store.note_change(at: i64) -> i64 needs { sql.Db } fails { sql.Error } {
+    let change = Store.last_change()? + 1
+    let _ = sql"""
+        INSERT INTO ledger_day (day, change) VALUES (${at / headroom.DAY}, $change)
+        ON CONFLICT (day) DO UPDATE SET change = excluded.change
+        """.exec()?
+    change
+}
+
+/// The number of the last change to the stored replies. 0 before the first.
+pub fn Store.last_change() -> i64 needs { sql.Db } fails { sql.Error } {
+    sql"SELECT coalesce(max(change), 0) FROM ledger_day".scalar<i64>()?
+}
+
+/// When the earliest day began that has changed after the change with this number.
+pub fn Store.changed_from(since: i64) -> Option<i64> needs { sql.Db } fails { sql.Error } {
+    let day = sql"SELECT min(day) FROM ledger_day WHERE change > $since".scalar<Option<i64>>()?
+    match day { .Some(day) => .Some(day * headroom.DAY), .None => .None }
+}
+
 /// Claude Code's telemetry doesn't say which folder a session is in, but its status line does.
-pub fn Store.put_session(session: str, project: str) needs { sql.Db } fails { sql.Error } {
+pub fn Store.put_session(
+    source: headroom.Agent, session: str, project: str
+) needs { sql.Db } fails { sql.Error } {
     if session == "" || project == "" { return }
-    let is_new = sql"INSERT OR IGNORE INTO session_project (session, project) VALUES ($session, $project)".exec()? > 0
+    let is_new = sql"""
+        INSERT OR IGNORE INTO agent_session (source_id, session, project, change)
+        VALUES (${source.id()}, $session, $project, ${Store.last_change()? + 1})
+        """.exec()? > 0
     if !is_new { return }
-    let _ = sql"UPDATE usage_event SET project = $project WHERE session = $session AND project = ''".exec()?
+    let own = sql"source_id = ${source.id()} AND session = $session AND project = ''"
+    let first = sql"SELECT min(at) FROM usage_event WHERE $own".scalar<Option<i64>>()?
+    if first is .Some(at) { let _ = Store.note_change(at)? }
+    let _ = sql"UPDATE usage_event SET project = $project WHERE $own".exec()?
 }
 
 /// How far a file or a table has been read.
@@ -63,7 +98,29 @@ pub fn Store.put_cursor(c: CursorRow) needs { sql.Db } fails { sql.Error } {
 }
 
 @derive(sql.Row)
-priv struct SumRow { b: i64, k: str, fresh: i64, cache_write: i64, output: i64, cache_read: i64 }
+priv struct SumRow {
+    b: i64, k: str, source_id: str, session: str, fresh: i64, cache_write: i64, output: i64, cache_read: i64
+}
+
+/// The project of each session. It is looked up here, since Blood's SQLite engine refuses to look for two columns
+/// from within another query.
+priv struct Projects { by_session: Map<str, str> = Map.new() }
+
+@derive(sql.Row)
+priv struct SessionRow { source_id: str, session: str, project: str }
+
+pub fn Projects.read() -> Projects needs { sql.Db } fails { sql.Error } {
+    let out = Projects {}
+    for row in sql"SELECT source_id, session, project FROM agent_session".query_as<SessionRow>()? {
+        out.by_session.insert("${row.source_id} ${row.session}", row.project.clone())
+    }
+    out
+}
+
+/// A reply's project is the one its session began in. The reply has a folder of its own for when that isn't known.
+pub fn Projects.named(p: Projects, source: str, session: str, folder: str) -> str {
+    p.by_session.lookup("$source $session") ?? folder.clone()
+}
 
 /// Quarter hours are the finest step that lines up with every time zone's midnight.
 priv const SLOT: i64 = 900
@@ -73,16 +130,18 @@ pub fn Store.usage(
     only: Option<headroom.Agent> = .None
 ) -> headroom.UsageReply needs { sql.Db } fails { sql.Error } {
     let col = match by {
-        .Model => sql.frag("model")
-        .Project => project_column()
-        .Agent => sql.frag("source_id")
+        .Model => sql.frag("model"), .Project => sql.frag("project"), .Agent => sql.frag("source_id")
     }
+    // Only the projects need to know each reply's session.
+    let is_by_project = by is .Project
+    let projects = if is_by_project { Projects.read()? } else { Projects {} }
     let who = match only { .Some(agent) => agent.id(), .None => "" }
     let rows = sql"""
-        SELECT at / $SLOT AS b, $col AS k, sum(input_fresh) AS fresh, sum(cache_write) AS cache_write,
+        SELECT at / $SLOT AS b, $col AS k, source_id, CASE WHEN $is_by_project THEN session ELSE '' END AS session,
+          sum(input_fresh) AS fresh, sum(cache_write) AS cache_write,
           sum(output) AS output, sum(cache_read) AS cache_read
         FROM usage_event WHERE at >= $from AND at < $to AND ($who = '' OR source_id = $who)
-        GROUP BY 1, 2 ORDER BY 1
+        GROUP BY 1, 2, 3, 4 ORDER BY 1
         """.query_as<SumRow>()?
     let out = headroom.UsageReply { from, to, by, bucket }
     if bucket == .Hour {
@@ -101,12 +160,13 @@ pub fn Store.usage(
     for row in rows {
         let at = row.b * SLOT
         while column + 1 < count && out.buckets[column + 1] <= at { column += 1 }
-        let group = match index.lookup(row.k) {
+        let key = if is_by_project { projects.named(row.source_id, row.session, row.k) } else { row.k.clone() }
+        let group = match index.lookup(key) {
             .Some(group) => group
             .None => {
                 let group = out.groups.len()
-                index.insert(row.k.clone(), group)
-                out.groups.push(headroom.UsageGroup { key: row.k.clone() })
+                index.insert(key.clone(), group)
+                out.groups.push(headroom.UsageGroup { key })
                 out.cells.push([headroom.Tokens {} for _ in 0..count])
                 group
             }

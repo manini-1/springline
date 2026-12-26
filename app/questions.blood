@@ -37,8 +37,8 @@ pub fn Ask.question(ask: Ask, now: i64, zone: headroom.Zone) -> Option<Question>
             let path = "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=$bucket&agent=$only"
             .Some(Question { path, ms: 10_000 })
         }
-        .Ledger { from } => {
-            let path = match from { .Some(day) => "/v1/ledger?from=$day", .None => "/v1/ledger" }
+        .Ledger { since } => {
+            let path = match since { .Some(change) => "/v1/ledger?since=$change", .None => "/v1/ledger" }
             .Some(Question { path, ms: 10_000 })
         }
         .Day { day, only } => .Some(Question { path: "/v1/day?day=$day${filter_text(only)}" })
@@ -103,7 +103,7 @@ priv fn covers(b: Ask, a: Ask) -> bool {
         (.Now, .Now) => true
         (.Usage { only: x, .. }, .Usage { only: y, .. }) => x == y
         // Only one that reaches as far back.
-        (.Ledger { from: x }, .Ledger { from: y }) => match y {
+        (.Ledger { since: x }, .Ledger { since: y }) => match y {
             .None => true, .Some(later) => match x { .Some(earlier) => later <= earlier, .None => false }
         }
         (.Day { .. }, .Day { .. }) => true
