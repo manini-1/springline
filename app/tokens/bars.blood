@@ -195,11 +195,9 @@ priv fn plot_column(
     let height = std.f32.round(PLOT_LOW - plot.y(chart.total(column)))
     // Other days have columns of their own, which are there at once.
     let name = "column-${chart.columns[column].from}-${plot.n}-${p.unit.id()}-${p.facet.id()}"
-    let part = filling(
-        mut v, name, height,
-        if there >= ARRIVED * column.to_f32() / plot.n.to_f32() { there + ARRIVED } else { 0.0 }
-    )
-        / std.num.max(height, 1.0)
+    // One after the other, and the first one too starts from the ground.
+    let begins = there > ARRIVED * column.to_f32() / plot.n.to_f32()
+    let part = filling(mut v, name, height, if begins { there + ARRIVED } else { 0.0 }) / std.num.max(height, 1.0)
     let x = plot.left(column) + (plot.step - plot.wide) / 2.0
     let last: Option<u64> = .None
     for row in 0..chart.series.len() { if chart.cells[row][column] > 0 { last = .Some(row) } }
