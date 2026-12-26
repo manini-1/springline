@@ -235,6 +235,7 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         .Cache => { s.cache = !s.cache; s.want_usage() }
         .ShowTable { on } => s.table = on
+        .ShowAs { way } => s.show_as(way)
         .Refresh => s.refresh()
         .RefreshTokens => s.refresh_tokens()
         .RefreshBoth => {
@@ -313,4 +314,24 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             if text != "" { s.errands.push(.Copy { text }); s.say("Copied") }
         }
     }
+}
+
+/// How the chart on the Tokens page shows more than one day.
+pub fn State.way(s: State) -> Way { if s.table { .Table } else if s.tokens.has_lines { .Lines } else { .Bars } }
+
+/// The Tokens page is about a single day, whose chart has ways of its own.
+pub fn State.is_on_one_day(s: State) -> bool { !s.on_agent && s.tokens.days.to != 0 && s.tokens.days.len() == 1 }
+
+/// From the switch over the chart or from the View menu, which also holds for a single day and an agent's own page.
+priv fn State.show_as(mut s: State, way: Way) {
+    if s.is_on_one_day() {
+        if way is .Table { return }
+        s.on_tokens(.DayAs { way: if way is .Lines { .Lines } else { .Bars } })
+        return
+    }
+    s.table = way is .Table
+    if s.on_agent || way is .Table { return }
+    if s.tokens.has_lines != (way is .Lines) { s.tokens.draws_in = true }
+    s.tokens.has_lines = way is .Lines
+    s.tokens.column_under = .None
 }

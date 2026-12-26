@@ -32,7 +32,7 @@ pub fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
         v.spacer("s3", .Fill, .Fixed(18.0))
     }
     chart_head(mut v, s, pal, room.w)
-    if p.days.len() == 1 && !p.by_hour {
+    if p.days.len() == 1 && p.day_way is .Sessions {
         day_card(mut v, s, pal, room.w)
     } else {
         chart_card(mut v, s, pal, there, room.w)
@@ -57,6 +57,13 @@ priv const SWEEP: ui.motion.Token = ui.motion.Token {
 /// whether to draw again, like `follow_page`.
 pub fn State.follow_tokens(mut s: State) -> bool {
     if !s.shown { s.tokens_wait = true; s.tokens_drawn = false; return false }
+    if s.tokens.draws_in && !s.tokens_wait && s.shows_tokens() && s.is_seen() {
+        // Lines have nothing to draw in from before the hours are here.
+        if s.tokens.waits_for_hours() { return false }
+        if s.tokens.drew_none || s.system.still { s.tokens.draws_in = false }
+        s.tokens.drew_none = s.tokens.draws_in
+        return true
+    }
     if !s.tokens_wait || !s.shows_tokens() || s.tokens.is_empty() || !s.is_seen() { return false }
     if s.tokens_drawn { s.tokens_wait = false } else { s.tokens_drawn = true }
     true

@@ -94,6 +94,8 @@ pub enum Msg {
     By { by: headroom.GroupBy }
     Cache
     ShowTable { on: bool }
+    /// The same choice on the Tokens page, where there are lines too.
+    ShowAs { way: Way }
     /// Asks the agents for their limits. The other one only reads their files on this Mac.
     Refresh
     RefreshTokens

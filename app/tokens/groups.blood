@@ -60,7 +60,7 @@ priv fn group_list(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, ther
         for i in 0..groups.len() {
             if i >= FEW && !p.all_groups { break }
             v.col_at(p.facet.id(), key_number(groups[i].key), ui.Box {}) { mut v =>
-                group_row(mut v, s, pal, groups[i], most, all, sums.compares, there, w - 4.0)
+                group_row(mut v, s, pal, groups[i], i, most, all, sums.compares, there, w - 4.0)
             }
         }
     }
@@ -95,8 +95,8 @@ priv fn facet_mark(mut v: ui.View<Msg>, s: State, pal: Palette, facet: Facet, ke
 /// The name, a bar with a mark for before, the amount, its share, and how it changed. The space between the
 /// bar's end and the mark is what is missing.
 priv fn group_row(
-    mut v: ui.View<Msg>, s: State, pal: Palette, group: GroupSum, most: i64, all: i64, compares: bool
-    there: f32, w: f32
+    mut v: ui.View<Msg>, s: State, pal: Palette, group: GroupSum, at: u64, most: i64, all: i64
+    compares: bool, there: f32, w: f32
 ) {
     let p = s.tokens
     let is_small = w < 700.0
@@ -114,6 +114,7 @@ priv fn group_row(
         }
         v.row("hit", box) { mut v =>
             if !(p.facet is .Kind) { v.on_click(tokens(.Follow { facet: p.facet, key: group.key.clone() })) }
+            names_line(mut v, p, IN_LIST + at, p.facet, .Some(group.key.clone()))
             let more = if group.beside > 0 { ", and ${group.beside} more beside another model" } else { "" }
             v.describe(0, "$name, ${s.unit_text(group.value)}, ${share_text(group.value, all)}$more")
             facet_mark(mut v, s, pal, p.facet, group.key)

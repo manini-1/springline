@@ -1,0 +1,345 @@
+/// The chart as lines: one for each agent, project, model or kind, each from nothing up, with a light wash below it.
+/// They lie over each other, the smaller ones in front. Where a day or an hour isn't over yet, the last piece is
+/// dashed and ends in an open dot.
+namespace headroom.app
+
+/// How many lines there can be: one for each colour, and one for the rest.
+priv const PLACES: u64 = CHART_COLOURS + 1
+priv const LINE_W: f32 = 2.0
+/// How far the straight pieces that a curve is drawn with may be from it.
+priv const FINE: f32 = 0.3
+
+/// How the lines draw in when the page opens or shows other days: from the left, with the wash a little behind.
+priv const DRAWS: ui.motion.Token = ui.motion.Token {
+    enter: ui.motion.Spring { duration: 0.65, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.001, bounce: 0.0 }
+}
+/// How they move to a new place. There are many points, so it is short.
+priv const MOVES: ui.motion.Token = ui.motion.Token {
+    enter: ui.motion.Spring { duration: 0.4, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.4, bounce: 0.0 }
+}
+/// How far behind the line its wash comes up, and over which way.
+priv const BEHIND: f32 = 160.0
+priv const TIP_W: f32 = 216.0
+
+/// The place of a colour, which one keeps whatever else shows. So a line stays the same line when the chart changes,
+/// and one of the agents becomes the project with its colour.
+pub fn TokenPage.place_of(p: TokenPage, facet: Facet, key: Option<str>) -> u64 {
+    let last = PLACES - 1
+    let key = key ?? return last
+    let names = match facet {
+        .Agent => return match headroom.Agent.from_id(key) { .Some(agent) => agent.facts().colour, .None => last }
+        .Kind => return match key { "Output" => 0, "Fresh input" => 1, "Cache writes" => 3, _ => 2 }
+        .Project => p.projects
+        .Model => p.models
+    }
+    if key != "" { for i in 0..names.len() { if names[i] == key { return std.num.min(i, last) } } }
+    last
+}
+
+/// The last column that has begun, and whether it goes on: the others are still to come.
+pub fn Chart.reach(c: Chart, zone: headroom.Zone, at: i64) -> (u64, bool) {
+    let today = zone.day(at)
+    let last = c.columns.len() - 1
+    if !c.columns[last].has(today) { return (last, false) }
+    (if c.is_hours { std.num.min((clock_at(zone, at) / headroom.HOUR).to_u64(), last) } else { last }, true)
+}
+
+/// The top of the scale for lines, which don't stand on each other as the pieces of a column do.
+pub fn Chart.peak(c: Chart, unit: Unit) -> i64 {
+    if c.cells.is_empty() { return 1 }
+    let most: i64 = 1
+    for row in c.cells { for n in row { most = std.num.max(most, n) } }
+    if unit is .Sessions { std.num.max((most + 3) / 4 * 4, 4) } else { scale_top(most) }
+}
+
+/// The rows of the chart, the largest first, with the rest in its place among them.
+pub fn Chart.by_size(c: Chart) -> Vec<u64> {
+    let sums: Vec<i64> = [0 for _ in c.cells]
+    for row in 0..c.cells.len() { for n in c.cells[row] { sums[row] += n } }
+    let rows: Vec<u64> = [row for row in 0..c.series.len()]
+    rows.sort_by { a, b => sums[b].cmp(sums[a]) }
+    rows
+}
+
+/// A colour for a thin line: the same as the bars', but far enough from the card to have 3 to 1 on it.
+priv fn line_ink(pal: Palette, ink: ui.Color) -> ui.Color {
+    let (back, now) = (ui.engine.lin_y(pal.card), ui.engine.lin_y(ink))
+    if pal.dark {
+        let least = (back + 0.05) * 3.0 - 0.05
+        if now >= least { return ink }
+        // Towards white.
+        let part = (least - now) / (1.0 - now)
+        return ui.Color {
+            r: ink.r + (1.0 - ink.r) * part, g: ink.g + (1.0 - ink.g) * part, b: ink.b + (1.0 - ink.b) * part, a: ink.a
+        }
+    }
+    let most = (back + 0.05) / 3.0 - 0.05
+    if now <= most { return ink }
+    let part = most / now
+    ui.Color { r: ink.r * part, g: ink.g * part, b: ink.b * part, a: ink.a }
+}
+
+/// Where a line goes: its place among the colours, its points, and how strongly it shows.
+priv struct Line { row: u64, curve: Curve, ink: ui.Color, strength: f32 }
+
+priv fn lines_plot(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, w: f32) {
+    let p = s.tokens
+    let plot = Plot { top: chart.peak(p.unit), ..Plot.of(chart, w) }
+    let (last, is_open) = chart.reach(s.zone, s.at)
+    let chosen: Option<(u64, u64)> = match p.drag {
+        .Some(.Chart { from, to }) => .Some((std.num.min(from, to), std.num.max(from, to))), _ => .None
+    }
+    let under: Option<u64> = match p.column_under {
+        .Some(at) => if chosen.is_none() { .Some(std.num.min(at, last)) } else { .None }, .None => .None
+    }
+    let waits = p.draws_in || s.tokens_wait
+    let drawn = v.spring("draws", if waits { 0.0 } else { 1.0 }, DRAWS)
+    // The first picture of other days begins with nothing at once.
+    if waits { drawn = 0.0 }
+    let lines = moving_lines(mut v, p, pal, chart, plot, last)
+    let ring = v.style(pal.ringed(ui.Style { radius: 6.0 }))
+    v.stack("plot", ui.Box { style: ring, w: .Fixed(w), h: .Fixed(PLOT_H) }) { mut v =>
+        if chosen is .Some((from, to)) {
+            let at = ui.Rect.new(
+                plot.left(from), PLOT_TOP - 6.0, plot.step * (to - from + 1).to_f32(), PLOT_LOW - PLOT_TOP + 6.0
+            )
+            fill_rect(mut v, at, pal.ink.with_alpha(if pal.dark { 0.07 } else { 0.045 }), 5.0)
+        }
+        plot_scale(mut v, s, pal, plot)
+        // A line needs fewer dates than columns do.
+        plot_dates(mut v, s.zone, pal, chart, plot, if plot.n > 7 { 190.0 } else { 58.0 })
+        v.stack("lines", ui.Box { w: .Fixed(w), h: .Fixed(PLOT_H) }) { mut v =>
+            let mesh: Vec<ui.engine.TriInst> = []
+            for line in lines { add_line(mut mesh, pal, plot, line, is_open, drawn) }
+            v.tris(mesh)
+        }
+        v.stack("marks", ui.Box { w: .Fixed(w), h: .Fixed(PLOT_H) }) { mut v =>
+            if under is .Some(column) {
+                let x = std.f32.round(plot.middle(column))
+                fill_rect(mut v, ui.Rect.new(x - 0.5, PLOT_TOP - 6.0, 1.0, PLOT_LOW - PLOT_TOP + 6.0), even_ink(pal), 0.0)
+            }
+            for line in lines {
+                let card = pal.card
+                // Open, since its day isn't over.
+                let come = std.num.clamp((drawn - 0.9) / 0.1, 0.0, 1.0)
+                if is_open && come > 0.0 {
+                    let ring = ui.Color.mix_srgb(line.ink, card, 1.0 - line.strength)
+                    dot(mut v, plot.middle(last), line.curve.values[last], 3.5 * come, ring, card)
+                }
+                // Whoever has nothing there is on the ground with all the others, and in the card.
+                if under is .Some(column) && (column < last || !is_open) && line.curve.values[column] < PLOT_LOW - 0.5 {
+                    dot(mut v, plot.middle(column), line.curve.values[column], 3.5, card, line.ink)
+                }
+            }
+        }
+        if under is .Some(column) { lines_tip(mut v, s, pal, chart, plot, column, is_open && column == last, w) }
+    }
+    v.describe(0, match under {
+        .Some(column) => {
+            let so_far = if is_open && column == last { "So far, " } else { "" }
+            "$so_far${column_aloud(s, Chart { was: [0 for _ in chart.was], ..chart.clone() }, column)}"
+        }
+        .None => plot_words(p, chart)
+    })
+    listen_on_plot(mut v, chosen.is_some(), p.column_under, plot, last)
+}
+
+pub fn Plot.middle(p: Plot, column: u64) -> f32 { p.left(column) + p.step / 2.0 }
+
+/// A dot in one colour with a ring in another.
+priv fn dot(mut v: ui.View<Msg>, x: f32, y: f32, radius: f32, ring: ui.Color, fill: ui.Color) {
+    for (r, ink) in [(radius + 1.5, ring), (radius, fill)] {
+        fill_rect(mut v, ui.Rect.new(x - r, y - r, r * 2.0, r * 2.0), ink, r)
+    }
+}
+
+/// The lines as they are right now, the largest first. Each point is on its way to its new place, also those of a
+/// line that has just gone.
+priv fn moving_lines(
+    mut v: ui.View<Msg>, p: TokenPage, pal: Palette, chart: Chart, plot: Plot, last: u64
+) -> Vec<Line> {
+    let rows: Vec<Option<u64>> = [.None for _ in 0..PLACES]
+    for row in 0..chart.series.len() { rows[p.place_of(p.facet, chart.series[row])] = .Some(row) }
+    let pointed = p.pointed_line(mut v)
+    // Blood mixes in linear light, where the same part of a colour on dark counts for more.
+    let quiet: f32 = if pal.dark { 0.06 } else { 0.22 }
+    let held: Vec<Line> = []
+    for place in 0..PLACES {
+        // One that has come or gone rises from the ground, or sinks to it.
+        let up = v.spring("up-$place", if rows[place].is_some() { 1.0 } else { 0.0 }, MOVES)
+        if up <= 0.0 { continue }
+        let points: Vec<f32> = []
+        for column in 0..=last {
+            // In whole points, or it would move for a while with every few tokens.
+            let to = match rows[place] {
+                .Some(row) => std.f32.round(PLOT_LOW - plot.y(chart.cells[row][column])), .None => 0.0
+            }
+            // As a part of the whole height, or Blood would go on for things too small to see.
+            let part = v.spring("line-$place-${chart.is_hours}-${plot.n}-$column", to / PLOT_LOW, MOVES)
+            points.push(PLOT_LOW - part * up * PLOT_LOW)
+        }
+        let is_quiet = match pointed { .Some(other) => other != place, .None => false }
+        let strength = v.spring("strength-$place", if is_quiet { quiet } else { 1.0 }, MOVES)
+        let ink = if place < CHART_COLOURS { pal.tint(place) } else { pal.gone }
+        held.push(Line { row: rows[place] ?? PLACES, curve: Curve.through(points), ink: line_ink(pal, ink), strength })
+    }
+    // Whoever is pointed at comes to the front.
+    let order = chart.by_size()
+    let front: Option<u64> = match pointed { .Some(place) => rows[place], .None => .None }
+    if front is .Some(row) { order = [other for other in order if other != row]; order.push(row) }
+    held.sort_by { a, b => rank_of(order, a.row).cmp(rank_of(order, b.row)) }
+    held
+}
+
+priv fn rank_of(order: Vec<u64>, row: u64) -> u64 {
+    for i in 0..order.len() { if order[i] == row { return i } }
+    0
+}
+
+/// Where each part of the page notes its names, in `TokenPage.line_names`.
+priv const UNDER_YEAR: u64 = 0
+priv const OVER_CHART: u64 = UNDER_YEAR + 8
+priv const IN_LIST: u64 = OVER_CHART + PLACES
+
+/// Which line the pointer means, over one of its names.
+priv fn TokenPage.pointed_line(p: TokenPage, mut v: ui.View<Msg>) -> Option<u64> {
+    for i in 0..p.line_names.len() {
+        let id = p.line_names[i].id.get()
+        if !id.is_none() && v.hover_within(id) { return .Some(p.line_names[i].place.get()) }
+    }
+    .None
+}
+
+/// Notes that the group this is called in names a line, so that pointing at it brings the line forward.
+priv fn names_line(mut v: ui.View<Msg>, p: TokenPage, at: u64, facet: Facet, key: Option<str>) {
+    if at >= p.line_names.len() { return }
+    // The agents under the year name no line while the lines are projects.
+    p.line_names[at].id.set(if facet == p.facet { v.scope_id() } else { ui.Id.none() })
+    p.line_names[at].place.set(p.place_of(facet, key))
+}
+
+/// A line and its wash, as far as `drawn` has come.
+priv fn add_line(
+    mut out: Vec<ui.engine.TriInst>, pal: Palette, plot: Plot, line: Line, is_open: bool, drawn: f32
+) {
+    let n = line.curve.values.len()
+    if n < 2 || drawn <= 0.0 { return }
+    let front = plot.middle(0) + (plot.middle(n - 1) - plot.middle(0) + BEHIND) * drawn
+    let wash = (if pal.dark { 0.09 } else { 0.24 }) * line.strength
+    let (first, second) = (
+        ui.engine.TRI_SHARP_BC | ui.engine.TRI_SHARP_CA, ui.engine.TRI_SHARP_AB | ui.engine.TRI_SHARP_CA
+    )
+    // The wash has no edge of its own: the line lies on it.
+    let inside = ui.engine.TRI_SHARP_AB | ui.engine.TRI_SHARP_BC | ui.engine.TRI_SHARP_CA
+    let ink = line.ink.with_alpha(line.strength)
+    let strokes: Vec<ui.engine.TriInst> = []
+    let long: f32 = 0.0
+    for i in 0..n - 1 {
+        let is_dashed = is_open && i == n - 2
+        let slices = line.curve.pieces(i, FINE)
+        // Where the line has just come to, and where its wash rises, there is more to tell apart.
+        if plot.middle(i + 1) + BEHIND > front {
+            slices = std.num.max(slices, std.f32.ceil(plot.step / 5.0).to_u64())
+        }
+        if is_dashed {
+            // A steep piece is longer than it is wide.
+            let tall = std.f32.abs(line.curve.values[i + 1] - line.curve.values[i])
+            slices = std.num.clamp(std.f32.ceil((plot.step + tall) / 1.5).to_u64(), 4, 240)
+        }
+        let (px, (py, steep)) = (plot.middle(i), line.curve.at(i, 0.0))
+        let (pa, pb) = across(steep / plot.step)
+        for k in 1..=slices {
+            let t = k.to_f32() / slices.to_f32()
+            let (x, (y, steep)) = (plot.middle(i) + plot.step * t, line.curve.at(i, t))
+            if x > front { break }
+            let (a, b) = across(steep / plot.step)
+            if std.num.min(y, py) < PLOT_LOW - 0.25 {
+                // Fades out towards the ground, so that what lies behind stays clear.
+                let (left, right) = (line.ink.with_alpha(wash * risen(front, px)), line.ink.with_alpha(wash * risen(front, x)))
+                let ground = line.ink.with_alpha(wash * risen(front, x) * 0.12)
+                let all = ui.engine.NO_CLIP
+                out.push(ui.engine.tri_inst(px, py, x, y, x, PLOT_LOW, left, right, ground, 1.0, all, inside))
+                out.push(ui.engine.tri_inst(px, py, x, PLOT_LOW, px, PLOT_LOW, left, ground, ground, 1.0, all, inside))
+            }
+            let away = std.f32.sqrt((x - px) * (x - px) + (y - py) * (y - py))
+            long += away
+            if !is_dashed || rest_of(long, 7.0) < 4.0 {
+                let all = ui.engine.NO_CLIP
+                strokes.push(ui.engine.tri_inst(
+                    px + pa, py + pb, x + a, y + b, x - a, y - b, ink, ink, ink, 1.0, all, first
+                ))
+                strokes.push(ui.engine.tri_inst(
+                    px + pa, py + pb, x - a, y - b, px - pa, py - pb, ink, ink, ink, 1.0, all, second
+                ))
+            }
+            px = x
+            py = y
+            pa = a
+            pb = b
+        }
+    }
+    for part in strokes { out.push(part) }
+}
+
+/// How far the wash has come up at `x`, when the line has come to `front`.
+priv fn risen(front: f32, x: f32) -> f32 { std.num.clamp((front - x) / BEHIND, 0.0, 1.0) }
+
+/// Half of the line's width, at a right angle to where it goes.
+priv fn across(steep: f32) -> (f32, f32) {
+    let long = std.f32.sqrt(1.0 + steep * steep)
+    (steep / long * LINE_W / 2.0, -LINE_W / 2.0 / long)
+}
+
+priv fn rest_of(n: f32, whole: f32) -> f32 { n - std.f32.floor(n / whole) * whole }
+
+/// Where the card starts and how wide it is: beside the column, to the right if there is room, and never over the
+/// column itself or out of the chart.
+pub fn Plot.beside(p: Plot, column: u64, w: f32) -> (f32, f32) {
+    let half = std.num.min(std.num.max(p.step / 2.0, 8.0), 24.0) + 6.0
+    let (before, after) = (p.middle(column) - half, w - p.middle(column) - half)
+    let wide = std.num.min(TIP_W, std.num.max(before, after))
+    (if after >= wide { p.middle(column) + half } else { before - wide }, wide)
+}
+
+/// What the pointer is over: the day or the hour, each one's number, the largest first, and all of them together.
+priv fn lines_tip(
+    mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, plot: Plot, column: u64, is_open: bool, w: f32
+) {
+    if chart.series.is_empty() { return }
+    let p = s.tokens
+    let (x, wide) = plot.beside(column, w)
+    let rows: Vec<u64> = [row for row in 0..chart.series.len()]
+    rows.sort_by { a, b => chart.cells[b][column].cmp(chart.cells[a][column]) }
+    floating(mut v, pal, x, 0.0, wide) { mut v =>
+        v.row("day", ui.Box { gap: 6.0 }) { mut v =>
+            paragraph(mut v, "n", chart.column_name(column, s.zone, s.zone.day(s.at)), SMALL, SEMIBOLD, pal.ink)
+            if is_open { label(mut v, "far", "so far", SMALL, SANS, pal.mute) }
+        }
+        for i in 0..rows.len() {
+            let (row, n) = (rows[i], chart.cells[rows[i]][column])
+            let ink = if n > 0 { pal.ink } else { pal.mute }
+            let faint = v.style(ui.Style { opacity: if n > 0 { 1.0 } else { 0.55 } })
+            v.row_ix(i, ui.Box { gap: 7.0, align: .Center, h: .Fixed(17.0) }) { mut v =>
+                v.row("mark", ui.Box { style: faint, w: .Fixed(15.0), align: .Center, justify: .Center }) { mut v =>
+                    if icon_of(p.facet, chart.series[row] ?? "") is .Some(agent) {
+                        agent_icon(mut v, s, pal, agent, 15.0)
+                    } else {
+                        colour_dot(mut v, p.series_ink(pal, chart, row))
+                    }
+                }
+                let number = s.unit_text(n)
+                let room = wide - 24.0 - 15.0 - 14.0 - v.measure_text(number, ui.Font.sized(SMALL, SEMIBOLD))
+                let name = fit_text(mut v, p.series_name(chart, row), SMALL, SANS, room)
+                paragraph(mut v, "n", name, SMALL, SANS, ink)
+                label(mut v, "q", number, SMALL, if n > 0 { SEMIBOLD } else { SANS }, ink)
+            }
+        }
+        if rows.len() > 1 {
+            divider(mut v, pal, "line")
+            v.row("all", ui.Box {}) { mut v =>
+                paragraph(mut v, "n", "Together", SMALL, SANS, pal.mute)
+                label(mut v, "q", s.unit_text(chart.total(column)), SMALL, SEMIBOLD, pal.ink)
+            }
+        }
+    }
+}

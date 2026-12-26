@@ -16,7 +16,7 @@ priv struct Chrome {
     pub status: str, pub light: str,
     /// The agent whose page shows, or nothing. A way back is then in the place of the status. Its tokens may not say
     /// which project they were for.
-    pub agent: str, pub only_models: bool
+    pub agent: str, pub only_models: bool, pub one_day: bool
     pub agents: Vec<AgentRow>
     pub server: str, pub address: str, pub file: str
     pub settings: headroom.Settings
@@ -94,12 +94,12 @@ pub fn State.chrome(s: State) -> Chrome {
         asking: match s.now { .Some(now) => now.asking, .None => false }
         counting: match s.now { .Some(now) => now.counting, .None => false }
         agent: if s.on_agent { s.agent_page.id.name() } else { "" }
-        only_models: s.on_agent && s.agent_page.counts.only_models
+        only_models: s.on_agent && s.agent_page.counts.only_models, one_day: s.is_on_one_day()
         // Every look shows an agent's own page with the bars.
         mode: if !has_two_ways(s.look()) && !s.on_agent { "" } else if s.shows_time { "last" } else { "used" }
         by: if s.on_agent { s.agent_page.counts.by.id() } else { s.tokens.facet.id() }
         unit: s.tokens.unit.id()
-        view: if s.table { "table" } else { "chart" }
+        view: s.view_id()
         cache: if (if s.on_agent { s.cache } else { s.tokens.unit is .WithCache }) { "1" } else { "0" }
         appearance: match s.settings.appearance { .Auto => "auto", .Light => "light", .Dark => "dark" }
         amounts: match s.settings.amounts { .Auto => "auto", .Used => "used", .Left => "left" }
@@ -150,8 +150,9 @@ pub fn State.read(s: State, line: str) -> Option<Msg> {
         "unit cache" => .Some(.Tokens { what: .Unit { unit: .WithCache } })
         "unit sessions" => .Some(.Tokens { what: .Unit { unit: .Sessions } })
         "unit replies" => .Some(.Tokens { what: .Unit { unit: .Replies } })
-        "view chart" => .Some(.ShowTable { on: false })
-        "view table" => .Some(.ShowTable { on: true })
+        "view lines" => .Some(.ShowAs { way: .Lines })
+        "view bars" => .Some(.ShowAs { way: .Bars })
+        "view table" => .Some(.ShowAs { way: .Table })
         "cache" => .Some(if s.on_agent {
             .Cache
         } else {
@@ -214,4 +215,12 @@ priv fn State.read_agent(s: State, what: str, value: str) -> Option<Msg> {
         "agent-off" => .Some(.Switch { id, on: false })
         _ => .None
     }
+}
+
+/// How the chart shows that is on screen. The sessions of a day are none of the menu's ways.
+priv fn State.view_id(s: State) -> str {
+    if s.is_on_one_day() {
+        return match s.tokens.day_way { .Lines => "lines", .Bars => "bars", .Sessions => "" }
+    }
+    match s.way() { .Table => "table", .Lines => if s.on_agent { "bars" } else { "lines" }, .Bars => "bars" }
 }

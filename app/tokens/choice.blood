@@ -37,6 +37,10 @@ pub fn Unit.id(u: Unit) -> str {
 
 @derive(Copy, Eq) pub enum Order { Biggest, Latest, Longest }
 
+/// How the chart over the list shows, and how it does for a single day.
+@derive(Copy, Eq) pub enum Way { Lines, Bars, Table }
+@derive(Copy, Eq) pub enum DayWay { Lines, Sessions, Bars }
+
 /// Where someone drags over days, and from which one.
 @derive(Copy, Eq) pub enum Drag {
     /// Over the year. `was_chosen` is whether that one day was the choice before, and `before` is what was.
@@ -78,8 +82,12 @@ pub struct TokenPage {
     pub order: Order = .Biggest
     pub find: str = ""
     pub all_groups: bool = false, pub all_sessions: bool = false, pub all_limits: bool = false
-    /// Whether a single day shows as bars for its hours, instead of as a timeline.
-    pub by_hour: bool = false
+    /// The chart shows lines, not bars, whenever it isn't a table. A single day has ways of its own.
+    pub has_lines: bool = true, pub day_way: DayWay = .Lines
+    /// The lines have to draw in from the left once more, and have been drawn with nothing.
+    pub draws_in: bool = false, pub drew_none: bool = false
+    /// Where the lines are named: under the year, above the chart and in the list, each with its own room.
+    pub line_names: Vec<LineName> = no_names()
     /// What is unfolded: a session in the list and a limit.
     pub session: Option<i64> = .None, pub limit: Option<str> = .None
     /// The page still has to scroll to the unfolded session.
@@ -95,6 +103,15 @@ pub struct TokenPage {
     pub failed: Vec<Part> = []
     /// The projects and models that have a colour, each at its colour's place.
     pub projects: Vec<str> = [], pub models: Vec<str> = []
+}
+
+/// A group on the page that names the line at a `place`.
+pub struct LineName { id: std.cell.Cell<ui.Id>, place: std.cell.Cell<u64> }
+
+priv fn no_names() -> Vec<LineName> {
+    [LineName {
+        id: std.cell.Cell.new<ui.Id>(ui.Id.none()), place: std.cell.Cell.new<u64>(0)
+    } for _ in 0..IN_LIST + 24]
 }
 
 /// What the server works out for the page beside the ledger. One can fail while the others are there.
@@ -119,7 +136,6 @@ pub enum TokenMsg {
     PressColumn { column: u64 }
     DragColumn { column: u64 }
     PointColumn { column: Option<u64> }
-    StepColumn { back: bool }
     EnterColumn
     /// Looks only at this one, or at all again when it already does.
     Follow { facet: Facet, key: str }
@@ -136,7 +152,7 @@ pub enum TokenMsg {
     Session { id: i64 }
     /// Unfolds a session in the list and goes there, or folds it up again.
     Seek { id: i64 }
-    ByHour { on: bool }
+    DayAs { way: DayWay }
     Limit { id: str }
     /// Asks once more for a part that couldn't be loaded.
     Again { part: Part }
@@ -156,7 +172,7 @@ pub fn TokenPage.loaded(mut p: TokenPage, part: Part, is_there: bool) {
 }
 
 /// The chart is about the hours of the one day that is chosen.
-pub fn TokenPage.shows_hours(p: TokenPage) -> bool { p.by_hour && p.days.len() == 1 }
+pub fn TokenPage.shows_hours(p: TokenPage) -> bool { !(p.day_way is .Sessions) && p.days.len() == 1 }
 
 pub fn TokenPage.is_empty(p: TokenPage) -> bool { p.ledger.today == 0 }
 
@@ -261,6 +277,13 @@ pub fn TokenPage.turn_day(mut p: TokenPage, was: i64, today: i64) {
 
 /// Carries out what someone did. `today` is the day it is.
 pub fn TokenPage.on(mut p: TokenPage, msg: TokenMsg, today: i64, zone: headroom.Zone) {
+    let was = (p.days.len(), p.day_way)
+    p.carry_out(msg, today, zone)
+    // Lines over other days, or more or fewer of them, are other lines. Elsewhere they move to their new places.
+    if (p.days.len(), p.day_way) != was && !(p.drag is .Some(.Year { .. })) { p.draws_in = true }
+}
+
+priv fn TokenPage.carry_out(mut p: TokenPage, msg: TokenMsg, today: i64, zone: headroom.Zone) {
     match msg {
         .Period { length } => {
             p.length = length
@@ -328,13 +351,6 @@ pub fn TokenPage.on(mut p: TokenPage, msg: TokenMsg, today: i64, zone: headroom.
             if p.drag is .Some(.Chart { from, .. }) { p.drag = .Some(.Chart { from, to: column }) }
         }
         .PointColumn { column } => p.column_under = column
-        .StepColumn { back } => {
-            let last = if p.shows_hours() { 23 } else { columns_of(p.days, zone).len() - 1 }
-            p.column_under = .Some(match p.column_under {
-                .None => last
-                .Some(at) => std.num.min(if back { std.num.max(at, 1) - 1 } else { at + 1 }, last)
-            })
-        }
         // An hour is no choice.
         .PressColumn { .. } | .DragColumn { .. } | .EnterColumn if p.shows_hours() => {}
         .EnterColumn => {
@@ -379,7 +395,7 @@ pub fn TokenPage.on(mut p: TokenPage, msg: TokenMsg, today: i64, zone: headroom.
             // A search could hide it.
             p.find = ""
         }
-        .ByHour { on } => { p.by_hour = on; p.column_under = .None }
+        .DayAs { way } => { p.day_way = way; p.column_under = .None }
         .Limit { id } => p.limit = if p.limit == .Some(id.clone()) { .None } else { .Some(id.clone()) }
     }
 }

@@ -56,7 +56,7 @@ test "Copy goes by what is counted, and by how the list shows" {
 test "with the hours of a day, Copy takes them, also up to the same time yesterday" {
     let s = two_days()
     told(mut s, .Tokens { what: .Period { length: .Day } })
-    told(mut s, .Tokens { what: .ByHour { on: true } })
+    told(mut s, .Tokens { what: .DayAs { way: .Bars } })
     assert !s.as_text().contains("9 AM to 10 AM")
     let nine = WEDNESDAY * headroom.DAY + 9 * headroom.HOUR
     let day = headroom.LedgerReply {
@@ -66,7 +66,7 @@ test "with the hours of a day, Copy takes them, also up to the same time yesterd
     s.tokens.take_minutes([WEDNESDAY, WEDNESDAY - 1], day, WEDNESDAY, s.zone)
     assert s.as_text().contains("\n9 AM to 10 AM\t20\t20\n10 AM to 11 AM\t40\t40\n11 AM to 12 PM\t0\t0\n")
     // The keys go from hour to hour, and an hour can't be chosen.
-    told(mut s, .Tokens { what: .StepColumn { back: true } })
+    told(mut s, .Tokens { what: .PointColumn { column: .Some(23) } })
     told(mut s, .Tokens { what: .EnterColumn })
     assert s.tokens.column_under == .Some(23) && s.tokens.days.len() == 1
 }

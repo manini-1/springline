@@ -1,4 +1,5 @@
-/// The chart of the chosen days: a column for each day or week, with a mark for what the days before had there.
+/// The chart of the chosen days as bars, and what all charts share: a column for each day or week, with a mark for
+/// what the days before had there.
 /// Dragging over it looks at a part of the days, and letting go chooses that part.
 namespace headroom.app
 
@@ -9,24 +10,24 @@ priv const PLOT_H: f32 = 242.0
 
 /// Where the columns stand.
 @derive(Copy)
-priv struct Plot { n: u64, step: f32, wide: f32, far: f32, top: i64 }
+pub struct Plot { n: u64, step: f32, wide: f32, far: f32, top: i64 }
 
-priv fn Plot.of(chart: Chart, width: f32) -> Plot {
+pub fn Plot.of(chart: Chart, width: f32) -> Plot {
     let far = width - 4.0
     let step = (far - PLOT_LEFT) / chart.columns.len().to_f32()
     Plot { n: chart.columns.len(), step, wide: std.num.clamp(step * 0.66, 2.0, 34.0), far, top: chart.top }
 }
 
-priv fn Plot.y(p: Plot, n: i64) -> f32 {
+pub fn Plot.y(p: Plot, n: i64) -> f32 {
     PLOT_LOW - (n.to_f64() / p.top.to_f64()).to_f32() * (PLOT_LOW - PLOT_TOP)
 }
-priv fn Plot.left(p: Plot, column: u64) -> f32 { PLOT_LEFT + p.step * column.to_f32() }
-priv fn Plot.nearest(p: Plot, x: f32) -> u64 {
+pub fn Plot.left(p: Plot, column: u64) -> f32 { PLOT_LEFT + p.step * column.to_f32() }
+pub fn Plot.nearest(p: Plot, x: f32) -> u64 {
     std.num.min(std.num.max(std.f32.floor((x - PLOT_LEFT) / p.step), 0.0).to_u64(), p.n - 1)
 }
 
 /// The colour of a row in the chart, and its name.
-priv fn TokenPage.series_ink(p: TokenPage, pal: Palette, chart: Chart, row: u64) -> ui.Color {
+pub fn TokenPage.series_ink(p: TokenPage, pal: Palette, chart: Chart, row: u64) -> ui.Color {
     match chart.series[row] { .Some(key) => p.tint(pal, p.facet, key), .None => pal.gone }
 }
 pub fn TokenPage.series_name(p: TokenPage, chart: Chart, row: u64) -> str {
@@ -52,7 +53,7 @@ priv fn chart_head(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
     let at = open.len()
     for i in 0..open.len() { if open[i] == p.facet { at = i } }
     let names: Vec<str> = [facet.many() for facet in open]
-    let rest = segments_width(mut v, names) + 20.0 + 10.0 + 76.0
+    let rest = segments_width(mut v, names) + 20.0 + 10.0 + 112.0
     let words = if rest + pull_width(mut v, p.unit.name()) <= w { p.unit.name() } else { p.unit.short_name() }
     let has_names = rest + pull_width(mut v, words) <= w
     v.row("chart-top", ui.Box { h: .Fixed(28.0), gap: 10.0, align: .Center }) { mut v =>
@@ -65,16 +66,19 @@ priv fn chart_head(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
         }
         v.space()
         pull_down(mut v, pal, "unit", words, "Choose what is counted") { under => tokens(.UnitMenu { under }) }
+        let (ways, day_ways): ([Way; 3], [DayWay; 3]) = ([.Lines, .Bars, .Table], [.Lines, .Sessions, .Bars])
         if p.days.len() > 1 {
             segments(
-                mut v, pal, "ways", ["Show as Chart", "Show as Table"], if s.table { 1 } else { 0 }
-                ["chart.bar.xaxis", "tablecells"]
-            ) { i => .ShowTable { on: i == 1 } }
+                mut v, pal, "ways", ["Show as Lines", "Show as Bars", "Show as Table"]
+                match s.way() { .Lines => 0, .Bars => 1, .Table => 2 }
+                ["chart.xyaxis.line", "chart.bar.xaxis", "tablecells"]
+            ) { i => .ShowAs { way: ways[i] } }
         } else {
             segments(
-                mut v, pal, "day-ways", ["Show Sessions", "Show Hours"], if p.by_hour { 1 } else { 0 }
-                ["calendar.day.timeline.left", "chart.bar.xaxis"]
-            ) { i => tokens(.ByHour { on: i == 1 }) }
+                mut v, pal, "day-ways", ["Show Hours as Lines", "Show Sessions", "Show Hours as Bars"]
+                match p.day_way { .Lines => 0, .Sessions => 1, .Bars => 2 }
+                ["chart.xyaxis.line", "calendar.day.timeline.left", "chart.bar.xaxis"]
+            ) { i => tokens(.DayAs { way: day_ways[i] }) }
         }
     }
     v.spacer("chart-gap", .Fill, .Fixed(8.0))
@@ -83,6 +87,9 @@ priv fn chart_head(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
 priv fn chart_card(mut v: ui.View<Msg>, s: State, pal: Palette, there: f32, w: f32) {
     let p = s.tokens
     let (sums, is_hours) = (p.sums(p.days, s.zone, s.at), p.shows_hours())
+    // Only the bars compare. Lines have enough to say, and a table is long as it is.
+    let is_lines = if is_hours { p.day_way is .Lines } else { s.way() is .Lines }
+    let compares = is_hours && !is_lines || !is_hours && s.way() is .Bars
     if is_hours {
         // Until its minutes are here the card stays empty for a moment.
         sums = p.hour_sums(sums, s.zone) ?? {
@@ -99,13 +106,15 @@ priv fn chart_card(mut v: ui.View<Msg>, s: State, pal: Palette, there: f32, w: f
     let chart = p.chart(sums, s.zone, is_hours)
     let before = sums.before_name(s.zone, s.zone.day(s.at))
     let box = card(mut v, pal, "chart", ui.Insets { left: 12.0, top: 10.0, right: 12.0, bottom: 8.0 })
-    // A table compares nothing.
-    let is_table = s.table && !is_hours
-    series_names(mut v, s, pal, chart, if is_table { .None } else { .Some(before.clone()) }, w - 24.0)
-    if is_table { chart_table(mut v, s, pal, chart, w - 24.0) } else {
+    series_names(mut v, s, pal, chart, if compares { .Some(before.clone()) } else { .None }, w - 24.0)
+    if is_lines {
+        lines_plot(mut v, s, pal, chart, w - 24.0)
+    } else if compares {
         chart_plot(mut v, s, pal, chart, before, there, w - 24.0)
+    } else {
+        chart_table(mut v, s, pal, chart, w - 24.0)
     }
-    if sums.until.is_some() && !sums.compares && !is_table {
+    if sums.until.is_some() && !sums.compares && compares {
         missing_part(mut v, pal, .Minutes, "The days before couldn't be loaded for a comparison.")
     }
     v.end(move box)
@@ -144,6 +153,7 @@ priv fn series_names(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, 
                     }
                     let st = v.style(pal.ringed(ui.Style { pressed_opacity: .Some(0.6), radius: 4.0 }))
                     v.row_ix(row, ui.Box { style: st, w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                        names_line(mut v, p, OVER_CHART + row, p.facet, chart.series[row].clone())
                         if chart.series[row] is .Some(key) {
                             if !(p.facet is .Kind) {
                                 v.on_click(tokens(.Follow { facet: p.facet, key: key.clone() }))
@@ -192,14 +202,18 @@ priv fn chart_plot(
         plot_dates(mut v, s.zone, pal, chart, plot)
         if under is .Some(column) { plot_tip(mut v, s, pal, chart, before, plot, column, w) }
     }
-    v.describe(0, match under {
-        .Some(column) => column_aloud(s, chart, column)
-        .None => {
-            let more = if chart.is_hours { "." } else { ", and Return chooses it." }
-            "${p.unit.name()} over time. The left and right arrow keys read each column$more"
-        }
-    })
-    let (drags, hovered) = (chosen.is_some(), p.column_under)
+    v.describe(0, match under { .Some(column) => column_aloud(s, chart, column), .None => plot_words(p, chart) })
+    listen_on_plot(mut v, chosen.is_some(), p.column_under, plot, plot.n - 1)
+}
+
+priv fn plot_words(p: TokenPage, chart: Chart) -> str {
+    let more = if chart.is_hours { "." } else { ", and Return chooses it." }
+    "${p.unit.name()} over time. The left and right arrow keys read each column$more"
+}
+
+/// The pointer and the arrow keys on the group that this is called in. `last` is the last column with something to
+/// say.
+priv fn listen_on_plot(mut v: ui.View<Msg>, drags: bool, hovered: Option<u64>, plot: Plot, last: u64) {
     v.on_input { move e =>
         match e.kind {
             .Down { button, .. } => if button == .Left {
@@ -210,7 +224,9 @@ priv fn chart_plot(
             .Move => if drags {
                 .Send(tokens(.DragColumn { column: plot.nearest(e.x) }))
             } else {
-                let at: Option<u64> = if e.x < PLOT_LEFT || e.x > plot.far { .None } else { .Some(plot.nearest(e.x)) }
+                // What is still to come has nothing to say.
+                let is_beside = e.x < PLOT_LEFT || e.x > plot.far || plot.nearest(e.x) > last
+                let at: Option<u64> = if is_beside { .None } else { .Some(plot.nearest(e.x)) }
                 if at == hovered { .Pass } else { .Send(tokens(.PointColumn { column: at })) }
             }
             .Up { .. } | .Cancel => if drags { .Send(tokens(.LetGo)) } else { .Pass }
@@ -218,9 +234,13 @@ priv fn chart_plot(
                 .Send(tokens(.PointColumn { column: .None }))
             }
             .Key { key, .. } => if key == ui.KeyIn.Left {
-                .Send(tokens(.StepColumn { back: true }))
+                .Send(tokens(.PointColumn { column: .Some(match hovered {
+                    .None => last, .Some(at) => std.num.max(std.num.min(at, last), 1) - 1
+                }) }))
             } else if key == ui.KeyIn.Right {
-                .Send(tokens(.StepColumn { back: false }))
+                .Send(tokens(.PointColumn { column: .Some(match hovered {
+                    .None => last, .Some(at) => std.num.min(at + 1, last)
+                }) }))
             } else if key == ui.KeyIn.Enter && hovered.is_some() {
                 .Send(tokens(.EnterColumn))
             } else {
@@ -233,7 +253,9 @@ priv fn chart_plot(
 
 priv fn plot_scale(mut v: ui.View<Msg>, s: State, pal: Palette, plot: Plot) {
     let font = ui.Font.aligned(SMALL, SANS, .Right)
-    for n in [0i64, plot.top / 2, plot.top] {
+    // Nothing has no scale.
+    let levels: Vec<i64> = if plot.top > 1 { [0, plot.top / 2, plot.top] } else { [0] }
+    for n in levels {
         let y = plot.y(n)
         fill_rect(mut v, ui.Rect.new(PLOT_LEFT, y - 0.5, plot.far - PLOT_LEFT, 1.0), pal.line, 0.0)
         let _ = v.paint_text(
@@ -287,11 +309,13 @@ priv fn plot_column(
 }
 
 /// The day under every column, or under some of them when there is no room for all. A chart of weeks names the
-/// months, and one of hours every third or sixth.
-priv fn plot_dates(mut v: ui.View<Msg>, zone: headroom.Zone, pal: Palette, chart: Chart, plot: Plot) {
+/// months, and one of hours every third or sixth. Two of the days are at least `apart` from each other.
+priv fn plot_dates(
+    mut v: ui.View<Msg>, zone: headroom.Zone, pal: Palette, chart: Chart, plot: Plot, apart: f32 = 58.0
+) {
     let font = ui.Font.aligned(SMALL, SANS, .Center)
     let is_weeks = chart.columns.any({ days => days.len() > 1 })
-    let every = std.num.max(std.f32.ceil(58.0 / plot.step).to_u64(), 1)
+    let every = std.num.max(std.f32.ceil(apart / plot.step).to_u64(), 1)
     let free: f32 = 0.0
     for column in 0..plot.n {
         let days = chart.columns[column]

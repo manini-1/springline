@@ -358,7 +358,7 @@ priv fn year_key(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
             v.row_ix(line, ui.Box { h: .Fixed(24.0), align: .Center }) { mut v =>
                 if long + 110.0 <= room { key_sizes(mut v, pal) }
                 v.space()
-                for i in from..to { key_agent(mut v, pal, agents[i], i, p.only.agent) }
+                for i in from..to { key_agent(mut v, p, pal, agents[i], i, p.only.agent) }
             }
         }
     }
@@ -378,7 +378,8 @@ priv fn key_sizes(mut v: ui.View<Msg>, pal: Palette) {
 }
 
 priv fn key_agent(
-    mut v: ui.View<Msg>, pal: Palette, agent: headroom.Agent, i: u64, followed: Option<headroom.Agent>
+    mut v: ui.View<Msg>, p: TokenPage, pal: Palette, agent: headroom.Agent, i: u64
+    followed: Option<headroom.Agent>
 ) {
     let on = followed == .Some(agent)
     let st = v.style(pal.ringed(ui.Style {
@@ -389,6 +390,7 @@ priv fn key_agent(
     v.row_ix(i, box) { mut v =>
         v.on_click(tokens(.Follow { facet: .Agent, key: agent.id() }))
         v.describe(if on { ui.SELECTED } else { 0 }, "${agent.name()}. Shows only this agent")
+        names_line(mut v, p, UNDER_YEAR + i, .Agent, .Some(agent.id()))
         colour_dot(mut v, pal.agent_tint(agent))
         let (face, ink) = if on { (SEMIBOLD, pal.ink) } else { (SANS, pal.mute) }
         label(mut v, "n", agent.name(), SMALL, face, ink)

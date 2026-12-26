@@ -36,8 +36,8 @@
 }
 
 - (NSArray<NSMenuItem *> *)views {
-    return @[[self choice:@"As Chart" does:HeadroomViewChart], [self choice:@"As Table" does:HeadroomViewTable],
-             [self choice:@"Count Cache Reads" does:HeadroomCache]];
+    return @[[self choice:@"As Lines" does:HeadroomViewLines], [self choice:@"As Bars" does:HeadroomViewBars],
+             [self choice:@"As Table" does:HeadroomViewTable], [self choice:@"Count Cache Reads" does:HeadroomCache]];
 }
 
 // On an agent's own page there is only one agent.
@@ -109,6 +109,9 @@ static NSString *refresh_words(void) {
         if (i.tag == HeadroomByKind && (HeadroomIs(@"unit", @"sessions") || HeadroomIs(@"unit", @"replies"))) return NO;
         if (i.tag == HeadroomByAgent || i.tag == HeadroomByKind) return HeadroomIs(@"agent", @"");
         if (i.tag == HeadroomByProject && HeadroomYes(@"only_models")) return NO;
+        // An agent's own page has bars and the table, and a single day has no table.
+        if (i.tag == HeadroomViewLines) return HeadroomIs(@"agent", @"") && !HeadroomYes(@"first");
+        if (i.tag == HeadroomViewTable && HeadroomYes(@"one_day")) return NO;
         return !HeadroomYes(@"first");
     }
     if (i.action == @selector(refresh:)) {

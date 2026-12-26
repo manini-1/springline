@@ -20,15 +20,22 @@ pub fn TokenPage.minutes_of(p: TokenPage, day: i64) -> Option<Vec<headroom.Entry
     .None
 }
 
+/// The chart is about hours that aren't here yet.
+pub fn TokenPage.waits_for_hours(p: TokenPage) -> bool {
+    p.shows_hours() && !p.failed.contains(.Minutes) && !p.minutes.any({ one => one.day == p.days.to })
+}
+
 /// The same as `sums` for the one day that is chosen, minute by minute. Nothing until they are here.
 pub fn TokenPage.hour_sums(p: TokenPage, sums: Sums, zone: headroom.Zone) -> Option<Sums> {
     let day = sums.days.to
     let now = p.minutes_of(day) ?? return .None
-    let before = if sums.compares { p.minutes_of(day - 1) ?? return .None } else { [] }
+    // Only the bars compare.
+    let compares = sums.compares && p.day_way is .Bars
+    let before = if compares { p.minutes_of(day - 1) ?? return .None } else { [] }
     if sums.until is .Some(moment) {
         before = [e for e in before if clock_at(zone, e.from) < clock_at(zone, moment)]
     }
-    .Some(Sums { days: sums.days, now, before, compares: sums.compares, until: sums.until, all: [] })
+    .Some(Sums { days: sums.days, now, before, compares, until: sums.until, all: [] })
 }
 
 /// The days that something on the page needs by the minute.
@@ -37,7 +44,7 @@ pub fn TokenPage.wanted_days(p: TokenPage, today: i64, zone: headroom.Zone) -> V
     let days: Vec<i64> = [today - length.days() for length in LENGTHS]
     let shown = p.looked_at(zone)
     if shown.to == today { days.push(shown.from - 1) }
-    if shown.len() == 1 { days.push(shown.to); if p.by_hour { days.push(shown.to - 1) } }
+    if shown.len() == 1 { days.push(shown.to); if p.day_way is .Bars { days.push(shown.to - 1) } }
     if p.session is .Some(id) {
         // The days that the opened session was used on, the last ones if there are many.
         let used: Vec<i64> = []

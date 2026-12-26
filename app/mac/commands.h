@@ -19,7 +19,8 @@
     line(HeadroomUnitCache, "unit cache")        \
     line(HeadroomUnitSessions, "unit sessions")  \
     line(HeadroomUnitReplies, "unit replies")    \
-    line(HeadroomViewChart, "view chart")        \
+    line(HeadroomViewLines, "view lines")        \
+    line(HeadroomViewBars, "view bars")          \
     line(HeadroomViewTable, "view table")        \
     line(HeadroomCache, "cache")                 \
     line(HeadroomRefresh, "refresh")             \

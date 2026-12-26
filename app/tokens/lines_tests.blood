@@ -1,0 +1,184 @@
+/// The chart as lines: honest curves, no line into the future, and the same numbers as everywhere else.
+namespace headroom.app
+
+priv fn chart_now(s: State) -> Chart { s.tokens.chart(s.tokens.sums(s.tokens.days, s.zone, s.at), s.zone) }
+
+/// Values that go up and down like real days do, some of them nothing, the same ones each time.
+priv fn made_up(seed: u64, many: u64) -> Vec<f32> {
+    let (out, n): (Vec<f32>, u64) = ([], seed * 7_919 + 13)
+    for _ in 0..many {
+        n = (n * 1_103 + 12_345) % 65_536
+        out.push(if n % 5 == 0 { 0.0 } else { (n % 200).to_f32() })
+    }
+    out
+}
+
+test "a curve goes through every value, and between two of them it stays between the two" {
+    for seed in 0..60u64 {
+        let values = made_up(seed, 2 + seed % 30)
+        let curve = Curve.through(values.clone())
+        for i in 0..values.len() - 1 {
+            let (least, most) = (std.num.min(values[i], values[i + 1]), std.num.max(values[i], values[i + 1]))
+            assert std.f32.abs(curve.at(i, 0.0).0 - values[i]) < 0.001
+            assert std.f32.abs(curve.at(i, 1.0).0 - values[i + 1]) < 0.001
+            let before = values[i]
+            for k in 1..=40u64 {
+                let y = curve.at(i, k.to_f32() / 40.0).0
+                assert y >= least && y <= most
+                // It only goes one way, so it has no hill or dip of its own there.
+                assert (y - before) * (values[i + 1] - values[i]) >= -0.01
+                before = y
+            }
+            // Its straight pieces are never far from it.
+            let many = curve.pieces(i, 0.3)
+            for k in 0..many {
+                let (a, b) = (k.to_f32() / many.to_f32(), (k + 1).to_f32() / many.to_f32())
+                let mid = (curve.at(i, a).0 + curve.at(i, b).0) / 2.0
+                assert many == 40 || std.f32.abs(curve.at(i, (a + b) / 2.0).0 - mid) <= 0.31
+            }
+        }
+    }
+}
+
+test "two values are joined by a straight line, and one alone by nothing" {
+    let curve = Curve.through([10.0, 30.0])
+    assert std.f32.abs(curve.at(0, 0.25).0 - 15.0) < 0.001 && std.f32.abs(curve.at(0, 0.5).0 - 20.0) < 0.001
+    assert Curve.through([7.0]).at(0, 0.0).0 == 7.0
+    let mesh: Vec<ui.engine.TriInst> = []
+    let plot = Plot { n: 24, step: 30.0, wide: 10.0, far: 766.0, top: 100 }
+    let line = Line { row: 0, curve: Curve.through([7.0]), ink: ui.Color.clear(), strength: 1.0 }
+    add_line(mut mesh, Palette.make(System {}), plot, line, true, 1.0)
+    assert mesh.is_empty()
+}
+
+test "the lines have the same numbers as the bars and the list, whatever is counted" {
+    let used: Vec<Used> = [
+        Used { ago: 0, session: 1, agent: .Claude, fresh: 300 }, Used { ago: 1, session: 2, agent: .Codex, fresh: 900 }
+        Used { ago: 1, session: 3, agent: .Claude, fresh: 40, is_second: true }
+        Used { ago: 5, session: 4, agent: .Devin, fresh: 7, is_mini: true }
+    ]
+    for facet in FACETS {
+        for unit in [Unit.New, .WithCache, .Replies] {
+            let s = on_wednesday(used.clone())
+            told(mut s, .Tokens { what: .Facet { facet } })
+            told(mut s, .Tokens { what: .Unit { unit } })
+            let (chart, plot) = (chart_now(s), Plot.of(chart_now(s), 900.0))
+            let groups = s.tokens.sums(s.tokens.days, s.zone, s.at).groups(s.tokens.ledger, s.tokens.facet, unit)
+            for row in 0..chart.series.len() {
+                let sum: i64 = 0
+                for n in chart.cells[row] {
+                    sum += n
+                    // Over each other, so that none is higher than the scale.
+                    assert n >= 0 && n <= chart.peak(unit) && plot.top >= n
+                }
+                assert groups.any({ group => chart.series[row] == .Some(group.key.clone()) && group.value == sum })
+            }
+            assert chart.peak(unit) <= chart.top
+        }
+    }
+}
+
+test "a line ends now, and only a day or an hour that goes on is unfinished" {
+    let s = on_wednesday([Used { ago: 0, session: 1, agent: .Claude, fresh: 5 }])
+    assert chart_now(s).reach(s.zone, s.at) == (6, true)
+    s.tokens.days = Days { from: WEDNESDAY - 9, to: WEDNESDAY - 1 }
+    assert chart_now(s).reach(s.zone, s.at) == (8, false)
+    s.tokens.days = Days { from: WEDNESDAY - 364, to: WEDNESDAY }
+    let year = chart_now(s)
+    assert year.reach(s.zone, s.at) == (year.columns.len() - 1, true)
+    // It is 2 PM.
+    s.tokens.days = Days { from: WEDNESDAY, to: WEDNESDAY }
+    let hours = s.tokens.chart(s.tokens.sums(s.tokens.days, s.zone, s.at), s.zone, true)
+    assert hours.reach(s.zone, s.at) == (14, true)
+    assert hours.reach(s.zone, WEDNESDAY * headroom.DAY) == (0, true)
+    assert hours.reach(s.zone, (WEDNESDAY + 1) * headroom.DAY) == (23, false)
+}
+
+test "lines are first for every period, and what someone chose instead stays" {
+    let s = on_wednesday([Used { ago: 0, session: 1, agent: .Claude, fresh: 5 }])
+    assert s.way() is .Lines && s.tokens.day_way is .Lines && s.chrome().view == "lines"
+    told(mut s, s.read("view bars") ?? .Tick)
+    for length in LENGTHS {
+        told(mut s, .Tokens { what: .Period { length } })
+        assert s.chrome().view == if length is .Day { "lines" } else { "bars" }
+    }
+    told(mut s, .Tokens { what: .Period { length: .Day } })
+    assert s.chrome().one_day
+    told(mut s, .Tokens { what: .DayAs { way: .Sessions } })
+    assert s.chrome().view == "" && !s.tokens.shows_hours()
+    // A day has no table, and the menu's choice for it leaves the longer periods alone.
+    told(mut s, .ShowAs { way: .Table })
+    assert !s.table
+    told(mut s, .ShowAs { way: .Lines })
+    assert s.tokens.shows_hours() && s.way() is .Bars
+    told(mut s, .Tokens { what: .Period { length: .Week } })
+    told(mut s, .ShowAs { way: .Table })
+    told(mut s, .ShowAs { way: .Lines })
+    assert s.way() is .Lines && !s.table
+}
+
+test "lines draw in for other days, and move to their new places for everything else" {
+    let s = on_wednesday([Used { ago: 9, session: 1, agent: .Claude, fresh: 5 }])
+    for what in [
+        TokenMsg.Facet { facet: .Model }, .Unit { unit: .Replies }, .Earlier, .Listing { listing: .Flow }
+        .PointColumn { column: .Some(2) }, .Follow { facet: .Agent, key: "claude" }
+    ] {
+        told(mut s, .Tokens { what: what.clone() })
+        assert !s.tokens.draws_in
+    }
+    told(mut s, .Tokens { what: .Period { length: .Month } })
+    assert s.tokens.draws_in
+    // First with nothing, so that there is a start to go from.
+    assert s.follow_tokens() && s.tokens.draws_in
+    assert s.follow_tokens() && !s.tokens.draws_in
+    assert !s.follow_tokens()
+    // The hours have to be here first.
+    told(mut s, .Tokens { what: .Pick { days: Days { from: WEDNESDAY - 9, to: WEDNESDAY - 9 } } })
+    assert !s.follow_tokens() && s.tokens.draws_in && s.tokens.waits_for_hours()
+    s.tokens.loaded(.Minutes, false)
+    assert s.follow_tokens() && s.follow_tokens() && !s.tokens.draws_in
+    // With Reduce Motion they are there in the first picture.
+    s.system.still = true
+    told(mut s, .Tokens { what: .Period { length: .Week } })
+    assert s.follow_tokens() && !s.tokens.draws_in && !s.follow_tokens()
+}
+
+test "the card stays in the chart and never covers its day" {
+    for w in [430.0f32, 456.0, 640.0, 780.0, 956.0, 1_500.0] {
+        for n in [2u64, 7, 24, 30, 53, 62] {
+            let step = (w - 4.0 - PLOT_LEFT) / n.to_f32()
+            let plot = Plot { n, step, wide: 4.0, far: w - 4.0, top: 10 }
+            for column in 0..n {
+                let (x, wide) = plot.beside(column, w)
+                assert x >= 0.0 && x + wide <= w + 0.01 && wide >= 170.0
+                assert x > plot.middle(column) + 8.0 || x + wide < plot.middle(column) - 8.0
+            }
+        }
+    }
+}
+
+test "every line can be seen on its card" {
+    for dark in [false, true] {
+        for contrast_wish in [false, true] {
+            let pal = Palette.make(System { dark, contrast: contrast_wish })
+            for place in 0..PLACES {
+                let ink = line_ink(pal, if place < CHART_COLOURS { pal.tint(place) } else { pal.gone })
+                assert contrast(ink, pal.card) >= 2.99
+            }
+        }
+    }
+}
+
+test "a colour keeps its line, and no two of one kind share a line" {
+    let p = TokenPage { projects: ["shop", "", "docs"], models: ["opus"] }
+    assert p.place_of(.Project, .Some("docs")) == 2 && p.place_of(.Project, .Some("other")) == PLACES - 1
+    assert p.place_of(.Project, .Some("")) == PLACES - 1 && p.place_of(.Model, .None) == PLACES - 1
+    let pal = Palette.make(System {})
+    for kind in KINDS { assert pal.tint(p.place_of(.Kind, .Some(kind.clone()))) == p.tint(pal, .Kind, kind) }
+    let seen: Vec<u64> = []
+    for agent in headroom.Agent.values() {
+        let place = p.place_of(.Agent, .Some(agent.id()))
+        assert pal.tint(place) == pal.agent_tint(agent) && !seen.contains(place)
+        seen.push(place)
+    }
+}

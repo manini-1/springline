@@ -229,6 +229,7 @@ priv fn Stage.settle(mut t: Stage) -> u64 {
 test "new tokens let their column grow, a few of them don't, and another grouping is there at once" {
     let s = on_wednesday([Used { ago: 1, session: 1, agent: .Claude, fresh: 900_000 }])
     s.page_waits = false
+    s.tokens.has_lines = false
     let t = Stage.open(move s)
     let _ = t.settle()
     assert t.frames_for(100_000) > 20
@@ -238,6 +239,19 @@ test "new tokens let their column grow, a few of them don't, and another groupin
     let at_once = t.columns()
     // Each has a round top, and a plain rest over it.
     assert at_once.len() == 4 && std.f32.abs(at_once[2] / at_once[0] - 500_500.0 / 900_000.0) < 0.01
+}
+
+test "new tokens let their line rise, a few of them don't, and then nothing is drawn" {
+    let s = on_wednesday([Used { ago: 1, session: 1, agent: .Claude, fresh: 900_000 }])
+    s.page_waits = false
+    let t = Stage.open(move s)
+    let _ = t.settle()
+    assert t.frames_for(100_000) > 20
+    assert t.frames_for(500_000) > 20
+    assert t.frames_for(500_500) <= 2
+    assert t.settle() == 0
+    t.send(.Tokens { what: .PointColumn { column: .Some(3) } })
+    assert t.settle() <= 1
 }
 
 test "the year comes in once when the window opens, and then nothing moves by itself" {
