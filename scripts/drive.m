@@ -49,6 +49,20 @@ static void count_frames(void) {
     });
 }
 
+// Nobody should take a test's item in the menu bar for that of the real Headroom.
+static void mark_item(void) {
+    SEL set = @selector(setAttributedTitle:);
+    void (*title)(id, SEL, NSAttributedString *) =
+        (void *)class_getMethodImplementation(NSStatusBarButton.class, set);
+    swap(NSStatusBarButton.class, @"setAttributedTitle:", ^(NSStatusBarButton *b, NSAttributedString *text) {
+        NSMutableAttributedString *marked = [text mutableCopy];
+        NSDictionary *look = @{ NSFontAttributeName: [NSFont systemFontOfSize:9 weight:NSFontWeightHeavy],
+                                NSForegroundColorAttributeName: NSColor.systemPurpleColor };
+        [marked appendAttributedString:[[NSAttributedString alloc] initWithString:@" TEST" attributes:look]];
+        title(b, set, marked);
+    });
+}
+
 static void quiet(void) {
     void (*order)(id, SEL, NSWindowOrderingMode, NSInteger) =
         (void *)class_getMethodImplementation(NSWindow.class, @selector(orderWindow:relativeTo:));
@@ -920,6 +934,7 @@ __attribute__((constructor)) static void start(void) {
     g_quiet = !getenv("HEADROOM_FRONT");
     if (g_quiet) quiet();
     count_frames();
+    mark_item();
     wishes();
     no_alerts();
     watched();
