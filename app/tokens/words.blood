@@ -205,7 +205,8 @@ pub fn Sums.figures(sums: Sums, zone: headroom.Zone) -> Vec<Figure> {
     for e in sums.before { replies_was += e.replies }
     // Without a session at all there is no average to show.
     let left_out = if nameless == 0 { "" } else {
-        "${counted(zone, nameless, "reply names", "replies name")} no session. The average is without ${if nameless == 1 { "it" } else { "them" }}."
+        let them = if nameless == 1 { "it" } else { "them" }
+        "${counted(zone, nameless, "reply names", "replies name")} no session. The average is without $them."
     }
     [
         Figure {

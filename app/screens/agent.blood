@@ -57,7 +57,8 @@ priv fn draw_agent(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
         v.col("words", ui.Box { gap: 4.0 }) { mut v =>
             renewed(mut v, head, false, 4.0) { mut v =>
                 let (size, face) = headline_font(s.look())
-                title_text(mut v, head, size, face, pal.ink, room.w - 24.0 - AGENT_ICON - 14.0, s.agent_soon(id), pal.warn)
+                let wide = room.w - 24.0 - AGENT_ICON - 14.0
+                title_text(mut v, head, size, face, pal.ink, wide, s.agent_soon(id), pal.warn)
                 // Where the switch stands right under it the line keeps its room, or the switch would move when flipped.
                 if under != "" || s.agent_page.is_source_first {
                     let ink = if s.needs_a_look(id) { pal.warn } else { pal.mute }

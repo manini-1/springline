@@ -101,7 +101,8 @@ static NSString *refresh_words(void) {
         i.state = i.tag != HeadroomOpenAgents && HeadroomHolds(i.tag) ? NSControlStateValueOn : NSControlStateValueOff;
         // The Tokens page, as it is in the window.
         if (i.tag == HeadroomExport) {
-            return HeadroomWindow() && HeadroomIs(@"screen", @"tokens") && HeadroomIs(@"agent", @"") && !HeadroomYes(@"first");
+            BOOL shows = HeadroomIs(@"screen", @"tokens") && HeadroomIs(@"agent", @"");
+            return HeadroomWindow() && shows && !HeadroomYes(@"first");
         }
         if (i.tag == HeadroomBack) return !HeadroomIs(@"agent", @"");
         // Sessions and replies are of no kind.

@@ -451,7 +451,30 @@ def page_controls():
         drive(f"pull {x} {y} New Tokens", "wait 0.6")
         # A menu keeps the mouse button's release to itself, and the page mustn't wait for it.
         check("the page takes the next press", "pressed 1" in drive("press Day", "wait 0.3"), drive("tree"))
-    drive("press 7 Days", "press Show as Chart")
+    # A day has its sessions on a timeline, and its hours as bars.
+    drive("press Earlier", "wait 0.5")
+    tree = drive("tree")
+    block = re.search(r'AXButton "" =(.+?)\. Opens the session below ' + place, tree)
+    check("a day shows its sessions as blocks", block, tree)
+    if block:
+        drive("click %d %d" % in_window(block.groups()[1:]))
+        opened = r"from its first reply to its last.*? " + place
+        check("a click on one opens it in the list", until(lambda: re.search(opened, drive("tree"))), drive("tree"))
+        time.sleep(0.8)
+        found = re.search(opened, drive("tree"))
+        y = found and in_window(found.groups())[1]
+        check("and the page has gone there", y and 60 < y < 740, (y, found and found[0]))
+        drive("scroll 500 500 3000", "wait 0.4")
+    drive("press Show Hours", "wait 0.4")
+    check("the bars can be for its hours", "New tokens over time" in drive("tree"), drive("tree"))
+    drive("menu Export as CSV…", "wait 1.5")
+    check("Export asks where the file goes", "NSSavePanel" in drive("windows"), drive("windows"))
+    with tempfile.TemporaryDirectory() as folder:
+        drive(f"save {folder}", "wait 1")
+        files = list(pathlib.Path(folder).glob("Headroom *.csv"))
+        first = files and files[0].read_text().splitlines()[0]
+        check("and writes the hours of that day", first == "Date,Hour,Agent,New tokens", (files, first))
+    drive("press Show Sessions", "press 7 Days", "press Show as Chart")
 
 
 def a_year():

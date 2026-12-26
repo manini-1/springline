@@ -115,8 +115,10 @@ priv fn session_row(
         if on { s.unfolded.set(v.scope_id()) }
         v.on_click(tokens(.Session { id: session.id }))
         let aloud = "${facet_name(.Project, session.project)}, ${session.agent.name()}, ${began_text(s, one.from)}"
+        let sum = headroom.num_text(one.tokens.new_total())
         v.describe(
-            if on { ui.SELECTED } else { 0 }, "$aloud, ${counted(s.zone, one.replies, "reply", "replies")}, ${headroom.num_text(one.tokens.new_total())} new tokens"
+            if on { ui.SELECTED } else { 0 }
+            "$aloud, ${counted(s.zone, one.replies, "reply", "replies")}, $sum new tokens"
         )
         v.row("when", ui.Box { w: .Fixed(when_w) }) { mut v =>
             label(mut v, "t", began_text(s, one.from), SMALL, SANS, pal.mute)

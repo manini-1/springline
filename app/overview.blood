@@ -133,7 +133,8 @@ pub fn State.overview(s: State) -> Overview {
     let (head, under) = if only_tokens(s, now) { NO_LIMITS } else { now.say(s.zone, s.says_left(), true) }
     let (glance, glance_brief) = glances(s, now)
     Overview {
-        head, under, soon: if only_tokens(s, now) { "" } else { now.soon(s.zone) }, glance, glance_brief, cheer: cheer(s, now), warm: warm(s, now)
+        head, under, glance, glance_brief, cheer: cheer(s, now), warm: warm(s, now)
+        soon: if only_tokens(s, now) { "" } else { now.soon(s.zone) }
         notice: now.notice.clone(), is_asking: now.asking, has_pace: now.has_pace(), hero: hero(now)
         plans: [plan_view(s, plan) for plan in now.plans]
     }
