@@ -113,10 +113,12 @@ toolbar, Command-[ or Escape leads back.
 
 The Tokens page shows a year of days, each as large as what was used on it. Click a day or a month, or drag over some
 days, and everything below is about those. A click on an agent, a project or a model looks only at that. Escape takes
-the last step back. The chart counts new tokens, tokens with cache reads, sessions or replies. When today is among the
-days, the ones before count up to the same time of day. A single day shows its sessions on a timeline, where a click
-opens one in the list below, or its hours. File > Export as CSV… saves what the page shows. A session's length goes from its first reply to its last one on each day, pauses included, so it
-isn't the time that you worked.
+the last step back. The chart shows lines, bars or a table. In the lines a day that isn't over is dashed, and pointing
+at a name brings its line forward. The chart counts new tokens, tokens with cache reads, sessions or replies. When
+today is among the days, the ones before count up to the same time of day. A single day shows its hours, or its
+sessions on a timeline, where a click opens one in the list below. File > Export as CSV… saves what the page shows. A
+session's length goes from its first reply to its last one on each day, pauses included, so it isn't the time that you
+worked.
 
 A limit says how far away its reset is, such as "Resets in 2 days". Point at it for the exact time, or open it.
 

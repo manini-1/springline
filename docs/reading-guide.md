@@ -41,7 +41,7 @@ You ask Claude Code something. This is what happens to the tokens of its answer.
 9. **`Store.ledger`** in `server/store/ledger.blood` adds up what each session used on each day with each model.
 10. **`State.hear`** in `app/update.blood` puts the answer into the app's state, where `Ledger.take` keeps it.
 11. **`TokenPage.sums`** in `app/tokens/sums.blood` adds up the chosen days from it, each time the page is drawn.
-12. **`draw_tokens`** in `app/tokens/page.blood` draws the page, and `bars.blood` beside it the columns.
+12. **`draw_tokens`** in `app/tokens/page.blood` draws the page, and `lines.blood` or `bars.blood` beside it the chart.
 
 Limits take the same way, but start in `watch_limits`, which asks the agent's own program.
 
@@ -211,11 +211,13 @@ goes inside. The text in the first place, such as `"root"`, is a name that lets 
 thing next time. Start with `window.blood`, then `agent.blood`. The small shared parts are in
 `app/parts.blood`, the colours and sizes in `app/palette.blood`.
 
-The Tokens page has a folder of its own, `app/tokens/`. `choice.blood` holds what someone chose and what each click
-does to it, `sums.blood` adds up, `words.blood` says it, and each part of the page has a file: `year`, `bars`, `day`,
-`limits`, `groups`, `flow`, `sessions` and `habits`. The app has the whole ledger in memory, a few thousand entries, so
-dragging over the year asks the server nothing. Only what goes by the hour is asked for day by day, and `minutes.blood`
-keeps it: the timeline, a day's hours, a session's blocks, and the days before up to the same time as now.
+The Tokens page has a folder of its own, `app/tokens/`. `choice.blood` holds what someone chose and what each
+click does to it, `sums.blood` adds up, `words.blood` says it, and each part of the page has a file: `year`,
+`lines`, `bars`, `day`, `limits`, `groups`, `flow`, `sessions` and `habits`. The app has the whole ledger in
+memory, a few thousand entries, so dragging over the year asks the server nothing. Only what goes by the hour
+is asked for day by day, and `minutes.blood` keeps it: the timeline, a day's hours, a session's blocks, and
+the days before up to the same time as now. `curve.blood` puts a smooth line through values without inventing
+a hill or a dip, and is short enough to read first.
 
 ### 11. `app/overview.blood`, `app/looks.blood` and `app/looks/`: one content, several looks
 
