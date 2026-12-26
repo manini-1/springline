@@ -28,7 +28,7 @@ pub fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     year_card(mut v, s, pal, sums, there, room.w)
     v.spacer("s2", .Fill, .Fixed(18.0))
     if !sums.now.is_empty() {
-        figure_row(mut v, pal, sums, room.w)
+        figure_row(mut v, s, pal, sums, room.w)
         v.spacer("s3", .Fill, .Fixed(18.0))
     }
     if p.days.len() == 1 {
@@ -194,11 +194,11 @@ priv fn filter_chips(mut v: ui.View<Msg>, s: State, pal: Palette, chips: Vec<Chi
 }
 
 /// The four figures, each with how it was before.
-priv fn figure_row(mut v: ui.View<Msg>, pal: Palette, sums: Sums, w: f32) {
+priv fn figure_row(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, w: f32) {
     let wide = (w - 24.0) / 4.0
     let size: f32 = if w < 760.0 { 22.0 } else { 26.0 }
     v.row("figures", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
-        let figures = sums.figures()
+        let figures = sums.figures(s.zone)
         for i in 0..figures.len() {
             let f = figures[i]
             v.col_ix(

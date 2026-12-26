@@ -40,7 +40,7 @@ test "nothing is compared with days before the first one" {
     )
     assert !s.sums().compares
     assert s.says().0 == "You used 5 new tokens."
-    for figure in s.sums().figures() { assert figure.change == "" }
+    for figure in s.sums().figures(s.zone) { assert figure.change == "" }
 }
 
 test "a session over midnight counts on both days with its own part, and once in the sessions" {
@@ -183,4 +183,33 @@ test "the parts of the flow are as thick at both ends, and names never touch" {
     assert std.f32.abs(left - right) < 0.1
     for i in 1..flow.agents.len() { assert flow.agents[i].mid - flow.agents[i - 1].mid >= 43.9 }
     assert flow.first[0][0].0 + flow.first[0][1].0 == flow.projects[0].sum
+}
+
+test "a large count has a mark between its thousands, as this Mac writes it" {
+    let zone = headroom.Zone.fixed(0)
+    assert headroom.count_text(zone, 999) == "999" && headroom.count_text(zone, 1_631) == "1,631"
+    assert headroom.count_text(zone, 1_000_050) == "1,000,050"
+    let spain = zone.with_habits(true, 0, ".", 10_000)
+    assert headroom.count_text(spain, 1_631) == "1631" && headroom.count_text(spain, 16_310) == "16.310"
+    assert headroom.count_text(zone.with_habits(true, 0, ""), 1_631) == "1631"
+}
+
+test "the Tokens page alone goes by minutes, and by less when something beside it tells seconds" {
+    let s = on_wednesday([Used { ago: 1, session: 1, agent: .Claude, fresh: 6 }])
+    assert s.goes_by_minutes()
+    s.settings_open = true
+    assert !s.goes_by_minutes()
+    s.settings_open = false
+    s.panel = .Shown
+    assert !s.goes_by_minutes()
+    s.panel = .Closed
+    s.screen = .Limits
+    assert !s.goes_by_minutes()
+}
+
+test "a folder that has only a number says so, and keeps enough of it to tell two apart" {
+    assert facet_name(.Project, "3f2a1b9c-52d0-4e1f-9c3a-0b6f5a7d8e21") == "Unnamed folder 3f2a"
+    for name in ["storefront", "a-folder-with-a-name-of-36-letters-x", ""] {
+        assert !facet_name(.Project, name).starts_with("Unnamed")
+    }
 }

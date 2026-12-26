@@ -247,7 +247,8 @@ priv fn flow_sum(s: State, stop: Stop) -> str {
 
 /// A project or a model at the edge.
 priv fn flow_name(
-    mut v: ui.View<Msg>, s: State, pal: Palette, facet: Facet, stop: Stop, more: u64, i: u64, x: f32, w: f32, is_right: bool
+    mut v: ui.View<Msg>, s: State, pal: Palette, facet: Facet, stop: Stop, more: u64, i: u64, x: f32, w: f32
+    is_right: bool
 ) {
     let on = stop.key.is_some() && followed(s.tokens.only, facet) == stop.key
     let is_out = !s.tokens.only.is_all() && stop.held <= 0

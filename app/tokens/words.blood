@@ -178,7 +178,7 @@ priv fn change_or_new(now: i64, was: i64, compares: bool) -> str {
     } else { headroom.change_text(now, was) }
 }
 
-pub fn Sums.figures(sums: Sums) -> Vec<Figure> {
+pub fn Sums.figures(sums: Sums, zone: headroom.Zone) -> Vec<Figure> {
     let (now, was) = (total_of(sums.now), total_of(sums.before))
     let (count, count_was) = (sessions_in(sums.now), sessions_in(sums.before))
     let one = sums.days.len() == 1
@@ -190,7 +190,7 @@ pub fn Sums.figures(sums: Sums) -> Vec<Figure> {
     [
         Figure {
             number: headroom.num_text(each)
-            name: if one { "New tokens a session" } else { "New tokens a working day" }
+            name: if one { "New tokens per session" } else { "New tokens per active day" }
             change: change_or_new(each, each_was, c)
         }
         Figure {
@@ -202,18 +202,21 @@ pub fn Sums.figures(sums: Sums) -> Vec<Figure> {
             change: if c && !sums.before.is_empty() { "${cached_share(was)}% before" } else { "" }
         }
         Figure {
-            number: "$count", name: if count == 1 { "Session" } else { "Sessions" }
+            number: headroom.count_text(zone, count), name: if count == 1 { "Session" } else { "Sessions" }
             change: change_or_new(count, count_was, c)
         }
     ]
 }
 
 /// A number in the unit that is chosen.
-pub fn unit_text(n: i64, unit: Unit) -> str { if unit is .Sessions { "$n" } else { headroom.num_text(n) } }
+pub fn State.unit_text(s: State, n: i64) -> str {
+    if s.tokens.unit is .Sessions { headroom.count_text(s.zone, n) } else { headroom.num_text(n) }
+}
 
 priv const UNITS: [Unit; 4] = [.New, .WithCache, .Written, .Sessions]
 pub fn Unit.name(u: Unit) -> str {
     match u {
-        .New => "New tokens", .WithCache => "With cache reads", .Written => "Written by models", .Sessions => "Sessions"
+        .New => "New tokens", .WithCache => "With cache reads"
+        .Written => "Written by models", .Sessions => "Sessions"
     }
 }

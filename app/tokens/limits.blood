@@ -27,8 +27,9 @@ priv fn State.filled(s: State, view: Overview) -> Vec<Filled> {
         }
         let best: Option<u64> = .None
         for i in 0..of_plan.len() {
+            let limits = view.plans[plan].limits
             let is_tighter = match best {
-                .Some(b) => view.plans[plan].limits[of_plan[i].limit].left < view.plans[plan].limits[of_plan[b].limit].left
+                .Some(b) => limits[of_plan[i].limit].left < limits[of_plan[b].limit].left
                 .None => true
             }
             if is_tighter { best = .Some(i) }
@@ -83,7 +84,8 @@ priv fn limit_shares(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
     v.spacer("foot-gap", .Fill, .Fixed(8.0))
     v.col("foot", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
         let why = "The makers don't say how much each kind of token counts towards a limit"
-        paragraph(mut v, "t", "Shares are counted from tokens. $why, so read them as a good guess.", SMALL, SANS, pal.mute)
+        let words = "Shares are counted from tokens. $why, so read them as a good guess."
+        paragraph(mut v, "t", words, SMALL, SANS, pal.mute)
     }
     v.spacer("s5", .Fill, .Fixed(PART_GAP))
 }

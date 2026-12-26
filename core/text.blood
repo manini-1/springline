@@ -152,6 +152,13 @@ pub fn num_text(n: i64) -> str {
     "$n"
 }
 
+/// `1,631`: a count with nothing left out, as this Mac writes it.
+pub fn count_text(zone: Zone, n: i64) -> str {
+    if n < zone.thousands_from || n < 1_000 { return "$n" }
+    let rest = "${n % 1_000 + 1_000}"
+    "${count_text(zone.with_habits(false, 0, zone.thousands), n / 1_000)}${zone.thousands}${rest[1..]}"
+}
+
 /// A day that is counted from 1970, whatever the time zone: `Dec 17`, `Thursday` or `Thu`.
 priv fn date_of(day: i64) -> std.time.Date { std.time.utc(std.time.Timestamp { ns: day * DAY * 1_000_000_000 }).date }
 pub fn short_date(day: i64) -> str { "${std.time.month_short(date_of(day).month)} ${date_of(day).day.to_i64()}" }

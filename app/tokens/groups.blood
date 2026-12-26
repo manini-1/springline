@@ -36,7 +36,7 @@ priv fn group_list(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, ther
             mut v, pal, "listing", [
                 "Show as Bars", "Show All Numbers", "Show from Project to Agent to Model"
             ], on
-            ["chart.bar.doc.horizontal", "tablecells", "point.3.connected.trianglepath.dotted"]
+            ["align.horizontal.left.fill", "tablecells", "point.3.connected.trianglepath.dotted"]
         ) { i => tokens(.Listing { listing: listings[i] }) }
     }
     v.spacer("groups-gap", .Fill, .Fixed(8.0))
@@ -90,7 +90,8 @@ priv fn facet_mark(mut v: ui.View<Msg>, s: State, pal: Palette, facet: Facet, ke
 /// The name, a bar with a mark for before, the amount, its share, and how it changed. The space between the
 /// bar's end and the mark is what is missing.
 priv fn group_row(
-    mut v: ui.View<Msg>, s: State, pal: Palette, group: GroupSum, most: i64, all: i64, compares: bool, there: f32, w: f32
+    mut v: ui.View<Msg>, s: State, pal: Palette, group: GroupSum, most: i64, all: i64, compares: bool
+    there: f32, w: f32
 ) {
     let p = s.tokens
     let is_small = w < 700.0
@@ -108,7 +109,7 @@ priv fn group_row(
         }
         v.row("hit", box) { mut v =>
             if !(p.facet is .Kind) { v.on_click(tokens(.Follow { facet: p.facet, key: group.key.clone() })) }
-            v.describe(0, "$name, ${unit_text(group.value, p.unit)}, ${share_text(group.value, all)}")
+            v.describe(0, "$name, ${s.unit_text(group.value)}, ${share_text(group.value, all)}")
             facet_mark(mut v, s, pal, p.facet, group.key)
             v.row(
                 "n",
@@ -121,13 +122,13 @@ priv fn group_row(
             let ink = p.tint(pal, p.facet, group.key)
             // In whole points, or it would move for a while with every few tokens.
             let long = std.f32.round((group.value.to_f64() / most.to_f64()).to_f32() * bar_w)
-            let part = filling(mut v, "part", long, there) / bar_w
+            let part = filling(mut v, "part", long, there, if p.drag.is_some() { FOLLOWS } else { FILLING }) / bar_w
             let was = (group.was.to_f64() / most.to_f64()).to_f32()
             v.col("bar", ui.Box { w: .Fixed(bar_w), h: .Fixed(22.0) }) { mut v =>
                 change_bar(mut v, pal, ink, part, was, bar_w)
             }
             v.decorative()
-            right_label(mut v, "sum", unit_text(group.value, p.unit), sum_w + 12.0, BODY, SEMIBOLD, pal.ink)
+            right_label(mut v, "sum", s.unit_text(group.value), sum_w + 12.0, BODY, SEMIBOLD, pal.ink)
             right_label(mut v, "share", share_text(group.value, all), share_w, BODY, FIGURES, pal.mute)
             right_label(
                 mut v, "change", change_or_new(group.value, group.was, compares), change_w, SMALL, SANS,
@@ -136,6 +137,11 @@ priv fn group_row(
         }
         if icon_of(p.facet, group.key) is .Some(agent) { to_agent(mut v, pal, agent) }
     }
+}
+
+/// While someone drags, a bar goes with the pointer. Easing would draw many times for each day.
+priv const FOLLOWS: ui.motion.Token = ui.motion.Token {
+    enter: ui.motion.Spring { duration: 0.001, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.001, bounce: 0.0 }
 }
 
 /// `38%`, and `<1%` for what is there all the same.

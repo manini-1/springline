@@ -246,6 +246,11 @@ test "the year comes in once when the window opens, and then nothing moves by it
     assert s.follow_tokens() && s.tokens_wait
     assert s.follow_tokens() && !s.tokens_wait
     assert !s.follow_tokens()
+    // Nor when someone looks at the limits and comes back.
+    s.screen = .Limits
+    assert !s.follow_tokens() && !s.tokens_wait
+    s.screen = .Tokens
+    assert !s.follow_tokens() && !s.tokens_wait
     s.shown = false
     assert !s.follow_tokens() && s.tokens_wait
 }

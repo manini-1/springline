@@ -137,8 +137,9 @@ priv fn year_field(
         let reach: Option<Reach> = if p.days.len() < YEAR { plan.reach(p.days) } else { .None }
         if reach is .Some(r) { chosen_ground(mut v, pal, r, plan.unit, box) }
         // Nothing in it changes while someone points or drags, so then it isn't made anew.
+        let looks = "${pal.dark} ${s.system.contrast} ${filter_text(p.only)}"
         let rev = std.hash.xxh64(std.bytes.of_str(
-            "${p.taken} ${s.at / headroom.DAY} ${plan.days.from} $wide $there ${pal.dark} ${s.system.contrast} ${filter_text(p.only)}"
+            "${p.taken} ${s.at / headroom.DAY} ${plan.days.from} $wide $there $looks"
         ), 0)
         v.col_rev("squares", rev, box) { mut v =>
             draw_squares(mut v, pal, plan, by_day, there)

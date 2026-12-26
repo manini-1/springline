@@ -52,7 +52,7 @@ priv fn State.tokens_as_text(s: State) -> str {
     let sums = p.sums(p.days, s.zone, s.at)
     let (head, under) = s.token_words(sums)
     let out: Vec<str> = [days_text(p.days, today), "$head $under".trim().clone(), ""]
-    for figure in sums.figures() { out.push("${figure.name}\t${figure.number}\t${figure.change}".trim_end().clone()) }
+    for figure in sums.figures(s.zone) { out.push("${figure.name}\t${figure.number}\t${figure.change}".trim_end().clone()) }
     if s.table && p.days.len() > 1 {
         let chart = p.chart(sums, s.zone)
         out.push("")

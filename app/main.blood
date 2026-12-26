@@ -106,7 +106,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
 
         let at = headroom.client.seconds_now()
         let tick = at / 10 != s.at / 10
-        if tick { changed = true }
+        if tick && (at / 60 != s.at / 60 || !s.goes_by_minutes()) { changed = true }
         // The Mac can travel to another time zone while the app runs.
         let zone = s.zone.clone()
         if at - zone_read_at >= 60 || at < zone_read_at {

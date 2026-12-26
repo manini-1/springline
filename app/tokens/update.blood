@@ -3,6 +3,9 @@ namespace headroom.app
 
 pub fn State.shows_tokens(s: State) -> bool { s.shown && s.screen is .Tokens && !s.on_agent }
 
+/// Nothing on the Tokens page tells seconds, so while only that shows, a new minute is soon enough to draw it again.
+pub fn State.goes_by_minutes(s: State) -> bool { s.shows_tokens() && !s.settings_open && s.panel is .Closed }
+
 pub fn State.files_left(s: State) -> i64 {
     let left: i64 = 0
     for source in s.sources { if source.enabled { left += source.left } }

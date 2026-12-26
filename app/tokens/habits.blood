@@ -96,7 +96,8 @@ priv fn records(mut v: ui.View<Msg>, s: State, pal: Palette, entries: Vec<headro
     let run_end = if run.to == today { "Until today" } else { "Until ${headroom.date_near(run.to, today)}" }
     let list: Vec<(str, str, str, Days)> = [
         (
-            "Busiest day", headroom.num_text(by_day[best]), "${headroom.weekday_name(day)}, ${headroom.date_near(day, today)}"
+            "Busiest day", headroom.num_text(by_day[best])
+            "${headroom.weekday_name(day)}, ${headroom.date_near(day, today)}"
             Days { from: day, to: day }
         )
         (

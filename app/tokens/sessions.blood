@@ -15,7 +15,7 @@ priv fn session_list(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
     if entries.is_empty() { return }
     let sessions = p.sessions(entries)
     v.row("sessions-top", PART_ROW) { mut v =>
-        part_name(mut v, pal, "Sessions", "${sessions.len()}")
+        part_name(mut v, pal, "Sessions", headroom.count_text(s.zone, sessions.len().to_i64()))
         v.space()
         find_field(mut v, pal, p.find, std.num.clamp(w * 0.2, 120.0, 180.0))
         let on: u64 = match p.order { .Biggest => 0, .Latest => 1, .Longest => 2 }
@@ -44,9 +44,9 @@ priv fn session_list(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
         } else {
             divider(mut v, pal, "rest-line")
             v.row("rest", ui.Box { h: .Fixed(32.0), align: .Center, justify: .Center }) { mut v =>
+                let rest = headroom.count_text(s.zone, (sessions.len() - shown).to_i64())
                 label(
-                    mut v, "t", "${sessions.len() - shown} more. Search, or choose fewer days.", BODY, SANS,
-                    pal.mute
+                    mut v, "t", "$rest more. Search, or choose fewer days.", BODY, SANS, pal.mute
                 )
             }
         }
@@ -70,7 +70,8 @@ priv fn find_field(mut v: ui.View<Msg>, pal: Palette, words: str, w: f32) {
             font: ui.Font.sized(BODY, SANS), color: .Some(pal.ink)
         })
         let spec = ui.FieldSpec { w: .Fixed(w - 21.0), h: .Fixed(20.0), style: plain }
-        v.field("words", if w < 140.0 { "Find" } else { "Find a session" }, words, spec) { move text => tokens(.Find { text: move text }) }
+        let hint = if w < 140.0 { "Find" } else { "Find a session" }
+        v.field("words", hint, words, spec) { move text => tokens(.Find { text: move text }) }
     }
 }
 
@@ -147,7 +148,8 @@ priv fn session_foot(s: State, session: headroom.Session, one: SessionSum) -> st
         )
         "used on ${one.days} days from $first to $last. The length is from the first reply to the last one on each"
     } else {
-        "${headroom.time_text(s.zone, one.from)} to ${headroom.time_text(s.zone, one.to)}, from its first reply to its last"
+        let (from, to) = (headroom.time_text(s.zone, one.from), headroom.time_text(s.zone, one.to))
+        "$from to $to, from its first reply to its last"
     }
     let cached = cached_share(one.tokens)
     let word = if cached < LITTLE_CACHED && one.tokens.new_total() > 0 {

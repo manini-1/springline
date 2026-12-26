@@ -227,7 +227,14 @@ uint32_t headroom_habits(void) {
         NSString *hour = [NSDateFormatter dateFormatFromTemplate:@"j" options:0 locale:here];
         // macOS counts from Sunday, which is 1.
         uint32_t first = (uint32_t)(NSCalendar.currentCalendar.firstWeekday + 5) % 7;
-        return first | ([hour containsString:@"a"] ? 0 : 8);
+        // What stands between the thousands. Some places leave it out in a number with four digits.
+        NSNumberFormatter *number = [NSNumberFormatter new];
+        number.locale = here;
+        number.numberStyle = NSNumberFormatterDecimalStyle;
+        NSString *mark = number.usesGroupingSeparator ? number.groupingSeparator : @"";
+        uint32_t sign = mark.length ? (uint32_t)[mark characterAtIndex:0] << 8 : 0;
+        uint32_t late = sign && ![[number stringFromNumber:@1234] containsString:mark] ? 16 : 0;
+        return first | ([hour containsString:@"a"] ? 0 : 8) | late | sign;
     }
 }
 

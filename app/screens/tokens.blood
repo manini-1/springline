@@ -6,7 +6,18 @@ pub fn group_name(by: headroom.GroupBy, key: str) -> str {
         return match headroom.Agent.from_id(key) { .Some(a) => a.name(), .None => key.clone() }
     }
     if key == "" { return if by == .Project { "No folder given" } else { "No model given" } }
+    if by == .Project && is_number(key) { return "Unnamed folder ${key[0..4]}" }
     key.clone()
+}
+
+/// Some apps give a folder only a number, such as `3f2a1b9c-52d0-4e1f-9c3a-0b6f5a7d8e21`.
+priv fn is_number(name: str) -> bool {
+    if name.len() != 36 { return false }
+    for c in name.chars() {
+        if !(c == '-' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) { return false }
+    }
+    let parts = name.split("-")
+    parts.len() == 5 && parts[0].len() == 8 && parts[4].len() == 12
 }
 
 priv fn figure(mut v: ui.View<Msg>, pal: Palette, at: u64, n: str, under: str) {

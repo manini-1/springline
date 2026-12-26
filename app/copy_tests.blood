@@ -13,7 +13,7 @@ test "with the chart, Copy takes what the page says, its figures and the list, t
     let lines = two_days().as_text().split("\n")
     assert lines[0] == "Dec 17 to Dec 23"
     assert lines[1].starts_with("You used 66 new tokens.")
-    assert lines[3] == "New tokens a working day\t33"
+    assert lines[3] == "New tokens per active day\t33"
     assert lines[8] == "Name\tFresh input\tCache writes\tOutput\tCache reads"
     assert lines[9] == "Codex\t60\t0\t0\t180"
     assert lines[10] == "Claude Code\t6\t0\t0\t18"

@@ -13,14 +13,18 @@ pub const DAY: i64 = 24 * HOUR
     pub is_24_hours: bool = false
     /// The day that a week begins with, where 0 is Monday.
     pub week_start: i64 = 0
+    /// What stands between the thousands of a number, and from how many on: 1,631 here, 1631 but 16.310 in Spain.
+    pub thousands: str = ",", pub thousands_from: i64 = 1_000
 }
 
 @derive(Copy, Eq, Show)
 priv struct Span { pub from: i64, pub offset: i64 }
 
 /// The same clock, written and counted as someone set their Mac to.
-pub fn Zone.with_habits(z: Zone, is_24_hours: bool, week_start: i64) -> Zone {
-    Zone { spans: z.spans.clone(), is_24_hours, week_start }
+pub fn Zone.with_habits(
+    z: Zone, is_24_hours: bool, week_start: i64, thousands: str = ",", thousands_from: i64 = 1_000
+) -> Zone {
+    Zone { spans: z.spans.clone(), is_24_hours, week_start, thousands: thousands.clone(), thousands_from }
 }
 
 pub fn Zone.fixed(offset: i64) -> Zone { Zone { spans: [Span { from: std.i64.MIN, offset }] } }

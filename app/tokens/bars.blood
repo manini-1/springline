@@ -71,9 +71,11 @@ priv fn series_names(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, 
     let was = "${before[0..1].upper()}${before[1..]}"
     // The last one after the groups is the mark for before.
     let count = chart.series.len() + (if chart.was.any({ n => n > 0 }) { 1 } else { 0 })
+    // The agents have their names under the year already.
+    let from = if p.facet is .Agent && !chart.series.any({ key => key.is_none() }) { chart.series.len() } else { 0 }
     let lines: Vec<Vec<u64>> = [[]]
     let used: f32 = 0.0
-    for row in 0..count {
+    for row in from..count {
         let name = if row < chart.series.len() { p.series_name(chart, row) } else { was.clone() }
         let long = std.f32.ceil(v.measure_text(name, ui.Font.sized(SMALL, SANS))) + 15.0 + 18.0
         if used > 0.0 && used + long > w + 16.0 { lines.push([]); used = 0.0 }
@@ -132,7 +134,7 @@ priv fn chart_plot(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, th
             )
             fill_rect(mut v, at, pal.ink.with_alpha(if pal.dark { 0.07 } else { 0.045 }), 5.0)
         }
-        plot_scale(mut v, pal, plot, p.unit)
+        plot_scale(mut v, s, pal, plot)
         for column in 0..plot.n {
             let is_out = match chosen { .Some((from, to)) => column < from || column > to, .None => false }
             plot_column(mut v, p, pal, chart, plot, column, there, is_out)
@@ -141,7 +143,7 @@ priv fn chart_plot(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, th
         if under is .Some(column) { plot_tip(mut v, s, pal, chart, plot, column, w) }
     }
     v.describe(0, match under {
-        .Some(column) => column_aloud(p, chart, column, today)
+        .Some(column) => column_aloud(s, chart, column)
         .None => "${p.unit.name()} over time. The left and right arrow keys read each column, and Return chooses it."
     })
     let (drags, hovered) = (chosen.is_some(), p.column_under)
@@ -176,13 +178,13 @@ priv fn chart_plot(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, th
     }
 }
 
-priv fn plot_scale(mut v: ui.View<Msg>, pal: Palette, plot: Plot, unit: Unit) {
+priv fn plot_scale(mut v: ui.View<Msg>, s: State, pal: Palette, plot: Plot) {
     let font = ui.Font.aligned(SMALL, SANS, .Right)
     for n in [0i64, plot.top / 2, plot.top] {
         let y = plot.y(n)
         fill_rect(mut v, ui.Rect.new(PLOT_LEFT, y - 0.5, plot.far - PLOT_LEFT, 1.0), pal.line, 0.0)
         let _ = v.paint_text(
-            unit_text(n, unit),
+            s.unit_text(n),
             ui.PaintText { at: ui.Rect.new(0.0, y - 9.0, PLOT_LEFT - 8.0, 18.0), color: pal.mute, font }
         )
     }
@@ -261,14 +263,17 @@ priv fn plot_dates(mut v: ui.View<Msg>, pal: Palette, chart: Chart, plot: Plot) 
     }
 }
 
-priv fn column_aloud(p: TokenPage, chart: Chart, column: u64, today: i64) -> str {
+priv fn column_aloud(s: State, chart: Chart, column: u64) -> str {
+    let p = s.tokens
+    let today = s.zone.day(s.at)
     let parts: Vec<str> = []
     for row in 0..chart.series.len() {
         let n = chart.cells[row][column]
-        if n > 0 { parts.push("${p.series_name(chart, row)} ${unit_text(n, p.unit)}") }
+        if n > 0 { parts.push("${p.series_name(chart, row)} ${s.unit_text(n)}") }
     }
-    let was = if chart.was[column] > 0 { " Before that ${unit_text(chart.was[column], p.unit)}." } else { "" }
-    "${column_name(chart.columns[column], today)}: ${unit_text(chart.total(column), p.unit)}. ${std.text.join(parts, ", ")}.$was"
+    let was = if chart.was[column] > 0 { " Before that ${s.unit_text(chart.was[column])}." } else { "" }
+    let when = column_name(chart.columns[column], today)
+    "$when: ${s.unit_text(chart.total(column))}. ${std.text.join(parts, ", ")}.$was"
 }
 
 priv fn plot_tip(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, plot: Plot, column: u64, w: f32) {
@@ -289,20 +294,20 @@ priv fn plot_tip(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, plot
             if n <= 0 { continue }
             count += 1
             tip_line(
-                mut v, pal, i, p.series_ink(pal, chart, row), p.series_name(chart, row), unit_text(n, p.unit)
+                mut v, pal, i, p.series_ink(pal, chart, row), p.series_name(chart, row), s.unit_text(n)
             )
         }
         if count != 1 {
             v.row("all", ui.Box {}) { mut v =>
                 paragraph(mut v, "n", "Together", SMALL, SANS, pal.mute)
-                label(mut v, "q", unit_text(total, p.unit), SMALL, SEMIBOLD, pal.ink)
+                label(mut v, "q", s.unit_text(total), SMALL, SEMIBOLD, pal.ink)
             }
         }
         if chart.was[column] > 0 {
             v.row("was", ui.Box {}) { mut v =>
                 let before = before_text(p.days, today)
                 paragraph(mut v, "n", "${before[0..1].upper()}${before[1..]}", SMALL, SANS, pal.mute)
-                label(mut v, "q", unit_text(chart.was[column], p.unit), SMALL, SANS, pal.mute)
+                label(mut v, "q", s.unit_text(chart.was[column]), SMALL, SANS, pal.mute)
             }
         }
     }
@@ -341,11 +346,11 @@ priv fn chart_table(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, w
                 }
                 for row in 0..chart.series.len() {
                     right_label(
-                        mut v, "n$row", unit_text(chart.cells[row][column], p.unit), cell, BODY, FIGURES,
+                        mut v, "n$row", s.unit_text(chart.cells[row][column]), cell, BODY, FIGURES,
                         pal.ink
                     )
                 }
-                right_label(mut v, "sum", unit_text(chart.total(column), p.unit), cell, BODY, FIGURES, pal.ink)
+                right_label(mut v, "sum", s.unit_text(chart.total(column)), cell, BODY, FIGURES, pal.ink)
             }
         }
     }
