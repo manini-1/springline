@@ -111,7 +111,9 @@ def motion(is_open, look):
         rest = [p for p in seen if int(p.name[:4]) >= 3200]
         check("it shows its way there", len(seen) > len(rest) + 10, len(seen))
         moves = [b.name for a, b in zip(rest, rest[1:]) if a.read_bytes() != b.read_bytes()]
-        check(f"{look} comes to rest", rest and not moves, moves)
+        # "Runs out in 31 min" can become 30 meanwhile, which is one change. Something that still moves changes
+        # nearly every picture.
+        check(f"{look} comes to rest", rest and len(moves) < 2, moves)
     before, drawn = cpu_seconds(), int(drive("frames"))
     time.sleep(10)
     share, drawn = (cpu_seconds() - before) * 10, int(drive("frames")) - drawn
@@ -859,6 +861,8 @@ def quits_in_time(how, steps, icon_only):
     """The menu keeps the release of the mouse button to itself. An app that waits for it hangs for good."""
     def work(log):
         pid = int((PARTS / "app.pid").read_text())
+        # Right after the start the icon can still be missing from the menu bar, and a click on it goes nowhere.
+        check("the icon is in the menu bar", until(lambda: drive("title").strip()))
         drive("wait 0.5", *steps)
         # Not with drive(), which would wait for an app that has gone.
         (PARTS / "drive").write_text(how + "\n")
