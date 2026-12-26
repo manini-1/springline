@@ -41,7 +41,9 @@ pub fn Ask.question(ask: Ask, now: i64, zone: headroom.Zone) -> Option<Question>
             let path = match since { .Some(change) => "/v1/ledger?since=$change", .None => "/v1/ledger" }
             .Some(Question { path, ms: 10_000 })
         }
-        .Day { day, only } => .Some(Question { path: "/v1/day?day=$day${filter_text(only)}" })
+        .Minutes { days } => .Some(Question {
+            path: "/v1/minutes?days=${std.text.join(["$day" for day in days], ",")}"
+        })
         .Week { only } => {
             let words = filter_text(only)
             .Some(Question { path: if words == "" { "/v1/week" } else { "/v1/week?${words[1..]}" } })
@@ -82,8 +84,8 @@ pub fn Ask.answered(ask: Ask, body: str) -> Option<News> fails { std.json.Bad } 
             range, by, only, usage: std.json.decode<headroom.UsageReply>(body)?
         })
         .Ledger { .. } => .Some(.Ledger { reply: std.json.decode<headroom.LedgerReply>(body)? })
-        .Day { day, only } => .Some(.Day {
-            day, only: only.clone(), blocks: std.json.decode<Vec<headroom.Block>>(body)?
+        .Minutes { days } => .Some(.Minutes {
+            days: days.clone(), reply: std.json.decode<headroom.LedgerReply>(body)?
         })
         .Week { only } => .Some(.Week { only: only.clone(), week: std.json.decode<headroom.WeekReply>(body)? })
         .Shares => .Some(.Shares { shares: std.json.decode<Vec<headroom.LimitShares>>(body)? })
@@ -106,7 +108,7 @@ priv fn covers(b: Ask, a: Ask) -> bool {
         (.Ledger { since: x }, .Ledger { since: y }) => match y {
             .None => true, .Some(later) => match x { .Some(earlier) => later <= earlier, .None => false }
         }
-        (.Day { .. }, .Day { .. }) => true
+        (.Minutes { days: x }, .Minutes { days: y }) => x.all({ day => y.contains(day) })
         (.Week { .. }, .Week { .. }) => true
         (.Shares, .Shares) => true
         (.Sources, .Sources) => true

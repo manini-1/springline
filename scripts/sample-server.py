@@ -50,8 +50,9 @@ def tokens(what, query):
         # Whatever is new is of today or, just after midnight, of yesterday.
         start = sample_tokens.day_of(now) - 1 if "since" in query else 0
         return {**sample_tokens.ledger(told, now, start), "change": DAY["now"]["change"]}
-    if what == "day":
-        return sample_tokens.day(told, int(query["day"][0]), only)
+    if what == "minutes":
+        days = [int(day) for day in query["days"][0].split(",")]
+        return {**sample_tokens.minutes(told, now, days), "change": DAY["now"]["change"]}
     if what == "week":
         return sample_tokens.week(told, now, only)
     return sample_tokens.shares(told, DAY["now"]["plans"])
@@ -112,7 +113,7 @@ class Answers(http.server.BaseHTTPRequestHandler):
             self.send({**DAY["now"], "plans": [plan for plan in DAY["now"]["plans"] if plan["id"] in on]})
         elif what == "usage":
             self.send(usage(urllib.parse.parse_qs(url.query)))
-        elif what in ("ledger", "day", "week", "shares"):
+        elif what in ("ledger", "minutes", "week", "shares"):
             self.send(tokens(what, urllib.parse.parse_qs(url.query, keep_blank_values=True)))
         elif what == "settings":
             if self.command == "PUT":

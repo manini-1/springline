@@ -43,7 +43,7 @@ pub enum Ask {
     /// of the week, and what fills the limits.
     /// What has changed after that change. Nothing asks for everything.
     Ledger { since: Option<i64> }
-    Day { day: i64, only: headroom.Only }
+    Minutes { days: Vec<i64> }
     Week { only: headroom.Only }
     Shares
     Sources
@@ -68,7 +68,7 @@ priv enum News {
     Now { now: headroom.Now }
     Usage { range: Range, by: headroom.GroupBy, only: headroom.Agent, usage: headroom.UsageReply }
     Ledger { reply: headroom.LedgerReply }
-    Day { day: i64, only: headroom.Only, blocks: Vec<headroom.Block> }
+    Minutes { days: Vec<i64>, reply: headroom.LedgerReply }
     Week { only: headroom.Only, week: headroom.WeekReply }
     Shares { shares: Vec<headroom.LimitShares> }
     Sources { sources: Vec<headroom.SourceInfo> }

@@ -34,12 +34,21 @@ priv fn ledger_answer(req: http.Request, now: i64) -> http.Response
     http.Response.json(200, Store.ledger(std.num.clamp(from, earliest, today + 1), first, zone, now, since)?)
 }
 
-priv fn day_answer(req: http.Request, now: i64) -> http.Response
+/// How many days one question can ask for by the minute.
+priv const MOST_DAYS: u64 = 12
+
+/// The minutes of some days, such as `?days=20810,20803`.
+priv fn minutes_answer(req: http.Request, now: i64) -> http.Response
     needs { sql.Db, std.sys.Clock } fails { sql.Error, Refused } {
     let zone = headroom.client.local_zone(now)
     let today = zone.day(now)
-    let day = std.num.clamp(query_number(req, "day", today)?, today - headroom.LEDGER_DAYS, today)
-    http.Response.json(200, Store.blocks(day, only_in(req)?, zone)?)
+    let days: Vec<i64> = []
+    for word in (query_text(req, "days") ?? "$today").split(",") {
+        let day = std.num.parse_i64(word) ?? fail Refused { why: "days is a list of numbers" }
+        if day <= today && day > today - headroom.LEDGER_DAYS && !days.contains(day) { days.push(day) }
+    }
+    if days.is_empty() || days.len() > MOST_DAYS { fail Refused { why: "days is a list of 1 to $MOST_DAYS known days" } }
+    http.Response.json(200, Store.minutes(days, zone, now)?)
 }
 
 priv fn week_answer(req: http.Request, now: i64) -> http.Response

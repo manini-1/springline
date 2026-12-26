@@ -23,28 +23,39 @@ pub struct Sums {
     pub now: Vec<headroom.Entry>, pub before: Vec<headroom.Entry>
     /// The days before are all there, so the two can be compared.
     pub compares: bool
+    /// The moment today up to which the days before are counted too, when today is in it. It is a whole minute.
+    pub until: Option<i64> = .None
 }
 
-/// Adds up `days`. Those before them end at the same time of the day, when that is today.
+/// Adds up `days`. Those before them end at the same time on the clock, when that is today.
 pub fn TokenPage.sums(p: TokenPage, days: Days, zone: headroom.Zone, at: i64) -> Sums {
     let today = zone.day(at)
     let all = p.ledger.held(p.only)
     let earlier = days.moved(-days.len())
     let first = p.ledger.first ?? today
     let compares = earlier.from >= std.num.max(first, p.ledger.from)
-    let until = zone.day_start(earlier.to) + (at - zone.day_start(today))
     let before: Vec<headroom.Entry> = []
+    let until: Option<i64> = if compares && days.to == today { .Some(at / 60 * 60) } else { .None }
     if compares {
-        for e in all {
-            if !earlier.has(e.day) { continue }
-            if days.to == today && e.day == earlier.to {
-                if part_until(e, until) is .Some(part) { before.push(part) }
-            } else {
-                before.push(e)
+        for e in all { if earlier.has(e.day) && (until.is_none() || e.day != earlier.to) { before.push(e) } }
+    }
+    if until is .Some(moment) {
+        let clock = clock_at(zone, moment)
+        if p.minutes_of(earlier.to) is .Some(minutes) {
+            for e in minutes { if clock_at(zone, e.from) < clock { before.push(e) } }
+        } else if p.failed.contains(.Minutes) {
+            // Half a day against a whole one would say something wrong.
+            compares = false
+            before = []
+        } else {
+            // For the few milliseconds until the answer is here.
+            for e in all {
+                if e.day != earlier.to { continue }
+                if part_until(e, zone.day_start(earlier.to) + clock) is .Some(part) { before.push(part) }
             }
         }
     }
-    Sums { days, now: [e for e in all if days.has(e.day)], before, compares, all }
+    Sums { days, now: [e for e in all if days.has(e.day)], before, compares, until, all }
 }
 
 /// What an entry had used up by a moment, as if it had used its tokens evenly.
@@ -54,7 +65,7 @@ priv fn part_until(e: headroom.Entry, until: i64) -> Option<headroom.Entry> {
     let (gone, whole) = (until - e.from, e.to - e.from)
     let part = gone.to_f64() / whole.to_f64()
     .Some(headroom.Entry {
-        to: until, tokens: headroom.Tokens {
+        to: until, replies: share_of(e.replies, part), tokens: headroom.Tokens {
             fresh: share_of(e.tokens.fresh, part), cache_write: share_of(e.tokens.cache_write, part)
             output: share_of(e.tokens.output, part), cache_read: share_of(e.tokens.cache_read, part)
         }, ..e
@@ -267,7 +278,7 @@ pub fn TokenPage.chart(p: TokenPage, sums: Sums, zone: headroom.Zone) -> Chart {
 pub struct SessionSum {
     /// Its place in the ledger.
     pub at: u64
-    pub from: i64, pub to: i64, pub tokens: headroom.Tokens
+    pub from: i64, pub to: i64, pub tokens: headroom.Tokens, pub replies: i64 = 0
     /// The model that used the most, and how many others there were.
     pub model: u64, pub others: u64
     /// On how many days it was used, and how long it was from the first to the last reply on each, taken
@@ -309,6 +320,7 @@ pub fn session_sums(entries: Vec<headroom.Entry>) -> Vec<SessionSum> {
         out[place].from = std.num.min(out[place].from, e.from)
         out[place].to = std.num.max(out[place].to, e.to)
         out[place].tokens.add(e.tokens)
+        out[place].replies += e.replies
         let known = false
         for i in 0..models[place].len() {
             if models[place][i].0 == e.model { models[place][i].1 += e.tokens.new_total(); known = true }

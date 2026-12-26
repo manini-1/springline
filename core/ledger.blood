@@ -27,11 +27,14 @@ pub struct Entry {
     pub from: i64
     pub to: i64
     pub tokens: Tokens
+    /// How many replies there were.
+    pub replies: i64
     /// Whether these replies name a session.
     pub is_known: bool = true
 }
 
-/// The ledger from a day on, as it goes over the wire.
+/// The ledger from a day on, as it goes over the wire. The minutes of single days come in the same form. There each
+/// entry is what one minute had.
 @derive(Eq, Show, std.Json)
 pub struct LedgerReply {
     /// The first day that this answers for, today, and the day of the very first reply.
@@ -42,7 +45,7 @@ pub struct LedgerReply {
     pub change: i64 = 0
     pub sessions: Vec<Session> = []
     pub models: Vec<str> = []
-    /// Nine numbers for each entry, in the order of `Entry` and `Tokens`: thousands of them come at once.
+    /// Ten numbers for each entry, in the order of `Entry` and `Tokens`: thousands of them come at once.
     pub entries: Vec<Vec<i64>> = []
 }
 
@@ -50,18 +53,19 @@ pub fn Entry.numbers(e: Entry) -> Vec<i64> {
     [
         e.session.to_i64(), e.model.to_i64(), e.day, e.from, e.to
         e.tokens.fresh, e.tokens.cache_write, e.tokens.output, e.tokens.cache_read
+        e.replies
     ]
 }
 
-/// The entry that nine numbers stand for. Nothing when they don't fit the lists of `reply`.
+/// The entry that ten numbers stand for. Nothing when they don't fit the lists of `reply`.
 priv fn entry_from(n: [i64], reply: LedgerReply) -> Option<Entry> {
-    if n.len() != 9 || n.any({ x => x < 0 }) { return .None }
+    if n.len() != 10 || n.any({ x => x < 0 }) { return .None }
     let (session, model) = (n[0].to_u64(), n[1].to_u64())
     if session >= reply.sessions.len() || model >= reply.models.len() { return .None }
     .Some(Entry {
         session, model, day: n[2], from: n[3], to: n[4]
         tokens: Tokens { fresh: n[5], cache_write: n[6], output: n[7], cache_read: n[8] }
-        is_known: reply.sessions[session].id >= 0
+        replies: n[9], is_known: reply.sessions[session].id >= 0
     })
 }
 
@@ -78,11 +82,18 @@ pub struct Ledger {
 
 /// Takes in an answer. One that begins later than what is here only takes the place of the days from its first one on.
 pub fn Ledger.take(mut ledger: Ledger, reply: LedgerReply) {
-    if ledger.today == 0 || reply.from <= ledger.from { ledger = Ledger { from: reply.from } }
+    if ledger.today == 0 || reply.from <= ledger.from { ledger.from = reply.from; ledger.entries = [] }
     ledger.today = reply.today
     ledger.first = reply.first
     ledger.change = reply.change
     ledger.entries = [e for e in ledger.entries if e.day < reply.from]
+    for entry in ledger.placed(reply) { ledger.entries.push(entry) }
+}
+
+/// The entries of an answer, with their places in this ledger's lists. Those only ever grow, so that whoever keeps
+/// some entries finds their sessions and models there later too.
+pub fn Ledger.placed(mut ledger: Ledger, reply: LedgerReply) -> Vec<Entry> {
+    let out: Vec<Entry> = []
     let (sessions, models): (Map<i64, u64>, Map<str, u64>) = (Map.new(), Map.new())
     for i in 0..ledger.sessions.len() { sessions.insert(ledger.sessions[i].id, i) }
     for i in 0..ledger.models.len() { models.insert(ledger.models[i].clone(), i) }
@@ -101,8 +112,9 @@ pub fn Ledger.take(mut ledger: Ledger, reply: LedgerReply) {
         let entry = entry_from(numbers, reply) ?? continue
         entry.session = sessions.lookup(reply.sessions[entry.session].id) ?? continue
         entry.model = models.lookup(reply.models[entry.model]) ?? continue
-        ledger.entries.push(entry)
+        out.push(entry)
     }
+    out
 }
 
 /// Whose tokens to look at. Nothing in all three is everything.
@@ -116,18 +128,21 @@ pub struct Only {
 pub fn Only.is_all(only: Only) -> bool { only.agent.is_none() && only.project.is_none() && only.model.is_none() }
 
 /// The entries that belong to it.
-pub fn Ledger.held(ledger: Ledger, only: Only) -> Vec<Entry> {
-    if only.is_all() { return ledger.entries.clone() }
+pub fn Ledger.held(ledger: Ledger, only: Only) -> Vec<Entry> { ledger.held_of(ledger.entries, only) }
+
+/// Those of some entries that belong to it.
+pub fn Ledger.held_of(ledger: Ledger, entries: [Entry], only: Only) -> Vec<Entry> {
+    if only.is_all() { return entries.to_vec() }
     let sessions = [
         (only.agent.is_none() || only.agent == .Some(s.agent)) && match only.project {
             .Some(project) => project == s.project, .None => true
         } for s in ledger.sessions
     ]
     let models = [match only.model { .Some(model) => model == m, .None => true } for m in ledger.models]
-    [e for e in ledger.entries if sessions[e.session] && models[e.model]]
+    [e for e in entries if sessions[e.session] && models[e.model]]
 }
 
-/// A stretch of a session without a long pause, on the day that was asked for.
+/// A stretch of a session without a long pause.
 @derive(Eq, Show, std.Json)
 pub struct Block {
     pub session: i64
@@ -139,6 +154,7 @@ pub struct Block {
     pub from: i64
     pub to: i64
     pub tokens: Tokens
+    pub replies: i64 = 0
 }
 
 /// A session that says nothing for longer than this has paused, in seconds.

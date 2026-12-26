@@ -6,15 +6,15 @@ priv const LANE_NAMES: f32 = 122.0
 priv const BLOCK_H: f32 = 25.0
 priv const BLOCK_STEP: f32 = 28.0
 
-/// The day's blocks. Until the server has cut them at their pauses they are as long as their sessions.
+/// The day's blocks. Until its minutes are here they are as long as their sessions.
 priv fn day_blocks(p: TokenPage) -> Vec<headroom.Block> {
     let day = p.days.to
-    if p.blocks_of == .Some((day, p.only.clone())) { return p.blocks.clone() }
+    if p.minutes_of(day) is .Some(minutes) { return p.blocks(minutes) }
     let out = [
         headroom.Block {
             session: p.ledger.sessions[one.at].id, agent: p.ledger.sessions[one.at].agent
             project: p.ledger.sessions[one.at].project.clone(), model: p.ledger.models[one.model].clone()
-            others: one.others.to_i64(), from: one.from, to: one.to, tokens: one.tokens
+            others: one.others.to_i64(), from: one.from, to: one.to, tokens: one.tokens, replies: one.replies
         } for one in session_sums([e for e in p.ledger.held(p.only) if e.day == day])
     ]
     out.sort_by { a, b => a.from.cmp(b.from) }

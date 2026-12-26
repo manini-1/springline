@@ -15,7 +15,7 @@ priv const R_STOP: u32 = 11
 priv const R_CONNECT: u32 = 12
 priv const R_REFRESH_TOKENS: u32 = 13
 priv const R_LEDGER: u32 = 14
-priv const R_DAY: u32 = 15
+priv const R_MINUTES: u32 = 15
 priv const R_WEEK: u32 = 16
 priv const R_SHARES: u32 = 17
 
@@ -53,7 +53,7 @@ priv layer Api(
         b.add(.Get, "/v1/now", R_NOW)?
         b.add(.Get, "/v1/usage", R_USAGE)?
         b.add(.Get, "/v1/ledger", R_LEDGER)?
-        b.add(.Get, "/v1/day", R_DAY)?
+        b.add(.Get, "/v1/minutes", R_MINUTES)?
         b.add(.Get, "/v1/week", R_WEEK)?
         b.add(.Get, "/v1/shares", R_SHARES)?
         b.add_stream(.Get, "/v1/stream", R_STREAM)?
@@ -114,7 +114,7 @@ priv fn answer(
         }
         R_USAGE => usage_answer(req, now)?
         R_LEDGER => ledger_answer(req, now)?
-        R_DAY => day_answer(req, now)?
+        R_MINUTES => minutes_answer(req, now)?
         R_WEEK => week_answer(req, now)?
         R_SHARES => http.Response.json(200, Store.shares(now)?)
         R_SOURCES => http.Response.json(200, source_infos(places, wanted)?)

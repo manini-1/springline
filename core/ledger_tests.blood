@@ -10,12 +10,12 @@ test "a later answer takes the place of its days, and finds its sessions and mod
     let ledger = Ledger {}
     let (a, b) = (Session { id: 7, agent: .Claude, project: "shop" }, Session { id: 9, agent: .Codex, project: "" })
     ledger.take(reply_with(10, 20, [a.clone(), b.clone()], ["opus", "gpt"], [
-        [0, 0, 19, 100, 200, 1, 2, 3, 4], [1, 1, 20, 300, 300, 5, 0, 0, 0]
+        [0, 0, 19, 100, 200, 1, 2, 3, 4, 9], [1, 1, 20, 300, 300, 5, 0, 0, 0, 1]
     ]))
     assert ledger.entries.len() == 2 && ledger.first == .Some(10)
     // The other session comes first now, with a project and a new model.
     ledger.take(reply_with(20, 21, [Session { project: "docs", ..b.clone() }, a.clone()], ["mini", "gpt"], [
-        [0, 1, 20, 300, 400, 6, 0, 0, 0], [0, 0, 21, 500, 500, 1, 1, 1, 1], [1, 1, 21, 600, 600, 2, 0, 0, 0]
+        [0, 1, 20, 300, 400, 6, 0, 0, 0, 2], [0, 0, 21, 500, 500, 1, 1, 1, 1, 1], [1, 1, 21, 600, 600, 2, 0, 0, 0, 1]
     ]))
     assert ledger.today == 21 && ledger.from == 10
     assert ledger.sessions.len() == 2 && ledger.sessions[1].project == "docs"
@@ -23,16 +23,18 @@ test "a later answer takes the place of its days, and finds its sessions and mod
     assert [e.day for e in ledger.entries] == [19, 20, 21, 21]
     assert ledger.entries[1].session == 1 && ledger.entries[1].model == 1 && ledger.entries[1].tokens.fresh == 6
     assert ledger.entries[2].model == 2 && ledger.entries[3].session == 0
-    // One that goes as far back as this one stands for all of it.
-    ledger.take(reply_with(10, 21, [a.clone()], ["opus"], [[0, 0, 12, 1, 1, 1, 0, 0, 0]]))
-    assert ledger.sessions.len() == 1 && ledger.entries.len() == 1
+    // One that goes as far back as this one stands for all of it. Whoever kept some entries still finds their
+    // sessions and models at the same places.
+    ledger.take(reply_with(10, 21, [b.clone()], ["mini"], [[0, 0, 12, 1, 1, 1, 0, 0, 0, 1]]))
+    assert ledger.sessions.len() == 2 && ledger.entries.len() == 1
+    assert ledger.entries[0].session == 1 && ledger.entries[0].model == 2
 }
 
 test "an entry that doesn't fit its lists is left out" {
     let ledger = Ledger {}
     ledger.take(reply_with(10, 20, [Session { id: 7, agent: .Claude }], ["opus"], [
-        [0, 0, 19, 1, 1, 1, 1, 1, 1], [1, 0, 19, 1, 1, 1, 1, 1, 1], [0, 4, 19, 1, 1, 1, 1, 1, 1], [0, 0, 19]
-        [0, 0, 19, 1, 1, -1, 1, 1, 1]
+        [0, 0, 19, 1, 1, 1, 1, 1, 1, 1], [1, 0, 19, 1, 1, 1, 1, 1, 1, 1], [0, 4, 19, 1, 1, 1, 1, 1, 1, 1]
+        [0, 0, 19], [0, 0, 19, 1, 1, -1, 1, 1, 1, 1]
     ]))
     assert ledger.entries.len() == 1
 }
@@ -40,7 +42,7 @@ test "an entry that doesn't fit its lists is left out" {
 test "numbers and entries turn into each other" {
     let entry = Entry {
         session: 0, model: 0, day: 20_000, from: 5, to: 6
-        tokens: Tokens { fresh: 1, cache_write: 2, output: 3, cache_read: 4 }
+        tokens: Tokens { fresh: 1, cache_write: 2, output: 3, cache_read: 4 }, replies: 7
     }
     let reply = reply_with(0, 0, [Session { id: 1, agent: .Claude }], ["m"], [])
     assert entry_from(entry.numbers(), reply) == .Some(entry)

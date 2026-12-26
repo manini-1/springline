@@ -9,7 +9,7 @@ priv const AT: i64 = WEDNESDAY * headroom.DAY + 14 * headroom.HOUR
 @derive(Copy)
 priv struct Used {
     ago: i64, session: i64, agent: headroom.Agent, fresh: i64, hour: i64 = 9, is_second: bool = false
-    is_mini: bool = false
+    is_mini: bool = false, replies: i64 = 1
 }
 
 /// Sessions of the project shop, or of docs, with the models opus and mini.
@@ -33,7 +33,7 @@ priv fn a_ledger(used: Vec<Used>, from_ago: i64 = 400) -> headroom.LedgerReply {
         first = std.num.min(first, day)
         let from = day * headroom.DAY + u.hour * headroom.HOUR
         let model: i64 = if u.is_mini { 1 } else { 0 }
-        entries.push([at.to_i64(), model, day, from, from + headroom.HOUR, u.fresh, 0, 0, u.fresh * 3])
+        entries.push([at.to_i64(), model, day, from, from + headroom.HOUR, u.fresh, 0, 0, u.fresh * 3, u.replies])
     }
     headroom.LedgerReply {
         from: WEDNESDAY - from_ago, today: WEDNESDAY, first: .Some(first), sessions, models: ["opus", "mini"], entries

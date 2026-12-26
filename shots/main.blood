@@ -39,7 +39,7 @@ struct Pose {
 @derive(std.Json)
 struct Tokens {
     ledger: Option<headroom.LedgerReply> = .None
-    blocks: Vec<headroom.Block> = []
+    minutes: Option<headroom.LedgerReply> = .None
     week: headroom.WeekReply = headroom.WeekReply {}
     shares: Vec<headroom.LimitShares> = []
     /// The first and the last day, when they aren't the ones of `days`.
@@ -105,8 +105,9 @@ priv fn pose_tokens(mut s: headroom.app.State, p: Tokens, days: i64) {
         did.push(.PressColumn { column: p.drag[0] }); did.push(.DragColumn { column: p.drag[1] })
     }
     for what in did { s.tokens.on(what, today, s.zone) }
-    s.tokens.blocks = p.blocks.clone()
-    s.tokens.blocks_of = .Some((s.tokens.days.to, s.tokens.only.clone()))
+    if p.minutes is .Some(reply) {
+        s.tokens.take_minutes(s.tokens.wanted_days(today, s.zone), reply, today, s.zone)
+    }
 }
 
 priv fn pose(p: Pose) -> headroom.app.State {

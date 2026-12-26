@@ -18,7 +18,11 @@ pub fn State.move_to(mut s: State, at: i64, zone: headroom.Zone) {
     s.zone = zone.clone()
     s.tokens.turn_day(was, today)
     // The ledger's days are the ones of another place.
-    if is_elsewhere { s.tokens.ledger = headroom.Ledger {} }
+    if is_elsewhere {
+        s.tokens.ledger = headroom.Ledger {}
+        s.tokens.minutes = []
+        s.tokens.minutes_asked = []
+    }
     if s.on_agent { s.want_usage() } else if s.screen is .Tokens { s.want_tokens() }
 }
 
@@ -65,12 +69,12 @@ pub fn State.hear(mut s: State, move news: News) {
         }
         .Ledger { reply } => {
             s.tokens.take(reply)
-            s.want_day(true)
+            s.want_minutes()
         }
-        .Day { day, only, blocks } => {
-            s.tokens.blocks = move blocks
-            s.tokens.blocks_of = .Some((day, only.clone()))
-            s.tokens.loaded(.Day, true)
+        .Minutes { days, reply } => {
+            s.tokens.take_minutes(days, reply, s.zone.day(s.at), s.zone)
+            s.tokens.loaded(.Minutes, true)
+            s.want_minutes()
         }
         .Week { only, week } => {
             s.tokens.week = move week
@@ -161,9 +165,7 @@ priv fn State.undo(mut s: State, ask: Ask, why: str) {
             s.say("The tokens couldn't be read: $why")
         }
         // The rest of the page stays, and says in their place that they are missing.
-        .Day { day, only } => {
-            if day == s.tokens.days.to && only == s.tokens.only { s.tokens.loaded(.Day, false) }
-        }
+        .Minutes { days } => { s.tokens.stop_asking(days); s.tokens.loaded(.Minutes, false) }
         .Week { only } => if only == s.tokens.only { s.tokens.loaded(.Week, false) }
         .Shares => s.tokens.loaded(.Shares, false)
         _ => s.say("That didn't work: $why")

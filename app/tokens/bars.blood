@@ -41,12 +41,14 @@ pub fn column_name(days: Days, today: i64) -> str {
 
 priv fn chart_card(mut v: ui.View<Msg>, s: State, pal: Palette, there: f32, w: f32) {
     let p = s.tokens
-    let chart = p.chart(p.sums(p.days, s.zone, s.at), s.zone)
+    let sums = p.sums(p.days, s.zone, s.at)
+    let chart = p.chart(sums, s.zone)
+    let before = sums.before_name(s.zone, s.zone.day(s.at))
     let box = card(mut v, pal, "chart", ui.Insets { left: 12.0, top: 10.0, right: 12.0, bottom: 8.0 })
     let words = p.unit.name()
     let taken = std.f32.ceil(v.measure_text(words, ui.Font.sized(SMALL, MEDIUM))) + 32.0 + 12.0 + 76.0 + 12.0
     v.row("top", ui.Box { gap: 12.0 }) { mut v =>
-        series_names(mut v, s, pal, chart, w - 24.0 - taken)
+        series_names(mut v, s, pal, chart, before, w - 24.0 - taken)
         v.row("unit", ui.Box { w: .Hug, h: .Fixed(26.0), align: .Center }) { mut v =>
             pull_down(
                 mut v, pal, "unit", words, "Choose what is counted"
@@ -59,16 +61,14 @@ priv fn chart_card(mut v: ui.View<Msg>, s: State, pal: Palette, there: f32, w: f
     }
     v.spacer("gap", .Fill, .Fixed(10.0))
     if s.table { chart_table(mut v, s, pal, chart, w - 24.0) } else {
-        chart_plot(mut v, s, pal, chart, there, w - 24.0)
+        chart_plot(mut v, s, pal, chart, before, there, w - 24.0)
     }
     v.end(move box)
 }
 
 /// What the colours stand for. A click looks only at that one.
-priv fn series_names(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, w: f32) {
+priv fn series_names(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, was: str, w: f32) {
     let p = s.tokens
-    let before = before_text(p.days, s.zone.day(s.at))
-    let was = "${before[0..1].upper()}${before[1..]}"
     // The last one after the groups is the mark for before.
     let count = chart.series.len() + (if chart.was.any({ n => n > 0 }) { 1 } else { 0 })
     // The agents have their names under the year already.
@@ -115,7 +115,9 @@ priv fn series_names(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, 
 /// The marks for how it was before.
 priv fn even_ink(pal: Palette) -> ui.Color { ui.Color.mix_srgb(pal.ink, pal.card, 0.35) }
 
-priv fn chart_plot(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, there: f32, w: f32) {
+priv fn chart_plot(
+    mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, before: str, there: f32, w: f32
+) {
     let p = s.tokens
     let today = s.zone.day(s.at)
     let plot = Plot.of(chart, w)
@@ -140,7 +142,7 @@ priv fn chart_plot(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, th
             plot_column(mut v, p, pal, chart, plot, column, there, is_out)
         }
         plot_dates(mut v, pal, chart, plot)
-        if under is .Some(column) { plot_tip(mut v, s, pal, chart, plot, column, w) }
+        if under is .Some(column) { plot_tip(mut v, s, pal, chart, before, plot, column, w) }
     }
     v.describe(0, match under {
         .Some(column) => column_aloud(s, chart, column)
@@ -276,7 +278,9 @@ priv fn column_aloud(s: State, chart: Chart, column: u64) -> str {
     "$when: ${s.unit_text(chart.total(column))}. ${std.text.join(parts, ", ")}.$was"
 }
 
-priv fn plot_tip(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, plot: Plot, column: u64, w: f32) {
+priv fn plot_tip(
+    mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, before: str, plot: Plot, column: u64, w: f32
+) {
     let p = s.tokens
     let total = chart.total(column)
     if total == 0 && chart.was[column] == 0 { return }
@@ -305,8 +309,9 @@ priv fn plot_tip(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, plot
         }
         if chart.was[column] > 0 {
             v.row("was", ui.Box {}) { mut v =>
-                let before = before_text(p.days, today)
-                paragraph(mut v, "n", "${before[0..1].upper()}${before[1..]}", SMALL, SANS, pal.mute)
+                // Only today's mark ends in the middle of the day.
+                let words = if chart.columns[column].has(today) { before } else { before.split(",")[0] }
+                paragraph(mut v, "n", words, SMALL, SANS, pal.mute)
                 label(mut v, "q", s.unit_text(chart.was[column]), SMALL, SANS, pal.mute)
             }
         }

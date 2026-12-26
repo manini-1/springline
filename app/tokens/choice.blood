@@ -76,8 +76,9 @@ pub struct TokenPage {
     pub session: Option<i64> = .None, pub block: Option<i64> = .None, pub limit: Option<str> = .None
     pub day_under: Option<i64> = .None, pub column_under: Option<u64> = .None
     pub drag: Option<Drag> = .None
-    /// One day's blocks and what they are for, then the same for the hours of the week, and the running limits.
-    pub blocks: Vec<headroom.Block> = [], pub blocks_of: Option<(i64, headroom.Only)> = .None
+    /// The days that are here by the minute, and those that are asked for.
+    pub minutes: Vec<DayMinutes> = [], pub minutes_asked: Vec<i64> = []
+    /// The hours of the week and whose they are, and the running limits.
     pub week: headroom.WeekReply = headroom.WeekReply {}, pub week_of: Option<headroom.Only> = .None
     pub shares: Vec<headroom.LimitShares> = []
     /// The parts whose last answer didn't come.
@@ -87,7 +88,7 @@ pub struct TokenPage {
 }
 
 /// What the server works out for the page beside the ledger. One can fail while the others are there.
-@derive(Copy, Eq) pub enum Part { Day, Week, Shares }
+@derive(Copy, Eq) pub enum Part { Minutes, Week, Shares }
 
 /// Everything that can happen on the page.
 pub enum TokenMsg {
@@ -400,6 +401,8 @@ priv fn coloured(held: Vec<str>, sums: Map<str, i64>) -> Vec<str> {
 pub fn TokenPage.take(mut p: TokenPage, reply: headroom.LedgerReply) {
     p.ledger.take(reply)
     p.taken += 1
+    for i in 0..p.minutes.len() { if p.minutes[i].day >= reply.from { p.minutes[i].is_old = true } }
+    p.loaded(.Minutes, true)
     let (projects, models): (Map<str, i64>, Map<str, i64>) = (Map.new(), Map.new())
     for e in p.ledger.entries {
         let weight: i64 = if e.day > p.ledger.today - 30 { 6 } else { 1 }

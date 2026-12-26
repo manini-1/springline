@@ -67,9 +67,9 @@ pub fn State.token_sheets(s: State, sums: Sums) -> Vec<Vec<Vec<str>>> {
     let out: Vec<Vec<Vec<str>>> = []
     if s.table && p.days.len() > 1 { out.push(s.chart_sheet(sums)) }
     out.push(match p.listing {
-        .Bars => p.bar_sheet(sums, before_text(p.days, s.zone.day(s.at)))
+        .Bars => p.bar_sheet(sums, sums.before_name(s.zone, s.zone.day(s.at)))
         .Numbers => if p.facet is .Kind {
-            p.bar_sheet(sums, before_text(p.days, s.zone.day(s.at)))
+            p.bar_sheet(sums, sums.before_name(s.zone, s.zone.day(s.at)))
         } else {
             p.number_sheet(sums)
         }
@@ -100,7 +100,7 @@ priv fn TokenPage.bar_sheet(p: TokenPage, sums: Sums, before: str) -> Vec<Vec<st
     let all: i64 = 0
     for group in groups { all += group.value }
     let head: Vec<str> = [p.facet.one(), p.unit.name(), "Share"]
-    if sums.compares { head.push("${before[0..1].upper()}${before[1..]}") }
+    if sums.compares { head.push(before.clone()) }
     let out: Vec<Vec<str>> = [head]
     for group in groups {
         let line: Vec<str> = [facet_name(p.facet, group.key), "${group.value}", share_text(group.value, all)]

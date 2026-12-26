@@ -1,0 +1,125 @@
+/// The days that the page knows by the minute.
+namespace headroom.app
+
+priv fn sums_of(s: State) -> Sums { s.tokens.sums(s.tokens.days, s.zone, s.at) }
+
+/// Replies as (session, model, moment, fresh input), one minute each, as the server sends them for some days.
+priv fn minutes_in(zone: headroom.Zone, replies: Vec<(i64, i64, i64, i64)>) -> headroom.LedgerReply {
+    headroom.LedgerReply {
+        from: 0, today: WEDNESDAY, models: ["opus", "mini"], sessions: [
+            headroom.Session { id: 1, agent: .Claude, project: "shop" }
+            headroom.Session { id: 2, agent: .Codex, project: "docs" }
+            headroom.Session { id: -3, agent: .Claude, project: "shop" }
+        ]
+        entries: [
+            [session - 1, model, zone.day(at), at, at, fresh, 0, 0, 0, 1] for (session, model, at, fresh) in replies
+        ]
+    }
+}
+
+/// How much `days` had until the same time, for a moment today.
+priv fn before_at(mut s: State, at: i64, days: i64) -> i64 {
+    s.at = at
+    let today = s.zone.day(at)
+    s.tokens.days = Days { from: today - days + 1, to: today }
+    total_of(sums_of(s).before).new_total()
+}
+
+/// The days that are asked for by the minute.
+priv fn asked_for(s: State) -> Vec<Vec<i64>> {
+    let out: Vec<Vec<i64>> = []
+    for ask in s.asks { if ask is .Minutes { days } { out.push(days.clone()) } }
+    out
+}
+
+test "today is compared with what was really used by this time, not with an even part" {
+    let s = on_wednesday([
+        Used { ago: 0, session: 1, agent: .Claude, fresh: 700 }, Used { ago: 1, session: 1, agent: .Claude, fresh: 1_000 }
+        Used { ago: 20, session: 2, agent: .Codex, fresh: 1 }
+    ])
+    let yesterday = AT - headroom.DAY
+    // The minute that has only just begun isn't over yet.
+    let reply = minutes_in(s.zone, [(1, 0, yesterday - 5 * headroom.HOUR, 900), (1, 0, yesterday, 40), (1, 0, yesterday + 60, 60)])
+    s.tokens.take_minutes([WEDNESDAY - 1], reply, WEDNESDAY, s.zone)
+    assert before_at(mut s, AT + 30, 1) == 900
+    assert before_at(mut s, AT + 60, 1) == 940
+    assert sums_of(s).until == .Some(AT + 60)
+    assert sums_of(s).before_name(s.zone, WEDNESDAY) == "Yesterday, until 2:01 PM"
+    // Just after midnight nothing was used by this time, and just before it everything.
+    assert before_at(mut s, WEDNESDAY * headroom.DAY + 20, 1) == 0
+    assert before_at(mut s, (WEDNESDAY + 1) * headroom.DAY - 1, 1) == 1_000
+    // A filter goes for these too.
+    s.tokens.only = headroom.Only { agent: .Some(.Codex) }
+    assert before_at(mut s, AT, 1) == 0
+}
+
+test "the same time is the one on the clock, also when the clocks change in between" {
+    // At 2 AM on Wednesday the clocks go on an hour. It is 10 AM there, nine hours after midnight.
+    let change = WEDNESDAY * headroom.DAY + 2 * headroom.HOUR
+    let zone = headroom.Zone.scan(change + 9 * headroom.HOUR, { at => if at < change { 0 } else { 3_600 } })
+    let s = on_wednesday([
+        Used { ago: 0, session: 1, agent: .Claude, fresh: 1 }, Used { ago: 1, session: 1, agent: .Claude, fresh: 1 }
+        Used { ago: 9, session: 2, agent: .Codex, fresh: 1 }
+    ])
+    s.zone = zone.clone()
+    let nine = (WEDNESDAY - 1) * headroom.DAY + 9 * headroom.HOUR
+    s.tokens.take_minutes([WEDNESDAY - 1], minutes_in(zone, [(1, 0, nine, 5), (1, 0, nine + 1_800, 7), (1, 0, nine + 3_600, 11)]), WEDNESDAY, zone)
+    let now = WEDNESDAY * headroom.DAY + 9 * headroom.HOUR
+    assert clock_at(zone, now) == 10 * headroom.HOUR
+    assert before_at(mut s, now, 1) == 12
+}
+
+test "a day falls into blocks at long pauses, and each has the model that used the most" {
+    let s = on_wednesday([Used { ago: 0, session: 1, agent: .Claude, fresh: 1 }])
+    s.tokens.days = Days { from: WEDNESDAY, to: WEDNESDAY }
+    let noon = AT - 2 * headroom.HOUR
+    // The last one of the first three comes a second later than a pause may be, and one names no session.
+    let reply = minutes_in(s.zone, [
+        (1, 0, noon, 10), (1, 1, noon + 1_800, 50), (1, 0, noon + 3_601, 10), (2, 0, noon + 60, 10), (3, 0, noon, 99)
+    ])
+    s.tokens.take_minutes([WEDNESDAY], reply, WEDNESDAY, s.zone)
+    let blocks = day_blocks(s.tokens)
+    assert [b.from - noon for b in blocks] == [0, 60, 3_601]
+    assert blocks[0].to == noon + 1_800 && blocks[0].model == "mini" && blocks[0].others == 1
+    assert blocks[0].tokens.new_total() == 60 && blocks[0].replies == 2 && blocks[2].to == blocks[2].from
+    assert blocks[0].session == blocks[2].session && blocks[1].project == "docs"
+    s.tokens.only = headroom.Only { model: .Some("opus") }
+    assert day_blocks(s.tokens).len() == 3
+}
+
+test "the page asks for a day by the minute once, again when it has changed, and not on and on after a failure" {
+    let s = on_wednesday([
+        Used { ago: 0, session: 1, agent: .Claude, fresh: 1 }, Used { ago: 40, session: 1, agent: .Claude, fresh: 1 }
+    ])
+    // It has asked already when the ledger came.
+    assert asked_for(s) == [[WEDNESDAY - 1, WEDNESDAY - 7, WEDNESDAY - 30]]
+    s.want_minutes()
+    assert s.asks.len() == 1
+    let empty = minutes_in(s.zone, [])
+    s.hear(.Minutes { days: [WEDNESDAY - 1, WEDNESDAY - 7, WEDNESDAY - 30], reply: empty.clone() })
+    s.asks = []
+    told(mut s, .Tokens { what: .Period { length: .Day } })
+    assert asked_for(s) == [[WEDNESDAY]]
+    s.hear(.Refused { ask: .Minutes { days: [WEDNESDAY] }, why: "busy" })
+    s.asks = []
+    told(mut s, .Tokens { what: .Facet { facet: .Model } })
+    assert s.asks.is_empty()
+    told(mut s, .Tokens { what: .Again { part: .Minutes } })
+    assert asked_for(s) == [[WEDNESDAY]]
+    // Something new today makes only today old.
+    s.hear(.Minutes { days: [WEDNESDAY], reply: empty })
+    s.asks = []
+    s.hear(.Ledger { reply: headroom.LedgerReply { from: WEDNESDAY, today: WEDNESDAY, first: .Some(WEDNESDAY - 40), change: 9 } })
+    assert asked_for(s) == [[WEDNESDAY]]
+}
+
+test "without the earlier day's minutes nothing is compared with it" {
+    let s = on_wednesday([
+        Used { ago: 0, session: 1, agent: .Claude, fresh: 5 }, Used { ago: 1, session: 1, agent: .Claude, fresh: 5 }
+        Used { ago: 9, session: 1, agent: .Claude, fresh: 5 }
+    ])
+    s.tokens.days = Days { from: WEDNESDAY, to: WEDNESDAY }
+    assert sums_of(s).compares
+    s.hear(.Refused { ask: .Minutes { days: [WEDNESDAY - 1] }, why: "busy" })
+    assert !sums_of(s).compares && sums_of(s).before.is_empty()
+}

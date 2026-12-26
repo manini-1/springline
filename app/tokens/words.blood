@@ -23,6 +23,15 @@ priv fn before_text(days: Days, today: i64) -> str {
     }
 }
 
+/// The same as the name of a mark in the chart or the list. When today is counted, it says up to what time the days
+/// before are too: `The week before, until 2:20 PM`.
+pub fn Sums.before_name(sums: Sums, zone: headroom.Zone, today: i64) -> str {
+    let words = before_text(sums.days, today)
+    let until = sums.until ?? return "${words[0..1].upper()}${words[1..]}"
+    let name = if sums.days.len() == 1 { "Yesterday" } else { "${words[0..1].upper()}${words[1..]}" }
+    "$name, until ${headroom.time_text(zone, until)}"
+}
+
 /// Whoever is followed, as the one that did it.
 priv fn who(only: headroom.Only) -> str {
     let project = facet_name(.Project, only.project ?? "")

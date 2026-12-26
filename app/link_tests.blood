@@ -46,7 +46,8 @@ test "the Tokens page asks for its days, and names that hold any sign arrive as 
     assert sent(.Week { only: headroom.Only {} }) == "GET /v1/week"
     assert sent(.Week { only: headroom.Only { agent: .Some(.Codex) } }) == "GET /v1/week?agent=codex"
     let only = headroom.Only { agent: .Some(.Claude), project: .Some("a & b/ü"), model: .Some("") }
-    assert sent(.Day { day: 20_810, only }) == "GET /v1/day?day=20810&agent=claude&project=a%20%26%20b%2F%C3%BC&model="
+    assert sent(.Week { only }) == "GET /v1/week?agent=claude&project=a%20%26%20b%2F%C3%BC&model="
+    assert sent(.Minutes { days: [20_810, 20_803] }) == "GET /v1/minutes?days=20810,20803"
 }
 
 test "a later question makes the same earlier one pointless, but never a switch" {
@@ -57,7 +58,8 @@ test "a later question makes the same earlier one pointless, but never a switch"
     assert !covers(
         .Usage { range: .Today, by: .Model, only: .Claude }, .Usage { range: .Today, by: .Model, only: .Codex }
     )
-    assert covers(.Day { day: 1, only: headroom.Only {} }, .Day { day: 2, only: headroom.Only {} })
+    assert covers(.Minutes { days: [2, 3, 1] }, .Minutes { days: [1, 2] })
+    assert !covers(.Minutes { days: [2] }, .Minutes { days: [1, 2] })
     // All of the history says more than its last changes, and more changes say more than fewer.
     assert covers(.Ledger { since: .None }, .Ledger { since: .Some(7) })
     assert covers(.Ledger { since: .Some(5) }, .Ledger { since: .Some(7) })

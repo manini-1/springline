@@ -12,7 +12,7 @@ priv fn date(month: i64, day: i64) -> i64 {
 }
 
 test "the days before are as many, and end at the same time of the day as today" {
-    // Now it is 2 PM. Yesterday's session went on from 1:30 to 2:30 PM, so half of it was by this time.
+    // It is 1:30 PM. Yesterday's session went on from 1 to 2 PM. Until its minutes are here, half of it counts.
     let s = on_wednesday([
         Used { ago: 0, session: 1, agent: .Claude, fresh: 300 }, Used {
             ago: 1, session: 2, agent: .Claude, fresh: 100, hour: 13

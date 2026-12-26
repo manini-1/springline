@@ -35,19 +35,11 @@ pub fn State.want_ledger(mut s: State) {
     s.asks.push(.Ledger { since: if is_empty { .None } else { .Some(s.tokens.ledger.change) } })
 }
 
-/// Asks for the blocks of the chosen day, if it is one. `is_new` is whether there may be more in it by now.
-pub fn State.want_day(mut s: State, is_new: bool = false) {
-    if !s.shows_tokens() || s.tokens.days.len() != 1 || s.tokens.drag.is_some() { return }
-    let (day, only) = (s.tokens.days.to, s.tokens.only.clone())
-    if !is_new && s.tokens.blocks_of == .Some((day, only.clone())) { return }
-    s.asks.push(.Day { day, only })
-}
-
 /// Asks for everything on the page.
 pub fn State.want_tokens(mut s: State) {
     s.want_ledger()
     if !s.shows_tokens() { return }
-    s.want_day()
+    s.want_minutes()
     s.asks.push(.Week { only: s.tokens.only.clone() })
     s.asks.push(.Shares)
 }
@@ -57,7 +49,7 @@ pub fn State.on_tokens(mut s: State, move what: TokenMsg) {
     if what is .Again { part } {
         s.tokens.loaded(part, true)
         match part {
-            .Day => s.want_day(true)
+            .Minutes => s.want_minutes()
             .Week => s.asks.push(.Week { only: s.tokens.only.clone() })
             .Shares => s.asks.push(.Shares)
         }
@@ -66,5 +58,5 @@ pub fn State.on_tokens(mut s: State, move what: TokenMsg) {
     let only = s.tokens.only.clone()
     s.tokens.on(what, s.zone.day(s.at), s.zone)
     if s.tokens.only != only { s.asks.push(.Week { only: s.tokens.only.clone() }) }
-    s.want_day()
+    s.want_minutes()
 }

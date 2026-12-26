@@ -1,0 +1,115 @@
+/// What every minute of a few days had. The ledger only knows whole days, which is enough for almost everything.
+/// The rest is a day's own timeline and hours, an opened session, and the earlier day that is compared with today:
+/// it counts up to the same time on the clock.
+namespace headroom.app
+
+/// One day, with an entry for each minute of each session.
+pub struct DayMinutes {
+    pub day: i64
+    pub entries: Vec<headroom.Entry>
+    /// The day has changed since. Until the new answer is here this is still the best there is.
+    pub is_old: bool = false
+}
+
+/// How many seconds the clock shows since midnight, on any day.
+pub fn clock_at(zone: headroom.Zone, at: i64) -> i64 { (at + zone.offset(at)) % headroom.DAY }
+
+/// The day's minutes of whoever is followed, once they are here.
+pub fn TokenPage.minutes_of(p: TokenPage, day: i64) -> Option<Vec<headroom.Entry>> {
+    for one in p.minutes { if one.day == day { return .Some(p.ledger.held_of(one.entries, p.only)) } }
+    .None
+}
+
+/// The days that something on the page needs by the minute.
+pub fn TokenPage.wanted_days(p: TokenPage, today: i64, zone: headroom.Zone) -> Vec<i64> {
+    // What each period that ends today is compared with, so that none has to wait when it is chosen.
+    let days: Vec<i64> = [today - length.days() for length in LENGTHS]
+    let shown = p.looked_at(zone)
+    if shown.to == today { days.push(shown.from - 1) }
+    if shown.len() == 1 { days.push(shown.to) }
+    if p.session is .Some(id) {
+        // The days that the opened session was used on, the last ones if there are many.
+        let used: Vec<i64> = []
+        for e in p.ledger.entries {
+            if p.ledger.sessions[e.session].id == id && p.days.has(e.day) && !used.contains(e.day) { used.push(e.day) }
+        }
+        used.sort_by { a, b => b.cmp(a) }
+        for i in 0..std.num.min(used.len(), SESSION_DAYS) { days.push(used[i]) }
+    }
+    let out: Vec<i64> = []
+    let first = p.first_day(today)
+    for day in days { if day >= first && day <= today && !out.contains(day) { out.push(day) } }
+    out
+}
+
+/// How many days of an opened session are cut into its blocks.
+priv const SESSION_DAYS: u64 = 5
+
+/// Takes in the minutes of some days, and lets go of the days that nothing needs any more.
+pub fn TokenPage.take_minutes(
+    mut p: TokenPage, days: Vec<i64>, reply: headroom.LedgerReply, today: i64, zone: headroom.Zone
+) {
+    let entries = p.ledger.placed(reply)
+    let wanted = p.wanted_days(today, zone)
+    p.minutes = [one.clone() for one in p.minutes if wanted.contains(one.day) && !days.contains(one.day)]
+    let is_old = reply.change < p.ledger.change
+    for day in days {
+        if !wanted.contains(day) { continue }
+        p.minutes.push(DayMinutes { day, entries: [e for e in entries if e.day == day], is_old })
+    }
+    p.stop_asking(days)
+}
+
+pub fn TokenPage.stop_asking(mut p: TokenPage, days: Vec<i64>) {
+    p.minutes_asked = [day for day in p.minutes_asked if !days.contains(day)]
+}
+
+/// Asks for the minutes that are missing or have changed. After a failure someone has to ask again, or something
+/// new has to be counted.
+pub fn State.want_minutes(mut s: State) {
+    if !s.shows_tokens() || s.tokens.is_empty() || s.tokens.failed.contains(.Minutes) { return }
+    let days: Vec<i64> = []
+    for day in s.tokens.wanted_days(s.zone.day(s.at), s.zone) {
+        if s.tokens.minutes_asked.contains(day) { continue }
+        if !s.tokens.minutes.any({ one => one.day == day && !one.is_old }) { days.push(day) }
+    }
+    if days.is_empty() { return }
+    for day in days { s.tokens.minutes_asked.push(day) }
+    s.asks.push(.Minutes { days })
+}
+
+/// Cuts entries into blocks of work, earliest first: at a session's long pauses. `entries` are minutes, or whole days
+/// until those are here. What names no session is in none.
+pub fn TokenPage.blocks(p: TokenPage, entries: Vec<headroom.Entry>) -> Vec<headroom.Block> {
+    let sorted = [e for e in entries if e.is_known]
+    sorted.sort_by { a, b => if a.session != b.session { a.session.cmp(b.session) } else { a.from.cmp(b.from) } }
+    let out: Vec<headroom.Block> = []
+    let i: u64 = 0
+    while i < sorted.len() {
+        let session = p.ledger.sessions[sorted[i].session]
+        let block = headroom.Block {
+            session: session.id, agent: session.agent, project: session.project.clone(), from: sorted[i].from
+            to: sorted[i].to, tokens: headroom.Tokens {}
+        }
+        let models: Map<u64, i64> = Map.new()
+        let begin = i
+        while i < sorted.len() && sorted[i].session == sorted[begin].session
+            && sorted[i].from - block.to <= headroom.PAUSE {
+            let e = sorted[i]
+            block.to = std.num.max(block.to, e.to)
+            block.tokens.add(e.tokens)
+            block.replies += e.replies
+            models.insert(e.model, (models.lookup(e.model) ?? 0) + e.tokens.new_total())
+            i += 1
+        }
+        let most: i64 = -1
+        for model in models.keys_view() {
+            let sum = models.lookup(model) ?? 0
+            if sum > most { most = sum; block.model = p.ledger.models[model].clone() }
+        }
+        block.others = models.len().to_i64() - 1
+        out.push(block)
+    }
+    out.sort_by { a, b => a.from.cmp(b.from) }
+    out
+}

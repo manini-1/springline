@@ -100,21 +100,23 @@ def held(told, only):
     return [reply for reply in told if all(want is None or reply[place] == want for place, want in wanted)]
 
 
-def ledger(told, now, start=0):
+def ledger(told, now, start=0, step=10 ** 12):
+    """An entry for what a session used on a day with a model, or in each `step` seconds of it."""
     sessions, models, entries = {}, {}, {}
     for at, session, agent, project, model, tokens in told:
         day = day_of(at)
         if day < start:
             continue
         place = sessions.setdefault(session, (len(sessions), agent, project))[0]
-        entry = entries.setdefault((day, place, models.setdefault(model, len(models))), [at, at, [0] * 4])
+        entry = entries.setdefault((day, place, models.setdefault(model, len(models)), at // step), [at, at, [0] * 4, 0])
         entry[1] = at
+        entry[3] += 1
         add(entry[2], tokens)
     first = day_of(told[0][0]) if told else None
     return {
         "from": max(start, first or 0), "today": day_of(now), "first": first, "models": list(models),
         "sessions": [{"id": id, "agent": agent, "project": project} for id, (_, agent, project) in sessions.items()],
-        "entries": [[place, model, day, a, b, *sums] for (day, place, model), (a, b, sums) in sorted(entries.items())],
+        "entries": [[place, model, day, a, b, *sums, n] for (day, place, model, _), (a, b, sums, n) in sorted(entries.items())],
     }
 
 
@@ -139,8 +141,8 @@ def cut(told):
     ]
 
 
-def day(told, number, only):
-    return cut(reply for reply in held(told, only) if day_of(reply[0]) == number)
+def minutes(told, now, days):
+    return ledger([reply for reply in told if day_of(reply[0]) in days], now, step=60)
 
 
 def week(told, now, only):
@@ -194,11 +196,15 @@ def sample_tokens(pose, now, is_laid_around, plans):
     only = dict(name.split("=") for name in page.get("only", []))
     last = page.get("pick", [0, 0])
     chosen = [r for r in held(told, only) if last[1] <= day_of(now) - day_of(r[0]) <= last[0]]
-    blocks = day(told, day_of(now) - last[1], only)
     if page.get("session") or page.get("block"):
         # The largest one of the days is the one that someone opens.
         sums = {}
         for r in chosen:
             sums[r[1]] = sums.get(r[1], 0) + new(r[5])
         page.update({key: max(sums, key=sums.get) for key in ("session", "block") if page.get(key)})
-    return {**page, "ledger": ledger(told, now), "blocks": blocks, "week": week(told, now, only), "shares": shares(told, plans)}
+    # Every day that the page could want: before each period and before the chosen days, and these themselves.
+    today = day_of(now)
+    wanted = {today - ago for ago in (1, 7, 30, 365, last[0] + 1)} | {today - ago for ago in range(last[1], min(last[0], last[1] + 60) + 1)}
+    if page.get("drag"):
+        wanted |= {today - ago for ago in range(62)}
+    return {**page, "ledger": ledger(told, now), "minutes": minutes(told, now, wanted), "week": week(told, now, only), "shares": shares(told, plans)}
