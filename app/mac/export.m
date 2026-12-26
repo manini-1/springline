@@ -10,9 +10,10 @@ void headroom_export(const uint8_t *name, uint64_t name_len, const uint8_t *text
         panel.nameFieldStringValue = HeadroomString(name, name_len);
         panel.canCreateDirectories = YES;
         [panel beginSheetModalForWindow:window completionHandler:^(NSModalResponse answer) {
-            if (answer != NSModalResponseOK || !panel.URL) return;
+            NSURL *file = panel.URL;
+            if (answer != NSModalResponseOK || !file) return;
             NSError *error = nil;
-            if ([data writeToURL:panel.URL options:NSDataWritingAtomic error:&error]) return;
+            if ([data writeToURL:file options:NSDataWritingAtomic error:&error]) return;
             [panel orderOut:nil];
             if (error) [[NSAlert alertWithError:error] beginSheetModalForWindow:window completionHandler:nil];
         }];
