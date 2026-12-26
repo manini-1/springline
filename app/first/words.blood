@@ -34,6 +34,25 @@ pub fn folder_text(agent: headroom.Agent) -> str {
     std.text.join(["~/$place" for place in agent.facts().reads], ", ")
 }
 
+/// What else belongs to the promise, for whoever wants to know exactly: all that the data file holds beside it, and
+/// everyone who is asked over the network. A new agent is in it by its own entry.
+pub fn more_kept() -> str {
+    let agents = [agent for agent in headroom.Agent.values() if agent.has_limits()]
+    let asked = named([agent.name() for agent in agents if agent.facts().key.is_none()])
+    let sites: Vec<str> = []
+    for agent in agents { if agent.facts().key is .Some(key) { for site in key.sites { sites.push(site.id.clone()) } } }
+    let kept = "It also keeps the ids of sessions and replies, and which files it has read and how far."
+    let theirs = "For their limits $asked are asked through their own programs, which go online."
+    "$kept $theirs Headroom itself only asks ${named(sites)}, and only with a key you saved."
+}
+
+/// `a, b and c`
+priv fn named(names: Vec<str>) -> str {
+    if names.len() < 2 { return std.text.join(names, "") }
+    let last = names.len() - 1
+    "${std.text.join(names[..last].to_vec(), ", ")} and ${names[last]}"
+}
+
 /// While the history is read. `whole_from` is the moment from which on every reply is there.
 pub fn reading_words(total: i64, whole_from: Option<i64>, zone: headroom.Zone, at: i64) -> (str, str) {
     let today = zone.day(at)

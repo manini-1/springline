@@ -134,7 +134,7 @@ bar.
 
 ## What is kept
 
-Counts, times, plan names, model names and folder names, in `~/.headroom/headroom.db`, with each session's id and how
-far each file has been read. Tokens stay there for good, also
+Counts, times, plan names, model names and folder names, in `~/.headroom/headroom.db`, with the ids of sessions
+and replies, and which files were read and how far. Tokens stay there for good, also
 when an agent deletes its own files. Readings of the limits go after 40 days. Prompts, replies and
 email addresses are dropped on arrival. The keys you save are in Keychain.

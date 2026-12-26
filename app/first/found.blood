@@ -39,6 +39,7 @@ pub fn draw_found(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     v.col("word", ui.Box { gap: 3.0, max_w: 640.0, pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
         paragraph(mut v, "keeps", KEEPS, BODY, MEDIUM, pal.ink)
         paragraph(mut v, "stays", STAYS, BODY, SANS, pal.mute)
+        if s.first.shows_folders { paragraph(mut v, "more", more_kept(), SMALL, SANS, pal.mute) }
         v.spacer("s-folders", .Fill, .Fixed(3.0))
         v.row("f", ui.Box { pad: ui.Insets { left: 0.0, top: 2.0, right: 0.0, bottom: 2.0 } }) { mut v =>
             button(
@@ -49,8 +50,11 @@ pub fn draw_found(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
 }
 
 /// The promise. What the data file holds and what goes over the network has to keep it.
-priv const KEEPS: str = "It keeps token counts, times, and the names of projects and models. It never keeps your prompts."
+priv const KEEPS: str = "It keeps token counts, times, limits, and the names of projects, models and plans. It never keeps your prompts or the answers."
 priv const STAYS: str = "There is no account and no tracking, and your history stays on this Mac."
+
+/// How long the reading takes at most, by what was measured with a real history of some gigabytes.
+pub const BIG_ONE: str = "A big history takes about a minute."
 
 priv const HELLO: ui.motion.Token = ui.motion.Token {
     enter: ui.motion.Spring { duration: 0.9, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.9, bounce: 0.0 }
@@ -100,7 +104,7 @@ pub fn draw_dock(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
         return
     }
     let can = s.is_up() && found.any({ agent => !s.unticked.contains(agent) })
-    dock(mut v, pal, room, "It usually takes less than a minute.") { mut v =>
+    dock(mut v, pal, room, BIG_ONE) { mut v =>
         big_button(mut v, pal, "limits", "Only Show Limits", false, can, .Begin { history: false })
         big_button(mut v, pal, "read", "Read My History", true, can, .Begin { history: true })
     }

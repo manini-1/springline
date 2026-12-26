@@ -53,6 +53,12 @@ test "each agent says what it can show and where its files are, from its own ent
     assert folder_text(.Codex) == "~/.codex/sessions, ~/.codex/archived_sessions"
 }
 
+test "the small print names everyone who is asked over the network" {
+    let said = more_kept()
+    assert said.contains("For their limits Claude Code, Codex and Antigravity are asked through their own programs")
+    assert said.contains("Headroom itself only asks opencode.ai, z.ai and bigmodel.cn, and only with a key you saved.")
+}
+
 test "one press sends the whole choice at once, and everything that Headroom would do by itself is off" {
     let s = new_here([.Claude, .Codex, .OpenCode])
     does(mut s, .Choose { id: .Codex, on: false })
