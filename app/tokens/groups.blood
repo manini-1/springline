@@ -6,7 +6,7 @@ priv const GROUP_H: f32 = 34.0
 priv const FEW: u64 = 6
 
 priv const FACETS: [Facet; 4] = [.Agent, .Project, .Model, .Kind]
-priv fn Facet.many(f: Facet) -> str {
+pub fn Facet.many(f: Facet) -> str {
     match f { .Agent => "Agents", .Project => "Projects", .Model => "Models", .Kind => "Kinds" }
 }
 
@@ -18,20 +18,22 @@ pub fn Facet.one(f: Facet) -> str {
 priv fn group_list(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, there: f32, w: f32) {
     let p = s.tokens
     let is_flow = p.listing is .Flow
-    v.row(
-        "groups-top", if is_flow { PART_ROW } else { ui.Box { h: .Fixed(28.0), gap: 10.0, align: .Center } }
-    ) { mut v =>
+    let groups = if is_flow { [] } else { sums.groups(p.ledger, p.facet, p.unit) }
+    v.row("groups-top", PART_ROW) { mut v =>
         if is_flow {
             part_name(
                 mut v, pal, "Where it went",
-                if w > 620.0 { "Each colour is an agent. Click a name to follow it." } else { "" }
+                if w > 700.0 { "In new tokens. Each colour is an agent. Click a name to follow it." } else {
+                    "In new tokens"
+                }
             )
         } else {
-            let open = p.facets()
-            let at = open.len()
-            for i in 0..open.len() { if open[i] == p.facet { at = i } }
-            let names: Vec<str> = [facet.many() for facet in open]
-            segments(mut v, pal, "facet", names, at, []) { i => tokens(.Facet { facet: open[i] }) }
+            let note = if !groups.any({ group => group.beside > 0 }) { p.unit.name() } else if w > 700.0 {
+                "Each session counts for its main model. After + are those that used this one too."
+            } else {
+                "By main model, + used too"
+            }
+            part_name(mut v, pal, p.facet.many(), note)
         }
         v.space()
         let listings: [Listing; 3] = [.Bars, .Numbers, .Flow]
@@ -45,7 +47,6 @@ priv fn group_list(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, ther
     }
     v.spacer("groups-gap", .Fill, .Fixed(8.0))
     if is_flow { flow_card(mut v, s, pal, sums, w); return }
-    let groups = sums.groups(p.ledger, p.facet, p.unit)
     let box = card(mut v, pal, "groups", ui.Insets { left: 2.0, top: 3.0, right: 2.0, bottom: 3.0 })
     // The kinds have no numbers of their own.
     if p.listing is .Numbers && !(p.facet is .Kind) {
@@ -101,7 +102,7 @@ priv fn group_row(
     let is_small = w < 700.0
     let (
         name_w, sum_w, share_w, change_w
-    ): (f32, f32, f32, f32) = if is_small { (150.0, 50.0, 38.0, 88.0) } else { (184.0, 58.0, 44.0, 100.0) }
+    ): (f32, f32, f32, f32) = if is_small { (150.0, 50.0, 38.0, 54.0) } else { (184.0, 58.0, 44.0, 62.0) }
     let end_w: f32 = if p.facet is .Agent { 26.0 } else { 0.0 }
     let bar_w = w - name_w - sum_w - share_w - change_w - 26.0 - 22.0 - 12.0
     let name = facet_name(p.facet, group.key)
@@ -134,11 +135,13 @@ priv fn group_row(
             }
             v.decorative()
             let sum = s.unit_text(group.value)
+            let is_new = compares && group.was <= 0 && group.value > 0
+            let change = if is_new { "new" } else { change_mark(group.value, group.was) }
             let words = if group.beside > 0 { "$sum +${group.beside}" } else { sum }
             right_label(mut v, "sum", words, sum_w + 12.0, BODY, SEMIBOLD, pal.ink)
             right_label(mut v, "share", share_text(group.value, all), share_w, BODY, FIGURES, pal.mute)
             right_label(
-                mut v, "change", change_or_new(group.value, group.was, compares), change_w, SMALL, SANS,
+                mut v, "change", change, change_w, SMALL, SANS,
                 pal.mute
             )
         }
@@ -193,33 +196,51 @@ priv const NUMBER_SHARE: [f32; 7] = [0.25, 0.125, 0.135, 0.105, 0.135, 0.12, 0.1
 /// The same where the names are short, so that none is cut.
 priv const NUMBER_TIGHT: [f32; 7] = [0.25, 0.12, 0.125, 0.125, 0.125, 0.14, 0.115]
 
-pub fn GroupSum.number(g: GroupSum, column: u64) -> i64 {
+/// What stands in one of the unit's columns.
+pub fn GroupSum.number(g: GroupSum, unit: Unit, column: u64) -> i64 {
     match column {
-        1 => g.tokens.fresh, 2 => g.tokens.cache_write, 3 => g.tokens.output, 4 => g.tokens.cache_read
-        5 => cached_share(g.tokens), _ => g.tokens.new_total()
+        5 => return cached_share(g.tokens)
+        6 => return g.tokens.new_total()
+        _ => {}
+    }
+    if unit.has_kinds() {
+        return match column {
+            1 => g.tokens.fresh, 2 => g.tokens.cache_write, 3 => g.tokens.output, _ => g.tokens.cache_read
+        }
+    }
+    let count = std.num.max(g.sessions, 1)
+    match column {
+        1 => g.sessions, 2 => g.replies, 3 => (g.in_sessions.replies + count / 2) / count
+        _ => g.in_sessions.tokens / count
     }
 }
 
-/// The same in words, exactly or short.
-pub fn GroupSum.number_text(g: GroupSum, column: u64, is_exact: bool) -> str {
-    let n = g.number(column)
+/// The same in words, exactly or short. An average of no sessions is a dash.
+pub fn GroupSum.number_text(g: GroupSum, unit: Unit, column: u64, is_exact: bool) -> str {
+    let n = g.number(unit, column)
+    if !unit.has_kinds() && (column == 3 || column == 4) && g.sessions == 0 { return "–" }
     if column == 5 { "$n%" } else if is_exact { "$n" } else { headroom.num_text(n) }
 }
 
-pub fn sorted_by(groups: Vec<GroupSum>, facet: Facet, column: u64, is_rising: bool) -> Vec<u64> {
+pub fn TokenPage.sorted(p: TokenPage, groups: Vec<GroupSum>) -> Vec<u64> {
+    let (facet, column, is_rising) = (p.facet, p.sort, p.is_rising)
     let order = [i for i in 0..groups.len()]
     order.sort_by { a, b =>
         let (first, second) = if is_rising { (a, b) } else { (b, a) }
         if column == 0 {
             facet_name(facet, groups[first].key).lower().cmp(facet_name(facet, groups[second].key).lower())
         } else {
-            groups[first].number(column).cmp(groups[second].number(column))
+            groups[first].number(p.unit, column).cmp(groups[second].number(p.unit, column))
         }
     }
     order
 }
 
-/// Every kind of tokens for each one, sorted by any column.
+/// The columns' names where there is less room.
+priv const TOKEN_TIGHT: [str; 7] = ["", "Fresh", "Writes", "Output", "Reads", "Cached", "New"]
+priv const COUNT_TIGHT: [str; 7] = ["", "Sessions", "Replies", "Replies each", "Tokens each", "Cached", "New"]
+
+/// All the numbers of each one, sorted by any column.
 priv fn numbers_table(mut v: ui.View<Msg>, s: State, pal: Palette, groups: Vec<GroupSum>, w: f32) {
     let p = s.tokens
     let is_small = w < 740.0
@@ -228,9 +249,9 @@ priv fn numbers_table(mut v: ui.View<Msg>, s: State, pal: Palette, groups: Vec<G
         for i in 0..7u64 {
             let on = p.sort == i
             let name = if i == 0 { p.facet.one() } else {
-                if is_small {
-                    ["", "Fresh", "Writes", "Output", "Reads", "Cached", "New"][i].clone()
-                } else { NUMBERS[i].clone() }
+                if !is_small { p.unit.columns()[i].clone() } else {
+                    (if p.unit.has_kinds() { TOKEN_TIGHT } else { COUNT_TIGHT })[i].clone()
+                }
             }
             let words = if on { "$name ${if p.is_rising { "↑" } else { "↓" }}" } else { name }
             let st = v.style(pal.quiet(6.0))
@@ -245,7 +266,7 @@ priv fn numbers_table(mut v: ui.View<Msg>, s: State, pal: Palette, groups: Vec<G
                     ui.Box { style: st, w: .Hug, h: .Fixed(22.0), align: .Center, pad: ui.Insets.xy(6.0, 0.0) }
                 ) { mut v =>
                     v.on_click(tokens(.Sort { column: i }))
-                    v.describe(if on { ui.SELECTED } else { 0 }, "Sorts by ${NUMBERS[i].lower()}")
+                    v.describe(if on { ui.SELECTED } else { 0 }, "Sorts by ${p.unit.columns()[i].lower()}")
                     label(
                         mut v, "t", words, SMALL, if on { SEMIBOLD } else { MEDIUM },
                         if on { pal.ink } else { pal.mute }
@@ -254,7 +275,7 @@ priv fn numbers_table(mut v: ui.View<Msg>, s: State, pal: Palette, groups: Vec<G
             }
         }
     }
-    let order = sorted_by(groups, p.facet, p.sort, p.is_rising)
+    let order = p.sorted(groups)
     for k in 0..order.len() {
         if k >= FEW && !p.all_groups { break }
         let group = groups[order[k]]
@@ -276,7 +297,7 @@ priv fn numbers_table(mut v: ui.View<Msg>, s: State, pal: Palette, groups: Vec<G
                     label(mut v, "n", fit_text(mut v, name, BODY, SANS, wide[0] - 46.0), BODY, SANS, pal.ink)
                 }
                 for i in 1..7u64 {
-                    let words = group.number_text(i, false)
+                    let words = group.number_text(p.unit, i, false)
                     v.row_ix(
                         i,
                         ui.Box {

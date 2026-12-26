@@ -126,7 +126,7 @@ test "the page says how much, and compared with what" {
     ])
     let (head, under) = s.says()
     assert head == "You used 120 new tokens, 20% more than the week before."
-    assert under == "shop took 75% of it and Claude Code did the most work. The busiest day was Wednesday."
+    assert under == "One more session, but 40% smaller on average. shop took 75% of the tokens."
     told(mut s, .Tokens { what: .Follow { facet: .Project, key: "docs" } })
     assert s.says().0.starts_with("docs used 30 new tokens")
     told(mut s, .Tokens { what: .Period { length: .Day } })
@@ -266,5 +266,63 @@ test "a reply without a session counts its tokens and is no session" {
     assert s.tokens.chart(sums, s.zone).total(6) == 1
     // The average is over the replies that belong to one.
     s.tokens.days = Days { from: WEDNESDAY, to: WEDNESDAY }
-    assert s.sums().figures(s.zone)[0].number == "60"
+    assert s.sums().figures(s.zone)[2].number == "60"
+}
+
+test "the second sentence says whether there were more sessions or bigger ones" {
+    let says = [
+        // More, fewer and as many sessions, each with bigger, smaller and equal ones.
+        (92i64, 100i64, 70i64, 100i64, "22 more sessions, each about the same size.")
+        (92, 140, 70, 100, "22 more sessions, and each 40% bigger.")
+        (92, 88, 70, 100, "22 more sessions, but each 12% smaller.")
+        (62, 104, 70, 100, "8 fewer sessions, each about the same size.")
+        (62, 140, 70, 100, "8 fewer sessions, but each 40% bigger.")
+        (62, 60, 70, 100, "8 fewer sessions, and each 40% smaller.")
+        (70, 97, 70, 100, "As many sessions, each about the same size.")
+        (70, 105, 70, 100, "As many sessions, but each 5% bigger.")
+        (70, 500, 70, 100, "As many sessions, but each over 4 times as big.")
+        // Only one, or one more or fewer.
+        (1, 140, 1, 100, "One session again, 40% bigger."), (1, 100, 1, 100, "One session again, about the same size.")
+        (3, 140, 2, 100, "One more session, and 40% bigger on average.")
+        (2, 100, 3, 100, "One fewer session, about the same size on average.")
+        // Nothing to compare with, only replies without a session, and sessions without new tokens.
+        (5, 100, 0, 0, "There were no sessions the week before."), (0, 0, 5, 100, ""), (0, 0, 0, 0, "")
+        (5, 100, 4, 0, "One more session, about the same size on average."), (5, 0, 5, 100, "As many sessions, but each 100% smaller.")
+    ]
+    for (sessions, each, before, each_before, words) in says {
+        let (now, was) = (Pace { sessions, each }, Pace { sessions: before, each: each_before })
+        assert why_text(now, was, "the week before") == words
+    }
+}
+
+test "how much something changed is said in a few signs" {
+    assert [change_mark(now, 100) for now in [131i64, 94, 100, 399, 400, 1_000, 0]]
+        == ["+31%", "−6%", "±0%", "+299%", "4×", "10×", "−100%"]
+    assert change_mark(5, 0) == ""
+}
+
+test "sessions and replies are told apart, and replies without a session are in no average" {
+    let s = on_wednesday([
+        Used { ago: 0, session: 1, agent: .Claude, fresh: 100, replies: 4 }
+        Used { ago: 0, session: 1, agent: .Claude, fresh: 20, replies: 1, is_mini: true }
+        Used { ago: 1, session: 2, agent: .Codex, fresh: 80, replies: 3, is_second: true }
+        Used { ago: 1, session: -3, agent: .Codex, fresh: 1_000, replies: 2 }
+    ])
+    let sums = s.sums()
+    let figures = sums.figures(s.zone)
+    assert [(f.number.clone(), f.name.clone()) for f in figures]
+        == [("2", "Sessions"), ("10", "Replies"), ("100", "Tokens per session"), ("75%", "Of input read from cache")]
+    assert figures[2].hint == "2 replies name no session. The average is without them." && figures[1].hint == ""
+    assert s.says().1.starts_with("2 sessions on 2 days.")
+    // The list follows. Replies count for the model that wrote them, sessions for their main one.
+    let replies = sums.groups(s.tokens.ledger, .Model, .Replies)
+    assert [(g.key.clone(), g.value) for g in replies] == [("opus", 9), ("mini", 1)]
+    told(mut s, .Tokens { what: .Unit { unit: .Replies } })
+    assert s.tokens.sort == 2 && !s.tokens.facets().contains(.Kind)
+    let sheet = [replies[0].number_text(.Replies, i, true) for i in 1..7u64]
+    assert sheet == ["2", "9", "4", "100", "75%", "1180"]
+    assert replies[1].number_text(.Replies, 3, true) == "–"
+    // The choice stays when the days change.
+    told(mut s, .Tokens { what: .Period { length: .Month } })
+    assert s.tokens.unit == .Replies && s.tokens.facet == .Agent
 }

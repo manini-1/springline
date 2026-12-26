@@ -22,14 +22,14 @@ pub fn Length.days(l: Length) -> i64 { match l { .Day => 1, .Week => 7, .Month =
 @derive(Copy, Eq) pub enum Facet { Agent, Project, Model, Kind }
 
 /// What is counted.
-@derive(Copy, Eq) pub enum Unit { New, WithCache, Written, Sessions }
+@derive(Copy, Eq) pub enum Unit { New, WithCache, Sessions, Replies }
 
 /// Named as in the menus' commands.
 pub fn Facet.id(f: Facet) -> str {
     match f { .Agent => "agent", .Project => "project", .Model => "model", .Kind => "kind" }
 }
 pub fn Unit.id(u: Unit) -> str {
-    match u { .New => "new", .WithCache => "cache", .Written => "written", .Sessions => "sessions" }
+    match u { .New => "new", .WithCache => "cache", .Sessions => "sessions", .Replies => "replies" }
 }
 
 /// How the list of agents, projects or models shows.
@@ -45,12 +45,18 @@ pub fn Unit.id(u: Unit) -> str {
     Chart { from: u64, to: u64 }
 }
 
-/// The places of the columns that the list can be sorted by: the name, the four kinds, how much came from the
-/// cache, and the new tokens.
-priv const NUMBERS: [str; 7] = [
+/// The columns of the list with all numbers when tokens are counted, and when sessions or replies are. The list can
+/// be sorted by any of them.
+priv const TOKEN_COLUMNS: [str; 7] = [
     "Name", "Fresh input", "Cache writes", "Output", "Cache reads", "From cache", "New tokens"
 ]
-priv const NEW_TOKENS: u64 = 6
+priv const COUNT_COLUMNS: [str; 7] = [
+    "Name", "Sessions", "Replies", "Replies per session", "Tokens per session", "From cache", "New tokens"
+]
+pub fn Unit.columns(unit: Unit) -> [str; 7] { if unit.has_kinds() { TOKEN_COLUMNS } else { COUNT_COLUMNS } }
+
+/// The column that a unit's own amounts are in.
+priv fn Unit.column(unit: Unit) -> u64 { match unit { .New | .WithCache => 6, .Sessions => 1, .Replies => 2 } }
 
 pub struct TokenPage {
     pub ledger: headroom.Ledger = headroom.Ledger {}
@@ -68,7 +74,7 @@ pub struct TokenPage {
     pub facet: Facet = .Agent
     pub listing: Listing = .Bars
     /// The column that all the numbers are sorted by, and whether the smallest comes first.
-    pub sort: u64 = NEW_TOKENS, pub is_rising: bool = false
+    pub sort: u64 = 6, pub is_rising: bool = false
     pub order: Order = .Biggest
     pub find: str = ""
     pub all_groups: bool = false, pub all_sessions: bool = false, pub all_limits: bool = false
@@ -173,9 +179,9 @@ priv fn TokenPage.next_facet(p: TokenPage, but: Facet) -> Facet {
     if p.unit.has_kinds() { .Kind } else { .Agent }
 }
 
-/// Only tokens are of a kind. A session has some of each.
+/// Only tokens are of a kind. A session or a reply has some of each.
 pub fn Unit.has_kinds(unit: Unit) -> bool {
-    match unit { .New | .WithCache | .Written => true, .Sessions => false }
+    match unit { .New | .WithCache => true, .Sessions | .Replies => false }
 }
 
 /// The first day there is, or today.
@@ -340,6 +346,8 @@ pub fn TokenPage.on(mut p: TokenPage, msg: TokenMsg, today: i64, zone: headroom.
             p.all_groups = false
         }
         .Unit { unit } => {
+            // The columns are others now, and the one that is chosen is what someone wants to see.
+            if unit.column() != p.unit.column() { p.sort = unit.column(); p.is_rising = false }
             p.unit = unit
             if p.facet is .Kind && !unit.has_kinds() { p.facet = p.next_facet(.Kind) }
         }

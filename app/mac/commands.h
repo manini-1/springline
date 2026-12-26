@@ -17,8 +17,8 @@
     line(HeadroomByKind, "by kind")              \
     line(HeadroomUnitNew, "unit new")            \
     line(HeadroomUnitCache, "unit cache")        \
-    line(HeadroomUnitWritten, "unit written")    \
     line(HeadroomUnitSessions, "unit sessions")  \
+    line(HeadroomUnitReplies, "unit replies")    \
     line(HeadroomViewChart, "view chart")        \
     line(HeadroomViewTable, "view table")        \
     line(HeadroomCache, "cache")                 \

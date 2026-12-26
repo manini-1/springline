@@ -79,7 +79,7 @@ priv fn pose_tokens(mut s: headroom.app.State, p: Tokens, days: i64) {
         .Period { length: match days { 1 => .Day, 30 => .Month, 0 => .Year, _ => .Week } }
         .Unit {
             unit: match p.unit {
-                "cache" => .WithCache, "written" => .Written, "sessions" => .Sessions, _ => .New
+                "cache" => .WithCache, "sessions" => .Sessions, "replies" => .Replies, _ => .New
             }
         }
         .Listing { listing: match p.listing { "numbers" => .Numbers, "flow" => .Flow, _ => .Bars } }

@@ -39,27 +39,45 @@ pub fn column_name(days: Days, today: i64) -> str {
     "${headroom.weekday_name(days.from)}, ${headroom.date_near(days.from, today)}"
 }
 
+/// The only row of controls for the chart and everything under it: what the tokens are told apart by, what is counted,
+/// and how the chart shows. Where there is little room it says less, but it stays one row.
+priv fn chart_head(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
+    let p = s.tokens
+    let open = p.facets()
+    let at = open.len()
+    for i in 0..open.len() { if open[i] == p.facet { at = i } }
+    let names: Vec<str> = [facet.many() for facet in open]
+    let has_ways = p.days.len() > 1
+    let rest = segments_width(mut v, names) + 20.0 + if has_ways { 10.0 + 76.0 } else { 0.0 }
+    let words = if rest + pull_width(mut v, p.unit.name()) <= w { p.unit.name() } else { p.unit.short_name() }
+    let has_names = rest + pull_width(mut v, words) <= w
+    v.row("chart-top", ui.Box { h: .Fixed(28.0), gap: 10.0, align: .Center }) { mut v =>
+        if has_names {
+            segments(mut v, pal, "facet", names, at, []) { i => tokens(.Facet { facet: open[i] }) }
+        } else {
+            pull_down(mut v, pal, "facet", p.facet.many(), "Choose what they are told apart by") { under =>
+                .GroupMenu { under }
+            }
+        }
+        v.space()
+        pull_down(mut v, pal, "unit", words, "Choose what is counted") { under => tokens(.UnitMenu { under }) }
+        if has_ways {
+            segments(
+                mut v, pal, "ways", ["Show as Chart", "Show as Table"], if s.table { 1 } else { 0 }
+                ["chart.bar.xaxis", "tablecells"]
+            ) { i => .ShowTable { on: i == 1 } }
+        }
+    }
+    v.spacer("chart-gap", .Fill, .Fixed(8.0))
+}
+
 priv fn chart_card(mut v: ui.View<Msg>, s: State, pal: Palette, there: f32, w: f32) {
     let p = s.tokens
     let sums = p.sums(p.days, s.zone, s.at)
     let chart = p.chart(sums, s.zone)
     let before = sums.before_name(s.zone, s.zone.day(s.at))
     let box = card(mut v, pal, "chart", ui.Insets { left: 12.0, top: 10.0, right: 12.0, bottom: 8.0 })
-    let words = p.unit.name()
-    let taken = std.f32.ceil(v.measure_text(words, ui.Font.sized(SMALL, MEDIUM))) + 32.0 + 12.0 + 76.0 + 12.0
-    v.row("top", ui.Box { gap: 12.0 }) { mut v =>
-        series_names(mut v, s, pal, chart, before, w - 24.0 - taken)
-        v.row("unit", ui.Box { w: .Hug, h: .Fixed(26.0), align: .Center }) { mut v =>
-            pull_down(
-                mut v, pal, "unit", words, "Choose what is counted"
-            ) { under => tokens(.UnitMenu { under }) }
-        }
-        segments(
-            mut v, pal, "ways", ["Show as Chart", "Show as Table"], if s.table { 1 } else { 0 }
-            ["chart.bar.xaxis", "tablecells"]
-        ) { i => .ShowTable { on: i == 1 } }
-    }
-    v.spacer("gap", .Fill, .Fixed(10.0))
+    series_names(mut v, s, pal, chart, before, w - 24.0)
     if s.table { chart_table(mut v, s, pal, chart, w - 24.0) } else {
         chart_plot(mut v, s, pal, chart, before, there, w - 24.0)
     }
@@ -73,6 +91,7 @@ priv fn series_names(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, 
     let count = chart.series.len() + (if chart.was.any({ n => n > 0 }) { 1 } else { 0 })
     // The agents have their names under the year already.
     let from = if p.facet is .Agent && !chart.series.any({ key => key.is_none() }) { chart.series.len() } else { 0 }
+    if from >= count { return }
     let lines: Vec<Vec<u64>> = [[]]
     let used: f32 = 0.0
     for row in from..count {
@@ -82,7 +101,8 @@ priv fn series_names(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, 
         lines[lines.len() - 1].push(row)
         used += long
     }
-    v.col("names", ui.Box { w: .Fixed(w), pad: ui.Insets.xy(0.0, 5.0), gap: 5.0 }) { mut v =>
+    let pad = ui.Insets { left: 0.0, top: 2.0, right: 0.0, bottom: 10.0 }
+    v.col("names", ui.Box { w: .Fixed(w), pad, gap: 5.0 }) { mut v =>
         for i in 0..lines.len() {
             v.row_ix(i, ui.Box { gap: 16.0, align: .Center }) { mut v =>
                 for row in lines[i] {

@@ -98,9 +98,9 @@ pub fn cached_share(t: headroom.Tokens) -> i64 {
     if input <= 0 { 0 } else { (t.cache_read * 100 + input / 2) / input }
 }
 
-/// What a unit counts of some tokens. Sessions are counted otherwise.
-pub fn Unit.of(unit: Unit, t: headroom.Tokens) -> i64 {
-    match unit { .New | .Sessions => t.new_total(), .WithCache => t.total(true), .Written => t.output }
+/// What a unit counts of an entry. Sessions are counted otherwise, since one has many entries.
+pub fn Unit.of(unit: Unit, e: headroom.Entry) -> i64 {
+    match unit { .New | .Sessions => e.tokens.new_total(), .WithCache => e.tokens.total(true), .Replies => e.replies }
 }
 
 /// The four kinds of tokens, in the order they are listed.
@@ -110,7 +110,7 @@ pub fn kind_of(t: headroom.Tokens, i: u64) -> i64 {
 }
 
 /// The kinds that a unit counts. Without the cache reads the others can be told apart.
-priv fn kinds_in(unit: Unit) -> u64 { match unit { .Written => 1, .WithCache => 4, .New | .Sessions => 3 } }
+priv fn kinds_in(unit: Unit) -> u64 { if unit is .WithCache { 4 } else { 3 } }
 
 /// Puts the ledger's entries into groups: each agent, project or model.
 pub struct Groups { pub keys: Vec<str>, priv facet: Facet, priv places: Vec<u64> }
@@ -153,7 +153,7 @@ pub fn Groups.values(groups: Groups, entries: Vec<headroom.Entry>, unit: Unit) -
         for one in session_sums(entries) { out[groups.place_of(one.at, one.model)] += 1 }
         return out
     }
-    for e in entries { out[groups.place(e)] += unit.of(e.tokens) }
+    for e in entries { out[groups.place(e)] += unit.of(e) }
     out
 }
 
@@ -182,7 +182,13 @@ pub struct GroupSum {
     pub key: str, pub value: i64, pub was: i64, pub tokens: headroom.Tokens
     /// In how many sessions more a model was used beside the main one.
     pub beside: i64 = 0
+    /// How many sessions and replies it had, while those are counted.
+    pub sessions: i64 = 0, pub replies: i64 = 0
+    /// What these sessions had altogether, for the averages. A model's sessions are the ones that used it the most.
+    pub in_sessions: SessionShare = SessionShare {}
 }
+
+@derive(Copy) pub struct SessionShare { pub tokens: i64 = 0, pub replies: i64 = 0 }
 
 /// Every group that has something now, largest first.
 pub fn Sums.groups(sums: Sums, ledger: headroom.Ledger, facet: Facet, unit: Unit) -> Vec<GroupSum> {
@@ -196,6 +202,19 @@ pub fn Sums.groups(sums: Sums, ledger: headroom.Ledger, facet: Facet, unit: Unit
             key: groups.keys[i].clone(), value: now[i], was: was[i], tokens: tokens[i], beside: beside[i]
         } for i in 0..now.len() if now[i] > 0 || beside[i] > 0
     ]
+    if !unit.has_kinds() {
+        let places: Map<str, u64> = Map.new()
+        for i in 0..out.len() { places.insert(out[i].key.clone(), i) }
+        for e in sums.now {
+            if places.lookup(groups.keys[groups.place(e)]) is .Some(at) { out[at].replies += e.replies }
+        }
+        for one in session_sums(sums.now) {
+            let at = places.lookup(groups.keys[groups.place_of(one.at, one.model)]) ?? continue
+            out[at].sessions += 1
+            out[at].in_sessions.tokens += one.tokens.new_total()
+            out[at].in_sessions.replies += one.replies
+        }
+    }
     // Many have as many sessions. Then the one that used more comes first.
     out.sort_by { a, b =>
         if a.value != b.value { b.value.cmp(a.value) } else { b.tokens.new_total().cmp(a.tokens.new_total()) }
@@ -254,7 +273,7 @@ pub fn TokenPage.chart(p: TokenPage, sums: Sums, zone: headroom.Zone) -> Chart {
         if p.unit is .Sessions {
             if e.is_known && seen.insert((e.session, column)) { cells[row][column] += 1 }
         } else {
-            cells[row][column] += p.unit.of(e.tokens)
+            cells[row][column] += p.unit.of(e)
         }
     }
     let seen_before: Set<(u64, u64)> = Set.new()
@@ -263,7 +282,7 @@ pub fn TokenPage.chart(p: TokenPage, sums: Sums, zone: headroom.Zone) -> Chart {
         if p.unit is .Sessions && !(p.facet is .Kind) {
             if e.is_known && seen_before.insert((e.session, column)) { was[column] += 1 }
         } else {
-            was[column] += p.unit.of(e.tokens)
+            was[column] += p.unit.of(e)
         }
     }
     let chart = Chart { columns, series: named, rest, cells, was, top: 1 }
@@ -406,17 +425,4 @@ pub fn runs(sums: Vec<i64>, days: Days, today: i64) -> (Run, Run) {
         if i + 2 == sums.len() && days.to == today && sums[i + 1] <= 0 { return (longest, run) }
     }
     (longest, run)
-}
-
-/// What such a day of the week usually has: the middle one of the last eight that had any.
-pub fn usual(all: Vec<headroom.Entry>, day: i64) -> i64 {
-    let found: Vec<i64> = [0 for _ in 0..8u64]
-    for e in all {
-        let back = day - e.day
-        if back > 0 && back <= 56 && back % 7 == 0 { found[(back / 7 - 1).to_u64()] += e.tokens.new_total() }
-    }
-    let there = [n for n in found if n > 0]
-    if there.len() < 3 { return 0 }
-    there.sort_by { a, b => a.cmp(b) }
-    there[there.len() / 2]
 }

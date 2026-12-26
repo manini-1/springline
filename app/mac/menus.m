@@ -57,8 +57,8 @@
     NSMenu *m = [NSMenu new];
     [m addItem:[self choice:@"New Tokens" does:HeadroomUnitNew]];
     [m addItem:[self choice:@"With Cache Reads" does:HeadroomUnitCache]];
-    [m addItem:[self choice:@"Written by Models" does:HeadroomUnitWritten]];
     [m addItem:[self choice:@"Sessions" does:HeadroomUnitSessions]];
+    [m addItem:[self choice:@"Replies" does:HeadroomUnitReplies]];
     return m;
 }
 
@@ -100,6 +100,8 @@ static NSString *refresh_words(void) {
         // Agents is a place in the settings, not a page that shows instead of another.
         i.state = i.tag != HeadroomOpenAgents && HeadroomHolds(i.tag) ? NSControlStateValueOn : NSControlStateValueOff;
         if (i.tag == HeadroomBack) return !HeadroomIs(@"agent", @"");
+        // Sessions and replies are of no kind.
+        if (i.tag == HeadroomByKind && (HeadroomIs(@"unit", @"sessions") || HeadroomIs(@"unit", @"replies"))) return NO;
         if (i.tag == HeadroomByAgent || i.tag == HeadroomByKind) return HeadroomIs(@"agent", @"");
         if (i.tag == HeadroomByProject && HeadroomYes(@"only_models")) return NO;
         return !HeadroomYes(@"first");

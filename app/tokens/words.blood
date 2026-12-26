@@ -62,12 +62,16 @@ priv fn leading(sums: Sums, ledger: headroom.Ledger, facet: Facet) -> Option<(st
     .Some((groups[0].key.clone(), (groups[0].value.to_f64() * 100.0 / all.to_f64() + 0.5).to_i64()))
 }
 
-/// The limit that runs out before its reset, with the project that uses the most of it.
+/// Less than this before a limit is empty, someone wants to know what fills it.
+priv const URGENT: i64 = 2 * headroom.HOUR
+
+/// The limit that is about to run out before its reset, with the project that uses the most of it.
 priv fn State.filling(s: State) -> str {
     let now = s.now ?? return ""
     let spot = now.tightest() ?? return ""
     let limit = now.at_spot(spot)
-    if !(limit.state is .Low) || limit.dry_at.is_none() { return "" }
+    let dry_at = limit.dry_at ?? return ""
+    if !(limit.state is .Low) || dry_at - s.at > URGENT { return "" }
     for shares in s.tokens.shares {
         if shares.id != limit.id || shares.projects.is_empty() || shares.projects[0].project == "" { continue }
         return "${shares.projects[0].project} is filling your ${now.plans[spot.plan].name} limit."
@@ -94,62 +98,55 @@ pub fn State.token_words(s: State, sums: Sums) -> (str, str) {
     }
     if days.len() >= YEAR && is_all { return s.year_words(sums, today) }
     let total = total_of(sums.now).new_total()
-    let change = if sums.compares {
-        compared(total, total_of(sums.before).new_total(), before_text(days, today))
+    let before = before_text(days, today)
+    let change = if sums.compares { compared(total, total_of(sums.before).new_total(), before) } else { "" }
+    let head = "$name used ${headroom.num_text(total)} new tokens${if change == "" { "" } else { ", $change" }}."
+    let pace = pace_of(sums.now)
+    let why = if sums.compares { why_text(pace, pace_of(sums.before), before) } else {
+        pace_text(pace, days_in(sums.now), days.len())
+    }
+    let filling = if days.has(today) && is_all { s.filling() } else { "" }
+    let more = if filling != "" { filling } else if p.only.project.is_none()
+        && leading(sums, p.ledger, .Project) is .Some((project, share)) && project != "" {
+        "$project took $share% of the tokens."
     } else {
         ""
     }
-    let head = "$name used ${headroom.num_text(total)} new tokens${if change == "" { "" } else { ", $change" }}."
-    let filling = if days.has(today) && is_all { s.filling() } else { "" }
-    let parts: Vec<str> = []
-    if days.len() == 1 {
-        parts.push(day_words(sums, s.zone))
-        let often = if days.to == today { 0 } else { usual(sums.all, days.to) }
-        if often > 0 {
-            let words = compared(total, often, "a usual ${headroom.weekday_name(days.to)}")
-            parts.push("${words[0..1].upper()}${words[1..]}.")
-        }
-        if filling != "" { parts.push(filling) }
-        return (head, std.text.join(parts, " "))
-    }
-    let led: Vec<str> = []
-    if p.only.project.is_none() && leading(sums, p.ledger, .Project) is .Some((project, share)) && project != "" {
-        led.push("$project took $share% of it")
-    }
-    if p.only.agent.is_none() && leading(sums, p.ledger, .Agent) is .Some((agent, _)) {
-        led.push(
-            "${facet_name(.Agent, agent)} did ${if led.is_empty() { "most of the work" } else { "the most work" }}"
-        )
-    }
-    if !led.is_empty() { parts.push("${std.text.join(led, " and ")}.") }
-    parts.push(if filling != "" { filling } else { busiest(sums, s.zone, today) })
-    (head, std.text.join(parts, " "))
+    (head, "$why $more".trim().clone())
 }
 
-/// `5 sessions from 8:54 AM to 5:36 PM.`
-priv fn day_words(sums: Sums, zone: headroom.Zone) -> str {
-    let count = sessions_in(sums.now)
-    let (from, to) = (sums.now[0].from, sums.now[0].to)
-    for e in sums.now { from = std.num.min(from, e.from); to = std.num.max(to, e.to) }
-    let times = "from ${headroom.time_text(zone, from)} to ${headroom.time_text(zone, to)}"
-    "$count ${if count == 1 { "session" } else { "sessions" }} $times."
+/// Below this many percent a size counts as the same.
+priv const SAME_SIZE: i64 = 5
+
+/// Why there were more or fewer tokens than before: more sessions, or bigger ones. `before` names the days before.
+pub fn why_text(now: Pace, was: Pace, before: str) -> str {
+    if now.sessions == 0 { return "" }
+    if was.sessions == 0 { return "There were no sessions $before." }
+    let by = if was.each <= 0 { 0 } else {
+        std.f64.round((now.each.to_f64() / was.each.to_f64() - 1.0) * 100.0).to_i64()
+    }
+    let is_same = by > -SAME_SIZE && by < SAME_SIZE
+    let size = if is_same { "about the same size" } else if by >= 300 { "over 4 times as big" } else if by > 0 {
+        "$by% bigger"
+    } else { "${-by}% smaller" }
+    let more = now.sessions - was.sessions
+    if more == 0 {
+        if now.sessions == 1 { return "One session again, $size." }
+        return "As many sessions, ${if is_same { "each" } else { "but each" }} $size."
+    }
+    let count = std.num.max(more, -more)
+    let many = if more > 0 { "more" } else { "fewer" }
+    // Whether both go the same way, or one makes up for some of the other.
+    let link = if is_same { "" } else if (by > 0) == (more > 0) { "and " } else { "but " }
+    if count == 1 { return "One $many session, $link$size on average." }
+    "$count $many sessions, ${link}each $size."
 }
 
-/// The day or the week that used the most.
-priv fn busiest(sums: Sums, zone: headroom.Zone, today: i64) -> str {
-    let columns = columns_of(sums.days, zone)
-    let (best, most): (u64, i64) = (0, -1)
-    for i in 0..columns.len() {
-        let sum: i64 = 0
-        for e in sums.now { if columns[i].has(e.day) { sum += e.tokens.new_total() } }
-        if sum > most { most = sum; best = i }
-    }
-    let column = columns[best]
-    if column.len() > 1 || columns.len() < 2 {
-        return "The busiest week began on ${headroom.date_near(column.from, today)}."
-    }
-    if sums.days.len() <= 7 { return "The busiest day was ${headroom.weekday_name(column.from)}." }
-    "The busiest day was ${headroom.date_near(column.from, today)}, a ${headroom.weekday_name(column.from)}."
+/// How much there was, where nothing can be compared: `82 sessions on 6 days.`
+priv fn pace_text(pace: Pace, used: i64, days: i64) -> str {
+    if pace.sessions == 0 { return "" }
+    let sessions = "${pace.sessions} ${if pace.sessions == 1 { "session" } else { "sessions" }}"
+    if days == 1 { "$sessions." } else { "$sessions on $used ${if used == 1 { "day" } else { "days" }}." }
 }
 
 /// How steadily someone worked in the last twelve months, or in the twelve before.
@@ -177,61 +174,75 @@ priv fn State.year_words(s: State, sums: Sums, today: i64) -> (str, str) {
     (head, "$under$best")
 }
 
-/// One of the four figures: the number, what it is, and how it was before.
-pub struct Figure { pub number: str, pub name: str, pub change: str }
+/// One of the four figures: the number, what it is, how it changed, and what a tooltip adds.
+pub struct Figure { pub number: str, pub name: str, pub change: str, pub hint: str = "" }
 
-/// The word `new` has no change to go with it, when there was nothing before.
-priv fn change_or_new(now: i64, was: i64, compares: bool) -> str {
-    if !compares { "" } else if was <= 0 {
-        if now > 0 { "none before" } else { "" }
-    } else { headroom.change_text(now, was) }
+/// `+31%`, `−6%`, `±0%` or `5×`. Nothing where there was nothing before.
+pub fn change_mark(now: i64, was: i64) -> str {
+    if was <= 0 { return "" }
+    let times = now.to_f64() / was.to_f64()
+    if times >= 4.0 { return "${std.f64.round(times).to_i64()}×" }
+    let by = std.f64.round((times - 1.0) * 100.0).to_i64()
+    if by == 0 { "±0%" } else if by > 0 { "+$by%" } else { "−${-by}%" }
 }
 
-/// The tokens of the replies that name their session.
-priv fn in_sessions(entries: Vec<headroom.Entry>) -> headroom.Tokens {
-    total_of([e for e in entries if e.is_known])
+/// How often someone worked, and how much each time.
+@derive(Copy) pub struct Pace { pub sessions: i64 = 0, pub each: i64 = 0 }
+
+/// Only replies that name their session are in the average.
+pub fn pace_of(entries: Vec<headroom.Entry>) -> Pace {
+    let sessions = sessions_in(entries)
+    if sessions == 0 { return Pace {} }
+    let sum = total_of([e for e in entries if e.is_known]).new_total()
+    Pace { sessions, each: sum / sessions }
 }
 
 pub fn Sums.figures(sums: Sums, zone: headroom.Zone) -> Vec<Figure> {
     let (now, was) = (total_of(sums.now), total_of(sums.before))
-    let (count, count_was) = (sessions_in(sums.now), sessions_in(sums.before))
-    let one = sums.days.len() == 1
-    // Only the days that had any count, or a holiday would make the others look calmer than they were.
-    let (parts, parts_was) = if one { (count, count_was) } else { (days_in(sums.now), days_in(sums.before)) }
-    let (whole, whole_was) = if one { (in_sessions(sums.now), in_sessions(sums.before)) } else { (now, was) }
-    let each = whole.new_total() / std.num.max(parts, 1)
-    let each_was = whole_was.new_total() / std.num.max(parts_was, 1)
-    let c = sums.compares
+    let (pace, pace_was) = (pace_of(sums.now), pace_of(sums.before))
+    let (replies, replies_was, nameless): (i64, i64, i64) = (0, 0, 0)
+    for e in sums.now { replies += e.replies; if !e.is_known { nameless += e.replies } }
+    for e in sums.before { replies_was += e.replies }
+    // Without a session at all there is no average to show.
+    let left_out = if nameless == 0 { "" } else {
+        "${counted(zone, nameless, "reply names", "replies name")} no session. The average is without ${if nameless == 1 { "it" } else { "them" }}."
+    }
     [
         Figure {
-            number: headroom.num_text(each)
-            name: if one { "New tokens per session" } else { "New tokens per active day" }
-            change: change_or_new(each, each_was, c)
+            number: headroom.count_text(zone, pace.sessions), name: if pace.sessions == 1 { "Session" } else { "Sessions" }
+            change: change_mark(pace.sessions, pace_was.sessions)
         }
         Figure {
-            number: headroom.num_text(now.output), name: "Written by models"
-            change: change_or_new(now.output, was.output, c)
+            number: headroom.count_text(zone, replies), name: if replies == 1 { "Reply" } else { "Replies" }
+            change: change_mark(replies, replies_was)
+        }
+        Figure {
+            number: if pace.sessions == 0 { "–" } else { headroom.num_text(pace.each) }, name: "Tokens per session"
+            change: change_mark(pace.each, pace_was.each), hint: left_out
         }
         Figure {
             number: "${cached_share(now)}%", name: "Of input read from cache"
-            change: if c && !sums.before.is_empty() { "${cached_share(was)}% before" } else { "" }
-        }
-        Figure {
-            number: headroom.count_text(zone, count), name: if count == 1 { "Session" } else { "Sessions" }
-            change: change_or_new(count, count_was, c)
+            change: if sums.before.is_empty() { "" } else { "${cached_share(was)}% before" }
         }
     ]
 }
 
-/// A number in the unit that is chosen.
-pub fn State.unit_text(s: State, n: i64) -> str {
-    if s.tokens.unit is .Sessions { headroom.count_text(s.zone, n) } else { headroom.num_text(n) }
+/// `1 session` or `12 sessions`.
+priv fn counted(zone: headroom.Zone, n: i64, one: str, many: str) -> str {
+    "${headroom.count_text(zone, n)} ${if n == 1 { one } else { many }}"
 }
 
-priv const UNITS: [Unit; 4] = [.New, .WithCache, .Written, .Sessions]
+/// A number in the unit that is chosen.
+pub fn State.unit_text(s: State, n: i64) -> str {
+    if s.tokens.unit.has_kinds() { headroom.num_text(n) } else { headroom.count_text(s.zone, n) }
+}
+
 pub fn Unit.name(u: Unit) -> str {
     match u {
-        .New => "New tokens", .WithCache => "With cache reads"
-        .Written => "Written by models", .Sessions => "Sessions"
+        .New => "New tokens", .WithCache => "With cache reads", .Sessions => "Sessions", .Replies => "Replies"
     }
+}
+/// The same where there is little room.
+pub fn Unit.short_name(u: Unit) -> str {
+    match u { .New => "New", .WithCache => "With cache", .Sessions => "Sessions", .Replies => "Replies" }
 }

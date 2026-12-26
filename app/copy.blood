@@ -110,13 +110,13 @@ priv fn TokenPage.bar_sheet(p: TokenPage, sums: Sums, before: str) -> Vec<Vec<st
     out
 }
 
-/// Every kind of tokens for each one, in the order that is chosen.
+/// All the numbers of each one, in the order that is chosen.
 priv fn TokenPage.number_sheet(p: TokenPage, sums: Sums) -> Vec<Vec<str>> {
-    let out: Vec<Vec<str>> = [[if i == 0 { p.facet.one() } else { NUMBERS[i].clone() } for i in 0..NUMBERS.len()]]
+    let out: Vec<Vec<str>> = [[if i == 0 { p.facet.one() } else { p.unit.columns()[i].clone() } for i in 0..7u64]]
     let groups = sums.groups(p.ledger, p.facet, p.unit)
-    for at in sorted_by(groups, p.facet, p.sort, p.is_rising) {
+    for at in p.sorted(groups) {
         let line: Vec<str> = [facet_name(p.facet, groups[at].key)]
-        for i in 1..NUMBERS.len() { line.push(groups[at].number_text(i, true)) }
+        for i in 1..7u64 { line.push(groups[at].number_text(p.unit, i, true)) }
         out.push(line)
     }
     out

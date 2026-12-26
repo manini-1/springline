@@ -249,8 +249,8 @@ test "what the toolbar, the menus and the settings send is understood" {
     told(mut s, s.read("by model") ?? .Tick)
     told(mut s, s.read("mode last") ?? .Tick)
     assert s.tokens.facet == .Model
-    told(mut s, s.read("unit written") ?? .Tick)
-    assert s.tokens.unit == .Written && s.read("unit pages") is .None
+    told(mut s, s.read("unit replies") ?? .Tick)
+    assert s.tokens.unit == .Replies && s.read("unit pages") is .None
     assert s.shows_time
     told(mut s, s.read("level 70") ?? .Tick)
     assert s.settings.level == 70

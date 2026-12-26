@@ -232,7 +232,7 @@ def walk(log):
         "Tokens asks once for all the days, for the hours of the week and for what fills the limits",
         until(lambda: all(f"GET /v1/{what}" in log.read_text().splitlines() for what in ("ledger", "week", "shares"))),
     )
-    check("Tokens shows its chart", shows("New tokens over time", "Written by models"), drive("tree"))
+    check("Tokens shows its chart", shows("New tokens over time", "Of input read from cache"), drive("tree"))
     check("and how old they are", says("Updated 3 hours ago"), drive("status"))
     drive("use Refresh")
     check("the toolbar's Refresh counts the tokens", asked("POST /v1/refresh/tokens"), log.read_text()[-400:])
@@ -444,10 +444,10 @@ def page_controls():
     check("what is counted is a menu", found, tree)
     if found:
         x, y = in_window(found.groups())
-        said = drive(f"pull {x} {y} Written by Models", "wait 0.6")
-        names = ("New Tokens", "With Cache Reads", "Written by Models", "Sessions")
+        said = drive(f"pull {x} {y} Replies", "wait 0.6")
+        names = ("New Tokens", "With Cache Reads", "Sessions", "Replies")
         check("which offers all four", all(name in said for name in names), said)
-        check("and counts the chosen one", until(lambda: '"Written by models. Choose' in drive("tree")), drive("tree"))
+        check("and counts the chosen one", until(lambda: '"Replies. Choose' in drive("tree")), drive("tree"))
         drive(f"pull {x} {y} New Tokens", "wait 0.6")
         # A menu keeps the mouse button's release to itself, and the page mustn't wait for it.
         check("the page takes the next press", "pressed 1" in drive("press Day", "wait 0.3"), drive("tree"))

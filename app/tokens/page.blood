@@ -31,17 +31,18 @@ pub fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
         figure_row(mut v, s, pal, sums, room.w)
         v.spacer("s3", .Fill, .Fixed(18.0))
     }
+    chart_head(mut v, s, pal, room.w)
     if p.days.len() == 1 {
         day_card(mut v, s, pal, room.w)
     } else {
         chart_card(mut v, s, pal, there, room.w)
     }
     v.spacer("s4", .Fill, .Fixed(PART_GAP))
-    if p.days.has(s.zone.day(s.at)) { limit_shares(mut v, s, pal, room.w) }
     if !sums.now.is_empty() {
         group_list(mut v, s, pal, sums, there, room.w)
         v.spacer("s6", .Fill, .Fixed(PART_GAP))
     }
+    if p.days.has(s.zone.day(s.at)) { limit_shares(mut v, s, pal, room.w) }
     session_list(mut v, s, pal, room.w)
     habits(mut v, s, pal, sums, room.w)
 }
@@ -193,24 +194,33 @@ priv fn filter_chips(mut v: ui.View<Msg>, s: State, pal: Palette, chips: Vec<Chi
     }
 }
 
-/// The four figures, each with how it was before.
+/// The four figures, each with how it changed.
 priv fn figure_row(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, w: f32) {
-    let wide = (w - 24.0) / 4.0
+    // What was before is in words in the last one, so it needs more where there is little room.
+    let is_tight = w < 560.0
+    let shares: [f32; 4] = if is_tight { [0.2, 0.22, 0.28, 0.3] } else { [0.25, 0.25, 0.25, 0.25] }
     let size: f32 = if w < 760.0 { 22.0 } else { 26.0 }
     v.row("figures", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
         let figures = sums.figures(s.zone)
         for i in 0..figures.len() {
-            let f = figures[i]
+            let f = figures[i].clone()
+            let wide = (w - 24.0) * shares[i]
+            if i == 3 && is_tight { f.name = "From cache" }
+            let hint = ""
             v.col_ix(
                 i,
                 ui.Box {
                     w: .Fixed(wide), gap: 1.0, pad: ui.Insets { left: 0.0, top: 0.0, right: 8.0, bottom: 0.0 }
                 }
             ) { mut v =>
-                label(mut v, "n", f.number, size, SEMIBOLD, pal.ink)
+                if is_rested(mut v, s) { hint = f.hint.clone() }
+                v.row("top", ui.Box { gap: 6.0, align: .Baseline }) { mut v =>
+                    label(mut v, "n", f.number, size, SEMIBOLD, pal.ink)
+                    label(mut v, "c", f.change, if is_tight { SMALL } else { BODY }, SANS, pal.mute)
+                }
+                v.describe(0, "${f.number} ${f.change}")
                 paragraph(mut v, "u", f.name, SMALL, SANS, pal.ink)
-                // Its line stays when there is nothing to compare with.
-                label(mut v, "c", if f.change == "" { " " } else { f.change }, SMALL, SANS, pal.mute)
+                tooltip(mut v, pal, hint, wide / 2.0, 0.0, std.num.max(wide, 230.0))
             }
         }
     }

@@ -148,8 +148,8 @@ pub fn State.read(s: State, line: str) -> Option<Msg> {
         "by kind" => .Some(s.told_apart(.Kind))
         "unit new" => .Some(.Tokens { what: .Unit { unit: .New } })
         "unit cache" => .Some(.Tokens { what: .Unit { unit: .WithCache } })
-        "unit written" => .Some(.Tokens { what: .Unit { unit: .Written } })
         "unit sessions" => .Some(.Tokens { what: .Unit { unit: .Sessions } })
+        "unit replies" => .Some(.Tokens { what: .Unit { unit: .Replies } })
         "view chart" => .Some(.ShowTable { on: false })
         "view table" => .Some(.ShowTable { on: true })
         "cache" => .Some(if s.on_agent {
