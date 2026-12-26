@@ -111,11 +111,10 @@ pub fn CodexFile.line(mut file: CodexFile, line: [u8]) -> Option<Usage> fails { 
         file.records = true
         let counts = payload.opt_field("usage")? ?? fail Strange {}
         let at = parse_time(from.str_or("timestamp", "")?) ?? fail Strange {}
-        return .Some(
-            read_counts(counts)?.usage(
-                payload.str_or("thread_id", "")?, payload.str_or("model", "")?, file.project, at
-            )?
-        )
+        // The first versions with this line said only before it, in the turn's context, which model answers.
+        let named = payload.str_or("model", "")?
+        let model = if named != "" { named } else { file.model.clone() }
+        return .Some(read_counts(counts)?.usage(payload.str_or("thread_id", "")?, model, file.project, at)?)
     }
     if kind != "event_msg" || file.records || payload.str_or("type", "")? != "token_count" { return .None }
     let info = payload.opt_field("info")? ?? return .None

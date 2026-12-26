@@ -1,7 +1,7 @@
 namespace headroom.server
 
 /// What several looks through a made-up database gave.
-priv struct Gathered { ids: Vec<str>, projects: Set<str>, cursors: Vec<CursorRow>, missing: str }
+priv struct Gathered { ids: Vec<str>, models: Set<str>, projects: Set<str>, cursors: Vec<CursorRow>, missing: str }
 
 /// Makes a database with these statements where an agent keeps its own, and reads it to its end. `known` is where
 /// an earlier reading got.
@@ -24,18 +24,20 @@ priv fn gathered(agent: headroom.Agent, statements: str, known: Vec<CursorRow> =
     for _ in 0..20u64 { if look.left > 0 { look = look_through(agent, places, mut progress, queue) } }
     std.sync.Channel.close(queue)
     let (ids, seen, projects): (Vec<str>, Set<str>, Set<str>) = ([], Set.new(), Set.new())
+    let models: Set<str> = Set.new()
     loop {
         let found = std.sync.Channel.recv(queue) catch { _ => break }
         if found is .Replies { usages, .. } {
             for u in usages {
                 let _ = projects.insert(u.project.clone())
+                let _ = models.insert(u.model.clone())
                 if seen.insert(u.id.clone()) { ids.push(u.id.clone()) }
             }
         }
     }
     ids.sort()
     let cursors = [CursorRow { path: c.path.replace(places.home, "~"), ..c.clone() } for c in progress.cursors.values_view()]
-    Gathered { ids, projects, cursors, missing: look.missing.clone() }
+    Gathered { ids, models, projects, cursors, missing: look.missing.clone() }
 }
 
 priv const ZCODE_TABLES: str = """
@@ -111,6 +113,16 @@ test "older ZCode replies are read although a new one is broken, and one broken 
         // A ZCode that never had the older table misses nothing.
         let g = gathered(.ZCode, "$ZCODE_TABLES DROP TABLE message; ${request("new", T - 9_000, T - 8_990)}")?
         assert g.ids == ["zcode:new"] && g.missing == ""
+    }
+}
+
+test "older ZCode replies have their model, however ZCode wrote its name" {
+    provide { std.sys.Host } {
+        let whole = "{\"role\": \"assistant\", NAMED \"time\": {\"completed\": 1}, \"tokens\": {\"input\": 5, \"output\": 2}}"
+        for name in ["modelID", "modelId"] {
+            let g = gathered(.ZCode, "$ZCODE_TABLES ${older("a", whole.replace("NAMED", "\"$name\": \"glm-6\","))}")?
+            assert g.models.len() == 1 && g.models.contains("glm-6")
+        }
     }
 }
 

@@ -78,6 +78,13 @@ pub fn Store.migrations() -> Vec<sql.Migration> {
         INSERT OR REPLACE INTO session_project (session, project, at)
           SELECT session, project, min(at) + 1 FROM usage_event WHERE session <> '' AND project <> '' GROUP BY session;
         DELETE FROM file_cursor;
+        """ }, sql.Migration { version: 7, name: "models that were named elsewhere", up: """
+        -- Only what holds a reply without a model is read again, and `put_reply` fills the model in. A thread of
+        -- Codex's is in its file's name, and ZCode's older replies have a place of their own.
+        DELETE FROM file_cursor WHERE path LIKE '%, older replies' OR path IN (
+          SELECT c.path FROM file_cursor c JOIN (
+            SELECT DISTINCT session FROM usage_event WHERE source_id = 'codex' AND model = '' AND session <> ''
+          ) m ON instr(c.path, m.session) > 0);
         """ }]
 }
 

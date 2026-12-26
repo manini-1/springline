@@ -57,6 +57,9 @@ priv fn zcode_query(from: i64, row: i64) -> str {
     """
 }
 
+/// ZCode wrote this name in two ways.
+priv const NAMED_MODEL: str = "coalesce(json_extract(m.data, '$.modelID'), json_extract(m.data, '$.modelId'))"
+
 /// Replies from before ZCode kept the table above, after a row's number. They only have their tokens in the message
 /// itself. One that the table names counts there and nowhere else.
 priv fn older_zcode_query(row: i64) -> str {
@@ -67,7 +70,7 @@ priv fn older_zcode_query(row: i64) -> str {
     ] { counts.push(whole("json_extract(m.data, '$$.tokens.$key')", name)) }
     """
     SELECT m.row AS place, m.row AS row, 0 AS saved, ${whole("m.time_created / 1000", "at")}, ${words("m.id", "id")},
-      ${words("m.session_id", "session")}, ${words("json_extract(m.data, '$$.modelID')", "model")},
+      ${words("m.session_id", "session")}, ${words(NAMED_MODEL, "model")},
       ${words("s.directory", "dir")}, ${std.text.join(counts, ", ")}
     FROM (
       SELECT rowid AS row, id, session_id, time_created, iif(json_valid(data), data, '{}') AS data

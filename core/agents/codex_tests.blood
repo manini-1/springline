@@ -95,6 +95,34 @@ test "a Codex file with records doesn't count its totals too" {
     assert later.line(count_line("2026-12-24T05:00:01Z", (1000, 600, 50), (1000, 600, 50)))? is .None
 }
 
+priv fn turn_line(model: str) -> str {
+    "{\"type\":\"turn_context\",\"payload\":{\"cwd\":\"/w/shop\",\"model\":\"$model\"}}"
+}
+
+/// `named` is the field with the model, or nothing.
+priv fn record_line(named: str) -> str {
+    r#"{
+        "type":"token_usage_record", "timestamp":"2026-12-24T05:00:00Z",
+        "payload":{"thread_id":"t", NAMED "usage":{"input_tokens":1000, "cached_input_tokens":600, "output_tokens":50}}
+    }"#.replace("NAMED", named)
+}
+
+priv fn CodexFile.model_of(mut f: CodexFile, line: str) -> str fails { std.json.Bad, Strange } {
+    match f.line(line)? { .Some(usage) => usage.model.clone(), .None => "" }
+}
+
+test "a Codex record that names no model has the one of its turn, also after a pause" {
+    let f = CodexFile {}
+    assert f.line(turn_line("gpt"))? is .None
+    assert f.model_of(record_line(""))? == "gpt"
+    let later = CodexFile.resume(f.note())
+    assert later.model_of(record_line(""))? == "gpt"
+    // What the record says itself comes first, and another turn can have another model.
+    assert later.model_of(record_line("\"model\":\"gpt-mini\","))? == "gpt-mini"
+    assert later.line(turn_line("gpt-next"))? is .None
+    assert later.model_of(record_line(""))? == "gpt-next"
+}
+
 priv fn codex_refuses(line: str) -> bool {
     let f = CodexFile {}
     try { let _ = f.line(line)?; false } catch { Strange {} => true, _ => false }
