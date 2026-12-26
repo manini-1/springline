@@ -10,6 +10,8 @@ namespace headroom.server
     asked_at: Option<i64> = .None, outcome: Outcome = .Told, rest: i64 = 0, rests_until: i64 = 0
     /// Since when a question is under way.
     asking_since: Option<i64> = .None
+    /// What it said last has been saved.
+    is_saved: bool = true
 }
 
 /// Why agents are asked: a round begins by itself, or someone pressed Refresh.
@@ -18,7 +20,7 @@ namespace headroom.server
 /// The rounds so far, and in seconds how often one begins. Nothing for only when someone presses Refresh.
 @derive(Copy, Eq, Show) priv struct Rounds {
     every: Option<i64> = .None, began_at: Option<i64> = .None
-    /// When the last round that is over began.
+    /// When the last round began that is over, with all that was said saved.
     ended: Option<i64> = .None
 }
 
@@ -112,18 +114,16 @@ priv fn watch_limits(
             if is_new || (begins && takes_part(agent, turn, cause, now)) { asked.push(agent) }
         }
         std.sync.Shared.with_mutex(wanted, { mut w =>
-            w.turns = turns.clone()
+            // Not all of it anew: what has been saved meanwhile is marked there.
+            for agent in headroom.Agent.values() { if turns.lookup(agent).is_none() { let _ = w.turns.remove(agent) } }
             if begins && !asked.is_empty() { w.rounds.began_at = .Some(now) }
         })
         // No program is started any more once the server is about to end.
         if !asked.is_empty() && !is_stopping(wanted) {
             let every = wishes.rounds.every ?? 5 * headroom.MINUTE
             std.tasks.par_for(asked, { agent => take_turn(agent, places, wishes, cause, every, now, wanted, out) })
-            std.sync.Shared.with_mutex(wanted, { mut w =>
-                forgive(mut w.turns, asked)
-                if begins { w.rounds.ended = .Some(now) }
-            })
-            let _ = out.send(.Rounded)
+            std.sync.Shared.with_mutex(wanted, { mut w => forgive(mut w.turns, asked) })
+            let _ = out.send(.Rounded { began: if begins { .Some(now) } else { .None } })
         }
         keys = wishes.keys.clone()
         if pressed { let _ = out.send(.Asked) }
@@ -144,13 +144,18 @@ priv fn take_turn(
     })
     let _ = out.send(.Turned)
     let outcome: Outcome = .Told
+    let said: Found = .Turned
     try {
         let told = ask_agent(agent, places, wishes, now)?
-        let _ = out.send(.Limits { source: agent, at: now, told })
+        said = .Limits { source: agent, at: now, told }
     } catch { Silent { text, too_often } => {
         outcome = if too_often { .TooOften } else { .Silent }
-        let _ = out.send(.Trouble { source: agent, at: now, text })
+        said = .Trouble { source: agent, at: now, text }
     } }
-    std.sync.Shared.with_mutex(wanted, { mut w => w.turns.insert(agent, next_turn(turn, outcome, cause, every, now)) })
+    // First this, because saving what it said marks the turn, see `Wanted.saved`.
+    std.sync.Shared.with_mutex(wanted, { mut w =>
+        w.turns.insert(agent, Turn { is_saved: false, ..next_turn(turn, outcome, cause, every, now) })
+    })
+    let _ = out.send(move said)
     let _ = out.send(.Turned)
 }

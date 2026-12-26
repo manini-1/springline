@@ -205,7 +205,7 @@ test "while one agent is still being asked, the panel's line stays as old as its
 test "whoever couldn't be read is named in the panel too, in two lines where one is too short" {
     let s = at_noon()
     s.now = .Some(a_round([known(.Codex, 40)]))
-    s.check = Check { ended_at: .Some(NOON), limits: true, failed: ["OpenCode Go"] }
+    s.check = Check { ended_at: .Some(NOON), failed: ["OpenCode Go"] }
     assert s.overview().lines.next == ["Couldn't check OpenCode Go", "Couldn't check\nOpenCode Go"]
     s.check.failed.push("ZCode")
     assert s.overview().lines.next == ["Couldn't check 2 agents", "Couldn't check\n2 agents"]
@@ -319,6 +319,92 @@ test "the window's upper left always says how old the figures are, and what is w
     s.check = Check {}
     for i in 0..2u64 { s.sources[i].enabled = false }
     assert s.status()[0] == "Checked 60 sec ago" && s.chrome().light == "up"
+}
+
+/// An answer about the tokens: whether they are being counted, and when they last were.
+priv fn count_answer(mut s: State, later: i64, counting: bool, counted_at: Option<i64>) {
+    s.at = NOON + later
+    s.hear(.Now { now: headroom.Now { at: NOON + later, setup: true, counting, counted_at, plans: [known(.Codex, 40)] } })
+}
+
+test "on Tokens the window's upper left is about the count, whatever is wrong and whether anything was new" {
+    let s = State { screen: .Tokens, sources: [a_faulty(.Claude, "")], ..at_noon() }
+    count_answer(mut s, 0, false, .None)
+    assert s.status() == ["Not counted yet", "Not counted yet"]
+    count_answer(mut s, 0, true, .None)
+    assert s.status() == ["Counting…"]
+    count_answer(mut s, 0, false, .Some(NOON - 720))
+    assert s.status() == ["Counted 12 min ago", "12 min ago"]
+    s.sources[0].error = "It gave no answer."
+    assert s.status() == [
+        "Counted 12 min ago, Claude Code needs a look", "Counted 12 min ago, 1 needs a look", "12 min ago, 1 needs a look", "12 min ago"
+    ]
+    for itself in [false, true] {
+        s.settings.counts_by_itself = itself
+        for words in s.status() { assert words.contains("12 min ago") }
+    }
+    assert s.count_note() == "Headroom looks for new tokens about every 10 seconds."
+    s.settings.counts_by_itself = false
+    assert s.count_note().starts_with("Counted only when you press Refresh.")
+    s.server = .Down { since: NOON, why: .None }
+    assert s.status()[0] == "Counted 12 min ago, server stopped"
+    // Whoever keeps their history to themselves has nothing counted.
+    s.server = .Up
+    s.settings.reads_history = false
+    assert s.status()[0] == "Not counted yet, Claude Code needs a look"
+}
+
+test "the limits and the count each have their own arrow, and changing the page in the middle mixes nothing" {
+    let s = State { shown: true, sources: [a_faulty(.Codex, "")], ..at_noon() }
+    count_answer(mut s, 0, false, .Some(NOON - 720))
+    s.screen = .Tokens
+    s.asks = []
+    told(mut s, .RefreshTokens)
+    told(mut s, .RefreshTokens)
+    assert s.asks.len() == 1
+    assert s.window_wheel() == "turns" && s.check_aloud() == "Counting…" && s.panel_wheel() == "rests"
+    s.screen = .Limits
+    assert s.window_wheel() == "rests" && s.check_aloud() == "" && !s.status()[0].contains("ing…")
+    told(mut s, .Refresh)
+    assert s.window_wheel() == "turns" && s.status()[0].ends_with("checking…")
+    // The count is over, and the agents are still being asked.
+    s.at = NOON + 2
+    s.hear(.Now { now: headroom.Now { at: s.at, setup: true, asking: true, counted_at: .Some(NOON), plans: [known(.Codex, 40)] } })
+    assert s.window_wheel() == "turns"
+    s.screen = .Tokens
+    assert s.window_wheel() == "done" && s.check_aloud() == "All counted" && s.status()[0] == "Counted just now"
+    s.sources[0].token_error = "2 files can't be read."
+    assert s.window_wheel() == "failed" && s.check_aloud() == "Codex needs a look"
+    s.at = NOON + 5
+    assert s.follow_check() && s.window_wheel() == "rests"
+    s.screen = .Limits
+    assert s.window_wheel() == "turns"
+    // An agent's own page has both.
+    s.screen = .Tokens
+    s.on_agent = true
+    assert s.window_wheel() == "turns"
+}
+
+test "files that can't be read don't hide behind the time of the others" {
+    let s = State { screen: .Tokens, ..at_noon() }
+    count_answer(mut s, 0, false, .Some(NOON - 60))
+    let whole = headroom.SourceInfo { counted_at: .Some(NOON - 60), ..a_faulty(.Codex, "") }
+    assert s.counted_words(whole) == "Counted 60 sec ago"
+    let broken = headroom.SourceInfo { token_error: "2 files can't be read.", counted_at: .Some(NOON - 7_200), ..whole.clone() }
+    assert s.counted_words(broken) == "All last counted 2 hr ago"
+    assert s.counted_words(headroom.SourceInfo { counted_at: .None, ..broken.clone() }) == "Not all counted yet"
+    s.sources = [whole, broken]
+    assert reading_note(s) == "2 files can't be read. All of Codex was last counted 2 hr ago."
+}
+
+test "limits beside tokens say from when they are, and older ones by themselves" {
+    let s = at_noon()
+    s.now = .Some(a_round([known(.Codex, 40), known(.Antigravity, 30), known(.Claude, 7_200)]))
+    let (new, old) = (headroom.when_text(s.zone, NOON - 40, NOON), headroom.when_text(s.zone, NOON - 7_200, NOON))
+    assert s.limits_as_of([.Codex, .Antigravity]) == "Limits as of $new."
+    assert s.limits_as_of([.Codex, .Claude]) == "Limits as of $new, Claude Code's $old."
+    assert s.limits_as_of([.Claude]) == "Limits as of: Claude Code's $old."
+    assert s.limits_as_of([]) == ""
 }
 
 test "without a time yet the window's upper left says what is wrong" {

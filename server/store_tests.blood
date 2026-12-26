@@ -351,7 +351,7 @@ test "a question to an agent is only news while someone looks" {
             std.sync.Shared.with_mutex(wanted, { mut w => w.is_watched = open })
             for (found, is_told) in [
                 (Found.Turned, open), (Found.Trouble { source: .Codex, at: T, text: "It gave no answer." }, open)
-                (Found.Rounded, true)
+                (Found.Rounded { began: .Some(T) }, true)
             ] {
                 assert queue.try_send(found.clone()) is .Ok(_)
                 let held = Waiting {}
@@ -359,6 +359,50 @@ test "a question to an agent is only news while someone looks" {
             }
         }
     }
+}
+
+/// What the app is told of Codex and the rounds.
+priv fn codex_told(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> headroom.Now {
+    let now = headroom.Now { at: T, plans: [headroom.NowPlan { id: .Codex, name: "Codex" }] }
+    Wanted.tell_rounds(current_wishes(wanted), mut now)
+    now
+}
+
+test "an agent is being asked and its round isn't over until what it said is saved" {
+    provide {
+        std.sys.Clock.Live, std.sys.Stdio.Null, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+            migrations: Store.migrations()
+        })
+    } {
+        Store.set_enabled(.Codex, true)?
+        let wanted = std.sync.Shared.new_mutex<Wanted>(Wanted { on: [.Codex] })
+        defer std.sync.Shared.release_mutex(move wanted)
+        std.sync.Shared.with_mutex(wanted, { mut w =>
+            w.turns.insert(.Codex, Turn { asked_at: .Some(T), is_saved: false })
+            w.rounds = Rounds { every: .Some(300), began_at: .Some(T), ended: .Some(T - 300) }
+        })
+        let queue = std.sync.Channel.new<Found>(8)
+        defer std.sync.Channel.release(move queue)
+        assert codex_told(wanted).plans[0].asking_since == .Some(T) && codex_told(wanted).round_at == .Some(T - 300)
+        for found in [Found.Trouble { source: .Codex, at: T, text: "It gave no answer." }, Found.Rounded { began: .Some(T) }] {
+            assert queue.try_send(found.clone()) is .Ok(_)
+            let held = Waiting {}
+            let _ = save_found(queue, wanted, mut held, std.sys.Clock.now() + 1_000_000_000)
+            assert codex_told(wanted).plans[0].asking_since == .None
+        }
+        assert codex_told(wanted).round_at == .Some(T)
+    }
+}
+
+test "an agent whose files can't all be read keeps the time when they could" {
+    let w = Wanted { on: [.Claude, .Codex] }
+    Wanted.looked(mut w, .Claude, Look {})
+    Wanted.looked(mut w, .Codex, Look {})
+    Wanted.counted(mut w, T)
+    Wanted.looked(mut w, .Codex, Look { missing: "2 files can't be read." })
+    Wanted.counted(mut w, T + 10)
+    assert w.counted_at == .Some(T + 10)
+    assert w.whole_at.lookup(.Claude) == .Some(T + 10) && w.whole_at.lookup(.Codex) == .Some(T)
 }
 
 test "a batch that can't be saved waits, and nothing newer overtakes it" {

@@ -90,8 +90,9 @@ pub struct State {
     pub rests: u64 = 0
     pub rested: bool = false
     pub toast: Option<Toast> = .None
-    /// The last press of Refresh, until its outcome has been seen.
+    /// The last press that asked for the limits, and the last that counted the tokens, until the outcome has been seen.
     pub check: Check = Check {}
+    pub count: Check = Check {}
     /// Whom the open panel says that it waits for.
     pub told_slow: str = ""
     /// The server knows that someone looks at the figures.

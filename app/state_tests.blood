@@ -503,9 +503,12 @@ test "refreshing the tokens asks once until the server says it's done, and never
     s.hear(.Refused { ask: .RefreshTokens, why: "the server isn't running" })
     assert said(s) == "The tokens weren't counted: the server isn't running"
     assert s.status()[0] == "Counted just now"
-    // Then nobody has to know how old they are.
+    // By itself the server counts every ten seconds, which the app hears of only once a minute.
     s.settings.counts_by_itself = true
-    assert s.status()[0] == "No agents are on"
+    for (later, words) in [(0i64, "just now"), (60, "just now"), (89, "just now"), (120, "2 min ago"), (7_200, "2 hr ago")] {
+        s.at = 20_000 + later
+        assert s.status()[0] == "Counted $words"
+    }
 }
 
 test "a part of the Tokens page that couldn't be loaded says so until it is there, and the rest stays" {

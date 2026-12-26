@@ -81,7 +81,10 @@ pub fn State.follow_tokens(mut s: State) -> bool {
 priv fn reading_note(s: State) -> str {
     let out: Vec<str> = []
     for source in s.sources {
-        if source.enabled && source.token_error != "" { out.push(source.token_error.clone()) }
+        if !source.enabled || source.token_error == "" { continue }
+        out.push(source.token_error.clone())
+        // The time at the window's upper left is that of the others.
+        if source.counted_at is .Some(at) { out.push("All of ${source.id.name()} was last counted ${s.ago(at)}.") }
     }
     if s.files_left() > 0 {
         out.push(

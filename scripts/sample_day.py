@@ -24,7 +24,7 @@ A pose says what shots/main.blood should draw. These keys change the day itself:
 import datetime, json, math, os, sys, time
 
 # These only change the day. The rest of a pose is passed on to the picture.
-DAY_ONLY = ("first", "out", "asking", "reading", "long", "case", "amounts", "every", "wrong", "off", "nobody", "minutes")
+DAY_ONLY = ("first", "out", "asking", "reading", "long", "case", "amounts", "every", "wrong", "off", "nobody", "minutes", "counted", "itself", "unread", "without")
 
 NAMES = {
     "agent": ["claude", "codex", "go", "agy"],
@@ -119,6 +119,9 @@ def plans(pose, clock):
             p.update(error="It didn't answer within 20 seconds.", read_at=now - 1_140, asked_at=now - 180, next_at=now + 1_020)
     if pose.get("case"):
         CASES[pose["case"]](all_plans, now)
+    for one in all_plans:
+        if one["id"] in pose.get("without", ()):
+            one.update(limits=[], error="The key was refused.", read_at=None)
     return all_plans
 
 
@@ -340,8 +343,10 @@ def sources(pose, clock, shown):
         here = here and not pose.get("nobody")
         return {
             "id": id, "name": name, "enabled": here and pose.get("off") != id, "found": here, "last_seen": clock.now - ago if here else None,
-            "last_limits": None, "last_tokens": None, "limits": limits, "tokens": "local" if here else "none",
+            "last_limits": clock.now - ago if here and limits == "official" else None, "last_tokens": None, "limits": limits, "tokens": "local" if here else "none",
             "error": wrongs.get(id, "It didn't answer within 20 seconds." if pose.get("wrong") == id else ""),
+            "token_error": "2 of its files can't be read." if pose.get("unread") == id else "",
+            "counted_at": clock.now - (86400 if pose.get("unread") == id else 3 * 3600),
             "first": clock.window(*first_day) if here else None, "left": 412 if here and pose.get("reading") else 0,
             "sealed": sealed, "has_key": False,
         }
@@ -373,14 +378,15 @@ def sample_day(pose, around=None, with_tokens=False):
         "at": clock.now, "offset": int(offset.total_seconds()), "open": "auto",
         "settings": {
             "alert_dry": True, "alert_near": True, "alert_back": True, "level": 80, "tray": "tight",
-            "appearance": "auto", "amounts": pose.get("amounts", "auto"), "counts_by_itself": False, "setup": started,
+            "appearance": "auto", "amounts": pose.get("amounts", "auto"), "counts_by_itself": bool(pose.get("itself")), "setup": started,
             "check_every": pose.get("minutes", EVERY // 60),
         },
         "sources": sources(pose, clock, shown),
         "now": {
             "at": clock.now, "setup": started, "asking": bool(pose.get("asking")),
             "counting": is_reading, "reading": {"done": 46, "whole": 100, "from": clock.now - 130 * 86400} if is_reading else None,
-            "counted_at": clock.now - 3 * 3600, "round_at": clock.now - ROUND,
+            "counted_at": None if pose.get("counted", 3 * 3600) is None else clock.now - pose.get("counted", 3 * 3600),
+            "round_at": clock.now - ROUND,
             "next_at": clock.now + every(pose) - ROUND if every(pose) else None,
             "plans": shown,
         },

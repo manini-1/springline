@@ -226,7 +226,7 @@ def walk(log):
     check("the menu bar shows the tightest limit", drive("title").startswith("+18%"), drive("title"))
     check(
         "its tooltip and VoiceOver have the words",
-        f'tooltip "{said}", read out as "Headroom, {said}"' in drive("item"), drive("item"),
+        re.search(rf'tooltip "({said}, as of [^"]+)", read out as "Headroom, \1"', drive("item")), drive("item"),
     )
 
     # An animation that times something draws the window 120 times a second for as long as it lasts.
@@ -732,6 +732,17 @@ def fresh(log):
     check("it turns while agents are asked", wheel("window") == "turns" and "checking…" in status(), (drive("wheels"), status()))
     check("and tells when one couldn't be read", until(lambda: wheel("window") == "failed"), drive("wheels"))
     check("then it rests again", until(lambda: wheel("window") == "rests"), drive("wheels"))
+
+    # The Tokens page has a time and an arrow of its own.
+    drive("menu Tokens", "wait 0.5")
+    check("on Tokens it is the time of the count, also with an error", re.match(r"Counted 3 hr ago, .*needs? a look", status()), status())
+    drive("menu Refresh Tokens", "wait 0.3")
+    check("the arrow turns while tokens are counted", wheel("window") == "turns" and "counting…" in status(), (drive("wheels"), status()))
+    drive("menu Limits", "wait 0.2")
+    check("but not on Limits", wheel("window") == "rests" and "ing…" not in status(), (drive("wheels"), status()))
+    drive("menu Tokens")
+    check("the count's time is new", until(lambda: status().startswith("Counted just now")), status())
+    drive("menu Limits", "wait 0.4")
 
     names = ("Codex", "Claude", "Antigravity", "OpenCode Go", "ZCode")
     order = lambda tree: sorted(names, key=lambda name: (at := re.search(rf"[\"=]{name}\b", tree)) and at.start() or 1 << 30)

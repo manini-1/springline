@@ -144,6 +144,8 @@ pub struct SourceInfo {
     pub error: str = ""
     /// The part of `error` that is about its tokens.
     pub token_error: str = ""
+    /// When its files were last read with nothing left out.
+    pub counted_at: Option<i64> = .None
     /// The oldest reply that was found.
     pub first: Option<i64> = .None
     /// Older files that are still to be read.

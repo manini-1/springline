@@ -380,6 +380,7 @@ priv fn source_infos(
             tokens: if row.last_tokens is .None { .None } else { .Local }
             error: "${row.error} ${row.token_error} ${odd_replies(row.odd)} ${if row.enabled { waits } else { "" }}".trim().clone()
             token_error: "${row.token_error} ${odd_replies(row.odd)}".trim().clone()
+            counted_at: wishes.whole_at.lookup(row.agent()?)
             first: row.first_tokens, left: row.files_left, sealed: row.sealed
             has_key: wishes.keys.contains(row.agent()?), key_unread: wishes.keys_unread.contains(row.agent()?)
             key_site: match wishes.keys.lookup(row.agent()?) { .Some(saved) => saved.site.clone(), .None => "" }

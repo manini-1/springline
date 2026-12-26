@@ -87,7 +87,8 @@ priv fn limit_shares(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
     v.col("foot", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
         let why = "The makers don't say how much each kind of token counts towards a limit"
         let words = "Shares are counted from new tokens. $why, so read them as a good guess."
-        paragraph(mut v, "t", words, SMALL, SANS, pal.mute)
+        let as_of = s.limits_as_of([now.plans[one.plan].id for one in all])
+        paragraph(mut v, "t", "$as_of $words".trim(), SMALL, SANS, pal.mute)
     }
     v.spacer("s5", .Fill, .Fixed(PART_GAP))
 }

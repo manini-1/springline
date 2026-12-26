@@ -53,7 +53,7 @@ priv fn save_found(
             if batch is .Asked { std.sync.Shared.with_mutex(wanted, { mut wishes => wishes.asking = false }) }
             if batch is .Counted { at, wished, refreshes } {
                 std.sync.Shared.with_mutex(wanted, { mut wishes =>
-                    wishes.counted_at = .Some(at)
+                    Wanted.counted(mut wishes, at)
                     // Someone may have wished for another look since this one began.
                     if wished && wishes.refreshes == refreshes { wishes.counting = false }
                 })
@@ -72,11 +72,23 @@ priv fn save_found(
                     return news
                 }
             }
+            // Only now, or a question would seem answered while its figures are still the old ones.
+            if batch is .Limits { source, .. } { mark_saved(wanted, source) }
+            if batch is .Trouble { source, .. } { mark_saved(wanted, source) }
+            if batch is .Rounded { began: .Some(at) } {
+                std.sync.Shared.with_mutex(wanted, { mut wishes => wishes.rounds.ended = .Some(at) })
+            }
             if is_news && is_told { news = true }
         }
         held = Waiting {}
     }
     news
+}
+
+priv fn mark_saved(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, agent: headroom.Agent) {
+    std.sync.Shared.with_mutex(wanted, { mut w =>
+        if w.turns.lookup(agent) is .Some(turn) { w.turns.insert(agent, Turn { is_saved: true, ..turn }) }
+    })
 }
 
 /// Takes in what the collector found. Each batch and its reading position are saved together, so
@@ -105,7 +117,7 @@ priv fn save(found: Found) -> bool needs { sql.Db } fails { sql.Error } {
             true
         }
         // Nothing of these is kept.
-        .Asked | .KeysRead | .Turned | .Rounded => true
+        .Asked | .KeysRead | .Turned | .Rounded { .. } => true
         .Counted { wished, .. } => wished
         .Replies { source, usages, cursor } => {
             sql.tx_write({ mut tx: sql.Tx =>

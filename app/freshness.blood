@@ -2,7 +2,7 @@
 /// more than is true for every figure that it stands for.
 namespace headroom.app
 
-priv fn State.ago(s: State, at: i64) -> str { headroom.ago_text(std.num.max(s.at - at, 0)) }
+pub fn State.ago(s: State, at: i64) -> str { headroom.ago_text(std.num.max(s.at - at, 0)) }
 
 /// After this long without an answer from an agent, its name is told.
 priv const SLOW: i64 = 3
@@ -132,6 +132,29 @@ priv fn is_shared(s: State, now: headroom.Now, plan: headroom.NowPlan) -> bool {
     s.at - (plan.read_at ?? return false) <= shared
 }
 
+/// From when the limits of these agents are, as times of day, which stay true on a page that is seldom drawn.
+pub fn State.limits_as_of(s: State, agents: Vec<headroom.Agent>) -> str {
+    let now = s.now ?? return ""
+    let (shared, own): (Option<i64>, Vec<str>) = (.None, [])
+    for plan in now.plans {
+        if !agents.contains(plan.id) { continue }
+        let at = plan.read_at ?? continue
+        if is_shared(s, now, plan) {
+            shared = .Some(std.num.min(shared ?? at, at))
+        } else {
+            own.push("${plan.name}'s ${headroom.when_text(s.zone, at, s.at)}")
+        }
+    }
+    let others = std.text.join(own, ", ")
+    match shared {
+        .Some(at) => {
+            let when = headroom.when_text(s.zone, at, s.at)
+            if others == "" { "Limits as of $when." } else { "Limits as of $when, $others." }
+        }
+        .None => if others == "" { "" } else { "Limits as of: $others." }
+    }
+}
+
 /// The age that stands beside a plan in the panel. An agent without figures shows when it was tried.
 priv fn own_age(s: State, now: headroom.Now, plan: headroom.NowPlan) -> str {
     if is_shared(s, now, plan) { return "" }
@@ -166,16 +189,41 @@ priv fn next_step(s: State, now: headroom.Now) -> Vec<str> {
     ["Next check $ahead", "Next $ahead"]
 }
 
-/// A press of Refresh, from the click until its outcome has shown for a moment.
+/// A press of Refresh, from the click until its outcome has shown for a moment. `State` has one for the limits and one
+/// for counting the tokens, because each has its own page, and an agent's page has both.
 pub struct Check {
-    /// When it was pressed, and whether the tokens are counted too, or nothing else.
-    pub since: Option<i64> = .None, pub limits: bool = false, pub tokens: bool = false
+    pub since: Option<i64> = .None
     /// The server has said that it is at it. An answer from before that knows nothing about the press.
     pub is_heard: bool = false
     pub asked_again: bool = false
     pub ended_at: Option<i64> = .None
-    /// The agents that could not be read.
+    /// The agents that gave no limits. Whose files can't be read is in `State.sources`.
     pub failed: Vec<str> = []
+}
+
+/// Takes in whether the server is still at it. Says whether its answer, from `said_at`, is older than the press.
+priv fn Check.hear(mut c: Check, is_busy: bool, said_at: i64, at: i64) -> bool {
+    let since = c.since ?? return false
+    if is_busy { c.is_heard = true; return false }
+    if !c.is_heard && said_at < since + 2 { return true }
+    c.since = .None
+    c.ended_at = .Some(at)
+    false
+}
+
+/// Goes on with a press as time passes. Says whether that shows, and whether the server has to be asked how it went.
+priv fn Check.follow(mut c: Check, at: i64) -> (bool, bool) {
+    if c.since is .Some(since) {
+        // The server can be done before it was ever heard to be at it.
+        let asks = !c.is_heard && !c.asked_again && at >= since + 2
+        if asks { c.asked_again = true }
+        return (false, asks)
+    }
+    let ended_at = c.ended_at ?? return (false, false)
+    if at < ended_at + OUTCOME && at >= ended_at { return (false, false) }
+    c.ended_at = .None
+    c.failed = []
+    (true, false)
 }
 
 /// Some agent is being asked, because of a press or by itself.
@@ -184,10 +232,25 @@ pub fn State.is_checking(s: State) -> bool {
     match s.now { .Some(now) => now.asking || now.plans.any({ plan => plan.asking_since.is_some() }), .None => false }
 }
 
-pub fn State.outcome(s: State) -> str {
+/// The agents' files are being looked through, because of a press, at the start, or after a switch.
+priv fn State.is_counting(s: State) -> bool {
+    if !s.is_up() { return false }
+    match s.now { .Some(now) => now.counting, .None => false }
+}
+
+priv fn State.outcome(s: State) -> str {
     let who = s.unread()
-    if who != "" { return "Couldn't check $who" }
-    if s.check.limits { "All answered" } else { "Counted" }
+    if who == "" { "All answered" } else { "Couldn't check $who" }
+}
+
+/// The agents that are on and whose files couldn't all be read.
+priv fn State.uncounted(s: State) -> Vec<headroom.Agent> {
+    [source.id for source in s.sources if source.enabled && source.token_error != ""]
+}
+
+priv fn State.count_outcome(s: State) -> str {
+    let who = s.uncounted()
+    match who.len() { 0 => "All counted", 1 => "${who[0].name()} needs a look", n => "$n agents need a look" }
 }
 
 /// Who couldn't be read after a press: a name, or how many.
@@ -195,26 +258,19 @@ priv fn State.unread(s: State) -> str {
     match s.check.failed.len() { 0 => "", 1 => s.check.failed[0].clone(), n => "$n agents" }
 }
 
-/// Notes a press of Refresh.
-pub fn State.begin_check(mut s: State, limits: bool) {
-    let both = s.check.since.is_some()
-    s.check = Check { since: .Some(s.at), limits: limits || (both && s.check.limits), tokens: !limits || (both && s.check.tokens) }
-}
-
-/// Holds an answer of the server against the press that waits: has it ended, and who didn't answer?
+/// Holds an answer of the server against the presses that wait: have they ended, and who didn't answer? One that was
+/// on its way before the press reached the server knows nothing about it.
 pub fn State.hear_check(mut s: State, mut now: headroom.Now) {
-    let since = s.check.since ?? return
-    let busy = (s.check.limits && now.asking) || (s.check.tokens && now.counting)
-    if busy { s.check.is_heard = true; return }
-    if !s.check.is_heard && now.at < since + 2 {
-        // It was on its way before the press reached the server.
-        now.asking = s.check.limits
-        now.counting = s.check.tokens
-        return
+    let at = s.at
+    let since = s.check.since
+    if s.check.hear(now.asking, now.at, at) { now.asking = true }
+    if since is .Some(since) {
+        if s.check.since.is_none() {
+            s.check.failed = [plan.name.clone() for plan in now.plans
+                if plan.error != "" && (plan.asked_at ?? 0) >= since]
+        }
     }
-    let failed = [plan.name.clone() for plan in now.plans
-        if s.check.limits && plan.error != "" && (plan.asked_at ?? 0) >= since]
-    s.check = Check { ended_at: .Some(s.at), failed, limits: s.check.limits, tokens: s.check.tokens }
+    if s.count.hear(now.counting, now.at, at) { now.counting = true }
 }
 
 /// The agent that a check has been waiting for.
@@ -226,57 +282,59 @@ priv fn State.slow_one(s: State) -> str {
     ""
 }
 
-/// Goes on with a press as time passes. Says whether that shows.
+/// Goes on with the presses as time passes. Says whether that shows.
 pub fn State.follow_check(mut s: State) -> bool {
     let slow = if s.panel is .Closed { "" } else { s.slow_one() }
     let is_new = slow != s.told_slow
     s.told_slow = slow
-    s.follow_press() || is_new
-}
-
-priv fn State.follow_press(mut s: State) -> bool {
-    if s.check.since is .Some(since) {
-        // The server can be done before it was ever heard to be at it.
-        if !s.check.is_heard && !s.check.asked_again && s.at >= since + 2 {
-            s.check.asked_again = true
-            s.asks.push(.Now)
-        }
-        return false
-    }
-    let at = s.check.ended_at ?? return false
-    if s.at < at + OUTCOME && s.at >= at { return false }
-    s.check = Check {}
-    true
+    let at = s.at
+    let (limits_show, limits_ask) = s.check.follow(at)
+    let (count_shows, count_asks) = s.count.follow(at)
+    if limits_ask || count_asks { s.asks.push(.Now) }
+    limits_show || count_shows || is_new
 }
 
 /// The clock matters by the second: a press waits for its outcome, or an agent for its name.
 pub fn State.checks_by_seconds(s: State) -> bool {
-    s.check.since.is_some() || s.check.ended_at.is_some() || (!(s.panel is .Closed) && s.is_checking())
+    let waits = [s.check.since, s.check.ended_at, s.count.since, s.count.ended_at].any({ at => at.is_some() })
+    waits || (!(s.panel is .Closed) && s.is_checking())
 }
 
 /// What the arrow on a Refresh button does: it `turns`, shows a tick or a warning for a moment, or `rests`.
-priv fn State.wheel(s: State, turns: bool) -> str {
-    if turns { return "turns" }
+priv fn State.limits_wheel(s: State) -> str {
+    if s.is_checking() || s.check.since.is_some() { return "turns" }
     if s.check.ended_at.is_none() { return "rests" }
     if s.check.failed.is_empty() { "done" } else { "failed" }
+}
+
+priv fn State.count_wheel(s: State) -> str {
+    if s.is_counting() || s.count.since.is_some() { return "turns" }
+    if s.count.ended_at.is_none() { return "rests" }
+    if s.uncounted().is_empty() { "done" } else { "failed" }
 }
 
 /// The one in the panel. There is none before anything can be asked.
 pub fn State.panel_wheel(s: State) -> str {
     let now = s.now ?? return ""
     if !s.is_up() || now.plans.is_empty() { return "" }
-    s.wheel(s.is_checking())
+    s.limits_wheel()
 }
 
-/// The one in the toolbar. Refresh counts tokens too there, or nothing else on an agent's page over Tokens.
+/// The one in the toolbar, which refreshes what the page shows: the limits, the tokens, or on an agent's page both.
 pub fn State.window_wheel(s: State) -> str {
     if !s.is_up() || s.now.is_none() { return "rests" }
-    let only_tokens = s.on_agent && s.screen is .Tokens
-    s.wheel((!only_tokens && s.is_checking()) || s.check.since.is_some())
+    if !s.on_agent { return if s.screen is .Tokens { s.count_wheel() } else { s.limits_wheel() } }
+    let both = [s.limits_wheel(), s.count_wheel()]
+    for one in ["turns", "failed", "done"] { if both.any({ wheel => wheel == one }) { return one.clone() } }
+    "rests"
 }
 
-/// What VoiceOver says by itself after a press.
+/// What VoiceOver says by itself after a press, of what can be seen: the panel or the page.
 pub fn State.check_aloud(s: State) -> str {
+    if s.shows_tokens() && !s.panel_open {
+        if s.count.since.is_some() { return "Counting…" }
+        return if s.count.ended_at.is_some() { s.count_outcome() } else { "" }
+    }
     if s.check.since.is_some() { return "Checking…" }
     if s.check.ended_at.is_some() { s.outcome() } else { "" }
 }
@@ -294,16 +352,46 @@ pub fn State.troubled(s: State) -> Vec<headroom.Agent> {
     [source.id for source in s.sources if source.enabled && source.error != ""]
 }
 
+/// While Headroom counts by itself, the server looks every ten seconds. It doesn't tell of each look, and the app asks
+/// once a minute, so up to this age of its last answer the count is newer than that says.
+priv const HEARD_OF: i64 = 90
+
+/// How long ago the agents' files were last looked through to the end, whether anything new was in them or not.
+priv fn State.counted_ago(s: State) -> Option<str> {
+    if !s.settings.reads_history { return .None }
+    let now = s.now ?? return .None
+    let at = now.counted_at ?? return .None
+    if s.settings.counts_by_itself && s.is_up() && s.at - at < HEARD_OF { return .Some("just now") }
+    .Some(s.ago(at))
+}
+
+/// When tokens are counted, for whoever points at how long ago that was.
+pub fn State.count_note(s: State) -> str {
+    if !s.is_up() { return "Nothing is counted while the server is stopped." }
+    if s.settings.counts_by_itself { return "Headroom looks for new tokens about every 10 seconds." }
+    "Counted only when you press Refresh. “Count new tokens automatically” in Settings does it for you."
+}
+
+/// How old the count of one agent's tokens is, for its own page. Files that can't be read leave it behind the others.
+pub fn State.counted_words(s: State, source: headroom.SourceInfo) -> str {
+    if source.token_error != "" {
+        let at = source.counted_at ?? return "Not all counted yet"
+        return "All last counted ${s.ago(at)}"
+    }
+    if s.counted_ago() is .Some(ago) { return "Counted $ago" }
+    if s.is_counting() { "Counting…" } else { "Not counted yet" }
+}
+
 /// How old the figures on the page are, with a word for how that came about, and without.
 priv fn State.freshness(s: State) -> Option<(str, str)> {
     let now = s.now ?? return .None
-    // While Headroom counts by itself the tokens are never older than a few seconds.
-    if s.screen is .Tokens && s.settings.counts_by_itself { return .None }
-    let (word, at) = match s.screen {
-        .Limits => ("Checked", checked_at(now) ?? return .None)
-        .Tokens => ("Counted", now.counted_at ?? return .None)
+    if s.screen is .Limits {
+        let ago = s.ago(checked_at(now) ?? return .None)
+        return .Some(("Checked $ago", ago))
     }
-    .Some(("$word ${s.ago(at)}", s.ago(at)))
+    if s.counted_ago() is .Some(ago) { return .Some(("Counted $ago", ago)) }
+    if !s.is_up() || s.is_counting() || s.count_on() == 0 { return .None }
+    .Some(("Not counted yet", "Not counted yet"))
 }
 
 /// The quiet words at the window's upper left, and shorter ones for less room. How old the figures are is in all of
@@ -314,8 +402,10 @@ pub fn State.status(s: State) -> Vec<str> {
     let (alone, long, short): (str, str, str) = match s.server {
         .Starting => ("Server starting", "server starting", "starting")
         .Down { since, .. } => ("Stopped since ${headroom.time_text(s.zone, since)}", "server stopped", "stopped")
-        .Up => if s.check.since.is_some() {
-            if s.check.limits { ("Checking…", "checking…", "checking…") } else { ("Counting…", "counting…", "counting…") }
+        .Up => if s.screen is .Limits && s.check.since.is_some() {
+            ("Checking…", "checking…", "checking…")
+        } else if s.screen is .Tokens && s.is_counting() {
+            ("Counting…", "counting…", "counting…")
         } else {
             match troubled.len() {
                 0 => ("", "", "")

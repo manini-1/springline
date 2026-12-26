@@ -27,8 +27,10 @@ priv fn source_state(s: State, source: headroom.SourceInfo) -> str {
     let ago = headroom.ago_text(std.num.max(s.at - at, 0))
     match source.id {
         .Claude | .Antigravity => "Last update $ago"
-        .OpenCode | .ZCode => (if source.has_key { "Asked $ago" } else { "Last reply $ago" })
-        .Codex => "Asked $ago"
+        .Codex | .OpenCode | .ZCode => match source.last_limits {
+            .Some(at) => "Asked ${s.ago(at)}"
+            .None => "Last reply $ago"
+        }
         .Devin => "Last reply $ago"
     }
 }

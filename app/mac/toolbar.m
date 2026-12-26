@@ -189,7 +189,8 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
         break;
     }
     self.wide.constant = MAX(room, DOT_WIDE);
-    NSString *light = HeadroomText(@"light"), *now = [NSString stringWithFormat:@"%@ %@ %@", light, words, all[0]];
+    NSString *light = HeadroomText(@"light"), *note = HeadroomText(@"status_note");
+    NSString *now = [NSString stringWithFormat:@"%@ %@ %@ %@", light, words, all[0], note];
     if ([self.status.identifier isEqual:now]) return;
     self.status.identifier = now;
     NSColor *colour = [light isEqual:@"up"] ? NSColor.systemGreenColor
@@ -200,7 +201,8 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
     self.status.attributedTitle = [[NSAttributedString alloc]
         initWithString:words.length ? [@" " stringByAppendingString:words] : @"" attributes:look];
     self.status.accessibilityLabel = self.status.cell.accessibilityLabel = all[0];
-    self.status.toolTip = [words isEqual:all[0]] ? @"Show the agents and where their numbers come from" : all[0];
+    if (!note.length) note = @"Show the agents and where their numbers come from";
+    self.status.toolTip = [words isEqual:all[0]] ? note : [NSString stringWithFormat:@"%@\n%@", all[0], note];
 }
 
 - (void)fit {

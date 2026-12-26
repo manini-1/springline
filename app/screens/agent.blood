@@ -90,7 +90,16 @@ priv fn agent_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, id: headroom.A
     let source = s.source(id) ?? return
     // Without a single reply there is nothing to count.
     if source.first is .None { return }
-    section_name(mut v, pal, "tokens-name", "Tokens")
+    let pad = ui.Insets { left: 12.0, top: 0.0, right: 12.0, bottom: 10.0 }
+    v.row("tokens-name", ui.Box { gap: 10.0, align: .Center, pad }) { mut v =>
+        label(mut v, "t", "Tokens", 15.0, SEMIBOLD, pal.ink)
+        v.col("age", ui.Box { w: .Hug }) { mut v =>
+            let tip = if is_rested(mut v, s) { s.count_note() } else { "" }
+            let ink = if source.token_error == "" { pal.mute } else { pal.warn }
+            label(mut v, "t", s.counted_words(source), SMALL, SANS, ink)
+            tooltip(mut v, pal, tip, 0.0, 0.0, std.num.min(room.w - 100.0, 420.0))
+        }
+    }
     v.col("tokens", ui.Box {}) { mut v => token_part(mut v, s, s.agent_page.counts, id, pal, room) }
     v.spacer("s-tokens", .Fill, .Fixed(28.0))
 }

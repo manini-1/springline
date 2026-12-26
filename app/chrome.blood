@@ -17,6 +17,8 @@ priv struct Chrome {
     /// Beside the window's buttons: how old the figures are, and what is wrong. The first that fits shows. The light is
     /// up, look, starting or down.
     pub status: Vec<str>, pub light: str,
+    /// On the Tokens page, for whoever points at that: when tokens are counted.
+    pub status_note: str,
     /// What the arrows on the two Refresh buttons do, see `State.wheel`, and what VoiceOver says of it by itself. The
     /// panel's look gives its arrow the colour, as red, green and blue.
     pub wheel: str, pub panel_wheel: str, pub panel_ink: Vec<f32>, pub check: str
@@ -70,7 +72,7 @@ pub fn State.chrome(s: State) -> Chrome {
         counts_left: s.counts_left()
         wheel: s.window_wheel(), panel_wheel: s.panel_wheel(), check: s.check_aloud()
         panel_ink: { let ink = panel_buttons(s, s.palette().for_panel()).ink; [ink.r, ink.g, ink.b] }
-        status: s.status(), agents: s.agent_rows()
+        status: s.status(), status_note: if s.screen is .Tokens { s.count_note() } else { "" }, agents: s.agent_rows()
         light: match s.server {
             .Up => if s.troubled().is_empty() { "up" } else { "look" }
             .Starting => "starting"

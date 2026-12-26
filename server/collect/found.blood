@@ -12,8 +12,8 @@ priv enum Found {
     Trouble { source: headroom.Agent, at: i64, text: str }
     /// An agent is being asked, or has just been. Only an open window wants to know, see `Wanted.is_watched`.
     Turned
-    /// Everyone in a round has been asked, and what they said is saved.
-    Rounded
+    /// Everyone has been asked, and what they said is saved. `began` is when, if that was a whole round.
+    Rounded { began: Option<i64> }
     /// What a look through an agent's files came to, when that has changed.
     Looked { source: headroom.Agent, look: Look }
     /// Everything was asked once, as someone wished.
@@ -61,6 +61,8 @@ priv struct Wanted {
     /// Such a look isn't over yet, and when the last one was.
     pub counting: bool = true
     pub counted_at: Option<i64> = .None
+    /// The same for each agent, but only when all of its files could be read.
+    pub whole_at: Map<headroom.Agent, i64> = Map.new()
     /// Someone has the window or the panel open.
     pub is_watched: bool = false
     /// When the rounds are that ask for limits, and where each agent is between two of them, see `rounds.blood`.
@@ -95,6 +97,15 @@ pub fn Wanted.looked(mut w: Wanted, agent: headroom.Agent, look: Look) {
     w.looks.insert(agent, now)
 }
 
+/// Takes in that a look through every agent's files is over, which began at `at`.
+pub fn Wanted.counted(mut w: Wanted, at: i64) {
+    w.counted_at = .Some(at)
+    for agent in w.on.clone() {
+        let look = w.looks.lookup(agent) ?? continue
+        if look.missing == "" && look.left == 0 { w.whole_at.insert(agent, at) }
+    }
+}
+
 /// Adds to an answer when the rounds are, and where each agent is between two of them.
 pub fn Wanted.tell_rounds(w: Wanted, mut now: headroom.Now) {
     now.round_at = w.rounds.ended
@@ -104,7 +115,9 @@ pub fn Wanted.tell_rounds(w: Wanted, mut now: headroom.Now) {
         if !can_ask(w, id) { continue }
         now.next_at = next_round(w.rounds)
         let turn = w.turns.lookup(id) ?? continue
-        now.plans[i].asking_since = turn.asking_since
+        // Until its answer is saved its figures are still the old ones.
+        let is_over = turn.is_saved || w.unsaved_since.is_some()
+        now.plans[i].asking_since = if is_over { turn.asking_since } else { turn.asked_at }
         now.plans[i].next_at = next_question(turn, w.rounds)
         now.plans[i].wants_break = turn.outcome == .TooOften
     }
