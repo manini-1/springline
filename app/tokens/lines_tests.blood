@@ -51,6 +51,25 @@ test "two values are joined by a straight line, and one alone by nothing" {
     assert mesh.is_empty()
 }
 
+test "where nothing was used there is no line, and it comes back to the ground without a cut" {
+    let plot = Plot { n: 5, step: 30.0, wide: 10.0, far: 196.0, top: 100 }
+    // Nothing, nothing, a peak, nothing, nothing.
+    for (values, from, to) in [
+        ([PLOT_LOW, PLOT_LOW, 40.0, PLOT_LOW, PLOT_LOW], 1u64, 3u64), ([PLOT_LOW, PLOT_LOW, PLOT_LOW, PLOT_LOW, PLOT_LOW], 0, 0)
+    ] {
+        let mesh: Vec<ui.engine.TriInst> = []
+        let curve = Curve.through([y for y in values])
+        let line = Line { row: 0, curve, ink: rgb_color(0x000000), strength: 1.0 }
+        add_line(mut mesh, Palette.make(System {}), plot, line, false, 1.0)
+        assert mesh.is_empty() == (to == 0)
+        for tri in mesh {
+            let x = std.simd.f32x2.to_array(tri.a)[0]
+            assert x >= plot.middle(from) - 1.0 && x <= plot.middle(to) + 1.0
+        }
+    }
+    assert seen_over_ground(PLOT_LOW) == 0.0 && seen_over_ground(PLOT_LOW - 2.0) == 1.0
+}
+
 test "the lines have the same numbers as the bars and the list, whatever is counted" {
     let used: Vec<Used> = [
         Used { ago: 0, session: 1, agent: .Claude, fresh: 300 }, Used { ago: 1, session: 2, agent: .Codex, fresh: 900 }
@@ -137,6 +156,14 @@ test "lines draw in for other days, and move to their new places for everything 
     assert !s.follow_tokens() && s.tokens.draws_in && s.tokens.waits_for_hours()
     s.tokens.loaded(.Minutes, false)
     assert s.follow_tokens() && s.follow_tokens() && !s.tokens.draws_in
+    // So they have to when the page opens on such a day. Otherwise they come in with the page, once.
+    s.tokens.loaded(.Minutes, true)
+    s.tokens_wait = true
+    s.tokens_drawn = true
+    assert s.follow_tokens() && !s.tokens_wait && s.tokens.draws_in
+    told(mut s, .Tokens { what: .Period { length: .Month } })
+    s.tokens_wait = true
+    assert s.follow_tokens() && !s.tokens_wait && !s.tokens.draws_in && !s.follow_tokens()
     // With Reduce Motion they are there in the first picture.
     s.system.still = true
     told(mut s, .Tokens { what: .Period { length: .Week } })

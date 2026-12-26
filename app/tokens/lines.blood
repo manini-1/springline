@@ -122,7 +122,7 @@ priv fn lines_plot(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, w:
                 let card = pal.card
                 // Open, since its day isn't over.
                 let come = std.num.clamp((drawn - 0.9) / 0.1, 0.0, 1.0)
-                if is_open && come > 0.0 {
+                if is_open && come > 0.0 && line.curve.values[last] < PLOT_LOW - 0.5 {
                     let ring = ui.Color.mix_srgb(line.ink, card, 1.0 - line.strength)
                     dot(mut v, plot.middle(last), line.curve.values[last], 3.5 * come, ring, card)
                 }
@@ -172,7 +172,12 @@ priv fn moving_lines(
         for column in 0..=last {
             // In whole points, or it would move for a while with every few tokens.
             let to = match rows[place] {
-                .Some(row) => std.f32.round(PLOT_LOW - plot.y(chart.cells[row][column])), .None => 0.0
+                .Some(row) => {
+                    let n = chart.cells[row][column]
+                    // The little that there is still leaves the ground.
+                    if n > 0 { std.num.max(std.f32.round(PLOT_LOW - plot.y(n)), 1.0) } else { 0.0 }
+                }
+                .None => 0.0
             }
             // As a part of the whole height, or Blood would go on for things too small to see.
             let part = v.spring("line-$place-${chart.is_hours}-${plot.n}-$column", to / PLOT_LOW, MOVES)
@@ -231,19 +236,24 @@ priv fn add_line(
     )
     // The wash has no edge of its own: the line lies on it.
     let inside = ui.engine.TRI_SHARP_AB | ui.engine.TRI_SHARP_BC | ui.engine.TRI_SHARP_CA
-    let ink = line.ink.with_alpha(line.strength)
+    let ink = line.ink
     let strokes: Vec<ui.engine.TriInst> = []
     let long: f32 = 0.0
     for i in 0..n - 1 {
         let is_dashed = is_open && i == n - 2
+        let (from, to) = (line.curve.values[i], line.curve.values[i + 1])
+        // Where nothing was used there is no line. All of them would lie on each other there.
+        if seen_over_ground(from) <= 0.0 && seen_over_ground(to) <= 0.0 { continue }
         let slices = line.curve.pieces(i, FINE)
+        // It leaves the ground and comes back to it little by little.
+        if seen_over_ground(from) <= 0.0 || seen_over_ground(to) <= 0.0 { slices = std.num.max(slices, 10) }
         // Where the line has just come to, and where its wash rises, there is more to tell apart.
         if plot.middle(i + 1) + BEHIND > front {
             slices = std.num.max(slices, std.f32.ceil(plot.step / 5.0).to_u64())
         }
         if is_dashed {
             // A steep piece is longer than it is wide.
-            let tall = std.f32.abs(line.curve.values[i + 1] - line.curve.values[i])
+            let tall = std.f32.abs(to - from)
             slices = std.num.clamp(std.f32.ceil((plot.step + tall) / 1.5).to_u64(), 4, 240)
         }
         let (px, (py, steep)) = (plot.middle(i), line.curve.at(i, 0.0))
@@ -255,7 +265,9 @@ priv fn add_line(
             let (a, b) = across(steep / plot.step)
             if std.num.min(y, py) < PLOT_LOW - 0.25 {
                 // Fades out towards the ground, so that what lies behind stays clear.
-                let (left, right) = (line.ink.with_alpha(wash * risen(front, px)), line.ink.with_alpha(wash * risen(front, x)))
+                let (left, right) = (
+                    line.ink.with_alpha(wash * risen(front, px)), line.ink.with_alpha(wash * risen(front, x))
+                )
                 let ground = line.ink.with_alpha(wash * risen(front, x) * 0.12)
                 let all = ui.engine.NO_CLIP
                 out.push(ui.engine.tri_inst(px, py, x, y, x, PLOT_LOW, left, right, ground, 1.0, all, inside))
@@ -265,11 +277,14 @@ priv fn add_line(
             long += away
             if !is_dashed || rest_of(long, 7.0) < 4.0 {
                 let all = ui.engine.NO_CLIP
+                let (p, q) = (
+                    ink.with_alpha(line.strength * seen_over_ground(py)), ink.with_alpha(line.strength * seen_over_ground(y))
+                )
                 strokes.push(ui.engine.tri_inst(
-                    px + pa, py + pb, x + a, y + b, x - a, y - b, ink, ink, ink, 1.0, all, first
+                    px + pa, py + pb, x + a, y + b, x - a, y - b, p, q, q, 1.0, all, first
                 ))
                 strokes.push(ui.engine.tri_inst(
-                    px + pa, py + pb, x - a, y - b, px - pa, py - pb, ink, ink, ink, 1.0, all, second
+                    px + pa, py + pb, x - a, y - b, px - pa, py - pb, p, q, p, 1.0, all, second
                 ))
             }
             px = x
@@ -280,6 +295,9 @@ priv fn add_line(
     }
     for part in strokes { out.push(part) }
 }
+
+/// How much of a line shows at a height: nothing on the ground, and all of it a little above.
+priv fn seen_over_ground(y: f32) -> f32 { std.num.clamp((PLOT_LOW - y) / 1.5, 0.0, 1.0) }
 
 /// How far the wash has come up at `x`, when the line has come to `front`.
 priv fn risen(front: f32, x: f32) -> f32 { std.num.clamp((front - x) / BEHIND, 0.0, 1.0) }

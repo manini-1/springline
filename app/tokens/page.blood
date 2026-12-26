@@ -65,7 +65,13 @@ pub fn State.follow_tokens(mut s: State) -> bool {
         return true
     }
     if !s.tokens_wait || !s.shows_tokens() || s.tokens.is_empty() || !s.is_seen() { return false }
-    if s.tokens_drawn { s.tokens_wait = false } else { s.tokens_drawn = true }
+    if s.tokens_drawn {
+        s.tokens_wait = false
+        // The hours of a day can come later than the page. Then the lines draw in when they are here.
+        s.tokens.draws_in = s.tokens.waits_for_hours()
+    } else {
+        s.tokens_drawn = true
+    }
     true
 }
 
