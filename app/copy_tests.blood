@@ -61,7 +61,10 @@ test "with the hours of a day, Copy takes them, also up to the same time yesterd
     let nine = WEDNESDAY * headroom.DAY + 9 * headroom.HOUR
     let day = headroom.LedgerReply {
         from: 0, today: WEDNESDAY, models: ["opus"], sessions: [headroom.Session { id: 2, agent: .Codex, project: "docs" }]
-        entries: [[0, 0, WEDNESDAY, nine, nine, 20, 0, 0, 0, 1], [0, 0, WEDNESDAY, nine + 3_600, nine + 3_600, 40, 0, 0, 0, 2]]
+        entries: [
+            [0, 0, WEDNESDAY, nine, nine, 20, 0, 0, 0, 1, 0, 0, 0, 0, 0]
+            [0, 0, WEDNESDAY, nine + 3_600, nine + 3_600, 40, 0, 0, 0, 2, 0, 0, 0, 0, 0]
+        ]
     }
     s.tokens.take_minutes([WEDNESDAY, WEDNESDAY - 1], day, WEDNESDAY, s.zone)
     assert s.as_text().contains("\n9 AM to 10 AM\t20\t20\n10 AM to 11 AM\t40\t40\n11 AM to 12 PM\t0\t0\n")

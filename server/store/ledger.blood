@@ -20,8 +20,9 @@ priv fn folder_number(agent: str, folder: str) -> i64 { -1 - session_number(agen
 
 @derive(sql.Row)
 priv struct EntryRow {
-    day: i64, source_id: str, session: str, model: str, folder: str, first: i64, last: i64, replies: i64
-    fresh: i64, cache_write: i64, output: i64, cache_read: i64
+    day: i64, source_id: str, session: str, model: str, folder: str, part: i64, size: i64
+    first: i64, last: i64, replies: i64
+    fresh: i64, cache_write: i64, write_long: i64, output: i64, cache_read: i64
 }
 
 @derive(sql.Row)
@@ -31,6 +32,14 @@ priv struct KnownRow { source_id: str, session: str, project: str, change: i64 }
 priv struct Book {
     reply: headroom.LedgerReply
     projects: Map<i64, str> = Map.new(), sessions: Map<i64, u64> = Map.new(), models: Map<str, u64> = Map.new()
+    prices: headroom.PriceList = headroom.PriceList.known()
+}
+
+/// How many of the steps in size between prices a reply's request was over.
+priv fn size_step(steps: [i64]) -> sql.Query {
+    let out = sql.frag("0")
+    for step in steps { out = sql"$out + (input_fresh + cache_read + cache_write > $step)" }
+    out
 }
 
 /// The project of every session is read once. The sessions whose project has changed after the change `since` are
@@ -50,15 +59,20 @@ priv fn Book.begin(from: i64, first: Option<i64>, today: i64, since: i64) -> Boo
 }
 
 /// Adds the replies between two moments that have one offset. Those of a session that are on the same day, in the
-/// same stretch of `step` seconds and with the same model are one entry.
+/// same stretch of `step` seconds and with the same model are one entry. The database adds up large requests apart,
+/// since they can have another price.
 priv fn Book.add(mut book: Book, stretch: (i64, i64, i64), step: i64) needs { sql.Db } fails { sql.Error } {
     let (start, end, offset) = stretch
+    let steps = book.prices.steps()
+    let entries: Vec<headroom.Entry> = []
+    let places: Map<(i64, u64, u64, i64), u64> = Map.new()
     let rows = sql"""
-        SELECT (at + $offset) / 86400 AS day, source_id, session, model, max(project) AS folder,
-          min(at) AS first, max(at) AS last, count(*) AS replies, sum(input_fresh) AS fresh,
-          sum(cache_write) AS cache_write, sum(output) AS output, sum(cache_read) AS cache_read
+        SELECT (at + $offset) / 86400 AS day, source_id, session, model, max(project) AS folder, at / $step AS part,
+          ${size_step(steps)} AS size, min(at) AS first, max(at) AS last, count(*) AS replies, sum(input_fresh) AS fresh,
+          sum(cache_write) AS cache_write, sum(write_long) AS write_long, sum(output) AS output,
+          sum(cache_read) AS cache_read
         FROM usage_event WHERE at >= $start AND at < $end
-        GROUP BY 1, 2, 3, 4, CASE WHEN session = '' THEN project ELSE '' END, at / $step ORDER BY 1
+        GROUP BY 1, 2, 3, 4, CASE WHEN session = '' THEN project ELSE '' END, 6, 7 ORDER BY 1
         """.query_as<EntryRow>()?
     for row in rows {
         let agent = headroom.Agent.from_id(row.source_id) ?? continue
@@ -78,14 +92,27 @@ priv fn Book.add(mut book: Book, stretch: (i64, i64, i64), step: i64) needs { sq
             book.reply.models.push(row.model.clone())
             place
         }
-        let entry = headroom.Entry {
-            session, model, day: row.day, from: row.first, to: row.last, replies: row.replies
-            tokens: headroom.Tokens {
-                fresh: row.fresh, cache_write: row.cache_write, output: row.output, cache_read: row.cache_read
-            }
+        let tokens = headroom.Tokens {
+            fresh: row.fresh, cache_write: row.cache_write, output: row.output, cache_read: row.cache_read
         }
-        book.reply.entries.push(entry.numbers())
+        // Any size between two steps has the same price.
+        let input = if row.size == 0 { 0 } else { steps[(row.size - 1).to_u64()] + 1 }
+        let cost = book.prices.cost(agent, row.model, row.day, input, tokens, row.write_long)
+        let key = (row.day, session, model, row.part)
+        if places.lookup(key) is .Some(at) {
+            entries[at].from = std.num.min(entries[at].from, row.first)
+            entries[at].to = std.num.max(entries[at].to, row.last)
+            entries[at].replies += row.replies
+            entries[at].tokens.add(tokens)
+            entries[at].cost.add(cost)
+            continue
+        }
+        places.insert(key, entries.len())
+        entries.push(headroom.Entry {
+            session, model, day: row.day, from: row.first, to: row.last, replies: row.replies, tokens, cost
+        })
     }
+    for entry in entries { book.reply.entries.push(entry.numbers()) }
 }
 
 /// The ledger from a day on. `first` is the day of the very first reply, and `since` is as in `Book.begin`.

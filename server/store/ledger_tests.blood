@@ -181,3 +181,62 @@ test "one session id at two agents is two sessions, each with its own project" {
         assert [(s.agent, s.project.clone()) for s in l.sessions] == [(.Codex, "docs"), (.Claude, "shop")]
     }
 }
+
+test "each reply costs what its size and its local day say, and one entry holds all of it" {
+    provide {
+        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
+    } {
+        // GPT-5.6 Sol cost $4 and $20 until 20 November 2026, and $5 and $30 from the 21st on.
+        let change = 1_795_219_200i64
+        let zone = headroom.Zone.fixed(10_800)
+        let put = [
+            // Half past ten in the evening in UTC, which is half past one on the 21st here.
+            ("late", change - 5_400, 1_000i64, 0i64), ("early", change - 12_600, 1_000, 0)
+            // The same day twice over the size, and once exactly at it.
+            ("large", change + 100, 1, 272_000), ("larger", change + 200, 1_000, 300_000), ("exact", change + 300, 0, 272_000)
+        ]
+        for (id, at, fresh, cache_read) in put {
+            Store.put_reply(headroom.Usage {
+                id: "codex:$id", source: .Codex, at, session: "s", model: "gpt-5.6-sol", project: "shop"
+                fresh, cache_read, output: 100
+            })?
+        }
+        Store.put_reply(headroom.Usage {
+            id: "claude:w", source: .Claude, at: change, session: "c", model: "claude-opus-5-6", project: "shop"
+            cache_write: 1_000, write_long: 400
+        })?
+        Store.put_reply(headroom.Usage {
+            id: "codex:u", source: .Codex, at: change, session: "s", model: "codex-auto-review", project: "shop"
+            fresh: 1, cache_write: 2, cache_read: 3, output: 4
+        })?
+        let reply = Store.ledger(0, .None, zone, change + 1_000)?
+        let ledger = headroom.Ledger {}
+        ledger.take(reply)
+        assert ledger.entries.len() == 4
+        let day = zone.day(change)
+        let sol = [e for e in ledger.entries if ledger.models[e.model] == "gpt-5.6-sol"]
+        assert sol.len() == 2 && sol[0].day == day - 1 && sol[1].day == day
+        assert sol[0].cost == (headroom.Cost { fresh: 4_000_000, output: 2_000_000 })
+        assert sol[1].replies == 4 && sol[1].from == change - 5_400 && sol[1].to == change + 300
+        assert sol[1].cost == (headroom.Cost {
+            // 1,000 at $5, and 1,001 at $10.
+            fresh: 5_000_000 + 10_010_000
+            // 200 at $30, and 200 at $45.
+            output: 6_000_000 + 9_000_000
+            // 272,000 at 50 cents, and 572,000 at a dollar.
+            cache_read: 136_000_000 + 572_000_000
+        })
+        let of = [e.cost for e in ledger.entries if ledger.models[e.model] == "claude-opus-5-6"]
+        assert of == [headroom.Cost { cache_write: 600 * 5_000 + 400 * 8_000 }]
+        let unknown = [e.cost for e in ledger.entries if ledger.models[e.model] == "codex-auto-review"]
+        assert unknown == [headroom.Cost { unpriced: 10 }]
+        // By the minute it comes to the same.
+        let sum = headroom.Cost {}
+        let by_minute = headroom.Ledger {}
+        by_minute.take(Store.minutes([day - 1, day], zone, change + 1_000)?)
+        for e in by_minute.entries { sum.add(e.cost) }
+        let all = headroom.Cost {}
+        for e in ledger.entries { all.add(e.cost) }
+        assert sum == all
+    }
+}

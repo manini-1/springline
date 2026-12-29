@@ -29,7 +29,10 @@ priv fn used(s: State, days: Vec<(i64, i64)>, change: i64) -> News {
     .Ledger { reply: headroom.LedgerReply {
         from: 0, today, first: .Some(today - 400), change, models: ["m"]
         sessions: [headroom.Session { id: 1, agent: .Claude }]
-        entries: [[0, 0, today - ago, s.at - ago * headroom.DAY, s.at - ago * headroom.DAY, n, 0, 0, 0, 1] for (ago, n) in days]
+        entries: [
+            [0, 0, today - ago, s.at - ago * headroom.DAY, s.at - ago * headroom.DAY, n, 0, 0, 0, 1, 0, 0, 0, 0, 0]
+            for (ago, n) in days
+        ]
     } }
 }
 

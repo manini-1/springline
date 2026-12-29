@@ -33,7 +33,13 @@ priv fn a_ledger(used: Vec<Used>, from_ago: i64 = 400) -> headroom.LedgerReply {
         first = std.num.min(first, day)
         let from = day * headroom.DAY + u.hour * headroom.HOUR
         let model: i64 = if u.is_mini { 1 } else { 0 }
-        entries.push([at.to_i64(), model, day, from, from + headroom.HOUR, u.fresh, 0, 0, u.fresh * 3, u.replies])
+        // A cent for each token of opus, and a tenth of that for one from the cache. Nobody knows what mini costs.
+        let cost = headroom.Cost { fresh: u.fresh * 10_000_000, cache_read: u.fresh * 3_000_000 }
+        entries.push(headroom.Entry {
+            session: at, model: model.to_u64(), day, from, to: from + headroom.HOUR, replies: u.replies
+            tokens: headroom.Tokens { fresh: u.fresh, cache_read: u.fresh * 3 }
+            cost: if u.is_mini { headroom.Cost { unpriced: u.fresh * 4 } } else { cost }
+        }.numbers())
     }
     headroom.LedgerReply {
         from: WEDNESDAY - from_ago, today: WEDNESDAY, first: .Some(first), sessions, models: ["opus", "mini"], entries

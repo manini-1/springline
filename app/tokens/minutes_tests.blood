@@ -11,7 +11,8 @@ priv fn minutes_in(zone: headroom.Zone, replies: Vec<(i64, i64, i64, i64)>) -> h
             headroom.Session { id: -3, agent: .Claude, project: "shop" }
         ]
         entries: [
-            [session - 1, model, zone.day(at), at, at, fresh, 0, 0, 0, 1] for (session, model, at, fresh) in replies
+            [session - 1, model, zone.day(at), at, at, fresh, 0, 0, 0, 1, fresh * 10_000_000, 0, 0, 0, 0]
+            for (session, model, at, fresh) in replies
         ]
     }
 }

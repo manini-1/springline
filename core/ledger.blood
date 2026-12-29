@@ -27,6 +27,8 @@ pub struct Entry {
     pub from: i64
     pub to: i64
     pub tokens: Tokens
+    /// What they cost at the prices of that day.
+    pub cost: Cost = Cost {}
     /// How many replies there were.
     pub replies: i64
     /// Whether these replies name a session.
@@ -45,7 +47,7 @@ pub struct LedgerReply {
     pub change: i64 = 0
     pub sessions: Vec<Session> = []
     pub models: Vec<str> = []
-    /// Ten numbers for each entry, in the order of `Entry` and `Tokens`: thousands of them come at once.
+    /// Fifteen numbers for each entry, in the order of `Entry.numbers`: thousands of them come at once.
     pub entries: Vec<Vec<i64>> = []
 }
 
@@ -54,17 +56,19 @@ pub fn Entry.numbers(e: Entry) -> Vec<i64> {
         e.session.to_i64(), e.model.to_i64(), e.day, e.from, e.to
         e.tokens.fresh, e.tokens.cache_write, e.tokens.output, e.tokens.cache_read
         e.replies
+        e.cost.fresh, e.cost.cache_write, e.cost.output, e.cost.cache_read, e.cost.unpriced
     ]
 }
 
-/// The entry that ten numbers stand for. Nothing when they don't fit the lists of `reply`.
+/// The entry that such numbers stand for. Nothing when they don't fit the lists of `reply`.
 priv fn entry_from(n: [i64], reply: LedgerReply) -> Option<Entry> {
-    if n.len() != 10 || n.any({ x => x < 0 }) { return .None }
+    if n.len() != 15 || n.any({ x => x < 0 }) { return .None }
     let (session, model) = (n[0].to_u64(), n[1].to_u64())
     if session >= reply.sessions.len() || model >= reply.models.len() { return .None }
     .Some(Entry {
         session, model, day: n[2], from: n[3], to: n[4]
         tokens: Tokens { fresh: n[5], cache_write: n[6], output: n[7], cache_read: n[8] }
+        cost: Cost { fresh: n[10], cache_write: n[11], output: n[12], cache_read: n[13], unpriced: n[14] }
         replies: n[9], is_known: reply.sessions[session].id >= 0
     })
 }
