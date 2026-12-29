@@ -1,8 +1,9 @@
 #!/bin/bash
-# Runs every check there is, in about a minute and a half, and shows only what is wrong.
+# Runs every check there is, in about nine minutes, and shows only what is wrong.
 #
 #     check-all.sh             everything
 #     check-all.sh --accept    also takes the pictures as they are now for the right ones
+#     check-all.sh --no-screen  leaves out what needs a real screen, or the macOS that the pictures are from
 #
 # It works on made-up data with servers of its own. The app in build/ and its data stay as they are.
 set -u
@@ -53,6 +54,17 @@ for a in json.load(sys.stdin)[1:]:
     done
 }
 
+# Whoever gets the app gets the licenses too: Springline's own, and those of what is built into it.
+licenses() {
+    local it=build/next/Springline.app/Contents/Resources/Licenses.txt word
+    for word in "Mosab Anini" "Anomaly" "Unicode, Inc." "Apache License"; do
+        grep -q "$word" "$it" || { echo "$it doesn't name $word"; return 1; }
+    done
+    grep -q "Blood.* $(sed -n 's/.*toolchain: "\(.*\)".*/\1/p' workspace.blood)\." THIRD-PARTY-NOTICES.md || {
+        echo "THIRD-PARTY-NOTICES.md is for another Blood than workspace.blood"; return 1
+    }
+}
+
 # The app was called Headroom at first. Now the word only stands for the room that is left under a limit.
 old_name() {
     python3 - <<'P'
@@ -62,12 +74,13 @@ room = re.compile("|".join((
     r"[Tt]he headroom (?:itself|in words)", r"to the mark: the headroom", r"points: headroom", r"[Ll]imit\.headroom\b", r"\)\.headroom\(", r"\bheadroom_bar\b",
 )))
 wrong = []
-for place in ("app", "client", "core", "docs", "fixtures", "scripts", "server", "shots", "AGENTS.md", "README.md"):
+for place in ("app", "client", "core", "docs", "fixtures", "scripts", "server", "shots", ".github", "AGENTS.md", "README.md", "CONTRIBUTING.md", "SECURITY.md"):
     place = pathlib.Path(place)
     for f in sorted(place.rglob("*")) if place.is_dir() else [place]:
         if not f.is_file() or "__pycache__" in f.parts: continue
         if "headroom" in f.name.lower() and f.name != "headroom_bar.blood": wrong.append(f"{f}: its name")
-        if f == pathlib.Path("scripts/check-all.sh"): continue
+        # This one checks for it, and the other tells the story.
+        if f in (pathlib.Path("scripts/check-all.sh"), pathlib.Path("docs/how-it-was-made.md")): continue
         for at, line in enumerate(f.read_bytes().decode("utf8", "replace").split("\n"), 1):
             if "headroom" in room.sub("", line).lower(): wrong.append(f"{f}:{at}: {line.strip()[:100]}")
 print("\n".join(wrong))
@@ -110,17 +123,18 @@ step name old_name
 # One after the other: a second build in the same folder cancels the first.
 step package scripts/package.sh build/next
 step icon icon
+step licenses licenses
 step picture-tool blood build springline.shots.main -o build/next/parts/shots --release
 [ $wrong = 0 ] || exit 1
 
 server=build/next/Springline.app/Contents/MacOS/springline
-step pictures pictures "${1:-}" >"$out/1" &
+[ "${1:-}" = --no-screen ] || step pictures pictures "${1:-}" >"$out/1" &
 step live python3 scripts/check-live.py $server >"$out/2" &
 step faults python3 scripts/check-faults.py $server >"$out/3" &
-step window python3 scripts/check-window.py >"$out/4" &
+[ "${1:-}" = --no-screen ] || step window python3 scripts/check-window.py >"$out/4" &
 step first-minute python3 scripts/check-first.py $server >"$out/5" &
 wait
 untouched() { [ "$(in_use)" = "$before" ] || { echo "The app in build/ isn't the same process as before."; return 1; }; }
 step untouched untouched >"$out/6"
-cat "$out"/[1-6]
-! grep -q '^FAIL' "$out"/[1-6]
+cat "$out"/[1-6] 2>/dev/null
+! grep -qs '^FAIL' "$out"/[1-6]

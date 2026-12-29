@@ -102,11 +102,20 @@
     middle.alignment = NSTextAlignmentCenter;
     NSString *words = @"What is left on every AI plan, and where your tokens go. "
                        "Nothing leaves this Mac but the questions to your own agents.";
-    NSAttributedString *credits = [[NSAttributedString alloc] initWithString:words attributes:@{
+    NSDictionary *look = @{
         NSFontAttributeName: [NSFont systemFontOfSize:11],
         NSForegroundColorAttributeName: NSColor.secondaryLabelColor,
         NSParagraphStyleAttributeName: middle,
-    }];
+    };
+    NSMutableAttributedString *credits = [[NSMutableAttributedString alloc] initWithString:words attributes:look];
+    // What Springline is made with, and its own license. package.sh puts the file there.
+    NSURL *licences = [NSBundle.mainBundle URLForResource:@"Licenses" withExtension:@"txt"];
+    if (licences) {
+        NSMutableDictionary *link = [look mutableCopy];
+        link[NSLinkAttributeName] = licences;
+        [credits appendAttributedString:[[NSAttributedString alloc] initWithString:@"\n\n" attributes:look]];
+        [credits appendAttributedString:[[NSAttributedString alloc] initWithString:@"Licenses" attributes:link]];
+    }
     [NSApp activateIgnoringOtherApps:YES];
     [NSApp orderFrontStandardAboutPanelWithOptions:@{NSAboutPanelOptionCredits: credits}];
 }

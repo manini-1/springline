@@ -20,6 +20,8 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$tmp/springline-app" "$tmp/springline" "$app/Contents/MacOS/"
 # See scripts/icon.sh.
 cp app/icon/Assets.car app/icon/Springline.icns "$app/Contents/Resources/"
+# About has a link to it. As plain text, so that every Mac has an app for it.
+{ cat LICENSE; printf '\n\n'; cat THIRD-PARTY-NOTICES.md; } > "$app/Contents/Resources/Licenses.txt"
 # MallocSpaceEfficient=1 lets macOS take freed memory back at once. Otherwise it stays with the app, and at rest that
 # is about half of what the app holds. Apple doesn't document this. Should a later macOS ignore it, the app is only as
 # large as before, and "without its window" in scripts/check-window.py fails. malloc_zone_pressure_relief, the
