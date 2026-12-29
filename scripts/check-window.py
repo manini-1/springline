@@ -484,8 +484,8 @@ def page_controls():
     check("the menu takes it back", shows("New tokens per session", "with their new tokens"), drive("tree"))
     # A day has its hours as lines or bars, and its sessions on a timeline.
     drive("press Earlier", "wait 0.5")
-    tree = drive("tree")
-    check("a day shows its hours as lines at first", '"Show Hours as Lines" = selected' in tree and "New tokens over time" in tree, tree)
+    # The hours come with an answer of their own.
+    check("a day shows its hours as lines at first", shows('"Show Hours as Lines" = selected', "New tokens over time"), drive("tree"))
     drive("press Show Sessions", "wait 0.4")
     tree = drive("tree")
     block = re.search(r'AXButton "" =(.+?)\. Opens the session below ' + place, tree)
