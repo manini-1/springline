@@ -110,6 +110,12 @@ pub fn Store.migrations() -> Vec<sql.Migration> {
         """ }, sql.Migration { version: 10, name: "reasoning counted once", up: """
         -- OpenCode's older table says of which replies the output has the reasoning in it already.
         DELETE FROM file_cursor WHERE path = 'opencode older';
+        """ }, sql.Migration { version: 11, name: "cache writes for an hour", up: """
+        -- Those among the cache writes that stay for an hour, which cost more. Only Claude Code tells of them, so its
+        -- files are read again. A reply whose file is gone keeps all it has.
+        ALTER TABLE usage_event ADD COLUMN write_long INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE odd_reply ADD COLUMN write_long INTEGER NOT NULL DEFAULT 0;
+        DELETE FROM file_cursor WHERE path LIKE '%/.claude/projects/%';
         """ }]
 }
 
@@ -123,6 +129,7 @@ pub fn Store.set_aside() needs { sql.Db } fails { sql.Error } {
             let odd = sql"""
                 at NOT BETWEEN $first AND $last OR input_fresh NOT BETWEEN 0 AND $most OR cache_read NOT BETWEEN 0 AND $most
                 OR cache_write NOT BETWEEN 0 AND $most OR output NOT BETWEEN 0 AND $most OR reasoning NOT BETWEEN 0 AND $most
+                OR write_long NOT BETWEEN 0 AND $most
                 """
             let moved = sql"INSERT OR REPLACE INTO odd_reply SELECT * FROM usage_event WHERE $odd".exec()?
             if moved > 0 {

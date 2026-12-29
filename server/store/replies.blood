@@ -12,15 +12,17 @@ pub fn Store.put_reply(usage: headroom.Usage) needs { sql.Db } fails { sql.Error
             """.scalar_opt<str>()? ?? ""
     }
     let _ = sql"""
-        INSERT INTO usage_event (id, source_id, at, session, model, project, input_fresh, cache_read, cache_write, output, reasoning)
+        INSERT INTO usage_event (id, source_id, at, session, model, project, input_fresh, cache_read, cache_write, output, reasoning,
+          write_long)
         VALUES (${usage.id}, ${usage.source.id()}, ${usage.at}, ${usage.session}, ${usage.model}, $project,
-          ${usage.fresh}, ${usage.cache_read}, ${usage.cache_write}, ${usage.output}, ${usage.reasoning})
+          ${usage.fresh}, ${usage.cache_read}, ${usage.cache_write}, ${usage.output}, ${usage.reasoning},
+          ${usage.write_long})
         ON CONFLICT (id) DO UPDATE SET
           at = min(at, excluded.at), reasoning = max(reasoning, excluded.reasoning),
           -- OpenCode's replies come from its own tables only, and the one read last knows best.
           output = CASE WHEN source_id = 'go' THEN excluded.output ELSE max(output, excluded.output) END,
           input_fresh = max(input_fresh, excluded.input_fresh), cache_read = max(cache_read, excluded.cache_read),
-          cache_write = max(cache_write, excluded.cache_write),
+          cache_write = max(cache_write, excluded.cache_write), write_long = max(write_long, excluded.write_long),
           project = CASE WHEN project = '' THEN excluded.project ELSE project END,
           model = CASE WHEN model = '' THEN excluded.model ELSE model END
         """.exec()?

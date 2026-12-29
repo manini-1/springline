@@ -121,3 +121,17 @@ test "a part that Claude Code has as null is one that it doesn't have" {
     let line = r#"{"type":"assistant","requestId":"r","timestamp":"2026-12-24T05:10:00Z","message":{"model":null,"usage":{"input_tokens":2,"cache_creation_input_tokens":3,"cache_read_input_tokens":4,"output_tokens":5,"output_tokens_details":null}}}"#
     assert parse_claude_line(line)? is .Some(_)
 }
+
+test "a reply says which of its cache writes stay for an hour" {
+    let line = r#"{"type":"assistant","requestId":"r","timestamp":"2026-12-24T05:10:00Z","message":{"model":"m","usage":{
+        "input_tokens":2, "cache_creation_input_tokens":50, "cache_read_input_tokens":4, "output_tokens":5 PARTS}}}"#
+    for (parts, long) in [
+        ("", 0i64), (", \"cache_creation\":null", 0)
+        (", \"cache_creation\":{\"ephemeral_5m_input_tokens\":20,\"ephemeral_1h_input_tokens\":30}", 30)
+        // Never more than there are.
+        (", \"cache_creation\":{\"ephemeral_1h_input_tokens\":80}", 50)
+    ] {
+        let read = parse_claude_line(std.bytes.of_str(line.replace("PARTS", parts).replace("\n", " ")))? ?? fail NoReply {}
+        assert read.cache_write == 50 && read.write_long == long
+    }
+}

@@ -14,6 +14,8 @@ pub struct Usage {
     pub fresh: i64 = 0
     pub cache_read: i64 = 0
     pub cache_write: i64 = 0
+    /// How many of the cache writes stay for an hour. Claude charges more for them than for those of five minutes.
+    pub write_long: i64 = 0
     pub output: i64 = 0
     pub reasoning: i64 = 0
 }

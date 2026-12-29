@@ -38,13 +38,18 @@ pub fn parse_claude_line(line: [u8]) -> Option<Usage> fails { std.json.Bad, Stra
     if id == "" { fail Strange {} }
     let counts = message.opt_field("usage")? ?? fail Strange {}
     let at = parse_time(from.str_or("timestamp", "")?) ?? fail Strange {}
+    let cache_write = tokens(counts, "cache_creation_input_tokens")?
+    let write_long = match counts.opt_field("cache_creation")? {
+        .Some(parts) => count(parts.i64_or("ephemeral_1h_input_tokens", 0)?)?
+        .None => 0
+    }
     .Some(Usage {
         id: "claude:$id", source: .Claude, at: moment(at)?
         session: from.str_or("sessionId", "")?, model
         project: project_name(from.str_or("cwd", "")?)
         fresh: tokens(counts, "input_tokens")?
         cache_read: tokens(counts, "cache_read_input_tokens")?
-        cache_write: tokens(counts, "cache_creation_input_tokens")?
+        cache_write, write_long: std.num.min(write_long, cache_write)
         output: tokens(counts, "output_tokens")?
         reasoning: match counts.opt_field("output_tokens_details")? {
             .Some(details) => count(details.i64_or("thinking_tokens", 0)?)?
