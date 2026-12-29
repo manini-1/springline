@@ -45,7 +45,7 @@ def forget(home):
 def expected(since=0):
     """What the made-up files hold, added up here and not by Springline."""
     sums, place = collections.defaultdict(lambda: [0] * 4), collections.Counter()
-    for at, session, agent, _, _, (fresh, write, output, read) in replies(first_minute.NOW, False, False):
+    for at, session, agent, _, _, (fresh, write, output, read) in replies(first_minute.NOW, True, False):
         n = TIMES if agent in ("claude", "codex") else 1
         part = [x // n for x in (fresh, write, output, read)]
         if agent == "codex":

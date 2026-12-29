@@ -1141,7 +1141,8 @@ def plans(log):
     check("with a higher price there is a rest to go", there("to go this month"), drive("tree"))
     frames = int(drive("frames"))
     drive("use Refresh", "wait 3.5")
-    check("the moment that it has paid for itself is seen", there("Paid for itself today"), drive("tree"))
+    # Just after midnight the newest reply is of yesterday, and then the page names that day.
+    check("the moment that it has paid for itself is seen", there("Paid for itself"), drive("tree"))
     drive("wait 1")
     frames = int(drive("frames"))
     drive("wait 3")
@@ -1240,7 +1241,8 @@ PART = {
     "walk": lambda: on_a_test_copy(walk),
     "agent": lambda: on_a_test_copy(agent_page, pose={"every": True, "wrong": "claude"}),
     **{look.lower(): lambda look=look: on_a_test_copy(in_look(look)) for look in (*PICKS, "Classic")},
-    "plans": lambda: on_a_test_copy(plans, pose={"every": True}),
+    # Only with the tokens of Codex: whose cost most, and whose are the newest, depends on the day.
+    "plans": lambda: on_a_test_copy(plans, pose={"every": True, "alone": "codex"}),
     "fresh": lambda: on_a_test_copy(fresh, pose={"every": True, "case": "refused", "unread": "agy", "slow": {"claude": 2}, "fails": ["zcode"]}),
     "samples": lambda: on_a_test_copy(samples),
     "memory": lambda: on_a_test_copy(memory),

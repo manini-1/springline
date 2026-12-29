@@ -42,6 +42,8 @@ def tokens(what, query):
     """The answers for the Tokens page. After each refresh the newest session has a few more tokens."""
     now = DAY["now"]["at"]
     told = list(sample_tokens.replies(now, True, bool(POSE.get("every"))))
+    if POSE.get("alone"):
+        told = [reply for reply in told if reply[2] == POSE["alone"]]
     if POSE.get("more"):
         at, *who, sums = told[-1]
         told.append((at, *who, (0, 0, 400_000 * POSE["more"], 0)))

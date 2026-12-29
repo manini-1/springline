@@ -70,7 +70,7 @@ def claude_file(home, session, rows, dice):
                 part = [n // TIMES for n in (fresh, write, output, read)]
                 rid = f"{session}-{i}-{k}"
                 out.write(json.dumps({"type": "assistant", "timestamp": iso(at + k), "sessionId": f"s{session}", "cwd": f"/Users/ada/work/{project}", "requestId": "req_" + rid, "message": {
-                    "id": "msg_" + rid, "model": model.lower().replace(" ", "-") + "-5", "role": "assistant", "content": [{"type": "text", "text": fill(dice, 300)}],
+                    "id": "msg_" + rid, "model": model, "role": "assistant", "content": [{"type": "text", "text": fill(dice, 300)}],
                     "usage": {"input_tokens": part[0], "cache_creation_input_tokens": part[1], "output_tokens": part[2], "cache_read_input_tokens": part[3]}}}) + "\n")
     os.utime(path, (rows[-1][0] + TIMES, rows[-1][0] + TIMES))
 
@@ -82,12 +82,12 @@ def codex_file(home, session, rows, dice):
     path = folder / f"rollout-made-up-{session}.jsonl"
     with open(path, "w") as out:
         out.write(json.dumps({"timestamp": iso(rows[0][0]), "type": "session_meta", "payload": {"id": f"t{session}", "cwd": f"/Users/ada/work/{rows[0][3] or 'notes'}"}}) + "\n")
-        for i, (at, _, _, _, _, (fresh, write, output, read)) in enumerate(rows):
+        for i, (at, _, _, _, model, (fresh, write, output, read)) in enumerate(rows):
             out.write(json.dumps({"timestamp": iso(at), "type": "response_item", "payload": {"text": fill(dice, PADDING)}}) + "\n")
             for k in range(TIMES):
                 # Springline knows a Codex reply by its figures, so no two of a session are the same.
                 whole = (fresh + write + read) // TIMES + i * TIMES + k
-                out.write(json.dumps({"timestamp": iso(at + k), "type": "token_usage_record", "payload": {"thread_id": f"t{session}", "response_id": f"r{session}-{i}-{k}", "model": "gpt-6",
+                out.write(json.dumps({"timestamp": iso(at + k), "type": "token_usage_record", "payload": {"thread_id": f"t{session}", "response_id": f"r{session}-{i}-{k}", "model": model,
                     "usage": {"input_tokens": whole, "cached_input_tokens": read // TIMES, "cache_write_input_tokens": 0, "output_tokens": output // TIMES, "reasoning_output_tokens": 0}}}) + "\n")
     os.utime(path, (rows[-1][0] + TIMES, rows[-1][0] + TIMES))
 
@@ -122,7 +122,7 @@ def make_home(home):
     dice = random.Random(23)
     programs(home)
     by_agent = collections.defaultdict(lambda: collections.defaultdict(list))
-    for row in replies(NOW, False, False):
+    for row in replies(NOW, True, False):
         by_agent[row[2]][row[1]].append(row)
     for session, rows in by_agent["claude"].items():
         claude_file(home, session, rows, dice)
