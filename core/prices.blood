@@ -1,0 +1,224 @@
+/// What the makers of the models charge for their API, in US dollars for a million tokens. Headroom never asks for
+/// prices. It works every cost out from this table, so a price put right here puts the whole history right.
+///
+/// A line that starts with `=` names a maker, the page that the prices under it were read from, and the day they were.
+/// Then each line is one price:
+///
+///     names | from | over | input | cache read | cache write | long write | output | note
+///
+/// - `names` are the model's names as the agents write them. Capitals make no difference, nor does a dot or a dash
+///   between numbers. `PriceList.find` in `cost.blood` says which endings an agent adds to them.
+/// - `from` is the first day of the price, on the clock of whoever used the model. A model's oldest price also counts
+///   for the days before it, since nothing better is known. The first price of a model may do without a day.
+/// - `over` makes it the price of every request with more input than this, cache reads and writes included. It is then
+///   the price of the whole request.
+/// - `long write` is for the longer of the two times that something can stay in the cache. An empty one
+///   costs what a cache write does. An empty cache read or cache write costs what fresh input does.
+/// - The note shows in "How this is calculated".
+///
+/// Only the makers' standard prices belong here, never those for batches or for faster answers. Where a page has
+/// changed since, the source is its archived copy.
+namespace headroom
+
+pub const PRICE_TABLE: str = r#"
+= Anthropic | https://platform.claude.com/docs/en/about-claude/pricing.md | 2026-12-29
+  claude-fable-5-2                                   |            |        | 8     | 0.20     | 10      | 16    | 40
+  claude-mythos-5-2                                  |            |        | 8     | 0.20     | 10      | 16    | 40
+  claude-fable-5-1                                   |            |        | 10    | 0.25     | 12.50   | 20    | 50
+  claude-mythos-5-1                                  |            |        | 10    | 0.25     | 12.50   | 20    | 50
+  claude-fable-5 claude-5-fable                      |            |        | 10    | 1        | 12.50   | 20    | 50
+  claude-mythos-5                                    |            |        | 10    | 1        | 12.50   | 20    | 50
+  claude-opus-5-6                                    |            |        | 4     | 0.20     | 5       | 8     | 20
+  claude-opus-5-5                                    |            |        | 4     | 0.20     | 5       | 8     | 20
+  claude-opus-5                                      |            |        | 5     | 0.50     | 6.25    | 10    | 25
+  claude-opus-4-8                                    |            |        | 5     | 0.50     | 6.25    | 10    | 25
+  claude-opus-4-7                                    |            |        | 5     | 0.50     | 6.25    | 10    | 25
+  claude-opus-4-6                                    |            |        | 5     | 0.50     | 6.25    | 10    | 25
+  claude-opus-4-5                                    |            |        | 5     | 0.50     | 6.25    | 10    | 25
+  claude-opus-4-1                                    |            |        | 15    | 1.50     | 18.75   | 30    | 75
+  claude-opus-4                                      |            |        | 15    | 1.50     | 18.75   | 30    | 75
+  claude-sonnet-5-6                                  |            |        | 2     | 0.10     | 2.50    | 4     | 10
+  claude-sonnet-5-5                                  |            |        | 2     | 0.10     | 2.50    | 4     | 10
+  claude-sonnet-5                                    |            |        | 2     | 0.20     | 2.50    | 4     | 10
+  claude-sonnet-4-6                                  |            |        | 3     | 0.30     | 3.75    | 6     | 15
+  claude-sonnet-4-5                                  |            |        | 3     | 0.30     | 3.75    | 6     | 15
+  claude-sonnet-4                                    |            |        | 3     | 0.30     | 3.75    | 6     | 15
+  claude-haiku-5-5                                   |            |        | 0.10  | 0.01     | 0.125   | 0.20  | 0.50
+  claude-haiku-5-5                                   |            | 100000 | 0.50  | 0.05     | 0.625   | 1     | 2.50
+  claude-haiku-4-5                                   |            |        | 1     | 0.10     | 1.25    | 2     | 5
+
+= OpenAI | https://developers.openai.com/api/docs/pricing.md | 2026-12-29
+  gpt-6.3-astra                                      |            |        | 8     | 0.4      | 10      | 20    | 40
+  gpt-6.3-astra                                      |            | 272000 | 16    | 0.8      | 20      | 40    | 60
+  gpt-6.2-sol                                        |            |        | 2     | 0.1      | 2.5     | 5     | 10
+  gpt-6.2-sol                                        |            | 272000 | 4     | 0.2      | 5       | 10    | 15
+  gpt-6.1-terra                                      |            |        | 1     | 0.05     | 1.25    | 2.5   | 5
+  gpt-6.1-terra                                      |            | 272000 | 2     | 0.1      | 2.5     | 5     | 7.5
+  gpt-6-luna                                         |            |        | 0.1   | 0.01     | 0.125   | 0.25  | 0.5
+  gpt-6-luna                                         |            | 272000 | 0.2   | 0.02     | 0.25    | 0.5   | 0.75
+  gpt-6.2-astra                                      |            |        | 8     | 0.4      | 10      | 20    | 40
+  gpt-6.2-astra                                      |            | 272000 | 16    | 0.8      | 20      | 40    | 60
+  gpt-6-astra                                        |            |        | 10    | 1        | 12.5    | 25    | 50
+  gpt-6-astra                                        |            | 272000 | 20    | 2        | 25      | 50    | 75
+  gpt-6.1-sol                                        |            |        | 2     | 0.1      | 2.5     | 5     | 10
+  gpt-6.1-sol                                        |            | 272000 | 4     | 0.2      | 5       | 10    | 15
+  gpt-6-sol                                          |            |        | 2     | 0.2      | 2.5     | 5     | 10
+  gpt-6-sol                                          |            | 272000 | 4     | 0.4      | 5       | 10    | 15
+  gpt-5.6-sol                                        | 2026-07-09 |        | 5     | 0.5      | 6.25    | 12.5  | 30
+  gpt-5.6-sol                                        | 2026-07-09 | 272000 | 10    | 1        | 12.5    | 25    | 45
+  gpt-5.6-sol                                        | 2026-08-21 |        | 4     | 0.4      | 5       | 10    | 20    | lower for a while
+  gpt-5.6-sol                                        | 2026-08-21 | 272000 | 8     | 0.8      | 10      | 20    | 30    | lower for a while
+  gpt-5.6-sol                                        | 2026-11-21 |        | 5     | 0.5      | 6.25    | 12.5  | 30
+  gpt-5.6-sol                                        | 2026-11-21 | 272000 | 10    | 1        | 12.5    | 25    | 45
+  gpt-5.6-terra                                      | 2026-07-09 |        | 2.5   | 0.25     | 3.125   | 6.25  | 15    | from models.dev
+  gpt-5.6-terra                                      | 2026-07-09 | 272000 | 5     | 0.5      | 6.25    | 12.5  | 22.5  | from models.dev
+  gpt-5.6-terra                                      | 2026-07-30 |        | 2     | 0.2      | 2.5     | 5     | 12
+  gpt-5.6-terra                                      | 2026-07-30 | 272000 | 4     | 0.4      | 5       | 10    | 18
+  gpt-5.6-luna                                       | 2026-07-09 |        | 1     | 0.1      | 1.25    | 2.5   | 6     | from models.dev
+  gpt-5.6-luna                                       | 2026-07-09 | 272000 | 2     | 0.2      | 2.5     | 5     | 9     | from models.dev
+  gpt-5.6-luna                                       | 2026-07-30 |        | 0.2   | 0.02     | 0.25    | 0.5   | 1.2
+  gpt-5.6-luna                                       | 2026-07-30 | 272000 | 0.4   | 0.04     | 0.5     | 1     | 1.8
+  gpt-5.5                                            |            |        | 5     | 0.5      |         |       | 30
+  gpt-5.5                                            |            | 272000 | 10    | 1        |         |       | 45
+  gpt-5.5-pro                                        |            |        | 30    |          |         |       | 180
+  gpt-5.5-pro                                        |            | 272000 | 60    |          |         |       | 270
+  gpt-5.4                                            |            |        | 2.5   | 0.25     |         |       | 15
+  gpt-5.4                                            |            | 272000 | 5     | 0.5      |         |       | 22.5
+  gpt-5.4-pro                                        |            |        | 30    |          |         |       | 180
+  gpt-5.4-pro                                        |            | 272000 | 60    |          |         |       | 270
+  gpt-5.4-mini                                       |            |        | 0.75  | 0.075    |         |       | 4.5
+  gpt-5.4-nano                                       |            |        | 0.2   | 0.02     |         |       | 1.25
+  gpt-5.2                                            |            |        | 1.75  | 0.175    |         |       | 14
+  gpt-5.2-pro                                        |            |        | 21    |          |         |       | 168
+  gpt-5.1                                            |            |        | 1.25  | 0.125    |         |       | 10
+  gpt-4.1                                            |            |        | 2     | 0.5      |         |       | 8
+  gpt-4.1-mini                                       |            |        | 0.4   | 0.1      |         |       | 1.6
+  gpt-4o                                             |            |        | 2.5   | 1.25     |         |       | 10
+  gpt-4o-mini                                        |            |        | 0.15  | 0.075    |         |       | 0.6
+
+= OpenAI | https://developers.openai.com/api/docs/models/gpt-5.3-codex.md | 2026-12-29
+  gpt-5.3-codex                                      |            |        | 1.75  | 0.175    |         |       | 14
+
+= OpenAI | https://developers.openai.com/api/docs/models/gpt-5.2-codex.md | 2026-12-29
+  gpt-5.2-codex                                      |            |        | 1.75  | 0.175    |         |       | 14
+
+= OpenAI | https://developers.openai.com/api/docs/models/gpt-5.1-codex-mini.md | 2026-12-29
+  gpt-5.1-codex-mini                                 |            |        | 0.25  | 0.025    |         |       | 2
+
+= OpenAI | https://developers.openai.com/api/docs/models/gpt-5-nano.md | 2026-12-29
+  gpt-5-nano                                         |            |        | 0.05  | 0.005    |         |       | 0.4
+
+= Google | https://ai.google.dev/gemini-api/docs/pricing | 2026-12-29
+  gemini-4-carbon                                    |            |        | 4     | 0.2      |         |       | 20
+  gemini-4-carbon                                    | 2027-01-12 |        | 4     | 0.2      | 5       |       | 20    | cache writes cost more from here on
+  gemini-4-neon                                      |            |        | 3     | 0.15     |         |       | 15
+  gemini-4-neon                                      | 2027-01-12 |        | 3     | 0.15     | 3.75    |       | 15    | cache writes cost more from here on
+  gemini-4-hydrogen                                  |            |        | 1.5   | 0.075    |         |       | 7.5
+  gemini-4-hydrogen                                  | 2027-01-12 |        | 1.5   | 0.075    | 1.875   |       | 7.5   | cache writes cost more from here on
+  gemini-helium gemini-4-helium                      |            |        | 1.5   | 0.075    |         |       | 7.5
+  gemini-helium gemini-4-helium                      | 2027-01-12 |        | 1.5   | 0.075    | 1.875   |       | 7.5   | cache writes cost more from here on
+  gemini-3.8-flash                                   | 2026-09-02 |        | 0.75  | 0.075    |         |       | 3.75  | half price until the end of 2026
+  gemini-3.8-flash                                   | 2027-01-01 |        | 1.5   | 0.15     |         |       | 7.5
+  gemini-3.7-flash                                   | 2026-08-13 |        | 0.75  | 0.075    |         |       | 3.75  | half price until the end of 2026
+  gemini-3.7-flash                                   | 2027-01-01 |        | 1.5   | 0.15     |         |       | 7.5
+  gemini-3.6-flash                                   | 2026-07-21 |        | 1.5   | 0.15     |         |       | 7.5   | from models.dev
+  gemini-3.6-flash                                   | 2026-08-13 |        | 0.75  | 0.075    |         |       | 3.75  | half price until the end of 2026
+  gemini-3.6-flash                                   | 2027-01-01 |        | 1.5   | 0.15     |         |       | 7.5
+  gemini-3.5-flash-lite                              |            |        | 0.3   | 0.03     |         |       | 2.5
+  gemini-3.1-flash-lite                              |            |        | 0.25  | 0.025    |         |       | 1.5
+  gemini-3-flash-preview                             |            |        | 0.5   | 0.05     |         |       | 3
+  gemini-3.1-pro-preview gemini-3.1-pro              |            |        | 2     | 0.2      |         |       | 12
+  gemini-3.1-pro-preview gemini-3.1-pro              |            | 200000 | 4     | 0.4      |         |       | 18
+  gemini-3-pro-preview                               |            |        | 2     | 0.2      |         |       | 12    | from models.dev, no longer on the page
+  gemini-3-pro-preview                               |            | 200000 | 4     | 0.4      |         |       | 18    | from models.dev, no longer on the page
+
+= xAI | https://docs.x.ai/developers/pricing | 2026-12-29
+  grok-4.7                                           |            |        | 2     | 0.5      |         |       | 6
+  grok-4.7                                           |            | 199999 | 4     | 1        |         |       | 12
+  grok-4.6                                           |            |        | 2     | 0.5      |         |       | 6
+  grok-4.6                                           |            | 199999 | 4     | 1        |         |       | 12
+  grok-4.5                                           | 2026-07-08 |        | 2     | 0.5      |         |       | 6     | from models.dev
+  grok-4.5                                           | 2026-07-08 | 199999 | 4     | 1        |         |       | 12    | from models.dev
+  grok-4.5                                           | 2026-07-19 |        | 2     | 0.3      |         |       | 6
+  grok-4.5                                           | 2026-07-19 | 199999 | 4     | 0.6      |         |       | 12
+  grok-4.3                                           |            |        | 1.25  | 0.2      |         |       | 2.5
+  grok-4.3                                           |            | 199999 | 2.5   | 0.4      |         |       | 5
+  grok-build-0.1                                     |            |        | 1     | 0.2      |         |       | 2     | from models.dev, no longer on the page
+  grok-build-0.1                                     |            | 199999 | 2     | 0.4      |         |       | 4     | from models.dev, no longer on the page
+
+= Z.ai | https://docs.z.ai/guides/overview/pricing.md | 2026-12-29
+  glm-5.4 glm-5.3 glm-5.2 glm-5.1                    |            |        | 1.4   | 0.26     |         |       | 4.4
+  glm-5                                              |            |        | 1     | 0.2      |         |       | 3.2
+  glm-4.7 glm-4.6 glm-4.5                            |            |        | 0.6   | 0.11     |         |       | 2.2
+  glm-5.3-flashx                                     |            |        | 0.37  | 0.075    |         |       | 1.25
+
+= Z.ai | https://web.archive.org/web/20260829053115/https://docs.z.ai/guides/overview/pricing | 2026-12-29
+  glm-5.3-flash                                      | 2026-08-26 |        | 0.075 | 0.015    |         |       | 0.25  | half price until 9 September 2026
+
+= Z.ai | https://docs.z.ai/guides/overview/pricing.md | 2026-12-29
+  glm-5.3-flash                                      | 2026-09-10 |        | 0.15  | 0.03     |         |       | 0.5
+
+= DeepSeek | https://web.archive.org/web/20260523020840/https://api-docs.deepseek.com/quick_start/pricing | 2026-12-29
+  deepseek-v4-pro                                    | 2026-04-24 |        | 0.435 | 0.03625  |         |       | 0.87  | a quarter of the list price
+  deepseek-v4-pro                                    | 2026-04-27 |        | 0.435 | 0.003625 |         |       | 0.87  | a quarter of the list price
+  deepseek-v4-flash                                  | 2026-04-24 |        | 0.14  | 0.028    |         |       | 0.28
+  deepseek-v4-flash                                  | 2026-04-27 |        | 0.14  | 0.0028   |         |       | 0.28
+
+= DeepSeek | https://web.archive.org/web/20260815111059/https://api-docs.deepseek.com/quick_start/pricing | 2026-12-29
+  deepseek-v4-flash                                  | 2026-08-17 |        | 0.22  | 0.007    |         |       | 0.66  | outside its peak hours, in which it is double
+
+= DeepSeek | https://api-docs.deepseek.com/quick_start/pricing | 2026-12-29
+  deepseek-v4-pro                                    | 2026-08-17 |        | 0.66  | 0.022    |         |       | 1.98  | outside its peak hours, in which it is double
+  deepseek-v4-flash deepseek-v4.1-flash deepseek-flash| 2026-09-10 |        | 0.15  | 0.003    |         |       | 0.6   | outside its peak hours, in which it is double
+
+= Moonshot AI | https://platform.kimi.ai/docs/pricing/chat | 2026-12-29
+  kimi-k3.2-flash                                    |            |        | 0.3   | 0.006    | 0.3     | 0.6   | 1.2
+  kimi-k3.1-pro                                      |            |        | 2     | 0.2      | 2       | 4     | 10
+  kimi-k3                                            |            |        | 3     | 0.3      | 3       | 6     | 15
+  kimi-k2.7-code kimi-k2.7                           |            |        | 0.95  | 0.19     |         |       | 4
+  kimi-k2.6                                          |            |        | 0.95  | 0.16     |         |       | 4
+
+= MiniMax | https://platform.minimax.io/docs/pricing/overview.md | 2026-12-29
+  minimax-m4                                         |            |        | 0.8   | 0.05     |         |       | 3.1
+  minimax-m3.1-flash                                 |            |        | 0.15  | 0.015    |         |       | 0.6
+  minimax-m3                                         |            |        | 0.3   | 0.06     |         |       | 1.2
+  minimax-m3                                         |            | 512000 | 0.6   | 0.12     |         |       | 2.4
+
+= Alibaba | https://www.alibabacloud.com/help/en/model-studio/model-pricing | 2026-12-29
+  qwen3.6-plus                                       |            |        | 0.5   | 0.05     | 0.625   |       | 3
+  qwen3.6-plus                                       |            | 256000 | 2     | 0.2      | 2.5     |       | 6
+
+= Subquadratic | https://docs.subq.ai/using-the-api/release-notes/ | 2026-12-29
+  subq-savant-1.4 subq-savant-1.5 subq-savant-latest | 2026-11-11 |        | 0.1   | 0.01     |         |       | 0.5
+
+= Subquadratic | https://web.archive.org/web/20261219225620/https://docs.subq.ai/using-the-api/models/ | 2026-12-29
+  subq-savant-1.4 subq-savant-1.5 subq-savant-latest | 2026-12-02 |        | 0     | 0        |         |       | 0     | free while its preview began, first seen on 19 December 2026
+
+= Subquadratic | https://web.archive.org/web/20261222222931/https://docs.subq.ai/using-the-api/models/ | 2026-12-29
+  subq-savant-1.4 subq-savant-1.5 subq-savant-latest | 2026-12-22 |        | 0.05  | 0.005    |         |       | 0.25  | half price until 27 December 2026
+
+= Subquadratic | https://web.archive.org/web/20261118142026/https://docs.subq.ai/using-the-api/models/ | 2026-12-29
+  subq-savant-1.4 subq-savant-1.5 subq-savant-latest | 2026-12-28 |        | 0.1   | 0.01     |         |       | 0.5
+
+= Cognition | https://docs.devin.ai/desktop/models | 2026-12-29
+  swe-1.6 swe-1.7                                    |            |        | 0.5   | 0.2      |         |       | 2.5
+  swe-2.1                                            | 2026-11-01 |        | 0.5   | 0.05     |         |       | 2.5   | lower until 30 January 2027
+  swe-2.1                                            | 2027-01-31 |        | 2     | 0.2      |         |       | 10
+  swe-2-flash                                        | 2026-11-01 |        | 0.075 | 0.0075   | 0.09375 |       | 0.375 | a quarter off until 18 November 2026
+  swe-2-flash                                        | 2026-11-19 |        | 0.1   | 0.01     | 0.125   |       | 0.5
+  swe-2                                              | 2026-11-05 |        | 0.5   | 0.05     |         |       | 2.5   | lower until the end of 2026
+  swe-2                                              | 2027-01-01 |        | 3     | 0.3      |         |       | 15
+
+= Cognition | https://web.archive.org/web/20261021104522/https://docs.devin.ai/desktop/models | 2026-12-29
+  swe-2                                              | 2026-09-01 |        | 0.75  | 0.075    |         |       | 3.75  | a quarter of the list price
+  swe-1.6-fast                                       | 2026-09-12 |        | 0.5   | 0.2      |         |       | 2.5
+
+= Cognition | https://web.archive.org/web/20260816122245/https://docs.devin.ai/desktop/models | 2026-12-29
+  swe-1.6-fast                                       | 2026-06-01 |        | 0.3   | 0.03     |         |       | 1.5
+
+= OpenCode | https://web.archive.org/web/20260921092222/https://opencode.ai/docs/go/ | 2026-12-29
+  muse-spark-1.3-contributor muse-spark-1.2-contributor|            |        | 0.1   | 0.002    |         |       | 0.2
+
+= OpenCode | https://opencode.ai/docs/console/models/ | 2026-12-29
+  big-pickle grok-code                               |            |        | 0     | 0        |         |       | 0     | free there
+"#

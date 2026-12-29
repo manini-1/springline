@@ -1,0 +1,137 @@
+namespace headroom
+
+/// A day as the price table writes it.
+priv fn on(day: str) -> i64 { (parse_time("${day}T12:00:00Z") ?? 0) / DAY }
+
+/// Dollars for a million tokens of each kind, for a small request.
+priv fn asked(list: PriceList, agent: Agent, model: str, day: str, input: i64 = 1000) -> Option<[i64; 5]> {
+    match list.rates(agent, model, on(day), input) {
+        .Some(r) => .Some([r.fresh, r.cache_read, r.cache_write, r.write_long, r.output])
+        .None => .None
+    }
+}
+
+test "every line of the price table can be read, and has a source" {
+    let list = PriceList.known()
+    assert list.faults == []
+    assert list.prices.len() > 100
+    for p in list.prices {
+        assert p.maker != "" && p.source.starts_with("https://") && p.looked_up >= on("2026-12-29")
+        assert p.from == 0 || (p.from >= on("2026-01-01") && p.from < on("2028-01-01"))
+        let r = p.rates
+        assert r.cache_read <= r.fresh && r.fresh <= r.cache_write && r.cache_write <= r.write_long
+        assert r.fresh <= r.output && r.output <= 300_000_000
+    }
+}
+
+test "no price is there twice, and each one for large requests has one for small ones beside it" {
+    let list = PriceList.known()
+    for name in list.places.keys_view() {
+        let own = [list.prices[at].clone() for at in list.places.lookup(name) ?? []]
+        for i in 0..own.len() {
+            let same = own.filter({ p => p.from == own[i].from && p.over == own[i].over })
+            assert same.len() == 1
+            assert own.any({ p => p.from == own[i].from && p.over == 0 })
+        }
+    }
+}
+
+test "a table's faults are named, and the rest of it counts" {
+    let list = PriceList.read("""
+        = Maker | https://example.com | 2026-12-29
+        one | | | 1 | 0.1 | | | 5
+        two | | | 1 | 0.1 | | | 
+        three | yesterday | | 1 | 0.1 | | | 5
+        four | | | 1 | 0.1 | | | 5.1234567
+        five 5
+        """)
+    assert list.prices.len() == 1 && list.faults.len() == 4
+    assert list.prices[0].rates == (Rates {
+        fresh: 1_000_000, cache_read: 100_000, cache_write: 1_000_000, write_long: 1_000_000, output: 5_000_000
+    })
+}
+
+test "agents name one model in many ways" {
+    let list = PriceList.known()
+    let same = [
+        (Agent.Codex, "gpt-5.6-sol", Agent.Devin, "gpt-5-6-sol-max")
+        (.ZCode, "GLM-5.3", .Devin, "glm-5-3")
+        (.OpenCode, "glm-5.2", .OpenCode, "@cf/zai-org/glm-5.2")
+        (.Claude, "claude-haiku-4-5", .Claude, "claude-haiku-4-5-20251001")
+        (.Claude, "claude-fable-5", .Devin, "claude-5-fable-medium")
+        (.Claude, "claude-opus-4-6", .Antigravity, "Claude Opus 4.6 (Thinking)")
+        (.Claude, "claude-opus-4-5", .OpenCode, "google/antigravity-claude-opus-4-5-thinking")
+        (.OpenCode, "gemini-4-hydrogen", .Antigravity, "gemini-4-hydrogen-tiered-high")
+        (.OpenCode, "gemini-3.1-pro", .Antigravity, "gemini-3.1-pro-low")
+    ]
+    for (agent, model, other, name) in same {
+        let price = asked(list, agent, model, "2026-10-01")
+        assert price.is_some() && price == asked(list, other, name, "2026-10-01")
+    }
+}
+
+test "a model that isn't known has no price, and a free one costs nothing" {
+    let list = PriceList.known()
+    let unknown = [
+        (Agent.Codex, "codex-auto-review"), (.Codex, "gpt-5.6-solar"), (.Codex, "gpt-5.6"), (.Codex, "")
+        (.Antigravity, "gemini-3-flash-a"), (.Antigravity, "gpt-oss-120b-medium"), (.Devin, "compactor")
+        // Only Devin and Antigravity write how hard a model thinks behind its name.
+        (.OpenCode, "claude-opus-5-high"), (.OpenCode, "stealth/space-bunny-alpha"), (.Devin, "-max"), (.Devin, "max")
+    ]
+    let tokens = Tokens { fresh: 1, cache_write: 20, output: 300, cache_read: 4000 }
+    for (agent, model) in unknown {
+        assert list.cost(agent, model, on("2026-12-01"), 4021, tokens, 0) == (Cost { unpriced: 4321 })
+    }
+    for model in ["glm-4.7-free", "never-heard-of-it-free", "big-pickle"] {
+        assert list.cost(.OpenCode, model, on("2026-12-01"), 4021, tokens, 0) == (Cost {})
+    }
+}
+
+test "a request costs more from the token on that is over the size" {
+    let list = PriceList.known()
+    let day = "2026-12-01"
+    let small = asked(list, .Codex, "gpt-6.3-astra", day, 272_000)
+    assert small == .Some([8_000_000, 400_000, 10_000_000, 20_000_000, 40_000_000])
+    assert asked(list, .Codex, "gpt-6.3-astra", day, 272_001) == .Some([16_000_000, 800_000, 20_000_000, 40_000_000, 60_000_000])
+    // xAI counts a request of 200,000 tokens as a large one already.
+    for (input, fresh) in [(199_999i64, 2_000_000i64), (200_000, 4_000_000)] {
+        assert (list.rates(.OpenCode, "grok-4.7", on(day), input) ?? Rates {}).fresh == fresh
+    }
+    // Claude's models cost the same whatever the size, except this one.
+    assert asked(list, .Claude, "claude-opus-5-6", day, 900_000) == asked(list, .Claude, "claude-opus-5-6", day)
+    assert asked(list, .Claude, "claude-haiku-5-5", day, 100_001) != asked(list, .Claude, "claude-haiku-5-5", day, 100_000)
+    assert list.steps() == [100_000, 199_999, 200_000, 256_000, 272_000, 512_000]
+}
+
+test "a price holds from its first day until the next one's" {
+    let list = PriceList.known()
+    let days = ["2026-07-09", "2026-08-20", "2026-08-21", "2026-11-20", "2026-11-21", "2026-01-01"]
+    let output = [(list.rates(.Codex, "gpt-5.6-sol", on(day), 1000) ?? Rates {}).output / 1_000_000 for day in days]
+    // Nothing better is known for the days before the first.
+    assert output == [30, 30, 20, 20, 30, 30]
+}
+
+test "what tokens cost, by kind" {
+    let list = PriceList.known()
+    let tokens = Tokens { fresh: 1_000_000, cache_write: 1_000_000, output: 1_000_000, cache_read: 1_000_000 }
+    let cost = list.cost(.Claude, "claude-opus-5-6", on("2026-12-20"), 90_000, tokens, 600_000)
+    // 0.4 million writes for five minutes at $5, and 0.6 million for an hour at $8.
+    assert cost == (Cost {
+        fresh: 4 * DOLLAR, cache_write: 6_800_000_000, output: 20 * DOLLAR, cache_read: 200_000_000
+    })
+    assert cost.total() == 31 * DOLLAR
+    // The smallest there is. DeepSeek's cache reads cost less than a hundredth of a cent for a thousand.
+    let one = Tokens { cache_read: 1 }
+    assert list.cost(.OpenCode, "deepseek-v4-pro", on("2026-06-01"), 1, one, 0).cache_read == 4
+    // Never more writes for longer than there are writes.
+    let writes = Tokens { cache_write: 10 }
+    assert Rates { cache_write: 1_000_000, write_long: 2_000_000 }.cost(writes, 99).cache_write == 20_000
+}
+
+test "costs stay whole numbers for as many tokens as anyone can use" {
+    let tokens = Tokens { fresh: 0, cache_write: 0, output: 4_000_000_000_000, cache_read: 0 }
+    assert Rates { output: 100_000_000 }.cost(tokens, 0).total() == 400_000_000 * DOLLAR
+    let sum = Cost {}
+    for _ in 0..20u64 { sum.add(Rates { output: 100_000_000 }.cost(tokens, 0)) }
+    assert sum.total() == 8_000_000_000 * DOLLAR
+}

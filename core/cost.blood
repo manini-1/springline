@@ -1,0 +1,224 @@
+/// What tokens would cost at the prices that the models' makers ask for their API. Nobody has to have paid that: most
+/// people use their agents with a plan.
+namespace headroom
+
+/// Money is counted in billionths of a dollar, so that a single cache read still has a price.
+pub const DOLLAR: i64 = 1_000_000_000
+
+/// What each kind of token costs. The tokens of models without a known price are counted and cost nothing here:
+/// whoever shows a cost says how many those are.
+@derive(Copy, Eq, Show, std.Json)
+pub struct Cost {
+    pub fresh: i64 = 0
+    pub cache_write: i64 = 0
+    pub output: i64 = 0
+    pub cache_read: i64 = 0
+    /// Tokens of all four kinds that no price is known for.
+    pub unpriced: i64 = 0
+}
+
+pub fn Cost.total(c: Cost) -> i64 { c.fresh + c.cache_write + c.output + c.cache_read }
+
+pub fn Cost.add(mut sum: Cost, more: Cost) {
+    sum.fresh += more.fresh
+    sum.cache_write += more.cache_write
+    sum.output += more.output
+    sum.cache_read += more.cache_read
+    sum.unpriced += more.unpriced
+}
+
+/// The price of each kind, in millionths of a dollar for a million tokens. For a thousand tokens that is as many
+/// billionths of a dollar.
+@derive(Copy, Eq, Show)
+pub struct Rates {
+    pub fresh: i64 = 0
+    pub cache_read: i64 = 0
+    pub cache_write: i64 = 0
+    pub write_long: i64 = 0
+    pub output: i64 = 0
+}
+
+/// The thousands first: millions of tokens times a price would leave no room for the sums.
+priv fn at_rate(tokens: i64, rate: i64) -> i64 { tokens / 1000 * rate + (tokens % 1000 * rate + 500) / 1000 }
+
+/// What tokens cost, of whose cache writes `write_long` stay for longer.
+pub fn Rates.cost(r: Rates, t: Tokens, write_long: i64) -> Cost {
+    let long = std.num.clamp(write_long, 0, t.cache_write)
+    Cost {
+        fresh: at_rate(t.fresh, r.fresh), output: at_rate(t.output, r.output), cache_read: at_rate(t.cache_read, r.cache_read)
+        cache_write: at_rate(t.cache_write - long, r.cache_write) + at_rate(long, r.write_long)
+    }
+}
+
+/// One line of the table in `prices.blood`.
+@derive(Eq, Show)
+pub struct Price {
+    pub maker: str
+    /// The first name in its line.
+    pub name: str
+    /// The first day of the price, counted from 1970. 0 when the table names none.
+    pub from: i64 = 0
+    /// It is for requests with more input than this.
+    pub over: i64 = 0
+    pub rates: Rates
+    pub note: str = ""
+    /// The page that it was read from, and the day it was.
+    pub source: str
+    pub looked_up: i64
+}
+
+pub struct PriceList {
+    pub prices: Vec<Price> = []
+    /// The places of a model's prices, by each of its names.
+    places: Map<str, Vec<u64>> = Map.new()
+    /// The lines of the table that can't be read. A test sees to it that there are none.
+    pub faults: Vec<str> = []
+}
+
+/// The prices that Headroom knows.
+pub fn PriceList.known() -> PriceList { PriceList.read(PRICE_TABLE) }
+
+/// Reads a table in the form that `prices.blood` explains.
+pub fn PriceList.read(table: str) -> PriceList {
+    let list = PriceList {}
+    let (maker, source, looked_up) = ("", "", 0i64)
+    for line in table.lines() {
+        let parts = [part.trim() for part in line.split("|")]
+        if line.trim() == "" { continue }
+        if line.starts_with("= ") && parts.len() == 3 && day_named(parts[2]) is .Some(day) {
+            maker = parts[0].replace("= ", ""); source = parts[1].clone(); looked_up = day
+            continue
+        }
+        let price = price_in(parts) ?? { list.faults.push(line.clone()); continue }
+        for name in parts[0].split(" ") {
+            if name == "" { continue }
+            if price.name == "" { price.name = name.clone() }
+            let key = plain_name(name)
+            let places = list.places.lookup(key) ?? []
+            places.push(list.prices.len())
+            list.places.insert(key, places)
+        }
+        list.prices.push(Price { maker: maker.clone(), source: source.clone(), looked_up, ..price })
+    }
+    list
+}
+
+priv fn day_named(text: str) -> Option<i64> {
+    match parse_time("${text}T00:00:00Z") { .Some(at) => .Some(at / DAY), .None => .None }
+}
+
+priv fn price_in(parts: [str]) -> Option<Price> {
+    if parts.len() < 8 || parts.len() > 9 || parts[0] == "" { return .None }
+    let fresh = millionths(parts[3])?
+    let cache_read = if parts[4] == "" { fresh } else { millionths(parts[4])? }
+    let cache_write = if parts[5] == "" { fresh } else { millionths(parts[5])? }
+    .Some(Price {
+        maker: "", name: "", source: "", looked_up: 0
+        from: if parts[1] == "" { 0 } else { day_named(parts[1])? }
+        over: if parts[2] == "" { 0 } else { millionths(parts[2])? / 1_000_000 }
+        rates: Rates {
+            fresh, cache_read, cache_write, output: millionths(parts[7])?
+            write_long: if parts[6] == "" { cache_write } else { millionths(parts[6])? }
+        }
+        note: if parts.len() == 9 { parts[8].clone() } else { "" }
+    })
+}
+
+/// `0.0036` as 3600. Read by hand, since prices aren't rounded.
+priv fn millionths(text: str) -> Option<i64> {
+    let parts = text.split(".")
+    let digits = if parts.len() == 2 { parts[1].clone() } else { "" }
+    if text == "" || parts.len() > 2 || digits.len() > 6 || text.starts_with("-") { return .None }
+    while digits.len() < 6 { digits.push("0") }
+    try { Option<i64>.Some(std.num.parse_i64("${parts[0]}$digits")?) } catch { _ => .None }
+}
+
+/// Agents write one model as `gpt-5.6-sol`, `gpt-5-6-sol` and `GLM-5.3`, and one as `Claude Opus 4.6 (Thinking)`.
+priv fn plain_name(name: str) -> str {
+    name.trim().lower().replace(".", "-").replace(" ", "-").replace("(", "").replace(")", "")
+}
+
+/// What stands before a model's name when it comes by way of someone else.
+priv const WAYS: [str; 3] = ["google/", "@cf/zai-org/", "antigravity-"]
+
+/// How hard a model thinks, which Devin and Antigravity write behind its name. The price of a token is the same.
+priv const EFFORTS: [str; 9] = [
+    "-none", "-minimal", "-low", "-medium", "-high", "-xhigh", "-max", "-thinking", "-tiered"
+]
+
+priv fn has_efforts(agent: Agent) -> bool {
+    match agent { .Devin | .Antigravity => true, .Claude | .Codex | .OpenCode | .ZCode => false }
+}
+
+/// The places of the prices of a model as an agent names it. None for one that isn't known: no price is ever guessed.
+priv fn PriceList.find(list: PriceList, agent: Agent, model: str) -> Option<Vec<u64>> {
+    let name = plain_name(model)
+    let efforts = has_efforts(agent)
+    for way in WAYS {
+        if !name.starts_with(way) { continue }
+        name = name[way.len()..name.len()].clone()
+        // Only Antigravity's models are named so, with its endings.
+        efforts = efforts || way == "antigravity-"
+    }
+    if list.places.lookup(name) is .Some(found) { return .Some(found) }
+    // `claude-haiku-4-5-20251001` names the day that the model was made.
+    let parts = name.split("-")
+    let last = parts[parts.len() - 1]
+    if parts.len() > 1 && last.len() == 8 && last.starts_with("20") && millionths(last).is_some() {
+        name = name[0..name.len() - 9].clone()
+        if list.places.lookup(name) is .Some(found) { return .Some(found) }
+    }
+    while efforts {
+        let effort = [e.clone() for e in EFFORTS if name.ends_with(e)]
+        if effort.is_empty() { return .None }
+        name = name[0..name.len() - effort[0].len()].clone()
+        if list.places.lookup(name) is .Some(found) { return .Some(found) }
+    }
+    .None
+}
+
+/// Whoever offers a model with such a name takes nothing for it.
+priv fn is_free(model: str) -> bool { model.lower().ends_with("-free") }
+
+/// What a model costs on a day, for a request with this much input. Nothing when that isn't known.
+pub fn PriceList.rates(list: PriceList, agent: Agent, model: str, day: i64, input: i64) -> Option<Rates> {
+    if is_free(model) { return .Some(Rates {}) }
+    let places = list.find(agent, model)?
+    match list.price_at(places, day, input) { .Some(at) => .Some(list.prices[at].rates), .None => .None }
+}
+
+/// Among a model's prices the one for a day and a size.
+priv fn PriceList.price_at(list: PriceList, places: [u64], day: i64, input: i64) -> Option<u64> {
+    // Before the first day of the oldest price that one counts.
+    let from: i64 = i64.MAX
+    for at in places { from = std.num.min(from, list.prices[at].from) }
+    for at in places { if list.prices[at].from <= day { from = std.num.max(from, list.prices[at].from) } }
+    let out: Option<u64> = .None
+    let over: i64 = -1
+    for at in places {
+        let price = list.prices[at]
+        if price.from == from && price.over > over && (price.over == 0 || input > price.over) {
+            over = price.over
+            out = .Some(at)
+        }
+    }
+    out
+}
+
+/// The sizes of a request's input over which some model has another price, smallest first.
+pub fn PriceList.steps(list: PriceList) -> Vec<i64> {
+    let out: Vec<i64> = []
+    for price in list.prices { if price.over > 0 && !out.contains(price.over) { out.push(price.over) } }
+    out.sort()
+    out
+}
+
+/// What the tokens of requests of this size cost, or how many they are when nobody knows.
+pub fn PriceList.cost(
+    list: PriceList, agent: Agent, model: str, day: i64, input: i64, tokens: Tokens, write_long: i64
+) -> Cost {
+    match list.rates(agent, model, day, input) {
+        .Some(rates) => rates.cost(tokens, write_long)
+        .None => Cost { unpriced: tokens.new_total() + tokens.cache_read }
+    }
+}
