@@ -18,6 +18,7 @@ priv const R_LEDGER: u32 = 14
 priv const R_MINUTES: u32 = 15
 priv const R_WEEK: u32 = 16
 priv const R_SHARES: u32 = 17
+priv const R_HELLO: u32 = 20
 priv const R_BEGIN: u32 = 18
 priv const R_WATCH: u32 = 19
 
@@ -61,6 +62,7 @@ priv layer Api(
         b.add_stream(.Get, "/v1/stream", R_STREAM)?
         b.add(.Get, "/v1/sources", R_SOURCES)?
         b.add(.Patch, "/v1/sources/{id}", R_SOURCE)?
+        b.add(.Get, "/v1/hello", R_HELLO)?
         b.add(.Get, "/v1/settings", R_SETTINGS)?
         b.add(.Put, "/v1/settings", R_PUT_SETTINGS)?
         b.add(.Post, "/v1/begin", R_BEGIN)?
@@ -124,6 +126,7 @@ priv fn answer(
         R_SHARES => http.Response.json(200, Store.shares(now)?)
         R_SOURCES => http.Response.json(200, source_infos(places, wanted)?)
         R_SOURCE => patch_source(req, places, wanted)?
+        R_HELLO => http.Response.json(200, springline.Hello { app: springline.SPRINGLINE })
         R_SETTINGS => http.Response.json(200, Store.settings()?)
         R_PUT_SETTINGS => change_settings(req, wanted)?
         R_BEGIN => begin(req, wanted)?

@@ -29,10 +29,10 @@ test "the settings' own command is found" {
 }
 
 test "a command with quotes stays one JSON string" {
-    let t = connect_text(.Claude, "springline statusline -- bash \"/a b/c.sh\"", "tok", 4777) ?? ""
+    let t = connect_text(.Claude, "springline statusline -- bash \"/a b/c.sh\"", "tok", 4797) ?? ""
     assert t.contains("\"command\": \"springline statusline -- bash \\\"/a b/c.sh\\\"\"")
     assert t.contains("authorization=Bearer tok")
-    assert connect_text(.OpenCode, "", "tok", 4777).is_none()
+    assert connect_text(.OpenCode, "", "tok", 4797).is_none()
 }
 
 test "a key with a quote or a line break in it is refused" {

@@ -6,7 +6,7 @@ written in [Blood](https://github.com/anomalyco/blood). No analytics, no trackin
 New to the code, or to Blood? Start with [docs/reading-guide.md](docs/reading-guide.md).
 
 - `core/` holds the rules that every part shares: reading each agent's format, the forecast, every sentence.
-- `server/` is `springline`, the server and the command line. It listens on 127.0.0.1:4777 only.
+- `server/` is `springline`, the server and the command line. It listens on 127.0.0.1:4797 only.
   `collect/` reads the agents' files and asks for limits, `store/` is the database.
 - `client/` finds the server and asks it. The command line and the app both use it.
 - `app/` is the Mac app: the window, the menu bar item and its panel. It only talks to the server.

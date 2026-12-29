@@ -1,7 +1,7 @@
 namespace springline.client
 
 /// Where the server listens unless `SPRINGLINE_PORT` says otherwise.
-pub const PORT: u16 = 4777
+pub const PORT: u16 = 4797
 
 /// File modes that let this user in and nobody else: 0700 for a folder, 0600 for a file.
 pub const OWN_FOLDER: u32 = 448

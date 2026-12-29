@@ -189,6 +189,8 @@ class Answers(http.server.BaseHTTPRequestHandler):
                 codex["limits"][0]["used"] = news["used"]
             CHANGES.tell(news.get("alert"))
             self.send(None, 204)
+        elif what == "hello":
+            self.send({"app": "springline"})
         elif what == "watch":
             self.send(None, 204)
         elif what == "refresh":

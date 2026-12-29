@@ -21,12 +21,18 @@ priv fn start_server(site: springline.client.Site) needs { std.sys.Fs, std.sys.P
     let _ran: Option<std.sys.Output> = try std.sys.Process.run(cmd)
 }
 
+/// Whether that is what Springline's own server says to `/v1/hello`.
+priv fn is_ours(said: str) -> bool {
+    let hello = std.json.decode<springline.Hello>(said) catch { _ => return false }
+    hello.app == springline.SPRINGLINE
+}
+
+/// Whether the server at the other end is Springline's own and knows this folder's token.
 priv fn server_answers(site: springline.client.Site) -> bool needs { http.Client, std.sys.Fs } {
     let token = read_token(site)
     if token == "" { return false }
     try {
-        let _ = springline.client.call(site, token, .Get, "/v1/settings", .None, 1_000)?
-        true
+        is_ours(springline.client.call(site, token, .Get, "/v1/hello", .None, 1_000)?)
     } catch { _ => false }
 }
 

@@ -600,6 +600,8 @@ def run(srv, home, log, last):
         (200, "~/.claude/settings.json", True, False),
     )
     check("OpenCode needs no lines", srv.ask("GET", "/v1/connect/go")[0], 404)
+    check("it says whose server it is", srv.ask("GET", "/v1/hello"), (200, {"app": "springline"}))
+    check("but only to its own app", srv.ask("GET", "/v1/hello", token="another")[0], 401)
     check("an agent's token can't stop the server", srv.ask("POST", "/v1/stop", token=srv.ingest)[0], 401)
     check("the terminal shows limits", "Codex  ChatGPT Plus" in srv.cli("now")[1], True)
     check("the terminal shows tokens", "claude" in srv.cli("usage", "7", "agent")[1], True)

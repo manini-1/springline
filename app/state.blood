@@ -49,7 +49,7 @@ pub struct State {
     pub saved: springline.Settings = springline.Settings { setup: true }
     /// The setup lines of the agents opened so far.
     pub lines: Vec<springline.Lines> = []
-    pub address: str = "127.0.0.1:4777"
+    pub address: str = "127.0.0.1:4797"
     pub data_file: str = "~/.springline/springline.db"
 
     /// The meters show time instead of use.

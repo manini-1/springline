@@ -88,6 +88,11 @@ test "an event that arrives in pieces is read whole, also when a character is cu
     }
 }
 
+test "only Springline's own server counts as one, whatever else listens on the port" {
+    assert is_ours(std.json.encode(springline.Hello { app: springline.SPRINGLINE }))
+    for said in ["", "ok", "{}", "[]", "<html></html>", "{\"app\":\"another\"}", "{\"app\":1}"] { assert !is_ours(said) }
+}
+
 test "the server is found beside the app, also in a folder with an accent" {
     assert server_beside("/Users/Zoë/Apps/Springline.app/Contents/MacOS/springline-app") == .Some(
         "/Users/Zoë/Apps/Springline.app/Contents/MacOS/springline"

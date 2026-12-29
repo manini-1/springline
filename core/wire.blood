@@ -80,6 +80,13 @@ pub struct HistoryRead {
     pub from: i64 = 0
 }
 
+/// Who a server says it is. The port could be another program's, which may answer anything.
+@derive(Eq, Show, std.Json)
+pub struct Hello { pub app: str = "" }
+
+/// What a server of Springline's own says.
+pub const SPRINGLINE: str = "springline"
+
 /// The window or the panel has opened, or neither is open any more.
 @derive(Copy, Eq, Show, std.Json)
 pub struct Watch { pub open: bool }

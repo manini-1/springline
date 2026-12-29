@@ -10,7 +10,7 @@ mkdir -p "$parts"
 fifo=$parts/drive
 if [ "$1" = open ]; then
     # The app that someone uses has this folder and this port. A test must never reach it.
-    if [ "$3" = 4777 ] || [ "$(cd "$2" 2>/dev/null && pwd -P)" = "$(cd ~/.springline 2>/dev/null && pwd -P)" ]; then
+    if [ "$3" = 4797 ] || [ "$(cd "$2" 2>/dev/null && pwd -P)" = "$(cd ~/.springline 2>/dev/null && pwd -P)" ]; then
         echo "use a folder and a port of the test's own"; exit 1
     fi
     # A copy with an id and a name of its own, so that macOS never takes one app for the other.
