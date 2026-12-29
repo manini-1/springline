@@ -73,8 +73,8 @@ uint32_t springline_muted(void) {
 
 void springline_open_notes(void) {
     @autoreleasepool {
-        NSURL *page = [NSURL URLWithString:@"x-apple.systempreferences:"
-                                            "com.apple.Notifications-Settings.extension?id=local.springline"];
+        NSURL *page = [NSURL URLWithString:[@"x-apple.systempreferences:com.apple.Notifications-Settings.extension?id="
+            stringByAppendingString:NSBundle.mainBundle.bundleIdentifier ?: @""]];
         if (page) [NSWorkspace.sharedWorkspace openURL:page];
     }
 }

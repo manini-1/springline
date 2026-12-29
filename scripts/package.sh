@@ -33,7 +33,7 @@ cat > "$app/Contents/Info.plist" <<'P'
 <plist version="1.0"><dict>
 <key>CFBundleName</key><string>Springline</string>
 <key>CFBundleDisplayName</key><string>Springline</string>
-<key>CFBundleIdentifier</key><string>local.springline</string>
+<key>CFBundleIdentifier</key><string>fun.springline.app</string>
 <key>CFBundleExecutable</key><string>springline-app</string>
 <key>CFBundleIconFile</key><string>Springline</string>
 <key>CFBundleIconName</key><string>Springline</string>
@@ -45,7 +45,7 @@ cat > "$app/Contents/Info.plist" <<'P'
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
-<key>NSHumanReadableCopyright</key><string>Everything stays on this Mac.</string>
+<key>NSHumanReadableCopyright</key><string>Copyright © 2026 Mosab Anini</string>
 </dict></plist>
 P
 codesign --force --sign - "$app/Contents/MacOS/springline"

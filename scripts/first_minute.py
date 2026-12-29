@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from sample_tokens import replies
 
 PORT = 4788
-ID = "local.springline.first"
+ID = "fun.springline.app.first"
 # How much else is in the agents' files beside the replies, so that reading them takes a while, as with real ones.
 PADDING = int(os.environ.get("SPRINGLINE_PADDING", 60_000))
 TIMES = int(os.environ.get("SPRINGLINE_TIMES", 6))

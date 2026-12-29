@@ -5,7 +5,7 @@
 # SPRINGLINE_PARTS=FOLDER, build/parts without it, holds what belongs to one opened copy, so that several can be open.
 cd "$(dirname "$0")/.."
 parts=${SPRINGLINE_PARTS:-build/parts}
-id=local.springline.test$(basename "$parts" | sed -n 's/^parts-/./p')
+id=fun.springline.app.test$(basename "$parts" | sed -n 's/^parts-/./p')
 mkdir -p "$parts"
 fifo=$parts/drive
 if [ "$1" = open ]; then

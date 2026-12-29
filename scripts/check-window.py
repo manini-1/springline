@@ -1093,7 +1093,7 @@ def listens(port):
 
 def start_with(icon_only):
     """Sets the test copy's own switch for it."""
-    switch = ["defaults", "write", f"local.springline.test{PARTS.name.removeprefix('parts').replace('-', '.')}", "StartsWithIconOnly", "-bool", str(icon_only)]
+    switch = ["defaults", "write", f"fun.springline.app.test{PARTS.name.removeprefix('parts').replace('-', '.')}", "StartsWithIconOnly", "-bool", str(icon_only)]
     subprocess.run(switch, capture_output=True)
 
 
