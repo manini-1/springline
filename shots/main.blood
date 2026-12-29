@@ -173,6 +173,9 @@ priv fn pose(p: Pose) -> headroom.app.State {
             id, counts: headroom.app.Counts { range, by: p.by, only_models: id == .Devin }
             is_source_first: s.wants_source_first(id)
         }
+        if p.tokens.prices {
+            s.agent_page.counts.note = headroom.app.PriceNote { open: true }
+        }
     }
     if p.usage is .Some(usage) && only is .Some(id) {
         s.hear(.Usage { range, by: p.by, only: id, usage: usage.clone() })

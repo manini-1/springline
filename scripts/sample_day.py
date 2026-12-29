@@ -24,7 +24,7 @@ A pose says what shots/main.blood should draw. These keys change the day itself:
 import datetime, json, math, os, sys, time
 
 # These only change the day. The rest of a pose is passed on to the picture.
-DAY_ONLY = ("first", "out", "asking", "reading", "long", "case", "amounts", "every", "wrong", "off", "nobody", "minutes", "counted", "itself", "unread", "without")
+DAY_ONLY = ("first", "out", "asking", "reading", "long", "case", "amounts", "every", "wrong", "off", "nobody", "minutes", "counted", "gap", "itself", "unread", "without")
 
 NAMES = {
     "agent": ["claude", "codex", "go", "agy"],
@@ -300,6 +300,8 @@ def usage(pose, clock):
         told = [reply for reply in told if reply[2]["agent"] == agent]
     if pose.get("long") and by == "project":
         names[0] = "customer-storefront-checkout-experiments-2026"
+    if pose.get("gap") and by == "model":
+        names[4] = "gemini-flash-preview"
     if pose.get("long") and by == "model":
         names[2] = "Open models through a self-hosted gateway"
 
@@ -329,16 +331,16 @@ def usage(pose, clock):
         # The server names only what there is.
         there = [i for i, sum in enumerate(sums) if any(sum.values())]
         names, sums, cells = ([part[i] for i in there] for part in (names, sums, cells))
-        cost = agent_cost(pose, clock, names, sums, told, days)
+        models = agent_costs(pose, clock, names, sums, told, days)
     return {
         "from": starts[0], "to": clock.now, "by": by, "bucket": bucket, "buckets": starts,
         "groups": [{"key": name, "sum": whole(sum)} for name, sum in zip(names, sums)],
-        "cells": [[whole(cell) for cell in row] for row in cells], "cost": cost if pose.get("agent") else None,
+        "cells": [[whole(cell) for cell in row] for row in cells], "models": models if pose.get("agent") else None,
     }
 
 
-def agent_cost(pose, clock, names, sums, told, days):
-    """What all of an agent's tokens cost, each kind at the price that its model has now."""
+def agent_costs(pose, clock, names, sums, told, days):
+    """What an agent's models cost, each kind at the price that the model has now."""
     from sample_prices import cost
     parts = {}
     if days == 0:
@@ -351,14 +353,22 @@ def agent_cost(pose, clock, names, sums, told, days):
                 part = parts.setdefault(NAMES["model"][places["model"]], dict.fromkeys(KINDS, 0))
                 for kind, n in tokens.items():
                     part[kind] += n
-    out = [0] * 5
+    made, today = [], clock.now // 86_400
+    if pose.get("gap") and days:
+        # A model that nobody knows a price for.
+        parts["gemini-flash-preview"] = parts.pop(NAMES["model"][4])
     for model, tokens in parts.items():
+        out = [0] * 5
         # A sum of many requests, so none of them is large by itself.
         for i, kind in enumerate(("fresh", "cache_write", "output", "cache_read")):
             one = [0] * 4
             one[i] = 1
-            out[i] += cost(model, clock.now // 86_400, one)[i] * rounded(tokens[kind])
-    return dict(zip(("fresh", "cache_write", "output", "cache_read", "unpriced"), out))
+            parts_of_one = cost(model, today, one)
+            out[i] += parts_of_one[i] * rounded(tokens[kind])
+            out[4] += parts_of_one[4] * rounded(tokens[kind])
+        made.append({"model": model, "from": today - max(days, 1) + 1, "to": today, "cost": dict(
+            zip(("fresh", "cache_write", "output", "cache_read", "unpriced"), out))})
+    return made
 
 
 def sources(pose, clock, shown):

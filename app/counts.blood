@@ -15,6 +15,7 @@ pub struct Counts {
     pub only_models: bool = false
     /// Which chart colour each group has. A group keeps its colour while it is on screen.
     pub group_colours: Vec<str> = []
+    pub note: PriceNote = PriceNote {}
 }
 
 /// How the figures on screen are grouped, which can still be another way than the one just picked.

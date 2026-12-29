@@ -141,7 +141,9 @@ pub struct TokenPage {
     /// The parts whose last answer didn't come.
     pub failed: Vec<Part> = []
     /// "How this is calculated" is open, with the prices that it tells of, and with all of them.
-    pub shows_prices: bool = false, pub all_prices: bool = false
+    /// A colour that one has only for now, by its place: see `lend`.
+    pub lent: Option<(Facet, str, u64)> = .None
+    pub note: PriceNote = PriceNote {}
     pub prices: Option<headroom.PriceList> = .None
     /// The projects and models that have a colour, each at its colour's place.
     pub projects: Vec<str> = [], pub models: Vec<str> = []
@@ -326,6 +328,7 @@ pub fn TokenPage.turn_day(mut p: TokenPage, was: i64, today: i64) {
 pub fn TokenPage.on(mut p: TokenPage, msg: TokenMsg, today: i64, zone: headroom.Zone) {
     let was = (p.days.len(), p.day_way)
     p.carry_out(msg, today, zone)
+    p.lend()
     // Lines over other days, or more or fewer of them, are other lines. Elsewhere they move to their new places.
     if (p.days.len(), p.day_way) != was && !(p.drag is .Some(.Year { .. })) { p.draws_in = true }
 }
@@ -425,11 +428,10 @@ priv fn TokenPage.carry_out(mut p: TokenPage, msg: TokenMsg, today: i64, zone: h
         }
         .UnitMenu { .. } | .PeriodMenu { .. } | .Again { .. } | .Source { .. } => {}
         .Prices => {
-            p.shows_prices = !p.shows_prices
-            p.all_prices = false
+            p.note = p.note.turned()
             if p.prices.is_none() { p.prices = .Some(headroom.PriceList.known()) }
         }
-        .AllPrices => p.all_prices = !p.all_prices
+        .AllPrices => p.note.all = !p.note.all
         .Listing { listing } => p.listing = listing
         .Sort { column } => if p.sort == column { p.is_rising = !p.is_rising } else {
             p.sort = column
@@ -506,30 +508,63 @@ pub fn TokenPage.take(mut p: TokenPage, reply: headroom.LedgerReply) {
     }
     p.projects = coloured(p.projects, projects)
     p.models = coloured(p.models, models)
+    p.lend()
+}
+
+/// The place of the colour that a project or a model has.
+pub fn TokenPage.slot(p: TokenPage, facet: Facet, key: str) -> Option<u64> {
+    let names = match facet { .Project => p.projects, .Model => p.models, .Agent | .Kind => return .None }
+    if key == "" { return .None }
+    if p.lent is .Some((whose, name, at)) && whose == facet && name == key { return .Some(at) }
+    for i in 0..names.len() { if names[i] == key { return .Some(i) } }
+    .None
+}
+
+/// When only one of those that show has no colour, it gets one that nobody on the page has then. It is told by its
+/// name too, see `TokenPage.chart`. The next choice can take the colour back.
+pub fn TokenPage.lend(mut p: TokenPage) {
+    let was = p.lent.clone()
+    p.lent = .None
+    let names = match p.facet { .Project => p.projects, .Model => p.models, .Agent | .Kind => return }
+    let groups = Groups.of(p.ledger, p.facet)
+    let shown: Set<str> = Set.new()
+    for e in p.ledger.held(p.only) {
+        if p.days.has(e.day) && p.unit.of(e, Measure.new(true)) > 0 { shown.insert(groups.keys[groups.place(e)].clone()) }
+    }
+    let bare = [key.clone() for key in groups.keys if shown.contains(key) && p.slot(p.facet, key).is_none()]
+    if bare.len() != 1 || bare[0] == "" { return }
+    if p.facet is .Project {
+        // The limits further down have their projects in these colours too.
+        for shares in p.shares {
+            for i in 0..named_parts(shares) { shown.insert(shares.projects[i].project.clone()) }
+        }
+    }
+    let free = [i for i in 0..names.len() if names[i] == "" || !shown.contains(names[i])]
+    if free.is_empty() { return }
+    // Whoever has it keeps it. Otherwise it is the colour of whoever uses the least.
+    let at = free[free.len() - 1]
+    if was is .Some((whose, name, held)) && whose == p.facet && name == bare[0] && free.contains(held) { at = held }
+    p.lent = .Some((p.facet, bare[0].clone(), at))
 }
 
 /// The colour that stands for one, whatever else shows. The rest is grey.
 pub fn TokenPage.tint(p: TokenPage, pal: Palette, facet: Facet, key: str) -> ui.Color {
-    let names = match facet {
+    match facet {
         .Agent => return match headroom.Agent.from_id(key) {
             .Some(agent) => pal.agent_tint(agent), .None => pal.gone
         }
         .Kind => return match key {
             "Output" => pal.a1, "Fresh input" => pal.a2, "Cache writes" => pal.a3, _ => pal.a4
         }
-        .Project => p.projects
-        .Model => p.models
+        .Project | .Model => return match p.slot(facet, key) { .Some(at) => pal.tint(at), .None => pal.gone }
     }
-    if key != "" { for i in 0..names.len() { if names[i] == key { return pal.tint(i) } } }
-    pal.gone
 }
 
 /// Whether it has a colour, or is one of the rest.
 pub fn TokenPage.is_named(p: TokenPage, facet: Facet, key: str) -> bool {
     match facet {
         .Agent | .Kind => true
-        .Project => key != "" && p.projects.contains(key)
-        .Model => key != "" && p.models.contains(key)
+        .Project | .Model => p.slot(facet, key).is_some()
     }
 }
 

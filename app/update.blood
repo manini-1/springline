@@ -89,7 +89,11 @@ pub fn State.hear(mut s: State, move news: News) {
             s.tokens.week_of = .Some(only.clone())
             s.tokens.loaded(.Week, true)
         }
-        .Shares { shares } => { s.tokens.shares = move shares; s.tokens.loaded(.Shares, true) }
+        .Shares { shares } => {
+            s.tokens.shares = move shares
+            s.tokens.lend()
+            s.tokens.loaded(.Shares, true)
+        }
         .Usage { range, by, only, usage } => {
             if only != s.agent_page.id { return }
             if is_without_projects(usage) {

@@ -26,14 +26,11 @@ priv const TIP_W: f32 = 216.0
 pub fn TokenPage.place_of(p: TokenPage, facet: Facet, key: Option<str>) -> u64 {
     let last = PLACES - 1
     let key = key ?? return last
-    let names = match facet {
-        .Agent => return match headroom.Agent.from_id(key) { .Some(agent) => agent.facts().colour, .None => last }
-        .Kind => return match key { "Output" => 0, "Fresh input" => 1, "Cache writes" => 3, _ => 2 }
-        .Project => p.projects
-        .Model => p.models
+    match facet {
+        .Agent => match headroom.Agent.from_id(key) { .Some(agent) => agent.facts().colour, .None => last }
+        .Kind => match key { "Output" => 0, "Fresh input" => 1, "Cache writes" => 3, _ => 2 }
+        .Project | .Model => std.num.min(p.slot(facet, key) ?? last, last)
     }
-    if key != "" { for i in 0..names.len() { if names[i] == key { return std.num.min(i, last) } } }
-    last
 }
 
 /// The last column that has begun, and whether it goes on: the others are still to come.

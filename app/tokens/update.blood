@@ -50,6 +50,14 @@ pub fn State.on_tokens(mut s: State, move what: TokenMsg) {
     if what is .UnitMenu { under } { s.errands.push(.UnitMenu { under }); return }
     if what is .PeriodMenu { under } { s.errands.push(.PeriodMenu { under }); return }
     if what is .Source { page } { s.errands.push(.OpenPage { page: page.clone() }); return }
+    // An agent's own page has it too, for its own figure.
+    if s.on_agent && (what is .Prices || what is .AllPrices) {
+        if s.tokens.prices.is_none() { s.tokens.prices = .Some(headroom.PriceList.known()) }
+        let note = s.agent_page.counts.note
+        if what is .Prices { note = note.turned() } else { note.all = !note.all }
+        s.agent_page.counts.note = note
+        return
+    }
     if what is .Again { part } {
         s.tokens.loaded(part, true)
         match part {

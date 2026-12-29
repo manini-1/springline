@@ -530,8 +530,8 @@ test "how it is calculated names each price that counts in the days, and the mod
     ])
     s.tokens.ledger.models[0] = "claude-opus-5-6"
     told(mut s, .Tokens { what: .Prices })
-    assert s.tokens.shows_prices
-    let sheet = s.tokens.price_sheet(s.tokens.prices ?? headroom.PriceList {}, sums_of(s))
+    assert s.tokens.note.open
+    let sheet = price_sheet(s.tokens.prices ?? headroom.PriceList {}, s.tokens.models_used(sums_of(s)), WEDNESDAY)
     assert sheet.unknown == ["mini"] && sheet.lines.len() == 1
     let line = sheet.lines[0].clone()
     assert line.model == "claude-opus-5-6" && line.about == ""
@@ -541,7 +541,7 @@ test "how it is calculated names each price that counts in the days, and the mod
     s.tokens.ledger.models[0] = "gpt-5.6-sol"
     s.tokens.ledger.entries[0].day = WEDNESDAY - 40
     s.tokens.days = Days { from: WEDNESDAY - 60, to: WEDNESDAY - 30 }
-    let sheet = s.tokens.price_sheet(s.tokens.prices ?? headroom.PriceList {}, sums_of(s))
+    let sheet = price_sheet(s.tokens.prices ?? headroom.PriceList {}, s.tokens.models_used(sums_of(s)), WEDNESDAY)
     assert sheet.lines.len() == 2 && sheet.lines[1].about == "from Aug 21, requests over 272K, lower for a while"
     assert site_of("https://web.archive.org/web/20260829/https://docs.z.ai/guides") == "docs.z.ai, archived"
     // A click on a source asks for its page, and nothing else does.

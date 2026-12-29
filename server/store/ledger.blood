@@ -121,10 +121,12 @@ priv struct CostRow {
     day: i64, model: str, input: i64, fresh: i64, cache_write: i64, write_long: i64, output: i64, cache_read: i64
 }
 
-/// What an agent's replies between two moments cost.
-pub fn Store.cost(from: i64, to: i64, zone: headroom.Zone, agent: headroom.Agent) -> headroom.Cost
-    needs { sql.Db } fails { sql.Error } {
-    let (prices, out) = (headroom.PriceList.known(), headroom.Cost {})
+/// What an agent's replies between two moments cost, by model.
+pub fn Store.model_costs(
+    from: i64, to: i64, zone: headroom.Zone, agent: headroom.Agent
+) -> Vec<headroom.ModelCost> needs { sql.Db } fails { sql.Error } {
+    let (prices, out): (headroom.PriceList, Vec<headroom.ModelCost>) = (headroom.PriceList.known(), [])
+    let places: Map<str, u64> = Map.new()
     for (start, end, offset) in zone.stretches(from, to) {
         let rows = sql"""
             SELECT (at + $offset) / 86400 AS day, model, ${priced_size(prices.steps())} AS input, sum(input_fresh) AS fresh,
@@ -136,7 +138,12 @@ pub fn Store.cost(from: i64, to: i64, zone: headroom.Zone, agent: headroom.Agent
             let tokens = headroom.Tokens {
                 fresh: row.fresh, cache_write: row.cache_write, output: row.output, cache_read: row.cache_read
             }
-            out.add(prices.cost(agent, row.model, row.day, row.input, tokens, row.write_long))
+            let at = places.lookup(row.model) ?? out.len()
+            if at == out.len() {
+                places.insert(row.model.clone(), at)
+                out.push(headroom.ModelCost { model: row.model.clone(), from: row.day, to: row.day })
+            }
+            out[at].add(row.day, prices.cost(agent, row.model, row.day, row.input, tokens, row.write_long))
         }
     }
     out

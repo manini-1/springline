@@ -250,7 +250,7 @@ pub fn Sums.groups(sums: Sums, ledger: headroom.Ledger, facet: Facet, unit: Unit
 }
 
 /// The chart: what each group used in each column. The groups without a colour are one, at the end, which has
-/// no key.
+/// no key. A single one goes by its name, which takes no more room than "1 more".
 pub struct Chart {
     /// The columns are the hours of one day, all with the same day.
     pub is_hours: bool = false
@@ -280,9 +280,10 @@ pub fn TokenPage.chart(p: TokenPage, sums: Sums, zone: headroom.Zone, is_hours: 
     let (named, rest): (Vec<Option<str>>, u64) = ([], 0)
     // Where the groups' rows are in the chart. The largest is at the bottom.
     let rows: Map<str, u64> = Map.new()
-    for group in sums.groups(p.ledger, p.facet, p.unit) {
-        if group.value == 0 { continue }
-        if p.is_named(p.facet, group.key) {
+    let shown = [g.clone() for g in sums.groups(p.ledger, p.facet, p.unit) if g.value != 0]
+    let is_single = shown.filter({ g => !p.is_named(p.facet, g.key) }).len() == 1
+    for group in shown {
+        if is_single || p.is_named(p.facet, group.key) {
             rows.insert(group.key.clone(), named.len())
             named.push(.Some(group.key.clone()))
         } else {

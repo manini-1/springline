@@ -22,12 +22,13 @@ priv struct Flow {
 }
 
 /// The largest groups, and the one that is followed even if it isn't among them. The rest is one, without a
-/// key.
+/// key. A single one goes by its name, since that takes the same room.
 priv fn stops_of(
     sums: Vec<i64>, keys: Vec<str>, most: u64, followed: Option<str>
 ) -> (Vec<Stop>, Vec<u64>, u64) {
     let order = [i for i in 0..keys.len() if sums[i] > 0]
     order.sort_by { a, b => sums[b].cmp(sums[a]) }
+    let most = if order.len() == most + 1 { most + 1 } else { most }
     if followed is .Some(key) {
         for i in most..order.len() {
             if keys[order[i]] == key { let one = order[i]; order[i] = order[most - 1]; order[most - 1] = one }

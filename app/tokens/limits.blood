@@ -39,13 +39,18 @@ priv fn State.filled(s: State, view: Overview) -> Vec<Filled> {
     out
 }
 
+/// How many of a limit's projects show by name. A single one more takes no more room than "1 more".
+priv fn named_parts(shares: headroom.LimitShares) -> u64 {
+    if shares.projects.len() <= PARTS + 1 { shares.projects.len() } else { PARTS }
+}
+
 /// The largest projects of a limit and the rest as one, each with its sum.
 priv fn parts_of(shares: headroom.LimitShares) -> Vec<(Option<str>, i64)> {
     let out: Vec<(Option<str>, i64)> = []
     let rest: i64 = 0
     for i in 0..shares.projects.len() {
         let one = shares.projects[i]
-        if i < PARTS { out.push((.Some(one.project.clone()), one.sum)) } else { rest += one.sum }
+        if i < named_parts(shares) { out.push((.Some(one.project.clone()), one.sum)) } else { rest += one.sum }
     }
     if rest > 0 { out.push((.None, rest)) }
     out
@@ -199,7 +204,7 @@ priv fn step_bars(mut v: ui.View<Msg>, s: State, pal: Palette, shares: headroom.
                 if i >= one.steps.len() || one.steps[i] <= 0 { continue }
                 let tall = (one.steps[i].to_f64() / most.to_f64()).to_f32() * (STEPS_H - 6.0)
                 if tall < 0.4 { continue }
-                let ink = if k < PARTS { s.tokens.tint(pal, .Project, one.project) } else { pal.gone }
+                let ink = if k < named_parts(shares) { s.tokens.tint(pal, .Project, one.project) } else { pal.gone }
                 let at = ui.Rect.new(left + wide * i.to_f32() + 0.5, low - tall, wide - 1.0, tall)
                 fill_rect(mut v, at, ink, std.num.min(1.0, tall / 2.0))
                 low -= tall

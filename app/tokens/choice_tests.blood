@@ -183,3 +183,60 @@ test "sessions have no kinds, so the two are never chosen together" {
         assert !(p.facet is .Kind)
     }
 }
+
+/// Someone's projects or models as the chart shows them.
+priv fn named_in(s: State) -> Vec<str> {
+    let chart = s.tokens.chart(sums_of(s), s.zone)
+    [s.tokens.series_name(chart, row) for row in 0..chart.series.len()]
+}
+
+test "a single one without a colour goes by its name, in a colour that is free" {
+    let s = on_wednesday([
+        Used { ago: 0, session: 1, agent: .Claude, fresh: 900 }
+        Used { ago: 0, session: 2, agent: .Codex, fresh: 500, is_mini: true }
+    ])
+    let pal = Palette.make(System {})
+    // As if five others were used more in the last month, and mini had no colour.
+    s.tokens.models = ["opus", "a", "b", "c", "d", "e"]
+    told(mut s, .Tokens { what: .Facet { facet: .Model } })
+    assert named_in(s) == ["opus", "mini"]
+    assert s.tokens.lent == .Some((Facet.Model, "mini", 5)) && s.tokens.tint(pal, .Model, "mini") == pal.tint(5)
+    assert s.tokens.place_of(.Model, .Some("mini")) == 5 && s.tokens.tint(pal, .Model, "opus") == pal.tint(0)
+    // It keeps the colour while others look for one, until its owner shows again.
+    told(mut s, .Tokens { what: .Follow { facet: .Agent, key: "codex" } })
+    assert named_in(s) == ["mini"] && s.tokens.tint(pal, .Model, "mini") == pal.tint(5)
+    told(mut s, .Tokens { what: .Follow { facet: .Agent, key: "codex" } })
+    told(mut s, .Tokens { what: .Facet { facet: .Model } })
+    s.tokens.models = ["x", "a", "b", "c", "d", "opus"]
+    s.tokens.lend()
+    assert s.tokens.tint(pal, .Model, "opus") == pal.tint(5) && s.tokens.tint(pal, .Model, "mini") == pal.tint(4)
+    // Two without a colour are still one, and grey: a colour must not change with every choice.
+    s.tokens.models = ["x", "a", "b", "c", "d", "e"]
+    s.tokens.lend()
+    assert s.tokens.lent.is_none() && named_in(s) == ["2 more"]
+    // The agents and the kinds always have theirs.
+    told(mut s, .Tokens { what: .Facet { facet: .Agent } })
+    assert s.tokens.lent.is_none()
+}
+
+test "a project in a limit's bar keeps its colour from being lent" {
+    let s = on_wednesday([
+        Used { ago: 0, session: 1, agent: .Claude, fresh: 900 }, Used {
+            ago: 0, session: 2, agent: .Codex, fresh: 500, is_second: true
+        }
+    ])
+    s.tokens.projects = ["shop", "a", "b", "c", "d", "e"]
+    let projects = [headroom.ProjectShare { project: name.clone(), sum: 1 } for name in ["e", "d"]]
+    s.tokens.shares = [headroom.LimitShares { id: "codex..weekly", from: 0, projects }]
+    told(mut s, .Tokens { what: .Facet { facet: .Project } })
+    assert s.tokens.lent == .Some((Facet.Project, "docs", 3)) && named_in(s) == ["shop", "docs"]
+}
+
+test "the flow names a single one more than it has room for, and folds two" {
+    let sums: Vec<i64> = [9, 8, 7, 6]
+    let keys = [name.clone() for name in ["a", "b", "c", "d"]]
+    let (stops, _, more) = stops_of(sums, keys, 3, .None)
+    assert more == 0 && stops.len() == 4 && stops[3].key == .Some("d")
+    let (stops, _, more) = stops_of(sums, keys, 2, .None)
+    assert more == 2 && stops.len() == 3 && stops[2].key.is_none() && stops[2].sum == 13
+}

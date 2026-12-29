@@ -685,6 +685,9 @@ def agent_page(log):
     drive("menu Tokens", "wait 0.6", "menu Agents", "wait 0.6", "use Devin, Last reply 15 min ago")
     check("a row of the settings opens the agent's page beside them", title("Devin") and is_beside(), drive("windows"))
     check("one that names no projects shows its models", there("glm-5.4"), drive("tree"))
+    drive("press How this is calculated", "wait 0.8")
+    check("it says how its cost is calculated", there("It isn't what you paid"), drive("tree"))
+    drive("press How this is calculated", "wait 0.8")
     check("and one without limits has no part for them", "Used So Far" not in drive("tree"), drive("tree"))
     drive("use Refresh")
     check("Refresh counts its tokens and asks nobody for limits", sent("POST /v1/refresh/tokens") and

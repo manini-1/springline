@@ -122,8 +122,26 @@ pub struct UsageReply {
     pub buckets: Vec<i64> = []
     pub groups: Vec<UsageGroup> = []
     pub cells: Vec<Vec<Tokens>> = []
-    /// What all of it cost, when it is about a single agent.
-    pub cost: Option<Cost> = .None
+    /// What each model cost, when it is about a single agent.
+    pub models: Option<Vec<ModelCost>> = .None
+}
+
+/// What a model cost between two moments, and on which days it was used.
+@derive(Eq, Show, std.Json)
+pub struct ModelCost { pub model: str, pub from: i64, pub to: i64, pub cost: Cost = Cost {} }
+
+pub fn ModelCost.add(mut m: ModelCost, day: i64, cost: Cost) {
+    m.from = std.num.min(m.from, day)
+    m.to = std.num.max(m.to, day)
+    m.cost.add(cost)
+}
+
+/// What all of it cost.
+pub fn UsageReply.cost(reply: UsageReply) -> Option<Cost> {
+    let models = reply.models ?? return .None
+    let sum = Cost {}
+    for one in models { sum.add(one.cost) }
+    .Some(sum)
 }
 
 /// Where a source's figures come from: from its maker's own service, from files on this Mac, or

@@ -27,6 +27,18 @@ priv fn figure(mut v: ui.View<Msg>, pal: Palette, at: u64, n: str, under: str) {
     }
 }
 
+/// What the tokens cost, with the way to how that is calculated, and what it leaves out.
+priv fn cost_figure(mut v: ui.View<Msg>, pal: Palette, cost: str, gaps: str, on: bool) {
+    v.col("cost", ui.Box { w: .Hug, gap: 1.0 }) { mut v =>
+        label(mut v, "n", cost, 26.0, SEMIBOLD, pal.ink)
+        v.row("u", ui.Box { w: .Hug, gap: 3.0, align: .Center }) { mut v =>
+            label(mut v, "t", AT_API_PRICES, SMALL, SANS, pal.mute)
+            price_button(mut v, pal, on)
+        }
+        if gaps != "" { label(mut v, "w", gaps, SMALL, SANS, pal.mute) }
+    }
+}
+
 priv const TOTALS_SHARE: [f32; 6] = [0.262, 0.14, 0.19, 0.1175, 0.1845, 0.106]
 /// What each number column needs for its heading to stay on one line.
 priv const TOTALS_LEAST: [f32; 6] = [0.0, 94.0, 100.0, 66.0, 100.0, 56.0]
@@ -68,13 +80,13 @@ priv fn token_part(mut v: ui.View<Msg>, s: State, c: Counts, id: headroom.Agent,
         return
     }
     let input = sum.fresh + sum.cache_write + sum.cache_read
-    let cost = usage.cost ?? headroom.Cost {}
-    let gaps = without_text(sum, cost)
-    let figures: [(str, str); 4] = [
-        (
-            if usage.cost.is_none() || is_unpriced(sum, cost) { "–" } else { headroom.money_text(s.zone, cost.total()) },
-            if gaps == "" { AT_API_PRICES.clone() } else { "$AT_API_PRICES, $gaps" }
+    let (cost, gaps) = match usage.cost() {
+        .Some(cost) => (
+            if is_unpriced(sum, cost) { "–" } else { headroom.money_text(s.zone, cost.total()) }, without_text(sum, cost)
         )
+        .None => ("–", "")
+    }
+    let figures: [(str, str); 3] = [
         (headroom.num_text(all), if s.settings.cache_reads { "Tokens, cache reads included" } else { "New tokens" })
         (headroom.num_text(sum.output), "Written by models")
         (
@@ -83,8 +95,10 @@ priv fn token_part(mut v: ui.View<Msg>, s: State, c: Counts, id: headroom.Agent,
         )
     ]
     // Beside the figures while there is room for both.
-    let taken = segments_width(mut v, PERIODS) + 12.0
-    for (_, under) in figures { taken += v.measure_text(under, ui.Font.sized(SMALL, SANS)) + FIGURE_GAP }
+    let small = ui.Font.sized(SMALL, SANS)
+    let first = std.num.max(v.measure_text(AT_API_PRICES, small) + 21.0, v.measure_text(gaps, small))
+    let taken = segments_width(mut v, PERIODS) + 12.0 + first + FIGURE_GAP
+    for (_, under) in figures { taken += v.measure_text(under, small) + FIGURE_GAP }
     let is_wide = room.w >= taken
     if !is_wide {
         v.row("choose", ui.Box { justify: .End }) { mut v => periods(mut v, s, c, pal) }
@@ -92,10 +106,12 @@ priv fn token_part(mut v: ui.View<Msg>, s: State, c: Counts, id: headroom.Agent,
     }
     v.row("top", ui.Box { pad: ui.Insets { left: 12.0, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
         v.row("fig", ui.Box { gap: FIGURE_GAP }) { mut v =>
+            cost_figure(mut v, pal, cost, gaps, c.note.open)
             for i in 0..figures.len() { figure(mut v, pal, i, figures[i].0, figures[i].1) }
         }
         if is_wide { periods(mut v, s, c, pal) }
     }
+    price_drawer(mut v, s, pal, c.note, [(id, one.clone()) for one in usage.models ?? []], sum, room.w)
     let since = history_note(s, id)
     if since != "" {
         v.spacer("s6", .Fill, .Fixed(10.0))

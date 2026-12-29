@@ -242,9 +242,9 @@ test "each reply costs what its size and its local day say, and one entry holds 
         let pages = headroom.Cost {}
         for agent in headroom.Agent.values() {
             let page = Store.usage(change - 8 * headroom.HOUR, change + 1_000, .Model, .Hour, zone, .Some(agent))?
-            pages.add(page.cost ?? headroom.Cost {})
+            pages.add(page.cost() ?? headroom.Cost {})
         }
         assert pages == all
-        assert Store.usage(change - 8 * headroom.HOUR, change + 1_000, .Model, .Hour, zone)?.cost.is_none()
+        assert Store.usage(change - 8 * headroom.HOUR, change + 1_000, .Model, .Hour, zone)?.models.is_none()
     }
 }

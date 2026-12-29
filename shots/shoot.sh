@@ -53,6 +53,8 @@ cost-flow {"screen":"tokens","days":30,"every":true,"tokens":{"unit":"cost","lis
 cost-smallest {"screen":"tokens","table":true,"every":true,"tokens":{"unit":"cost","listing":"numbers","prices":true}} 720 2900
 cost-unknown {"screen":"tokens","days":30,"tokens":{"unit":"cost","only":["agent=agy"],"facet":"model","prices":true}} 1060 2300
 cost-agent {"agent":"agy","by":"model","days":30} 1060 1500
+cost-agent-how {"agent":"agy","by":"model","days":30,"gap":true,"tokens":{"prices":true}} 1060 1900
+cost-agent-least {"agent":"agy","by":"model","days":30,"gap":true,"dark":true,"side":344,"tokens":{"prices":true}} 864 2400
 tokens-drag {"screen":"tokens","days":30,"tokens":{"way":"bars","drag":[8,15],"unit":"sessions"}}
 tokens-codex {"screen":"tokens","days":30,"tokens":{"only":["agent=codex"],"facet":"project","session":1,"limit":"codex..weekly"}} 1060 2700
 tokens-flow {"screen":"tokens","days":30,"every":true,"tokens":{"listing":"flow"}} 1060 2300

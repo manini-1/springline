@@ -19,40 +19,51 @@ pub struct PriceLine {
 /// is known for.
 pub struct PriceSheet { pub lines: Vec<PriceLine> = [], pub unknown: Vec<str> = [], pub looked_up: i64 = 0 }
 
-priv struct ModelDays { agent: headroom.Agent, model: u64, from: i64, to: i64, cost: headroom.Cost }
+/// Whether it is open, with the first prices or with all of them. Each page has its own.
+@derive(Copy, Eq)
+pub struct PriceNote { pub open: bool = false, pub all: bool = false }
 
-pub fn TokenPage.price_sheet(p: TokenPage, list: headroom.PriceList, sums: Sums) -> PriceSheet {
-    let used: Vec<ModelDays> = []
+pub fn PriceNote.turned(n: PriceNote) -> PriceNote { PriceNote { open: !n.open } }
+
+/// What each agent used of each model in the days that show.
+pub fn TokenPage.models_used(p: TokenPage, sums: Sums) -> Vec<(headroom.Agent, headroom.ModelCost)> {
+    let places: Map<(str, u64), u64> = Map.new()
+    let out: Vec<(headroom.Agent, headroom.ModelCost)> = []
     for e in sums.now {
         let agent = p.ledger.sessions[e.session].agent
-        let is_there = false
-        for i in 0..used.len() {
-            if used[i].agent != agent || used[i].model != e.model { continue }
-            used[i].from = std.num.min(used[i].from, e.day)
-            used[i].to = std.num.max(used[i].to, e.day)
-            used[i].cost.add(e.cost)
-            is_there = true
+        let at = places.lookup((agent.id(), e.model)) ?? out.len()
+        if at == out.len() {
+            places.insert((agent.id(), e.model), at)
+            out.push((agent, headroom.ModelCost { model: p.ledger.models[e.model].clone(), from: e.day, to: e.day }))
         }
-        if !is_there { used.push(ModelDays { agent, model: e.model, from: e.day, to: e.day, cost: e.cost }) }
+        out[at].1.add(e.day, e.cost)
     }
-    used.sort_by { a, b => b.cost.total().cmp(a.cost.total()) }
+    out
+}
+
+/// `today` is the last day, for how the dates are told.
+pub fn price_sheet(
+    list: headroom.PriceList, all: Vec<(headroom.Agent, headroom.ModelCost)>, today: i64
+) -> PriceSheet {
+    let used = all.clone()
+    used.sort_by { a, b => b.1.cost.total().cmp(a.1.cost.total()) }
     let out = PriceSheet {}
     let shown: Vec<u64> = []
-    for one in used {
-        let model = p.ledger.models[one.model]
+    for (agent, one) in used {
+        let model = one.model.clone()
         if one.cost.unpriced > 0 {
             let name = if model == "" { "replies that name no model" } else { facet_name(.Model, model) }
             if !out.unknown.contains(name) { out.unknown.push(name) }
             continue
         }
         if headroom.is_free(model) { continue }
-        for at in list.between(one.agent, model, one.from, one.to) {
+        for at in list.between(agent, model, one.from, one.to) {
             // Two agents can use one model, and name it in two ways.
             if shown.contains(at) { continue }
             shown.push(at)
             let price = list.prices[at]
             out.looked_up = std.num.max(out.looked_up, price.looked_up)
-            out.lines.push(price_line(price, facet_name(.Model, price.name), sums.days.to))
+            out.lines.push(price_line(price, facet_name(.Model, price.name), today))
         }
     }
     out
@@ -87,8 +98,7 @@ pub fn site_of(page: str) -> str {
 }
 
 /// The small sign beside the figure.
-priv fn price_button(mut v: ui.View<Msg>, s: State, pal: Palette) {
-    let on = s.tokens.shows_prices
+priv fn price_button(mut v: ui.View<Msg>, pal: Palette, on: bool) {
     let st = v.style(unseen(pal, 9.0))
     v.stack("i", ui.Box { w: .Fixed(18.0), h: .Fixed(18.0) }) { mut v =>
         v.button_box("hit", "How this is calculated", .Fixed(18.0), .Fixed(18.0), st, tokens(.Prices))
@@ -104,26 +114,30 @@ priv const HOW: str = "What these tokens would cost at the prices that the model
 priv const NOT_IN_IT: str = "Not in it: web searches, faster answers, and what some makers ask for keeping a cache. Codex doesn't say what it wrote to the cache, so that counts as fresh input. DeepSeek costs double in its peak hours, which count at its normal price."
 
 /// What no price is known for, and how much that is.
-priv fn unknown_text(sheet: PriceSheet, sums: Sums) -> str {
+priv fn unknown_text(sheet: PriceSheet, share: str) -> str {
     if sheet.unknown.is_empty() { return "" }
     let few: Vec<str> = [sheet.unknown[i].clone() for i in 0..std.num.min(sheet.unknown.len(), 6)]
     let names = std.text.join(few, ", ")
     if sheet.unknown.len() > few.len() { names = "$names and ${sheet.unknown.len() - few.len()} more" }
-    let share = share_text(cost_of(sums.now).unpriced, total_of(sums.now).total(true))
     let whose = if sheet.unknown.len() == 1 { "its" } else { "their" }
     "No maker names a price for $names. The figure is without $whose tokens, $share of all here."
 }
 
-priv fn price_drawer(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, w: f32) {
-    let p = s.tokens
-    let list = p.prices ?? return
-    let sheet = p.price_sheet(list, sums)
-    let count = if p.all_prices { sheet.lines.len() } else { std.num.min(sheet.lines.len(), FEW_PRICES) }
-    let (inner, unknown) = (w - 24.0, unknown_text(sheet, sums))
+/// `used` is what `t`, all the tokens that the figure is for, are of.
+priv fn price_drawer(
+    mut v: ui.View<Msg>, s: State, pal: Palette, note: PriceNote, used: Vec<(headroom.Agent, headroom.ModelCost)>
+    t: headroom.Tokens, w: f32
+) {
+    let list = s.tokens.prices ?? return
+    let sheet = price_sheet(list, used, s.zone.day(s.at))
+    let unpriced: i64 = 0
+    for (_, one) in used { unpriced += one.cost.unpriced }
+    let count = if note.all { sheet.lines.len() } else { std.num.min(sheet.lines.len(), FEW_PRICES) }
+    let (inner, unknown) = (w - 24.0, unknown_text(sheet, share_text(unpriced, t.total(true))))
     let looked = "Prices are in US dollars for a million tokens, looked up on ${headroom.date_near(sheet.looked_up, s.zone.day(s.at))}. Of two prices for cache writes, the second is for the longer time. Headroom never asks for prices by itself."
     let words = [text.clone() for text in [HOW.clone(), unknown, NOT_IN_IT.clone()] if text != ""]
     let has_lines = !sheet.lines.is_empty()
-    drawer(mut v, "prices", p.shows_prices, { mut v =>
+    drawer(mut v, "prices", note.open, { mut v =>
         let tall: f32 = 14.0 + 22.0 + 24.0
         for text in words { tall += paragraph_height(mut v, text, SMALL, SANS, inner) + 8.0 }
         if has_lines {
@@ -149,7 +163,7 @@ priv fn price_drawer(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, w:
             price_table(mut v, pal, sheet, count, inner)
         }
         if sheet.lines.len() > FEW_PRICES {
-            let more = if p.all_prices { "Show fewer" } else { "Show all ${sheet.lines.len()} prices" }
+            let more = if note.all { "Show fewer" } else { "Show all ${sheet.lines.len()} prices" }
             more_row(mut v, pal, "more", more, tokens(.AllPrices))
         }
         v.end(move box)
