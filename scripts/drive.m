@@ -5,11 +5,14 @@
 //   windows | app-menu | low HEIGHT | item-menu [CHOICE] (its right button's) | click X Y | down X Y | drag X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
 //   real-click [MS [eager]] (on the item, as macOS 27 tells of it) | control-press (on it)
 //   no-item (as if nobody could see it) | item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | film-all FOLDER MS | watch FOLDER MS (the window) | icon (where the item's is) | frames | alerts | states | size W H | tree | press LABEL | close | front (opened again) | active | quit [MS] | quit-event |
+//   ghost (over all other windows, but nobody sees it and clicks go through) | pictures (that Blood's layers hold) |
+//   trace (a line in the app's log for each picture drawn, shown or let go) |
 //   type TEXT (into the field that has the keyboard, all of it anew, then Return) |
 //   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | status | beside | notes |
 //   other-space | other-app | back [[white|black] pop|settings] | cover [off] | minimise | behind | key-window | menu TITLE | menus | right X Y | pull X Y [CHOICE] | wish contrast|solid|still|
 //   save FOLDER (in the panel that asks where a file goes) | no-apps [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
 #import <AppKit/AppKit.h>
+#import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
 #import <UserNotifications/UserNotifications.h>
 #import <dlfcn.h>
@@ -41,12 +44,35 @@ static void swap(Class c, NSString *name, id block) {
     class_replaceMethod(c, NSSelectorFromString(name), imp_implementationWithBlock(block),
                         method_getTypeEncoding(m));
 }
+// The pictures that Blood's layers have in memory, without keeping them there. And a line for each new one, and for
+// each time that the app asks the system to let go of some, while `trace` is on.
+static NSHashTable *g_pictures;
+static BOOL g_trace;
+static void traced(NSString *what) {
+    if (!g_trace) return;
+    NSUInteger held;
+    @synchronized(g_pictures) { held = g_pictures.allObjects.count; }
+    fprintf(stderr, "trace %.3f %s, %lu held\n", CACurrentMediaTime(), what.UTF8String, (unsigned long)held);
+}
 static void count_frames(void) {
-    SEL next = @selector(nextDrawable);
+    g_pictures = [NSHashTable weakObjectsHashTable];
+    SEL next = @selector(nextDrawable), resize = @selector(setDrawableSize:);
     id (*draw)(id, SEL) = (void *)class_getMethodImplementation(CAMetalLayer.class, next);
     swap(CAMetalLayer.class, @"nextDrawable", ^id(CAMetalLayer *layer) {
         atomic_fetch_add(&g_frames, 1);
-        return draw(layer, next);
+        double from = CACurrentMediaTime();
+        id<CAMetalDrawable> got = draw(layer, next);
+        id surface = (__bridge id)got.texture.iosurface;
+        @synchronized(g_pictures) { if (surface) [g_pictures addObject:surface]; }
+        traced([NSString stringWithFormat:@"picture %.0fx%.0f in %.1f ms", layer.drawableSize.width, layer.drawableSize.height,
+                                          (CACurrentMediaTime() - from) * 1000]);
+        if (g_trace) [got addPresentedHandler:^(id<MTLDrawable> d) { fprintf(stderr, "shown %.4f\n", d.presentedTime); }];
+        return got;
+    });
+    void (*set)(id, SEL, CGSize) = (void *)class_getMethodImplementation(CAMetalLayer.class, resize);
+    swap(CAMetalLayer.class, @"setDrawableSize:", ^(CAMetalLayer *layer, CGSize size) {
+        set(layer, resize, size);
+        if (size.width == 1) traced(@"drop");
     });
 }
 
@@ -64,14 +90,40 @@ static void mark_item(void) {
     });
 }
 
+// macOS keeps the pictures of a window that is wholly covered for longer, so memory is only true for one that it
+// really shows. `ghost` puts the window over all others, but nobody sees it, and clicks go through it.
+static BOOL g_ghost;
+static const double GHOST = 0.004;
+static void ghost(NSWindow *w) {
+    void (*order)(id, SEL, NSWindowOrderingMode, NSInteger) =
+        (void *)class_getMethodImplementation(NSWindow.class, @selector(orderWindow:relativeTo:));
+    if (!g_ghost) {
+        g_ghost = YES;
+        SEL fade = @selector(setAlphaValue:);
+        void (*set)(id, SEL, CGFloat) = (void *)class_getMethodImplementation(NSWindow.class, fade);
+        swap(NSWindow.class, @"setAlphaValue:", ^(NSWindow *w, CGFloat to) { set(w, fade, MIN(to, GHOST)); });
+    }
+    // Only an app without an icon in the Dock may show a window beside another app's full screen.
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+    w.alphaValue = GHOST;
+    w.ignoresMouseEvents = YES;
+    w.hasShadow = NO;
+    // Also where someone works in full screen.
+    w.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary |
+                           NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle;
+    order(w, @selector(orderWindow:relativeTo:), NSWindowAbove, 0);
+}
+
 static void quiet(void) {
     void (*order)(id, SEL, NSWindowOrderingMode, NSInteger) =
         (void *)class_getMethodImplementation(NSWindow.class, @selector(orderWindow:relativeTo:));
     for (NSString *n in @[@"makeKeyAndOrderFront:", @"orderFront:"])
         swap(NSWindow.class, n,
              ^(NSWindow *w, id sender) { order(w, @selector(orderWindow:relativeTo:), NSWindowBelow, 0); });
-    swap(NSWindow.class, @"orderFrontRegardless",
-         ^(NSWindow *w) { order(w, @selector(orderWindow:relativeTo:), NSWindowBelow, 0); });
+    swap(NSWindow.class, @"orderFrontRegardless", ^(NSWindow *w) {
+        // The panel too, as long as nobody is to see anything of a test.
+        if (g_ghost) ghost(w); else order(w, @selector(orderWindow:relativeTo:), NSWindowBelow, 0);
+    });
     swap(NSWindow.class, @"makeKeyWindow", ^(NSWindow *w){});
     swap(NSApplication.class, @"activateIgnoringOtherApps:", ^(NSApplication *a, BOOL yes){});
     swap(NSApplication.class, @"activate", ^(NSApplication *a){});
@@ -869,6 +921,11 @@ static void act(NSArray<NSString *> *a) {
             used = i.view ? use(i.view, label) : i.enabled && [i.label isEqual:label] && [NSApp sendAction:i.action to:i.target from:i];
         }
         if (!used) fprintf(g_out, "no control named %s\n", label.UTF8String);
+    }
+    if ([c isEqual:@"ghost"]) ghost(to);
+    if ([c isEqual:@"trace"]) { g_trace = YES; traced(@"on"); }
+    if ([c isEqual:@"pictures"]) @autoreleasepool {
+        @synchronized(g_pictures) { fprintf(g_out, "%lu\n", (unsigned long)g_pictures.allObjects.count); }
     }
     if ([c isEqual:@"type"]) {
         NSTextView *field = (NSTextView *)to.firstResponder;
