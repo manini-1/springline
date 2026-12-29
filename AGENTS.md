@@ -85,7 +85,8 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
   the real one goes on in `run`. So nothing made up may reach the menu bar item, an alert, the real data or how the Mac
   starts the app. Only the look and light or dark stay. In the server it all hangs on `Places.sample`.
 - `core/sample.blood` makes up the same year as `scripts/sample_tokens.py`, and a test pins its sums: change both.
-- The pictures of the README come from `scripts/pictures.sh`, never from someone's own numbers. What Springline is made
+- The pictures of the README come from `scripts/pictures.sh`, never from someone's own numbers. Only the moving ones
+  (`panel-loop-*.webp`) were filmed by hand, from a test copy with made-up numbers on a drawn desktop. What Springline is made
   with is in `THIRD-PARTY-NOTICES.md`, which goes into the app with `LICENSE`.
 - Blood's own SQLite engine can refuse a query on real data that passes in every small test, such as one over a view with
   joins. Try new SQL on a private copy of a real data file, never on the file itself.
