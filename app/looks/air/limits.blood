@@ -106,8 +106,8 @@ priv fn air_words(mut v: ui.View<Msg>, pal: Palette, view: Overview, opened: Opt
 }
 
 /// How an icon walks from its column to its place in time, and back.
-priv const WALK: ui.motion.Token = ui.motion.Token {
-    enter: ui.motion.Spring { duration: 0.5, bounce: 0.08 }, exit: ui.motion.Spring { duration: 0.5, bounce: 0.08 }
+priv const WALK: motion.Token = motion.Token {
+    enter: motion.Spring { duration: 0.5, bounce: 0.08 }, exit: motion.Spring { duration: 0.5, bounce: 0.08 }
 }
 
 /// One plan's icon. While a limit is opened only that one is there, at the present on its way.

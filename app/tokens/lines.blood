@@ -10,12 +10,12 @@ priv const LINE_W: f32 = 2.0
 priv const FINE: f32 = 0.3
 
 /// How the lines draw in when the page opens or shows other days: from the left, with the wash a little behind.
-priv const DRAWS: ui.motion.Token = ui.motion.Token {
-    enter: ui.motion.Spring { duration: 0.65, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.001, bounce: 0.0 }
+priv const DRAWS: motion.Token = motion.Token {
+    enter: motion.Spring { duration: 0.65, bounce: 0.0 }, exit: motion.Spring { duration: 0.001, bounce: 0.0 }
 }
 /// How they move to a new place. There are many points, so it is short.
-priv const MOVES: ui.motion.Token = ui.motion.Token {
-    enter: ui.motion.Spring { duration: 0.4, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.4, bounce: 0.0 }
+priv const MOVES: motion.Token = motion.Token {
+    enter: motion.Spring { duration: 0.4, bounce: 0.0 }, exit: motion.Spring { duration: 0.4, bounce: 0.0 }
 }
 /// How far behind the line its wash comes up, and over which way.
 priv const BEHIND: f32 = 160.0

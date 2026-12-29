@@ -20,8 +20,8 @@ priv const BESIDE: f32 = 12.0
 /// A bar comes first, then its headroom stretches out, and last its flag drops: how far each of the two has come.
 /// Both follow one clock, so that a new figure never starts them again.
 priv fn stretching(mut v: ui.View<Msg>, there: f32) -> (f32, f32) {
-    let spring = ui.motion.Spring { duration: 0.65, bounce: 0.0 }
-    let token = ui.motion.Token { enter: spring, exit: spring }
+    let spring = motion.Spring { duration: 0.65, bounce: 0.0 }
+    let token = motion.Token { enter: spring, exit: spring }
     let clock = v.spring("late", if there < ARRIVED { 0.0 } else { 1.0 }, token)
     (std.num.clamp((clock - 0.5) / 0.4, 0.0, 1.0), std.num.clamp((clock - 0.75) / 0.24, 0.0, 1.0))
 }

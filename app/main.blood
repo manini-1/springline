@@ -18,7 +18,7 @@ priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>) {
     let theme: ui.tokens.Theme = if s.system.dark { .Dark } else { .Light }
     if s.shown {
         let kind: ui.app.WindowKind = .Standard {
-            initial_size: ui.app.Size { w: 1_060.0, h: 740.0 }, min: .Some(ui.app.Size { w: 800.0, h: 560.0 })
+            initial_size: ui.Size { w: 1_060.0, h: 740.0 }, min: .Some(ui.Size { w: 800.0, h: 560.0 })
             toolbar: .Unified {}, visible: s.is_dressed
         }
         // What changed while nobody could see it doesn't move into place. It is just there.

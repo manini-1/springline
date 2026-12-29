@@ -2,6 +2,7 @@
 Package {
     name: "springline.client"
     deps: [
+        Dep { name: "springline" }
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
     ]
 }

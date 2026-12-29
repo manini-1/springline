@@ -30,12 +30,12 @@ pub struct Hanging {
 }
 
 /// Rises with a little life in it, and settles.
-priv const RISE: ui.motion.Token = ui.motion.Token {
-    enter: ui.motion.Spring { duration: 0.55, bounce: 0.22 }, exit: ui.motion.Spring { duration: 0.6, bounce: 0.12 }
+priv const RISE: motion.Token = motion.Token {
+    enter: motion.Spring { duration: 0.55, bounce: 0.22 }, exit: motion.Spring { duration: 0.6, bounce: 0.12 }
 }
 /// Leans away from the pointer and swings back.
-priv const SWAY: ui.motion.Token = ui.motion.Token {
-    enter: ui.motion.Spring { duration: 0.5, bounce: 0.2 }, exit: ui.motion.Spring { duration: 0.9, bounce: 0.5 }
+priv const SWAY: motion.Token = motion.Token {
+    enter: motion.Spring { duration: 0.5, bounce: 0.2 }, exit: motion.Spring { duration: 0.9, bounce: 0.5 }
 }
 
 /// An agent's colour for its string, a little deeper in a light sky.

@@ -43,9 +43,9 @@ priv fn card(mut v: ui.View<Msg>, pal: Palette, key: str, pad: ui.Insets, gap: f
 }
 
 /// Opening and shutting take as long, so that a row which shuts makes room for the one that opens.
-priv const DRAWER: ui.motion.Token = ui.motion.Token {
-    enter: ui.motion.Spring { duration: 0.36, bounce: 0.0 }
-    exit: ui.motion.Spring { duration: 0.36, bounce: 0.0 }
+priv const DRAWER: motion.Token = motion.Token {
+    enter: motion.Spring { duration: 0.36, bounce: 0.0 }
+    exit: motion.Spring { duration: 0.36, bounce: 0.0 }
 }
 
 /// What a row opens onto. It grows from nothing to its own height and shrinks back again, so whatever
@@ -217,7 +217,7 @@ priv fn unseen(pal: Palette, radius: f32) -> ui.Style {
 /// The small switch that System Settings uses in its rows.
 priv fn toggle(mut v: ui.View<Msg>, pal: Palette, key: str, words: str, on: bool, move msg: Msg) {
     let fill = if on { pal.accent } else { pal.off }
-    let x = v.spring("$key-x", if on { 13.5 } else { 1.5 }, ui.motion.SNAP)
+    let x = v.spring("$key-x", if on { 13.5 } else { 1.5 }, motion.SNAP)
     v.stack(key, ui.Box { w: .Fixed(36.0), h: .Fixed(16.0) }) { mut v =>
         // A ring in the accent colour wouldn't show on a switch of that colour, so this one is Blood's own.
         let st = v.style(ui.Style {
@@ -278,9 +278,9 @@ priv fn segments(
         if i < choice && choice < widths.len() { to += widths[i] }
         whole += widths[i]
     }
-    let x = v.spring("$key-x", to, ui.motion.SNAP)
+    let x = v.spring("$key-x", to, motion.SNAP)
     let is_any = choice < widths.len()
-    let w = v.spring("$key-w", if is_any { widths[choice] } else { widths[0] }, ui.motion.SNAP)
+    let w = v.spring("$key-w", if is_any { widths[choice] } else { widths[0] }, motion.SNAP)
     let groove = v.style(ui.Style { bg: .Some(pal.soft), radius: 7.0, border_w: 1.0, border: .Some(pal.edge) })
     v.stack(key, ui.Box { style: groove, w: .Fixed(whole), h: .Fixed(CHOICE_H) }) { mut v =>
         v.row(

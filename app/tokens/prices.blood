@@ -139,7 +139,7 @@ priv fn price_drawer(
     let has_lines = !sheet.lines.is_empty()
     drawer(mut v, "prices", note.open, { mut v =>
         let tall: f32 = 14.0 + 22.0 + 24.0
-        for text in words { tall += paragraph_height(mut v, text, SMALL, SANS, inner) + 8.0 }
+        for i in 0..words.len() { tall += paragraph_height(mut v, words[i], SMALL, SANS, inner) + 8.0 }
         if has_lines {
             tall += paragraph_height(mut v, looked, SMALL, SANS, inner) + 8.0 + 26.0
             tall += count.to_f32() * (PRICE_ROW + 1.0)

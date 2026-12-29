@@ -47,8 +47,8 @@ priv fn plans_height(view: Overview) -> f32 {
     h
 }
 
-priv fn classic_panel_size(view: Overview) -> ui.app.Size {
-    ui.app.Size {
+priv fn classic_panel_size(view: Overview) -> ui.Size {
+    ui.Size {
         w: PANEL_W, h: 2.0 * PANEL_PAD + PANEL_TOP + std.num.min(plans_height(view), PLANS_MOST) + 30.0
     }
 }

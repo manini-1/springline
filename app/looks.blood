@@ -38,7 +38,7 @@ priv fn has_two_ways(look: springline.Look) -> bool {
 }
 
 /// How large the panel is. It has to be known before anything is drawn.
-pub fn panel_size(s: State, view: Overview) -> ui.app.Size {
+pub fn panel_size(s: State, view: Overview) -> ui.Size {
     match s.look() {
         .Classic => classic_panel_size(view)
         .Air => air_panel_size(view)

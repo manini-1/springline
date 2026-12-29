@@ -62,7 +62,7 @@ curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
 export PATH="$HOME/.blood/bin:$PATH"
 ```
 
-Springline needs exactly Blood 0.0.21. `workspace.blood` says so, and Blood fetches that version by itself. Then:
+Springline needs exactly Blood 0.0.26. `workspace.blood` says so, and Blood fetches that version by itself. Then:
 
 ```sh
 git clone https://github.com/manini-1/springline.git

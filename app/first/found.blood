@@ -56,11 +56,11 @@ priv const STAYS: str = "There is no account and no tracking, and your history s
 /// How long the reading takes at most, by what was measured with a real history of some gigabytes.
 pub const BIG_ONE: str = "A big history takes about a minute."
 
-priv const HELLO: ui.motion.Token = ui.motion.Token {
-    enter: ui.motion.Spring { duration: 0.9, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.9, bounce: 0.0 }
+priv const HELLO: motion.Token = motion.Token {
+    enter: motion.Spring { duration: 0.9, bounce: 0.0 }, exit: motion.Spring { duration: 0.9, bounce: 0.0 }
 }
-priv const HOP: ui.motion.Token = ui.motion.Token {
-    enter: ui.motion.Spring { duration: 0.7, bounce: 0.35 }, exit: ui.motion.Spring { duration: 0.7, bounce: 0.35 }
+priv const HOP: motion.Token = motion.Token {
+    enter: motion.Spring { duration: 0.7, bounce: 0.35 }, exit: motion.Spring { duration: 0.7, bounce: 0.35 }
 }
 
 /// The agents that Springline knows, for a Mac without any.

@@ -25,8 +25,8 @@ pub fn draw_first(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     if is_ready { habit_list(mut v, s, pal) } else { first_limits(mut v, s, pal, room.w) }
 }
 
-priv const JOY: ui.motion.Token = ui.motion.Token {
-    enter: ui.motion.Spring { duration: 0.9, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.2, bounce: 0.0 }
+priv const JOY: motion.Token = motion.Token {
+    enter: motion.Spring { duration: 0.9, bounce: 0.0 }, exit: motion.Spring { duration: 0.2, bounce: 0.0 }
 }
 
 /// How high someone is who jumps for joy once at the end, and a little once more.

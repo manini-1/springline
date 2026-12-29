@@ -33,12 +33,12 @@ priv fn small_height(view: Overview) -> f32 {
 }
 priv fn first_mate(plan: PlanView) -> Option<u64> { plan.mate(plan.first ?? return .None) }
 
-priv fn instrument_panel_size(view: Overview) -> ui.app.Size {
+priv fn instrument_panel_size(view: Overview) -> ui.Size {
     let n = view.plans.filter({ p => p.first.is_some() }).len()
     let end = hero_end(view)
     let rows = if n > 1 { small_place(n - 1, n - 2).row + 1 } else { 0 }
     let h = if n == 0 { 118.0 } else { end + rows.to_f32() * small_height(view) + PLATE_FOOT }
-    ui.app.Size { w: PLATE_W, h }
+    ui.Size { w: PLATE_W, h }
 }
 
 /// Where a small gauge stands: its row, and where its column begins and how wide that is.

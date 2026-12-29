@@ -23,8 +23,8 @@ pub fn LimitView.reading(limit: LimitView) -> Reading {
 priv const SCALE_FROM: f32 = 2.356
 priv const SCALE_SWEEP: f32 = 4.712
 /// A needle has weight: it swings a little past its figure and comes back.
-priv const SWING: ui.motion.Token = ui.motion.Token {
-    enter: ui.motion.Spring { duration: 0.55, bounce: 0.36 }, exit: ui.motion.Spring { duration: 0.55, bounce: 0.36 }
+priv const SWING: motion.Token = motion.Token {
+    enter: motion.Spring { duration: 0.55, bounce: 0.36 }, exit: motion.Spring { duration: 0.55, bounce: 0.36 }
 }
 
 /// Where a needle points for a part from 0 to 1. The stops at both ends give way a little.

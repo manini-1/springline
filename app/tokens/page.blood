@@ -53,9 +53,9 @@ pub fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
 }
 
 /// How the year comes in when the page is first seen: from its oldest week to today.
-priv const SWEEP: ui.motion.Token = ui.motion.Token {
-    enter: ui.motion.Spring { duration: 0.9, bounce: 0.0 }
-    exit: ui.motion.Spring { duration: 0.9, bounce: 0.0 }
+priv const SWEEP: motion.Token = motion.Token {
+    enter: motion.Spring { duration: 0.9, bounce: 0.0 }
+    exit: motion.Spring { duration: 0.9, bounce: 0.0 }
 }
 
 /// The page comes in once each time the window opens, when there is something on it. Goes one step on, and says

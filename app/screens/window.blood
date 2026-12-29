@@ -18,8 +18,8 @@ pub fn Room.of(w: f32, h: f32, side: f32) -> Room {
 }
 
 /// How an agent's page comes in from the right, and goes back the same way.
-priv const SLIDE: ui.motion.Token = ui.motion.Token {
-    enter: ui.motion.Spring { duration: 0.36, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.3, bounce: 0.0 }
+priv const SLIDE: motion.Token = motion.Token {
+    enter: motion.Spring { duration: 0.36, bounce: 0.0 }, exit: motion.Spring { duration: 0.3, bounce: 0.0 }
 }
 
 pub fn draw_window(mut v: ui.View<Msg>, s: State) {

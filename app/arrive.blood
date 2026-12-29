@@ -5,21 +5,21 @@ namespace springline.app
 
 /// How a value fills up: with a little weight, a slow finish, and no swing past its end. A new value while it
 /// is on screen goes the same way from where it is.
-priv const FILLING: ui.motion.Token = ui.motion.Token {
-    enter: ui.motion.Spring { duration: 0.55, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.45, bounce: 0.0 }
+priv const FILLING: motion.Token = motion.Token {
+    enter: motion.Spring { duration: 0.55, bounce: 0.0 }, exit: motion.Spring { duration: 0.45, bounce: 0.0 }
 }
 /// How far a part has come when its value sets off.
 priv const ARRIVED: f32 = 0.8
 
 /// How far the part at `place`, counted from 0, has arrived: from 0 to 1.
 priv fn arrival(mut v: ui.View<Msg>, waits: bool, place: u64) -> f32 {
-    let spring = ui.motion.Spring { duration: 0.2 + place.to_f32() * 0.05, bounce: 0.0 }
-    v.spring("arrives-$place", if waits { 0.0 } else { 1.0 }, ui.motion.Token { enter: spring, exit: spring })
+    let spring = motion.Spring { duration: 0.2 + place.to_f32() * 0.05, bounce: 0.0 }
+    v.spring("arrives-$place", if waits { 0.0 } else { 1.0 }, motion.Token { enter: spring, exit: spring })
 }
 
 /// `value` for a part that is `there` as far as `arrival` says: nothing at first, and then on its way.
 priv fn filling(
-    mut v: ui.View<Msg>, name: str, value: f32, there: f32, token: ui.motion.Token = FILLING
+    mut v: ui.View<Msg>, name: str, value: f32, there: f32, token: motion.Token = FILLING
 ) -> f32 {
     v.spring(name, if there < ARRIVED { 0.0 } else { value }, token)
 }
@@ -30,8 +30,8 @@ priv fn way_round(mut v: ui.View<Msg>, counts_left: bool) -> f32 {
 }
 
 /// How a figure rolls to a new one. The first one is there at once.
-priv const ROLL: ui.motion.Token = ui.motion.Token {
-    enter: ui.motion.Spring { duration: 0.7, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.7, bounce: 0.0 }
+priv const ROLL: motion.Token = motion.Token {
+    enter: motion.Spring { duration: 0.7, bounce: 0.0 }, exit: motion.Spring { duration: 0.7, bounce: 0.0 }
 }
 
 /// `18%`. A new figure is counted to.

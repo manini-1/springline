@@ -16,9 +16,9 @@ priv fn stones_of(s: State, view: Overview) -> Vec<Stone> {
     stones
 }
 
-priv fn companion_panel_size(view: Overview) -> ui.app.Size {
+priv fn companion_panel_size(view: Overview) -> ui.Size {
     let n = view.plans.filter({ p => p.first.is_some() }).len()
-    ui.app.Size { w: COSY_W, h: if n == 0 { 118.0 } else { COSY_HEAD + pile_h(n) + COSY_FOOT } }
+    ui.Size { w: COSY_W, h: if n == 0 { 118.0 } else { COSY_HEAD + pile_h(n) + COSY_FOOT } }
 }
 
 priv fn companion_panel_icon(view: Overview, agent: springline.Agent) -> Option<ui.Rect> {

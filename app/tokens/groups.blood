@@ -158,8 +158,8 @@ priv fn group_row(
 }
 
 /// While someone drags, a bar goes with the pointer. Easing would draw many times for each day.
-priv const FOLLOWS: ui.motion.Token = ui.motion.Token {
-    enter: ui.motion.Spring { duration: 0.001, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.001, bounce: 0.0 }
+priv const FOLLOWS: motion.Token = motion.Token {
+    enter: motion.Spring { duration: 0.001, bounce: 0.0 }, exit: motion.Spring { duration: 0.001, bounce: 0.0 }
 }
 
 /// `38%`, and `<1%` for what is there all the same.

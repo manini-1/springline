@@ -5,8 +5,8 @@ namespace springline.app
 /// How far a half goes. At the top there is room between two full ones for both needles beside the figure.
 priv const HALF_SWEEP: f32 = 2.05
 /// How a whole scale becomes two halves, and how the other half comes forward.
-priv const TURNING: ui.motion.Token = ui.motion.Token {
-    enter: ui.motion.Spring { duration: 0.45, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.45, bounce: 0.0 }
+priv const TURNING: motion.Token = motion.Token {
+    enter: motion.Spring { duration: 0.45, bounce: 0.0 }, exit: motion.Spring { duration: 0.45, bounce: 0.0 }
 }
 
 /// What a gauge shows: one limit, or two.

@@ -24,9 +24,9 @@ priv fn air_columns(view: Overview) -> AirColumns {
 
 priv fn air_ground(view: Overview) -> f32 { if air_columns(view).n == 0 { 100.0 } else { AIR_GROUND } }
 
-priv fn air_panel_size(view: Overview) -> ui.app.Size {
+priv fn air_panel_size(view: Overview) -> ui.Size {
     let columns = air_columns(view)
-    ui.app.Size { w: columns.whole, h: if columns.n == 0 { 152.0 } else { AIR_GROUND + AIR_UNDER } }
+    ui.Size { w: columns.whole, h: if columns.n == 0 { 152.0 } else { AIR_GROUND + AIR_UNDER } }
 }
 
 priv fn air_place(columns: AirColumns) -> Place {

@@ -1,5 +1,5 @@
 // The one file that knows how Blood builds its windows. Blood doesn't promise any of this: the class
-// names come from looking at version 0.0.21. When a name changes, the app still runs, but without the
+// names come from looking at version 0.0.26. When a name changes, the app still runs, but without the
 // system's toolbar and settings, and a line in the log says why.
 #import "shared.h"
 #import <QuartzCore/QuartzCore.h>

@@ -74,8 +74,8 @@ priv fn month_card(mut v: ui.View<Msg>, s: State, pal: Palette, id: springline.A
 }
 
 /// How the moment goes: dots rise from the mark and open into an arch like the one in Springline's icon.
-priv const CHEER: ui.motion.Token = ui.motion.Token {
-    enter: ui.motion.Spring { duration: 1.1, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.001, bounce: 0.0 }
+priv const CHEER: motion.Token = motion.Token {
+    enter: motion.Spring { duration: 1.1, bounce: 0.0 }, exit: motion.Spring { duration: 0.001, bounce: 0.0 }
 }
 priv const CHEER_DOTS: u64 = 11
 
