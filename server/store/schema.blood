@@ -107,6 +107,9 @@ pub fn Store.migrations() -> Vec<sql.Migration> {
         """ }, sql.Migration { version: 9, name: "when asked", up: """
         -- When each agent was last asked for its limits, whether or not it answered.
         ALTER TABLE source ADD COLUMN asked_at INTEGER;
+        """ }, sql.Migration { version: 10, name: "reasoning counted once", up: """
+        -- OpenCode's older table says of which replies the output has the reasoning in it already.
+        DELETE FROM file_cursor WHERE path = 'opencode older';
         """ }]
 }
 

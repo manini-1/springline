@@ -1,7 +1,10 @@
 namespace headroom.server
 
 /// What several looks through a made-up database gave.
-priv struct Gathered { ids: Vec<str>, models: Set<str>, projects: Set<str>, cursors: Vec<CursorRow>, missing: str }
+priv struct Gathered { ids: Vec<str>, models: Set<str>, projects: Set<str>, cursors: Vec<CursorRow>, missing: str
+    /// The output of each reply, as it was told last.
+    output: Map<str, i64>
+}
 
 /// Makes a database with these statements where an agent keeps its own, and reads it to its end. `known` is where
 /// an earlier reading got.
@@ -25,19 +28,21 @@ priv fn gathered(agent: headroom.Agent, statements: str, known: Vec<CursorRow> =
     std.sync.Channel.close(queue)
     let (ids, seen, projects): (Vec<str>, Set<str>, Set<str>) = ([], Set.new(), Set.new())
     let models: Set<str> = Set.new()
+    let output: Map<str, i64> = Map.new()
     loop {
         let found = std.sync.Channel.recv(queue) catch { _ => break }
         if found is .Replies { usages, .. } {
             for u in usages {
                 let _ = projects.insert(u.project.clone())
                 let _ = models.insert(u.model.clone())
+                output.insert(u.id.clone(), u.output)
                 if seen.insert(u.id.clone()) { ids.push(u.id.clone()) }
             }
         }
     }
     ids.sort()
     let cursors = [CursorRow { path: c.path.replace(places.home, "~"), ..c.clone() } for c in progress.cursors.values_view()]
-    Gathered { ids, models, projects, cursors, missing: look.missing.clone() }
+    Gathered { ids, models, projects, cursors, missing: look.missing.clone(), output }
 }
 
 priv const ZCODE_TABLES: str = """
@@ -168,6 +173,29 @@ test "a broken row of OpenCode's costs that row" {
         assert g.ids == ["go:a", "go:b", "go:e"]
         assert g.missing.starts_with("One OpenCode reply couldn't be read")
         assert gathered(.OpenCode, tables, g.cursors)?.missing == g.missing
+    }
+}
+
+test "OpenCode's older table says last whether the reasoning is in the output, and brings what it alone has" {
+    provide { std.sys.Host } {
+        let counts = "\"input\": 5, \"output\": 9, \"reasoning\": 4, \"cache\": {\"read\": 1, \"write\": 0}"
+        let new = "{\"time\": {\"completed\": 1}, \"tokens\": {$counts}}"
+        let old = "{\"role\": \"assistant\", \"time\": {\"completed\": 1}, \"tokens\": {$counts, \"total\": TOTAL}}"
+        let g = gathered(.OpenCode, """
+            CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, project_id TEXT);
+            CREATE TABLE project (id TEXT PRIMARY KEY, worktree TEXT);
+            CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, time_created INTEGER, data TEXT);
+            CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, data TEXT);
+            INSERT INTO session_message VALUES
+              ('a', 's', 'assistant', ${T - 9_000}000, '$new'), ('b', 's', 'assistant', ${T - 8_900}000, '$new'),
+              ('c', 's', 'assistant', ${T - 8_800}000, '$new');
+            INSERT INTO message VALUES
+              ('a', 's', ${T - 9_000}000, '${old.replace("TOTAL", "15")}'),
+              ('b', 's', ${T - 8_900}000, '${old.replace("TOTAL", "19")}'),
+              ('d', 's', ${T - 9_500}000, '${old.replace("TOTAL", "15")}');
+            """)?
+        assert g.missing == ""
+        assert [g.output.lookup("go:$id") ?? 0 for id in ["a", "b", "c", "d"]] == [9, 13, 13, 9]
     }
 }
 

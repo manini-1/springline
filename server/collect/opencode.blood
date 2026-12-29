@@ -58,17 +58,19 @@ priv fn read_opencode(places: Places, after: i64) -> Result<Vec<headroom.OpenCod
         """, "OpenCode")
 }
 
-/// Replies that OpenCode left behind in its older table when it moved to the one above.
+/// What the table above doesn't have: the replies that OpenCode left behind here when it moved there, and of those with
+/// reasoning the total, which says whether it is in the output already. They are read after the others and correct them.
 priv fn read_older_opencode(places: Places) -> Result<Vec<headroom.OpenCodeRow>, str>
     needs { std.sys.Fs, std.sys.Process } {
     ask_database<headroom.OpenCodeRow>(opencode_db(places), """
         SELECT ${words("m.id", "id")}, ${words("m.session_id", "session")}, $OPENCODE_TIME AS at,
           ${words("json_extract(m.data, '$$.modelID')", "model")}, ${words("json_extract(m.data, '$$.path.cwd')", "dir")},
-          ${token_columns()}
+          ${token_columns()}, ${whole("json_extract(m.data, '$$.tokens.total')", "total")}
         FROM (SELECT id, session_id, time_created, iif(json_valid(data), data, '{}') AS data FROM message) m
         WHERE json_extract(m.data, '$$.role') = 'assistant'
           AND json_extract(m.data, '$$.time.completed') IS NOT NULL AND $HAS_TOKENS
-          AND NOT EXISTS (SELECT 1 FROM session_message s WHERE s.id = m.id);
+          AND (json_extract(m.data, '$$.tokens.reasoning') > 0
+            OR NOT EXISTS (SELECT 1 FROM session_message s WHERE s.id = m.id));
         """, "OpenCode")
 }
 

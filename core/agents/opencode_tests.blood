@@ -17,6 +17,16 @@ priv fn opencode_row() -> OpenCodeRow {
     }
 }
 
+test "reasoning that is in OpenCode's output already is not added again" {
+    // 1 + 9 + 4 + 5 is all there was, so the 3 are among the 9.
+    let inside = OpenCodeRow { output: .Some(9), total: .Some(19), ..opencode_row() }
+    assert inside.usage()?.output == 9 && inside.usage()?.reasoning == 3
+    assert OpenCodeRow { total: .Some(22), ..inside.clone() }.usage()?.output == 12
+    assert OpenCodeRow { total: .None, ..inside.clone() }.usage()?.output == 12
+    // It can't be inside a smaller output, whatever the total.
+    assert OpenCodeRow { output: .Some(2), total: .Some(12), ..opencode_row() }.usage()?.output == 5
+}
+
 test "an OpenCode reply without one of its counts fails" {
     assert opencode_row().usage()?.output == 5
     // More reasoning than output, which some of OpenCode's providers report.

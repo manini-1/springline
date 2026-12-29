@@ -170,7 +170,7 @@ test "one session id at two agents is two sessions, each with its own project" {
         let _ = sql"""
             INSERT INTO session_project (session, project, at) VALUES ('same', 'shop', $DAY0), ('told', 'shop', NULL)
             """.exec()?
-        assert sql.migrate(Store.migrations())? == 2
+        assert sql.migrate(Store.migrations())? == Store.migrations().len() - 7
         assert sql"SELECT count(*) FROM agent_session".scalar<i64>()? == 3
         // The next look at either file puts it right.
         Store.put_reply(headroom.Usage {

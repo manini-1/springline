@@ -13,6 +13,8 @@ pub struct OpenCodeRow {
     pub reasoning: Option<i64> = .None
     pub cache_read: Option<i64> = .None
     pub cache_write: Option<i64> = .None
+    /// What the model's maker says all of it comes to. Only OpenCode's older table has it.
+    pub total: Option<i64> = .None
 }
 
 priv fn given(n: Option<i64>) -> i64 fails { Strange } { count(n ?? fail Strange {})? }
@@ -26,10 +28,13 @@ pub fn OpenCodeRow.usage(r: OpenCodeRow) -> Usage fails { Strange } {
     let reasoning = given(r.reasoning)?
     let output = r.output ?? fail Strange {}
     if output < 0 && output >= -reasoning { output = 0 }
+    let (fresh, read, write) = (given(r.input)?, given(r.cache_read)?, given(r.cache_write)?)
+    // Some makers, OpenAI for one, have the reasoning in the output already. Then the total comes out without it.
+    let is_inside = reasoning <= output && r.total == .Some(fresh + read + write + count(output)?)
     Usage {
         id: "go:${r.id}", source: .OpenCode, at: moment(r.at)?, session: r.session.clone(), model: r.model.clone()
-        project: project_name(r.dir), fresh: given(r.input)?, cache_read: given(r.cache_read)?
-        cache_write: given(r.cache_write)?, output: count(output)? + reasoning, reasoning
+        project: project_name(r.dir), fresh, cache_read: read, cache_write: write
+        output: count(output)? + (if is_inside { 0 } else { reasoning }), reasoning
     }
 }
 

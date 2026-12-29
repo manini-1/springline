@@ -485,6 +485,21 @@ test "telemetry is saved whole or not at all" {
     }
 }
 
+test "a reply of OpenCode's can get a smaller output, any other only a larger one" {
+    provide {
+        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
+    } {
+        for source in [headroom.Agent.OpenCode, .Claude] {
+            for output in [13i64, 9] {
+                Store.put_reply(headroom.Usage { id: "${source.id()}:a", source, at: T, model: "m", output })?
+            }
+        }
+        let all = Store.usage(T - 1, T + 1, .Agent, .Day, headroom.Zone.fixed(0))?
+        assert [g.sum.output for g in all.groups if g.key == "go"] == [9]
+        assert [g.sum.output for g in all.groups if g.key == "claude"] == [13]
+    }
+}
+
 test "a data file from the first version keeps its replies and settings, and learns the new columns" {
     let first = Store.migrations()[0..1].to_vec()
     provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: first }) } {
@@ -500,7 +515,7 @@ test "a data file from the first version keeps its replies and settings, and lea
             """.exec()?
         Store.put_settings(headroom.Settings { level: 65, setup: true })?
 
-        assert sql.migrate(Store.migrations())? == 8
+        assert sql.migrate(Store.migrations())? == 9
         Store.set_aside()?
         let u = Store.usage(T - 86_400, T + 1, .Agent, .Day, headroom.Zone.fixed(0))?
         assert u.groups.len() == 1
@@ -666,7 +681,7 @@ test "reading everything again finds the projects, and leaves replies alone whos
               || cache_write || ',' || output || ',' || reasoning, ' ') FROM (SELECT * FROM usage_event ORDER BY id)
             """
         let stored = everything.scalar<str>()?
-        assert sql.migrate(Store.migrations())? == 4
+        assert sql.migrate(Store.migrations())? == 5
         assert projects()? == ["", "billing", "fix-cart"]
         // Only one session still has its file.
         for (id, at, folder) in [("here2", T + 60, "shop/server"), ("here1", T, "shop/.claude/worktrees/fix-cart")] {
@@ -693,7 +708,7 @@ test "only what holds a reply without a model is read again, and that fills in n
               ('/Users/ada/.codex/sessions/rollout-t1.jsonl.zst', 900), ('/Users/ada/.codex/sessions/rollout-t2.jsonl', 900),
               ('/Users/ada/.claude/projects/c1.jsonl', 700), ('/Users/ada/zcode.db', 5), ('/Users/ada/zcode.db, older replies', 1)
             """.exec()?
-        assert sql.migrate(Store.migrations())? == 3
+        assert sql.migrate(Store.migrations())? == 4
         let left = [c.path.clone() for c in Store.cursors()?]
         assert left.len() == 3 && !left.any({ path => path.contains("t1") || path.ends_with("older replies") })
 

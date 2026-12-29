@@ -16,7 +16,9 @@ pub fn Store.put_reply(usage: headroom.Usage) needs { sql.Db } fails { sql.Error
         VALUES (${usage.id}, ${usage.source.id()}, ${usage.at}, ${usage.session}, ${usage.model}, $project,
           ${usage.fresh}, ${usage.cache_read}, ${usage.cache_write}, ${usage.output}, ${usage.reasoning})
         ON CONFLICT (id) DO UPDATE SET
-          at = min(at, excluded.at), output = max(output, excluded.output), reasoning = max(reasoning, excluded.reasoning),
+          at = min(at, excluded.at), reasoning = max(reasoning, excluded.reasoning),
+          -- OpenCode's replies come from its own tables only, and the one read last knows best.
+          output = CASE WHEN source_id = 'go' THEN excluded.output ELSE max(output, excluded.output) END,
           input_fresh = max(input_fresh, excluded.input_fresh), cache_read = max(cache_read, excluded.cache_read),
           cache_write = max(cache_write, excluded.cache_write),
           project = CASE WHEN project = '' THEN excluded.project ELSE project END,
