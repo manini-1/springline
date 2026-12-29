@@ -24,6 +24,9 @@ static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDis
 }
 
 - (NSImage *)picture:(NSString *)name colour:(NSColor *)colour {
+    // The layer draws the picture later, when the appearance may be the Mac's and not this view's: so not a colour
+    // that goes by it.
+    colour = [NSColor colorWithCGColor:colour.CGColor];
     NSImageSymbolConfiguration *how = [NSImageSymbolConfiguration configurationWithPointSize:_points weight:_weight];
     how = [how configurationByApplyingConfiguration:[NSImageSymbolConfiguration configurationWithPaletteColors:@[colour]]];
     return [HeadroomSymbol(name, nil) imageWithSymbolConfiguration:how];

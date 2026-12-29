@@ -394,6 +394,26 @@ def left_of_window():
     return int(re.search(r"visible 1 \d+x\d+ at (-?\d+)", drive("windows"))[1])
 
 
+def arrow_shows():
+    """The arrow of Refresh stands out from the button around it, wherever its colour comes from."""
+    with tempfile.TemporaryDirectory(prefix="headroom-shot-") as d:
+        # In a window that nobody is in it's pale.
+        tree = drive("key-window", "wait 0.3", f"shot {d}/a.png", "tree all")
+        subprocess.run(["sips", "-s", "format", "bmp", f"{d}/a.png", "--out", f"{d}/a.bmp"], capture_output=True)
+        data = pathlib.Path(f"{d}/a.bmp").read_bytes()
+    start, across, down, bits = (int.from_bytes(data[i:i + n], "little", signed=True) for i, n in ((10, 4), (18, 4), (22, 4), (28, 2)))
+    row, step = (across * bits // 8 + 3) // 4 * 4, bits // 8
+    left, wide = map(int, re.search(r'AXButton "Refresh" .*\((-?\d+),-?\d+ (\d+)x\d+\)', tree).groups())
+    # Behind it lies one without a title.
+    width, height, x = map(int, re.search(r'"(?:Limits|Tokens)" visible 1 (\d+)x(\d+) at (-?\d+),', drive("windows")).groups())
+    # The picture can have a margin around the window. The toolbar's buttons have their middle 26 points below the top.
+    middle = (left + wide // 2 - x) * 2 + (across - width * 2) // 2
+    top = (abs(down) - height * 2) // 2 + 36
+    lines = [abs(down) - 1 - y if down > 0 else y for y in range(top, top + 32)]
+    seen = [data[start + y * row + x * step] for y in lines for x in range(middle - 16, middle + 16)]
+    return max(seen) - min(seen) > 100
+
+
 def settings_beside():
     """Every way to open the settings and to put them away, and where they leave the page and the keyboard."""
     states = lambda: drive("states")
@@ -423,6 +443,7 @@ def settings_beside():
     for choice, name in (("Dark", "NSAppearanceNameDarkAqua"), ("Light", "NSAppearanceNameAqua")):
         drive(f"use {choice}")
         check(f"{choice} is for the settings too", until(lambda: f"settings {name} " in states()), states())
+        check("and for the arrow in the toolbar", until(arrow_shows), choice)
     drive("use Auto", "close", "wait 0.8", "front", "wait 1")
     check("a window that opens again has none", beside()[0] == 0, beside())
     check("the main window can't be made too narrow for its page", "least 720x400" in states(), states())
