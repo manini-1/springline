@@ -2,11 +2,12 @@
 // own windows. Loaded only by scripts/drive.sh. The app never loads it by itself.
 //
 // Reads one command a line from the file SPRINGLINE_DRIVE (a FIFO) and answers in SPRINGLINE_DRIVE.out:
-//   windows | app-menu | low HEIGHT | item-menu [CHOICE] (its right button's) | click X Y | down X Y | drag X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop|about]
+//   windows | app-menu | low HEIGHT | item-menu [CHOICE] (its right button's) | click X Y | down X Y | drag X Y | up X Y | move X Y | scroll X Y DY | sweep X Y X2 Y2 MS (a drag as even as a hand's) | key CHARS CODE [cmd] | tray | shot FILE [pop|about]
 //   real-click [MS [eager]] (on the item, as macOS 27 tells of it) | control-press (on it)
 //   no-item (as if nobody could see it) | item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | film-all FOLDER MS | watch FOLDER MS (the window) | icon (where the item's is) | frames | alerts | states | size W H | tree | press LABEL | close | front (opened again) | active | quit [MS] | quit-event |
 //   ghost (over all other windows, but nobody sees it and clicks go through) | pictures (that Blood's layers hold) |
-//   trace (a line in the app's log for each picture drawn, shown or let go) |
+//   trace (a line in the app's log for each picture drawn, shown or let go; with SPRINGLINE_TRACE from the start, and then
+//   also when the first figure is there) |
 //   type TEXT (into the field that has the keyboard, all of it anew, then Return) |
 //   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | status | beside | notes |
 //   other-space | other-app | back [[white|black] pop|settings|off] | cover [off] | minimise | behind | key-window | menu TITLE | menus | right X Y | pull X Y [CHOICE] | wish contrast|solid|still|
@@ -20,6 +21,7 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import <stdatomic.h>
+#import <sys/sysctl.h>
 #import <unistd.h>
 
 // Unless SPRINGLINE_FRONT is set, the app stays behind whatever someone is working in: its windows open
@@ -254,6 +256,20 @@ static void mouse(NSWindow *w, NSEventType type, double x, double y) {
                                   clickCount:1
                                     pressure:1];
     [NSApp postEvent:e atStart:NO];
+}
+
+// Moves the pressed pointer 120 times a second, slower at both ends.
+static void sweep(NSWindow *w, double x, double y, double x2, double y2, double took) {
+    mouse(w, NSEventTypeLeftMouseDown, x, y);
+    traced(@"sweep");
+    double from = CACurrentMediaTime();
+    [NSTimer scheduledTimerWithTimeInterval:1.0 / 120 repeats:YES block:^(NSTimer *t) {
+        double done = MIN(1, (CACurrentMediaTime() - from) / took), at = done * done * (3 - 2 * done);
+        mouse(w, done < 1 ? NSEventTypeLeftMouseDragged : NSEventTypeLeftMouseUp, x + (x2 - x) * at, y + (y2 - y) * at);
+        if (done < 1) return;
+        traced(@"swept");
+        [t invalidate];
+    }];
 }
 
 // Whether `press` has found its control. Several can have one name, and only the first is pressed.
@@ -714,6 +730,7 @@ static void act(NSArray<NSString *> *a) {
     if ([c isEqual:@"up"]) mouse(to, NSEventTypeLeftMouseUp, x, y);
     if ([c isEqual:@"drag"]) mouse(to, NSEventTypeLeftMouseDragged, x, y);
     if ([c isEqual:@"move"]) mouse(to, NSEventTypeMouseMoved, x, y);
+    if ([c isEqual:@"sweep"]) sweep(to, x, y, a[3].doubleValue, a[4].doubleValue, a[5].doubleValue / 1000);
     if ([c isEqual:@"scroll"]) {
         CGEventRef e = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 1, a[3].intValue);
         // Fields 51, 91 and 92 hold the window's number, which ties the event to it. Its place inside
@@ -756,7 +773,10 @@ static void act(NSArray<NSString *> *a) {
             if (g_quiet && inside && !(e.modifierFlags & NSEventModifierFlagCommand)) [to sendEvent:e];
             else [NSApp postEvent:e atStart:NO];
         }
-    if ([c isEqual:@"tray"]) click_item(item());
+    if ([c isEqual:@"tray"]) {
+        traced(@"tray");
+        click_item(item());
+    }
     if (@available(macOS 27.0, *))
         if ([c isEqual:@"real-click"]) real_click(a.count > 1 ? a[1].intValue : 60, [a.lastObject isEqual:@"eager"]);
     if ([c isEqual:@"control-press"]) press_item(NSEventTypeLeftMouseDown, NSEventModifierFlagControl);
@@ -1009,6 +1029,38 @@ static void act(NSArray<NSString *> *a) {
     }
 }
 
+// Whether any window has a figure in it yet.
+static BOOL has_figure(id e, int depth) {
+    if (depth > 24) return NO;
+    NSString *label = [e respondsToSelector:@selector(accessibilityLabel)] ? [e accessibilityLabel] : nil;
+    id value = [e respondsToSelector:@selector(accessibilityValue)] ? [e accessibilityValue] : nil;
+    if ([label containsString:@"%"] || [[value description] containsString:@"%"]) return YES;
+    if ([e respondsToSelector:@selector(accessibilityChildren)])
+        for (id c in [e accessibilityChildren])
+            if (has_figure(c, depth + 1)) return YES;
+    return NO;
+}
+
+// Tells when macOS made this program, and when the main window has its first figure.
+static void trace_start(void) {
+    struct kinfo_proc me;
+    size_t size = sizeof me;
+    int name[] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()};
+    if (sysctl(name, 4, &me, &size, NULL, 0)) return;
+    struct timeval made = me.kp_proc.p_starttime;
+    g_trace = YES;
+    fprintf(stderr, "trace %.3f made\n",
+            CACurrentMediaTime() - (NSDate.date.timeIntervalSince1970 - made.tv_sec - made.tv_usec / 1e6));
+    [NSTimer scheduledTimerWithTimeInterval:0.01 repeats:YES block:^(NSTimer *t) {
+        for (NSWindow *w in NSApp.windows)
+            if (w.visible && w.styleMask & NSWindowStyleMaskTitled && has_figure(w.contentView, 0)) {
+                traced(@"figures");
+                [t invalidate];
+                return;
+            }
+    }];
+}
+
 __attribute__((constructor)) static void start(void) {
     const char *path = getenv("SPRINGLINE_DRIVE");
     unsetenv("DYLD_INSERT_LIBRARIES");
@@ -1017,6 +1069,7 @@ __attribute__((constructor)) static void start(void) {
     g_quiet = !getenv("SPRINGLINE_FRONT");
     if (g_quiet) quiet();
     count_frames();
+    if (getenv("SPRINGLINE_TRACE")) trace_start();
     mark_item();
     wishes();
     no_alerts();
