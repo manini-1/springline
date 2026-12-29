@@ -67,6 +67,8 @@ struct Tokens {
     /// Where the pointer is: over a day, or over a column.
     day_under: i64 = -1
     column_under: i64 = -1
+    /// "How this is calculated" is open.
+    prices: bool = false
 }
 
 priv fn facet_named(name: str) -> headroom.app.Facet {
@@ -83,7 +85,7 @@ priv fn pose_tokens(mut s: headroom.app.State, p: Tokens, days: i64) {
     let did: Vec<headroom.app.TokenMsg> = [
         .Period { length: match days { 1 => .Day, 30 => .Month, 0 => .Year, _ => .Week } }
         .Unit {
-            unit: match p.unit { "sessions" => .Sessions, "replies" => .Replies, _ => .Tokens }
+            unit: match p.unit { "cost" => .Cost, "sessions" => .Sessions, "replies" => .Replies, _ => .Tokens }
         }
         .Listing { listing: match p.listing { "numbers" => .Numbers, "flow" => .Flow, _ => .Bars } }
         .Order { order: match p.order { "latest" => .Latest, "longest" => .Longest, _ => .Biggest } }
@@ -101,6 +103,7 @@ priv fn pose_tokens(mut s: headroom.app.State, p: Tokens, days: i64) {
     if p.all { did.push(.AllGroups); did.push(.AllSessions); did.push(.AllLimits) }
     if p.session != 0 { did.push(.Session { id: p.session }) }
     did.push(.DayAs { way: match p.way { "bars" => .Bars, "sessions" => .Sessions, _ => .Lines } })
+    if p.prices { did.push(.Prices) }
     if p.limit != "" { did.push(.Limit { id: p.limit.clone() }) }
     if p.day_under >= 0 { did.push(.PointDay { day: .Some(today - p.day_under) }) }
     if p.column_under >= 0 { did.push(.PointColumn { column: .Some(p.column_under.to_u64()) }) }

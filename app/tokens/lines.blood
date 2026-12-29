@@ -359,5 +359,6 @@ priv fn lines_tip(
                 label(mut v, "q", s.unit_text(chart.total(column)), SMALL, SEMIBOLD, pal.ink)
             }
         }
+        cost_line(mut v, s, pal, chart, column)
     }
 }

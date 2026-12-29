@@ -1,6 +1,13 @@
 // Export as CSV: macOS's own panel asks where the file goes.
 #import "shared.h"
 
+void headroom_open_page(const uint8_t *page, uint64_t len) {
+    @autoreleasepool {
+        NSURL *url = [NSURL URLWithString:HeadroomString(page, len)];
+        if ([url.scheme isEqual:@"https"]) [NSWorkspace.sharedWorkspace openURL:url];
+    }
+}
+
 void headroom_export(const uint8_t *name, uint64_t name_len, const uint8_t *text, uint64_t text_len) {
     @autoreleasepool {
         NSWindow *window = HeadroomWindow();

@@ -31,6 +31,7 @@ pub fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     v.spacer("s2", .Fill, .Fixed(18.0))
     if !sums.now.is_empty() {
         figure_row(mut v, s, pal, sums, room.w)
+        price_drawer(mut v, s, pal, sums, room.w)
         v.spacer("s3", .Fill, .Fixed(18.0))
     }
     chart_head(mut v, s, pal, room.w)
@@ -167,8 +168,22 @@ priv fn token_tools(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
         if is_one_line { filter_chips(mut v, s, pal, chips) }
         v.space()
         v.row("reads", ui.Box { w: .Fixed(reads_w), gap: 8.0, align: .Center }) { mut v =>
-            label(mut v, "t", words, BODY, SANS, pal.ink)
-            toggle(mut v, pal, "s", "Count cache reads", s.settings.cache_reads, .Cache)
+            if !(p.unit is .Cost) {
+                label(mut v, "t", words, BODY, SANS, pal.ink)
+                toggle(mut v, pal, "s", "Count cache reads", s.settings.cache_reads, .Cache)
+            } else {
+                // Nothing would change, so it only shows how it is.
+                let why = "Cost always includes cache reads"
+                let hint = if is_rested(mut v, s) { why } else { "" }
+                v.describe(0, "Count cache reads. $why")
+                let faint = v.style(ui.Style { opacity: 0.5 })
+                v.row("off", ui.Box { style: faint, w: .Fixed(reads_w), gap: 8.0, align: .Center }) { mut v =>
+                    label(mut v, "t", words, BODY, SANS, pal.ink)
+                    still_toggle(mut v, pal, "s", s.settings.cache_reads)
+                }
+                v.decorative()
+                tooltip(mut v, pal, hint, reads_w / 2.0, reads_w - 230.0, reads_w)
+            }
         }
     }
     if !is_one_line && !chips.is_empty() {
@@ -246,36 +261,50 @@ priv fn filter_chips(mut v: ui.View<Msg>, s: State, pal: Palette, chips: Vec<Chi
     }
 }
 
-/// The four figures, each with how it changed.
+/// The five figures, each with how it changed. Beside the settings they need two rows, or a number would break.
 priv fn figure_row(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, w: f32) {
+    let (is_tight, is_small) = (w < 560.0, w < 760.0)
     // What was before is in words in the last one, so it needs more where there is little room.
-    let is_tight = w < 560.0
-    let shares: [f32; 4] = if is_tight { [0.2, 0.22, 0.28, 0.3] } else { [0.25, 0.25, 0.25, 0.25] }
-    let size: f32 = if w < 760.0 { 22.0 } else { 26.0 }
-    v.row("figures", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
-        let figures = sums.figures(s.zone)
-        for i in 0..figures.len() {
-            let f = figures[i].clone()
-            let wide = (w - 24.0) * shares[i]
-            if i == 3 && is_tight { f.name = "From cache" }
-            if i == 2 && is_tight { f.name = f.name.replace(" tokens per", " per") }
-            let hint = ""
-            v.col_ix(
-                i,
-                ui.Box {
-                    w: .Fixed(wide), gap: 1.0, pad: ui.Insets { left: 0.0, top: 0.0, right: 8.0, bottom: 0.0 }
+    let shares: [f32; 5] = if is_tight { [0.38, 0.29, 0.33, 0.38, 0.62] } else { [0.23, 0.15, 0.17, 0.21, 0.24] }
+    let rows: Vec<(u64, u64)> = if is_tight { [(0, 3), (3, 5)] } else { [(0, 5)] }
+    // Its line stays while someone drags from days with such tokens to days without.
+    let has_gaps = s.tokens.ledger.entries.any({ e => e.cost.unpriced > 0 })
+    let figures = sums.figures(s.zone)
+    if is_small && !is_tight { figures[4].name = "From cache" }
+    v.col("figures", ui.Box { gap: 10.0, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+        for row in 0..rows.len() {
+            v.row_ix(row, ui.Box {}) { mut v =>
+                for i in rows[row].0..rows[row].1 {
+                    let size: f32 = if is_small { 22.0 } else { 26.0 }
+                    figure_box(mut v, s, pal, figures[i], i, (w - 24.0) * shares[i], size, i == 0 && has_gaps)
                 }
-            ) { mut v =>
-                if is_rested(mut v, s) { hint = f.hint.clone() }
-                v.row("top", ui.Box { gap: 6.0, align: .Baseline }) { mut v =>
-                    label(mut v, "n", f.number, size, SEMIBOLD, pal.ink)
-                    label(mut v, "c", f.change, if is_tight { SMALL } else { BODY }, SANS, pal.mute)
-                }
-                v.describe(0, "${f.number} ${f.change}")
-                paragraph(mut v, "u", f.name, SMALL, SANS, pal.ink)
-                tooltip(mut v, pal, hint, wide / 2.0, 0.0, std.num.max(wide, 230.0))
             }
         }
+    }
+}
+
+priv fn figure_box(
+    mut v: ui.View<Msg>, s: State, pal: Palette, f: Figure, i: u64, wide: f32, size: f32, has_gaps: bool
+) {
+    let hint = ""
+    let room = ui.Insets { left: 0.0, top: 0.0, right: 8.0, bottom: 0.0 }
+    v.col_ix(i, ui.Box { w: .Fixed(wide), gap: 1.0, pad: room }) { mut v =>
+        if is_rested(mut v, s) { hint = f.hint.clone() }
+        v.row("top", ui.Box { gap: 6.0, align: .Baseline }) { mut v =>
+            label(mut v, "n", f.number, size, SEMIBOLD, pal.ink)
+            label(mut v, "c", f.change, BODY, SANS, pal.mute)
+        }
+        v.describe(0, "${f.number} ${f.change}")
+        if i == 0 {
+            v.row("u", ui.Box { gap: 3.0, align: .Center }) { mut v =>
+                label(mut v, "t", f.name, SMALL, SANS, pal.ink)
+                price_button(mut v, s, pal)
+            }
+        } else {
+            paragraph(mut v, "u", f.name, SMALL, SANS, pal.ink)
+        }
+        if has_gaps { paragraph(mut v, "w", if f.without == "" { " " } else { f.without }, SMALL, SANS, pal.mute) }
+        tooltip(mut v, pal, hint, wide / 2.0, 0.0, std.num.max(wide, 230.0))
     }
 }
 

@@ -109,6 +109,7 @@ pub fn TokenPage.blocks(p: TokenPage, entries: Vec<headroom.Entry>) -> Vec<headr
             session: session.id, agent: session.agent, project: session.project.clone(), from: sorted[i].from
             to: sorted[i].to, tokens: headroom.Tokens {}
         }
+        let cost = headroom.Cost {}
         let models: Map<u64, i64> = Map.new()
         let begin = i
         while i < sorted.len() && sorted[i].session == sorted[begin].session
@@ -116,6 +117,7 @@ pub fn TokenPage.blocks(p: TokenPage, entries: Vec<headroom.Entry>) -> Vec<headr
             let e = sorted[i]
             block.to = std.num.max(block.to, e.to)
             block.tokens.add(e.tokens)
+            cost.add(e.cost)
             block.replies += e.replies
             models.insert(e.model, (models.lookup(e.model) ?? 0) + e.tokens.new_total())
             i += 1
@@ -126,6 +128,7 @@ pub fn TokenPage.blocks(p: TokenPage, entries: Vec<headroom.Entry>) -> Vec<headr
             if sum > most { most = sum; block.model = p.ledger.models[model].clone() }
         }
         block.others = models.len().to_i64() - 1
+        block.cost = .Some(cost)
         out.push(block)
     }
     out.sort_by { a, b => a.from.cmp(b.from) }

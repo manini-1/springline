@@ -131,7 +131,7 @@ test "an opened session says which models it used, and in which blocks" {
         Used { ago: 0, session: 1, agent: .Claude, fresh: 10 }, Used { ago: 0, session: 2, agent: .Codex, fresh: 5 }
     ])
     let mine = [e for e in s.tokens.ledger.entries if e.session == 0]
-    assert models_of(mine, Measure {}) == [(1, 60), (0, 40)]
+    assert models_of(mine, .Tokens, Measure {}) == [(1, 60), (0, 40)]
     // Its days are asked for with it, and until both are here there are no blocks.
     s.asks = []
     told(mut s, .Tokens { what: .Session { id: 1 } })

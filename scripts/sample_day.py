@@ -28,7 +28,7 @@ DAY_ONLY = ("first", "out", "asking", "reading", "long", "case", "amounts", "eve
 
 NAMES = {
     "agent": ["claude", "codex", "go", "agy"],
-    "model": ["Claude Opus", "GPT", "Open models", "Gemini", "Claude Sonnet"],
+    "model": ["claude-opus-5-6", "gpt-5.6-sol", "glm-5.4", "gemini-4-neon", "claude-sonnet-5-6"],
     "project": ["storefront", "mobile-app", "billing-api", "scripts"],
 }
 # The agents that are only there with `every`: how often each replies, and how much.
@@ -255,7 +255,7 @@ def replies(clock):
                 if dice.roll() > often * busy + 0.08:
                     continue
                 size = [1.5, 1.15, 0.8, 0.65][agent] * (0.35 + dice.roll() * 1.3) * (1.25 if ago < 9 else 1)
-                # Claude and Antigravity use Claude Sonnet now and then.
+                # Claude and Antigravity use the last model now and then.
                 model = agent
                 if agent == 0 and dice.roll() >= 0.62 or agent == 3 and dice.roll() >= 0.8:
                     model = 4
@@ -329,11 +329,36 @@ def usage(pose, clock):
         # The server names only what there is.
         there = [i for i, sum in enumerate(sums) if any(sum.values())]
         names, sums, cells = ([part[i] for i in there] for part in (names, sums, cells))
+        cost = agent_cost(pose, clock, names, sums, told, days)
     return {
         "from": starts[0], "to": clock.now, "by": by, "bucket": bucket, "buckets": starts,
         "groups": [{"key": name, "sum": whole(sum)} for name, sum in zip(names, sums)],
-        "cells": [[whole(cell) for cell in row] for row in cells],
+        "cells": [[whole(cell) for cell in row] for row in cells], "cost": cost if pose.get("agent") else None,
     }
+
+
+def agent_cost(pose, clock, names, sums, told, days):
+    """What all of an agent's tokens cost, each kind at the price that its model has now."""
+    from sample_prices import cost
+    parts = {}
+    if days == 0:
+        # The whole history is made up as names with tokens, without the model unless the names are the models.
+        for name, tokens in zip(names, sums):
+            parts[name if pose["by"] == "model" else NAMES["model"][min(told[0][2]["model"], 4)]] = tokens
+    else:
+        for ago, _, places, tokens in told:
+            if ago < days:
+                part = parts.setdefault(NAMES["model"][places["model"]], dict.fromkeys(KINDS, 0))
+                for kind, n in tokens.items():
+                    part[kind] += n
+    out = [0] * 5
+    for model, tokens in parts.items():
+        # A sum of many requests, so none of them is large by itself.
+        for i, kind in enumerate(("fresh", "cache_write", "output", "cache_read")):
+            one = [0] * 4
+            one[i] = 1
+            out[i] += cost(model, clock.now // 86_400, one)[i] * rounded(tokens[kind])
+    return dict(zip(("fresh", "cache_write", "output", "cache_read", "unpriced"), out))
 
 
 def sources(pose, clock, shown):

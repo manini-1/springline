@@ -1,4 +1,4 @@
-/// The tokens as a stream from each project through its agents to their models. A band is as thick as what went
+/// The tokens, or what they cost, as a stream from each project through its agents to their models. A band is as thick as what went
 /// that way, and has its agent's colour.
 namespace headroom.app
 
@@ -76,16 +76,17 @@ priv fn lay_out(mut stops: Vec<Stop>, scale: f32, apart: f32) {
 
 /// The stream of all entries. What `only` names is followed through it.
 priv fn flow_of(p: TokenPage, entries: Vec<headroom.Entry>, m: Measure) -> Flow {
+    let unit = p.amount()
     let (by_project, by_model, by_agent) = (
         Groups.of(p.ledger, .Project), Groups.of(p.ledger, .Model), Groups.of(p.ledger, .Agent)
     )
     let (projects, project_at, more_projects) = stops_of(
-        by_project.values(entries, .Tokens, m), by_project.keys, FLOW_PROJECTS, p.only.project
+        by_project.values(entries, unit, m), by_project.keys, FLOW_PROJECTS, p.only.project
     )
     let (models, model_at, more_models) = stops_of(
-        by_model.values(entries, .Tokens, m), by_model.keys, FLOW_MODELS, p.only.model
+        by_model.values(entries, unit, m), by_model.keys, FLOW_MODELS, p.only.model
     )
-    let (agents, agent_at, _) = stops_of(by_agent.values(entries, .Tokens, m), by_agent.keys, 99, .None)
+    let (agents, agent_at, _) = stops_of(by_agent.values(entries, unit, m), by_agent.keys, 99, .None)
     let first: Vec<Vec<(i64, i64)>> = [[(0, 0) for _ in agents] for _ in projects]
     let last: Vec<Vec<(i64, i64)>> = [[(0, 0) for _ in models] for _ in agents]
     let sessions = [
@@ -96,7 +97,7 @@ priv fn flow_of(p: TokenPage, entries: Vec<headroom.Entry>, m: Measure) -> Flow 
     ]
     let model_held = [p.only.model.is_none() || p.only.model == .Some(name.clone()) for name in p.ledger.models]
     for e in entries {
-        let n = m.of(e.tokens)
+        let n = unit.of(e, m)
         if n <= 0 { continue }
         let held = if sessions[e.session] && model_held[e.model] { n } else { 0 }
         let (a, b, c) = (project_at[by_project.place(e)], agent_at[by_agent.place(e)], model_at[e.model])
@@ -241,12 +242,13 @@ priv fn flow_plate(pal: Palette, on: bool) -> ui.Style {
 
 /// What goes through a stop, or through it for whoever is followed.
 priv fn flow_sum(s: State, stop: Stop) -> str {
-    if s.tokens.only.is_all() { return headroom.num_text(stop.sum) }
-    if stop.held > 0 { headroom.num_text(stop.held) } else { " " }
+    let sum = if s.tokens.only.is_all() { stop.sum } else { stop.held }
+    if sum <= 0 { return " " }
+    if s.tokens.unit is .Cost { headroom.money_cell(s.zone, sum) } else { headroom.num_text(sum) }
 }
 priv fn flow_aloud(s: State, stop: Stop) -> str {
     let sum = flow_sum(s, stop)
-    if sum == " " { "nothing" } else { "$sum ${s.measure().noun()}" }
+    if sum == " " { "nothing" } else if s.tokens.unit is .Cost { "$sum at API prices" } else { "$sum ${s.measure().noun()}" }
 }
 
 /// A project or a model at the edge.

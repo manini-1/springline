@@ -84,4 +84,9 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - Nothing in a view can scroll it. `State.follow_seek` in `app/tokens/seek.blood` does, between two turns of the loop.
 - macOS lets no program press the buttons of a save panel. `save FOLDER` in `scripts/drive.sh` ends it instead, and
   names the folder itself: the panel's own answer is the folder that someone really saved to last.
+- What tokens cost is worked out from `core/prices.blood` each time and never stored, so a price put right there puts the
+  whole history right. Every price needs the maker's own page as its source, and the day it was looked up. A model that
+  isn't in it has no price: never guess one, and say beside every sum how much is without. The app asks nobody for prices.
+- Money is whole billionths of a dollar (`DOLLAR`), and only `money_text` and the like in `core/text.blood` write it. It is
+  called "At API prices", never spent or paid. Cache reads always cost, whatever `State.measure()` says.
 - What two looks need goes into `app/looks/drawing.blood`, not from one look's folder into another's.

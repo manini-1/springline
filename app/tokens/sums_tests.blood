@@ -268,7 +268,7 @@ test "a reply without a session counts its tokens and is no session" {
     assert s.tokens.chart(sums, s.zone).total(6) == 1
     // The average is over the replies that belong to one.
     s.tokens.days = Days { from: WEDNESDAY, to: WEDNESDAY }
-    assert sums_of(s).figures(s.zone)[2].number == "60"
+    assert sums_of(s).figures(s.zone)[3].number == "60"
 }
 
 test "the second sentence says whether there were more sessions or bigger ones" {
@@ -313,17 +313,17 @@ test "sessions and replies are told apart, and replies without a session are in 
     let sums = sums_of(s)
     let figures = sums.figures(s.zone)
     assert [(f.number.clone(), f.name.clone()) for f in figures]
-        == [("2", "Sessions"), ("10", "Replies"), ("100", "New tokens per session"), ("75%", "Of input read from cache")]
-    assert figures[2].hint == "2 replies name no session. The average is without them." && figures[1].hint == ""
+        == [("$$15", "At API prices"), ("2", "Sessions"), ("10", "Replies"), ("100", "New tokens per session"), ("75%", "Of input read from cache")]
+    assert figures[3].hint == "2 replies name no session. The average is without them." && figures[2].hint == ""
     assert s.says().1.starts_with("2 sessions on 2 days.")
     // The list follows. Replies count for the model that wrote them, sessions for their main one.
     let replies = sums.groups(s.tokens.ledger, .Model, .Replies)
     assert [(g.key.clone(), g.value) for g in replies] == [("opus", 9), ("mini", 1)]
     told(mut s, .Tokens { what: .Unit { unit: .Replies } })
     assert s.tokens.sort == 2 && !s.tokens.facets().contains(.Kind)
-    let sheet = [replies[0].number_text(.Replies, s.measure(), i, true) for i in 1..7u64]
-    assert sheet == ["2", "9", "4", "100", "75%", "1180"]
-    assert replies[1].number_text(.Replies, s.measure(), 3, true) == "–"
+    let sheet = [replies[0].number_text(.Replies, s.measure(), i, s.zone, true) for i in 1..8u64]
+    assert sheet == ["2", "9", "4", "100", "75%", "1180", "15.34"]
+    assert replies[1].number_text(.Replies, s.measure(), 3, s.zone, true) == "–"
     // The choice stays when the days change.
     told(mut s, .Tokens { what: .Period { length: .Month } })
     assert s.tokens.unit == .Replies && s.tokens.facet == .Agent
@@ -362,7 +362,7 @@ priv fn State.added_up(s: State) -> Vec<i64> {
         last = n
         sessions += n
         let models: i64 = 0
-        for (_, sum) in models_of([e for e in sums.now if e.session == one.at], m) { models += sum }
+        for (_, sum) in models_of([e for e in sums.now if e.session == one.at], .Tokens, m) { models += sum }
         assert models == n
     }
     out.push(sessions)
@@ -376,10 +376,69 @@ priv fn State.added_up(s: State) -> Vec<i64> {
     let exported: i64 = 0
     for line in lines[1..lines.len()] {
         let fields = line.split(",")
-        exported += std.num.parse_i64(fields[fields.len() - 1]) ?? 0
+        exported += std.num.parse_i64(fields[2]) ?? 0
     }
     out.push(exported)
     out
+}
+
+/// The same for what it all cost, and beside it how many tokens have no price.
+priv fn State.costs_up(mut s: State) -> (Vec<i64>, Vec<i64>) {
+    let sums = sums_of(s)
+    let all = cost_of(sums.now)
+    let (out, without): (Vec<i64>, Vec<i64>) = ([all.total()], [all.unpriced])
+    let beside: i64 = 0
+    for n in s.tokens.chart(sums, s.zone).costs { beside += n }
+    out.push(beside)
+    told(mut s, .Tokens { what: .Unit { unit: .Cost } })
+    let p = s.tokens
+    let m = s.measure()
+    for facet in FACETS {
+        let (sum, unpriced, by_kind): (i64, i64, i64) = (0, 0, 0)
+        for group in sums.groups(p.ledger, facet, .Cost) {
+            sum += group.value
+            unpriced += group.cost.unpriced
+            if facet is .Kind { continue }
+            assert group.number(.Cost, m, 7) == group.value
+            for i in 1..5u64 { by_kind += group.number(.Cost, m, i) }
+        }
+        out.push(sum)
+        if !(facet is .Kind) { out.push(by_kind); without.push(unpriced) }
+    }
+    let chart = p.chart(sums, s.zone)
+    let columns: i64 = 0
+    for i in 0..chart.columns.len() { columns += chart.total(i) }
+    out.push(columns)
+    let (sessions, unpriced, last): (i64, i64, i64) = (0, 0, i64.MAX)
+    for one in p.sessions(sums.now, m) {
+        let n = one.cost.total()
+        assert n <= last
+        last = n
+        sessions += n
+        unpriced += one.cost.unpriced
+        let models: i64 = 0
+        for (_, sum) in models_of([e for e in sums.now if e.session == one.at], .Cost, m) { models += sum }
+        assert models == n
+    }
+    out.push(sessions)
+    without.push(unpriced)
+    let flow = flow_of(p, [e for e in p.ledger.entries if p.days.has(e.day)], m)
+    for stops in [flow.projects.clone(), flow.agents.clone(), flow.models.clone()] {
+        let held: i64 = 0
+        for stop in stops { held += stop.held }
+        out.push(held)
+    }
+    let lines = s.tokens_as_csv().trim().split("\r\n")
+    assert lines[0].ends_with(",US dollars at API prices,Tokens without a price")
+    let (exported, left_out): (i64, i64) = (0, 0)
+    for line in lines[1..lines.len()] {
+        let fields = line.split(",")
+        exported += std.f64.round((std.num.parse_f64(fields[2]) ?? 0.0) * 1_000.0).to_i64() * (headroom.DOLLAR / 1_000)
+        left_out += std.num.parse_i64(fields[3]) ?? 0
+    }
+    out.push(exported)
+    without.push(left_out)
+    (out, without)
 }
 
 test "with and without cache reads every part of the page adds up to the headline" {
@@ -410,6 +469,11 @@ test "with and without cache reads every part of the page adds up to the headlin
                 assert head.contains(said) || under.contains(said)
                 assert "$head $under".lower().contains("cache reads included") == reads
                 assert "$head $under".contains("new tokens") == !reads
+                // Whether cache reads count changes nothing about the cost.
+                let (costs, without) = s.costs_up()
+                assert costs[0] + without[0] > 0 && costs[0] % 13_000_000 == 0
+                for n in costs { assert n == costs[0] }
+                for n in without { assert n == without[0] }
             }
             // Of each reply three times as much came from the cache.
             assert sums[1] == sums[0] * 4
@@ -433,8 +497,55 @@ test "the switch is one choice for the page and the agents' own pages, and it is
     let (head, under) = s.says()
     assert head == "You used 400 tokens."
     assert under == "Cache reads included. 1 session on 1 day. shop took 100% of the tokens."
-    assert sums_of(s).figures(s.zone)[2].name == "Tokens per session"
+    assert sums_of(s).figures(s.zone)[3].name == "Tokens per session"
     // What is counted above the chart is another choice.
     told(mut s, .Tokens { what: .Unit { unit: .Replies } })
     assert s.settings.cache_reads && s.says().0 == "You used 400 tokens."
+}
+
+test "a price that nobody knows is said beside every sum, and never counts as nothing" {
+    let s = on_wednesday([
+        Used { ago: 0, session: 1, agent: .Claude, fresh: 100 }, Used { ago: 1, session: 1, agent: .Claude, fresh: 100 }
+        Used { ago: 0, session: 2, agent: .Codex, fresh: 10, is_mini: true, is_second: true }
+    ])
+    let figure = sums_of(s).figures(s.zone)[0].clone()
+    assert figure.number == "$$2.60" && figure.name == "At API prices" && figure.without == "without 5% of the tokens"
+    told(mut s, .Tokens { what: .Unit { unit: .Cost } })
+    assert s.tokens.sort == 7
+    // Whoever has no price at all is there all the same.
+    let groups = sums_of(s).groups(s.tokens.ledger, .Agent, .Cost)
+    assert [g.key.clone() for g in groups] == ["claude", "codex"]
+    assert groups[1].number_text(.Cost, s.measure(), 7, s.zone, false) == "–"
+    assert groups[1].number_text(.Cost, s.measure(), 6, s.zone, false) == "10"
+    assert s.sum_text(s.measure(), groups[1].tokens, groups[1].cost) == "no price"
+    told(mut s, .Tokens { what: .Follow { facet: .Agent, key: "codex" } })
+    assert sums_of(s).figures(s.zone)[0].number == "–"
+    assert sums_of(s).figures(s.zone)[0].without == "without 100% of the tokens"
+}
+
+test "how it is calculated names each price that counts in the days, and the models without one" {
+    let s = on_wednesday([
+        Used { ago: 0, session: 1, agent: .Claude, fresh: 100 }
+        Used { ago: 0, session: 2, agent: .Codex, fresh: 10, is_mini: true }
+    ])
+    s.tokens.ledger.models[0] = "claude-opus-5-6"
+    told(mut s, .Tokens { what: .Prices })
+    assert s.tokens.shows_prices
+    let sheet = s.tokens.price_sheet(s.tokens.prices ?? headroom.PriceList {}, sums_of(s))
+    assert sheet.unknown == ["mini"] && sheet.lines.len() == 1
+    let line = sheet.lines[0].clone()
+    assert line.model == "claude-opus-5-6" && line.about == ""
+    assert [line.fresh, line.reads, line.writes, line.output] == ["$$4", "$$0.20", "$$5, $$8", "$$20"]
+    assert line.site == "platform.claude.com"
+    // Over a change of price there are both, and those for large requests.
+    s.tokens.ledger.models[0] = "gpt-5.6-sol"
+    s.tokens.ledger.entries[0].day = WEDNESDAY - 40
+    s.tokens.days = Days { from: WEDNESDAY - 60, to: WEDNESDAY - 30 }
+    let sheet = s.tokens.price_sheet(s.tokens.prices ?? headroom.PriceList {}, sums_of(s))
+    assert sheet.lines.len() == 2 && sheet.lines[1].about == "from Aug 21, requests over 272K, lower for a while"
+    assert site_of("https://web.archive.org/web/20260829/https://docs.z.ai/guides") == "docs.z.ai, archived"
+    // A click on a source asks for its page, and nothing else does.
+    s.errands = []
+    told(mut s, .Tokens { what: .Source { page: line.page.clone() } })
+    assert s.errands == [.OpenPage { page: line.page.clone() }]
 }

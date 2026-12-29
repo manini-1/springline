@@ -459,12 +459,22 @@ def page_controls():
     if found:
         x, y = in_window(found.groups())
         said = drive(f"pull {x} {y} Replies", "wait 0.6")
-        names = ("Tokens", "Sessions", "Replies")
-        check("which offers all three", all(name in said for name in names), said)
+        names = ("Tokens", "Cost", "Sessions", "Replies")
+        check("which offers all four", all(name in said for name in names), said)
         check("and counts the chosen one", until(lambda: '"Replies. Choose' in drive("tree")), drive("tree"))
+        drive(f"pull {x} {y} Cost", "wait 0.6")
+        check("cost shows in dollars", shows("Cost. Choose", "$", ", at API prices"), drive("tree"))
+        locked = "Count cache reads. Cost always includes cache reads"
+        check("and the switch for cache reads says why it rests", shows(locked), drive("tree"))
+        check("which holds for its menu too", re.search(r"Count Cache Reads\[[^]]*\]-", drive("menus")), drive("menus"))
         drive(f"pull {x} {y} Tokens", "wait 0.6")
         # A menu keeps the mouse button's release to itself, and the page mustn't wait for it.
         check("the page takes the next press", "pressed 1" in drive("press Day", "wait 0.3"), drive("tree"))
+    check("the page says what the tokens would cost", shows("At API prices"), drive("tree"))
+    drive("press How this is calculated", "wait 0.8")
+    check("and how that is calculated", shows("It isn't what you paid", "looked up on", "platform.claude.com"), drive("tree"))
+    drive("press How this is calculated", "wait 0.8")
+    check("until it is closed again", until(lambda: "It isn't what you paid" not in drive("tree")), drive("tree"))
     # One switch for everything that counts tokens here.
     check("without cache reads the page says new tokens", shows("New tokens per session", "with their new tokens"), drive("tree"))
     drive("press Count cache reads", "wait 0.8")
@@ -497,7 +507,8 @@ def page_controls():
         drive(f"save {folder}", "wait 1")
         files = list(pathlib.Path(folder).glob("Headroom *.csv"))
         first = files and files[0].read_text().splitlines()[0]
-        check("and writes the hours of that day", first == "Date,Hour,Agent,New tokens", (files, first))
+        check("and writes the hours of that day", first == ("Date,Hour,Agent,New tokens,US dollars at API prices,"
+              "Tokens without a price"), (files, first))
     drive("press Show Hours as Lines", "press 7 Days", "press Show as Lines", "press Today", "wait 1")
     the_lines()
 
@@ -673,7 +684,7 @@ def agent_page(log):
 
     drive("menu Tokens", "wait 0.6", "menu Agents", "wait 0.6", "use Devin, Last reply 15 min ago")
     check("a row of the settings opens the agent's page beside them", title("Devin") and is_beside(), drive("windows"))
-    check("one that names no projects shows its models", there("Open models"), drive("tree"))
+    check("one that names no projects shows its models", there("glm-5.4"), drive("tree"))
     check("and one without limits has no part for them", "Used So Far" not in drive("tree"), drive("tree"))
     drive("use Refresh")
     check("Refresh counts its tokens and asks nobody for limits", sent("POST /v1/refresh/tokens") and

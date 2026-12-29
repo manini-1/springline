@@ -16,6 +16,7 @@
     line(HeadroomByProject, "by project")        \
     line(HeadroomByKind, "by kind")              \
     line(HeadroomUnitTokens, "unit tokens")      \
+    line(HeadroomUnitCost, "unit cost")          \
     line(HeadroomUnitSessions, "unit sessions")  \
     line(HeadroomUnitReplies, "unit replies")    \
     line(HeadroomDay, "period day")              \

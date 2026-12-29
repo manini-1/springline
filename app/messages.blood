@@ -27,6 +27,8 @@ pub fn Range.days(r: Range) -> Option<i64> {
     PeriodMenu { under: ui.Rect }
     /// The page of System Settings where macOS keeps alerts back or lets them through.
     OpenAlertSettings
+    /// A page on the web, in the browser.
+    OpenPage { page: str }
     Copy { text: str }
     /// Asks where to save a file, and writes it there.
     Export { name: str, text: str }

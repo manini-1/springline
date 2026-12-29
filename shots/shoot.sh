@@ -42,6 +42,17 @@ reads-year {"screen":"tokens","cache":true,"days":0,"tokens":{"listing":"numbers
 reads-flow {"screen":"tokens","cache":true,"days":30,"every":true,"tokens":{"listing":"flow","unit":"sessions"}} 1060 2300
 reads-smallest {"screen":"tokens","cache":true,"every":true,"tokens":{"pick":[12,2],"only":["agent=codex"],"listing":"numbers"}} 720 2300
 reads-agent {"agent":"codex","by":"project","cache":true} 1060 1500
+cost {"screen":"tokens","tokens":{"unit":"cost","session":1}} 1060 2700
+cost-dark {"screen":"tokens","days":30,"dark":true,"every":true,"tokens":{"unit":"cost","facet":"model","listing":"numbers","column_under":14}} 1060 2300
+cost-how {"screen":"tokens","days":30,"every":true,"tokens":{"prices":true}} 1060 1500
+cost-how-dark {"screen":"tokens","days":0,"dark":true,"tokens":{"prices":true,"unit":"cost","facet":"kind"}} 1060 1500
+cost-table {"screen":"tokens","table":true,"tokens":{"unit":"cost","listing":"numbers","facet":"project"}} 1060 2200
+cost-day {"screen":"tokens","days":1,"every":true,"tokens":{"unit":"cost","way":"sessions","pick":[1,1],"session":1}} 1060 2000
+cost-hours {"screen":"tokens","days":1,"tokens":{"unit":"cost","way":"bars","facet":"kind","pick":[1,1],"column_under":14}} 1060 900
+cost-flow {"screen":"tokens","days":30,"every":true,"tokens":{"unit":"cost","listing":"flow"}} 1060 2300
+cost-smallest {"screen":"tokens","table":true,"every":true,"tokens":{"unit":"cost","listing":"numbers","prices":true}} 720 2900
+cost-unknown {"screen":"tokens","days":30,"tokens":{"unit":"cost","only":["agent=agy"],"facet":"model","prices":true}} 1060 2300
+cost-agent {"agent":"agy","by":"model","days":30} 1060 1500
 tokens-drag {"screen":"tokens","days":30,"tokens":{"way":"bars","drag":[8,15],"unit":"sessions"}}
 tokens-codex {"screen":"tokens","days":30,"tokens":{"only":["agent=codex"],"facet":"project","session":1,"limit":"codex..weekly"}} 1060 2700
 tokens-flow {"screen":"tokens","days":30,"every":true,"tokens":{"listing":"flow"}} 1060 2300
@@ -137,6 +148,7 @@ all+=$'\n''beside-tokens {"screen":"tokens","tokens":{"way":"bars"},"side":344}'
 all+=$'\n''least-tokens {"screen":"tokens","every":true,"side":344} 864 2300'
 all+=$'\n''least-reads {"screen":"tokens","cache":true,"every":true,"side":344,"tokens":{"pick":[12,2]}} 864 2300'
 all+=$'\n''least-far {"screen":"tokens","every":true,"side":344,"tokens":{"pick":[363,350],"unit":"sessions","listing":"numbers","sort":4,"only":["agent=claude"]}} 864 1500'
+all+=$'\n''least-cost {"screen":"tokens","every":true,"table":true,"side":344,"tokens":{"unit":"cost","listing":"numbers","prices":true}} 864 3000'
 all+=$'\n''least-table {"screen":"tokens","every":true,"table":true,"side":344,"tokens":{"listing":"numbers"}} 864 2300'
 all+=$'\n''six-tokens {"screen":"tokens","every":true,"days":1,"tokens":{"way":"sessions","listing":"flow","pick":[2,2]}} 720 2300'
 # The page of each agent, all of it.

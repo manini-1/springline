@@ -1,0 +1,218 @@
+/// "How this is calculated": what is behind the figure "At API prices". It opens under the figures.
+namespace headroom.app
+
+priv const PRICE_ROW: f32 = 34.0
+/// How many prices show before the rest is asked for.
+priv const FEW_PRICES: u64 = 8
+
+/// A price that counts in the days that show, as someone reads it.
+@derive(Eq, Show)
+pub struct PriceLine {
+    pub model: str
+    /// From which day on, for requests of which size, and the table's own note.
+    pub about: str
+    pub fresh: str, pub reads: str, pub writes: str, pub output: str
+    pub site: str, pub page: str
+}
+
+/// What the figure is made of: its prices, those of the models that cost the most first, and the models that no price
+/// is known for.
+pub struct PriceSheet { pub lines: Vec<PriceLine> = [], pub unknown: Vec<str> = [], pub looked_up: i64 = 0 }
+
+priv struct ModelDays { agent: headroom.Agent, model: u64, from: i64, to: i64, cost: headroom.Cost }
+
+pub fn TokenPage.price_sheet(p: TokenPage, list: headroom.PriceList, sums: Sums) -> PriceSheet {
+    let used: Vec<ModelDays> = []
+    for e in sums.now {
+        let agent = p.ledger.sessions[e.session].agent
+        let is_there = false
+        for i in 0..used.len() {
+            if used[i].agent != agent || used[i].model != e.model { continue }
+            used[i].from = std.num.min(used[i].from, e.day)
+            used[i].to = std.num.max(used[i].to, e.day)
+            used[i].cost.add(e.cost)
+            is_there = true
+        }
+        if !is_there { used.push(ModelDays { agent, model: e.model, from: e.day, to: e.day, cost: e.cost }) }
+    }
+    used.sort_by { a, b => b.cost.total().cmp(a.cost.total()) }
+    let out = PriceSheet {}
+    let shown: Vec<u64> = []
+    for one in used {
+        let model = p.ledger.models[one.model]
+        if one.cost.unpriced > 0 {
+            let name = if model == "" { "replies that name no model" } else { facet_name(.Model, model) }
+            if !out.unknown.contains(name) { out.unknown.push(name) }
+            continue
+        }
+        if headroom.is_free(model) { continue }
+        for at in list.between(one.agent, model, one.from, one.to) {
+            // Two agents can use one model, and name it in two ways.
+            if shown.contains(at) { continue }
+            shown.push(at)
+            let price = list.prices[at]
+            out.looked_up = std.num.max(out.looked_up, price.looked_up)
+            out.lines.push(price_line(price, facet_name(.Model, price.name), sums.days.to))
+        }
+    }
+    out
+}
+
+priv fn price_line(price: headroom.Price, model: str, today: i64) -> PriceLine {
+    let about: Vec<str> = []
+    if price.from > 0 { about.push("from ${headroom.date_near(price.from, today)}") }
+    if price.over > 0 {
+        // xAI counts the round number itself as large already.
+        let is_from = price.over % 1_000 == 999
+        about.push(if is_from { "requests from ${headroom.num_text(price.over + 1)}" } else {
+            "requests over ${headroom.num_text(price.over)}"
+        })
+    }
+    if price.note != "" { about.push(price.note.clone()) }
+    let rates = price.rates
+    let writes = headroom.price_text(rates.cache_write)
+    if rates.write_long != rates.cache_write { writes = "$writes, ${headroom.price_text(rates.write_long)}" }
+    PriceLine {
+        model: model.clone(), about: std.text.join(about, ", "), fresh: headroom.price_text(rates.fresh)
+        reads: headroom.price_text(rates.cache_read), writes, output: headroom.price_text(rates.output)
+        site: site_of(price.source), page: price.source.clone()
+    }
+}
+
+/// `docs.z.ai`, also for the copy of its page that the Internet Archive keeps.
+pub fn site_of(page: str) -> str {
+    let parts = page.split("://")
+    let site = parts[parts.len() - 1].split("/")[0].replace("www.", "")
+    if parts.len() > 2 { "$site, archived" } else { site }
+}
+
+/// The small sign beside the figure.
+priv fn price_button(mut v: ui.View<Msg>, s: State, pal: Palette) {
+    let on = s.tokens.shows_prices
+    let st = v.style(unseen(pal, 9.0))
+    v.stack("i", ui.Box { w: .Fixed(18.0), h: .Fixed(18.0) }) { mut v =>
+        v.button_box("hit", "How this is calculated", .Fixed(18.0), .Fixed(18.0), st, tokens(.Prices))
+        v.describe(if on { ui.EXPANDED } else { 0 }, "")
+        v.row("s", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            symbol(mut v, "i", if on { "info.circle.fill" } else { "info.circle" }, 11.0, 14.0, 14.0, pal.mute)
+        }
+        v.decorative()
+    }
+}
+
+priv const HOW: str = "What these tokens would cost at the prices that the models' makers ask for their API. It isn't what you paid: with a plan you pay for the plan. Each request counts at the price of its day and its size. Models that are offered for free cost nothing."
+priv const NOT_IN_IT: str = "Not in it: web searches, faster answers, and what some makers ask for keeping a cache. Codex doesn't say what it wrote to the cache, so that counts as fresh input. DeepSeek costs double in its peak hours, which count at its normal price."
+
+/// What no price is known for, and how much that is.
+priv fn unknown_text(sheet: PriceSheet, sums: Sums) -> str {
+    if sheet.unknown.is_empty() { return "" }
+    let few: Vec<str> = [sheet.unknown[i].clone() for i in 0..std.num.min(sheet.unknown.len(), 6)]
+    let names = std.text.join(few, ", ")
+    if sheet.unknown.len() > few.len() { names = "$names and ${sheet.unknown.len() - few.len()} more" }
+    let share = share_text(cost_of(sums.now).unpriced, total_of(sums.now).total(true))
+    let whose = if sheet.unknown.len() == 1 { "its" } else { "their" }
+    "No maker names a price for $names. The figure is without $whose tokens, $share of all here."
+}
+
+priv fn price_drawer(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, w: f32) {
+    let p = s.tokens
+    let list = p.prices ?? return
+    let sheet = p.price_sheet(list, sums)
+    let count = if p.all_prices { sheet.lines.len() } else { std.num.min(sheet.lines.len(), FEW_PRICES) }
+    let (inner, unknown) = (w - 24.0, unknown_text(sheet, sums))
+    let looked = "Prices are in US dollars for a million tokens, looked up on ${headroom.date_near(sheet.looked_up, s.zone.day(s.at))}. Of two prices for cache writes, the second is for the longer time. Headroom never asks for prices by itself."
+    let words = [text.clone() for text in [HOW.clone(), unknown, NOT_IN_IT.clone()] if text != ""]
+    let has_lines = !sheet.lines.is_empty()
+    drawer(mut v, "prices", p.shows_prices, { mut v =>
+        let tall: f32 = 14.0 + 22.0 + 24.0
+        for text in words { tall += paragraph_height(mut v, text, SMALL, SANS, inner) + 8.0 }
+        if has_lines {
+            tall += paragraph_height(mut v, looked, SMALL, SANS, inner) + 8.0 + 26.0
+            tall += count.to_f32() * (PRICE_ROW + 1.0)
+        }
+        if sheet.lines.len() > FEW_PRICES { tall += 33.0 }
+        tall
+    }) { mut v =>
+        v.spacer("gap", .Fill, .Fixed(14.0))
+        let box = card(mut v, pal, "how", ui.Insets { left: 12.0, top: 12.0, right: 12.0, bottom: 4.0 })
+        label(mut v, "name", "How this is calculated", BODY, SEMIBOLD, pal.ink)
+        v.spacer("s", .Fill, .Fixed(6.0))
+        for i in 0..words.len() {
+            v.col_ix(i, ui.Box { pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 8.0 } }) { mut v =>
+                paragraph(mut v, "t", words[i], SMALL, SANS, pal.ink)
+            }
+        }
+        if has_lines {
+            v.col("looked", ui.Box { pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 8.0 } }) { mut v =>
+                paragraph(mut v, "t", looked, SMALL, SANS, pal.mute)
+            }
+            price_table(mut v, pal, sheet, count, inner)
+        }
+        if sheet.lines.len() > FEW_PRICES {
+            let more = if p.all_prices { "Show fewer" } else { "Show all ${sheet.lines.len()} prices" }
+            more_row(mut v, pal, "more", more, tokens(.AllPrices))
+        }
+        v.end(move box)
+    }
+}
+
+/// How wide the columns are, as parts of the whole: the model, four prices, and where they are from.
+priv const PRICE_SHARE: [f32; 6] = [0.33, 0.1, 0.12, 0.16, 0.1, 0.19]
+/// The same in the smallest window, where the sources need the room more.
+priv const PRICE_TIGHT_SHARE: [f32; 6] = [0.29, 0.09, 0.09, 0.18, 0.1, 0.25]
+/// And beside the settings, where a sign stands for the source.
+priv const PRICE_LEAST: [f32; 6] = [0.32, 0.11, 0.13, 0.26, 0.12, 0.06]
+priv const PRICE_ROOM: f32 = 500.0
+priv const PRICE_HEADS: [str; 6] = ["Model", "Fresh input", "Cache reads", "Cache writes", "Output", "Source"]
+priv const PRICE_TIGHT: [str; 6] = ["Model", "Fresh", "Reads", "Writes", "Output", "Source"]
+
+priv fn price_table(mut v: ui.View<Msg>, pal: Palette, sheet: PriceSheet, count: u64, w: f32) {
+    let shares = if w < PRICE_ROOM { PRICE_LEAST } else if w < 740.0 { PRICE_TIGHT_SHARE } else { PRICE_SHARE }
+    let wide = [w * share for share in shares]
+    let heads = if w < 740.0 { PRICE_TIGHT } else { PRICE_HEADS }
+    v.row("heads", ui.Box { h: .Fixed(26.0), align: .Center }) { mut v =>
+        v.row("m", ui.Box { w: .Fixed(wide[0]) }) { mut v => label(mut v, "t", heads[0], SMALL, MEDIUM, pal.mute) }
+        for i in 1..6u64 {
+            let head = if i == 5 && w < PRICE_ROOM { "" } else { heads[i] }
+            right_label(mut v, "h$i", head, wide[i], SMALL, MEDIUM, pal.mute)
+        }
+    }
+    for i in 0..count {
+        let line = sheet.lines[i]
+        v.col_ix(i, ui.Box {}) { mut v =>
+            divider(mut v, pal, "line")
+            v.row("r", ui.Box { h: .Fixed(PRICE_ROW), align: .Center }) { mut v =>
+                v.col("m", ui.Box { w: .Fixed(wide[0]) }) { mut v =>
+                    label(mut v, "n", fit_text(mut v, line.model, BODY, SANS, wide[0] - 8.0), BODY, SANS, pal.ink)
+                    if line.about != "" {
+                        label(mut v, "a", fit_text(mut v, line.about, SMALL, SANS, wide[0] - 8.0), SMALL, SANS, pal.mute)
+                    }
+                }
+                v.describe(0, "${line.model}, ${line.about}")
+                let numbers = [line.fresh.clone(), line.reads.clone(), line.writes.clone(), line.output.clone()]
+                for k in 0..4u64 { right_label(mut v, "p$k", numbers[k], wide[k + 1], BODY, FIGURES, pal.ink) }
+                source_button(mut v, pal, line, wide[5])
+            }
+        }
+    }
+}
+
+/// Where a price is from. Only a click goes there.
+priv fn source_button(mut v: ui.View<Msg>, pal: Palette, line: PriceLine, w: f32) {
+    v.row("s", ui.Box { w: .Fixed(w), justify: .End }) { mut v =>
+        let has_words = w >= 40.0
+        let site = if has_words { fit_text(mut v, line.site, SMALL, SANS, w - 14.0) } else { "" }
+        let wide = if has_words { v.measure_text(site, ui.Font.sized(SMALL, SANS)) + 10.0 } else { 20.0 }
+        let st = v.style(unseen(pal, 6.0))
+        v.stack("b", ui.Box { w: .Fixed(wide), h: .Fixed(22.0) }) { mut v =>
+            let page = tokens(.Source { page: line.page.clone() })
+            v.button_box("hit", "Open ${line.site} in your browser", .Fixed(wide), .Fixed(22.0), st, page)
+            v.row("s", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                if has_words { label(mut v, "t", site, SMALL, SANS, pal.mute) } else {
+                    symbol(mut v, "i", "arrow.up.right", 9.0, 10.0, 10.0, pal.mute)
+                }
+            }
+            v.decorative()
+        }
+    }
+}

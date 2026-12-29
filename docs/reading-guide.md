@@ -38,7 +38,8 @@ You ask Claude Code something. This is what happens to the tokens of its answer.
 6. **`save`** in `server/save.blood` stores the replies and the new reading position together.
 7. **`tell_windows`** in `server/api.blood` sends `changed` to every open window.
 8. **`follow_server`** in `app/link.blood` hears that, and the app asks for what it shows.
-9. **`Store.ledger`** in `server/store/ledger.blood` adds up what each session used on each day with each model.
+9. **`Store.ledger`** in `server/store/ledger.blood` adds up what each session used on each day with each model,
+   and `PriceList.cost` in `core/cost.blood` says what that costs.
 10. **`State.hear`** in `app/update.blood` puts the answer into the app's state, where `Ledger.take` keeps it.
 11. **`TokenPage.sums`** in `app/tokens/sums.blood` adds up the chosen days from it, each time the page is drawn.
 12. **`draw_tokens`** in `app/tokens/page.blood` draws the page, and `lines.blood` or `bars.blood` beside it the chart.

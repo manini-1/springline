@@ -27,7 +27,7 @@ pub fn Length.days(l: Length) -> i64 { match l { .Day => 1, .Week => 7, .Month =
 @derive(Copy, Eq) pub enum Facet { Agent, Project, Model, Kind }
 
 /// What is counted.
-@derive(Copy, Eq) pub enum Unit { Tokens, Sessions, Replies }
+@derive(Copy, Eq) pub enum Unit { Tokens, Cost, Sessions, Replies }
 
 /// What counts as a token, for the whole page: only the new ones, or also what the models read from their cache.
 /// `part` is how much of those reads is in the numbers right now, since the page moves from the one to the other.
@@ -54,7 +54,7 @@ pub fn Facet.id(f: Facet) -> str {
     match f { .Agent => "agent", .Project => "project", .Model => "model", .Kind => "kind" }
 }
 pub fn Unit.id(u: Unit) -> str {
-    match u { .Tokens => "tokens", .Sessions => "sessions", .Replies => "replies" }
+    match u { .Tokens => "tokens", .Cost => "cost", .Sessions => "sessions", .Replies => "replies" }
 }
 
 /// How the list of agents, projects or models shows.
@@ -74,19 +74,19 @@ pub fn Unit.id(u: Unit) -> str {
     Chart { from: u64, to: u64 }
 }
 
-/// The columns of the list with all numbers when tokens are counted, and when sessions or replies are. The list can
-/// be sorted by any of them.
-priv const TOKEN_COLUMNS: [str; 7] = [
-    "Name", "Fresh input", "Cache writes", "Output", "Cache reads", "From cache", "New tokens"
+/// The columns of the list with all numbers when tokens or their cost are counted, and when sessions or replies are.
+/// The list can be sorted by any of them.
+priv const TOKEN_COLUMNS: [str; 8] = [
+    "Name", "Fresh input", "Cache writes", "Output", "Cache reads", "From cache", "New tokens", "Cost"
 ]
-priv const COUNT_COLUMNS: [str; 7] = [
-    "Name", "Sessions", "Replies", "Replies per session", "New per session", "From cache", "New tokens"
+priv const COUNT_COLUMNS: [str; 8] = [
+    "Name", "Sessions", "Replies", "Replies per session", "New per session", "From cache", "New tokens", "Cost"
 ]
 /// The same where there is less room.
-priv const TOKEN_TIGHT: [str; 7] = ["Name", "Fresh", "Writes", "Output", "Reads", "Cached", "New"]
-priv const COUNT_TIGHT: [str; 7] = ["Name", "Sessions", "Replies", "Replies each", "New each", "Cached", "New"]
+priv const TOKEN_TIGHT: [str; 8] = ["Name", "Fresh", "Writes", "Output", "Reads", "Cached", "New", "Cost"]
+priv const COUNT_TIGHT: [str; 8] = ["Name", "Sessions", "Replies", "Replies each", "New each", "Cached", "New", "Cost"]
 
-pub fn Unit.columns(unit: Unit, m: Measure, is_tight: bool) -> [str; 7] {
+pub fn Unit.columns(unit: Unit, m: Measure, is_tight: bool) -> [str; 8] {
     let out = match (unit.has_kinds(), is_tight) {
         (true, false) => TOKEN_COLUMNS, (true, true) => TOKEN_TIGHT
         (false, false) => COUNT_COLUMNS, (false, true) => COUNT_TIGHT
@@ -99,7 +99,7 @@ pub fn Unit.columns(unit: Unit, m: Measure, is_tight: bool) -> [str; 7] {
 }
 
 /// The column that a unit's own amounts are in.
-priv fn Unit.column(unit: Unit) -> u64 { match unit { .Tokens => 6, .Sessions => 1, .Replies => 2 } }
+priv fn Unit.column(unit: Unit) -> u64 { match unit { .Tokens => 6, .Cost => 7, .Sessions => 1, .Replies => 2 } }
 
 pub struct TokenPage {
     pub ledger: headroom.Ledger = headroom.Ledger {}
@@ -140,6 +140,9 @@ pub struct TokenPage {
     pub shares: Vec<headroom.LimitShares> = []
     /// The parts whose last answer didn't come.
     pub failed: Vec<Part> = []
+    /// "How this is calculated" is open, with the prices that it tells of, and with all of them.
+    pub shows_prices: bool = false, pub all_prices: bool = false
+    pub prices: Option<headroom.PriceList> = .None
     /// The projects and models that have a colour, each at its colour's place.
     pub projects: Vec<str> = [], pub models: Vec<str> = []
 }
@@ -194,6 +197,10 @@ pub enum TokenMsg {
     Seek { id: i64 }
     DayAs { way: DayWay }
     Limit { id: str }
+    /// Opens or closes what says how the cost is calculated, and goes to a page that a price is from.
+    Prices
+    AllPrices
+    Source { page: str }
     /// Asks once more for a part that couldn't be loaded.
     Again { part: Part }
 }
@@ -244,9 +251,9 @@ priv fn TokenPage.next_facet(p: TokenPage, but: Facet) -> Facet {
     if p.unit.has_kinds() { .Kind } else { .Agent }
 }
 
-/// Only tokens are of a kind. A session or a reply has some of each.
+/// Only tokens are of a kind, and so is what they cost. A session or a reply has some of each.
 pub fn Unit.has_kinds(unit: Unit) -> bool {
-    match unit { .Tokens => true, .Sessions | .Replies => false }
+    match unit { .Tokens | .Cost => true, .Sessions | .Replies => false }
 }
 
 /// The first day there is, or today.
@@ -406,7 +413,7 @@ priv fn TokenPage.carry_out(mut p: TokenPage, msg: TokenMsg, today: i64, zone: h
         }
         .Facet { facet } => {
             p.facet = facet
-            // Whoever wants to see the kinds means tokens.
+            // Whoever wants to see the kinds means tokens, or their cost.
             if facet is .Kind && !p.unit.has_kinds() { p.unit = .Tokens }
             p.all_groups = false
         }
@@ -416,7 +423,13 @@ priv fn TokenPage.carry_out(mut p: TokenPage, msg: TokenMsg, today: i64, zone: h
             p.unit = unit
             if p.facet is .Kind && !unit.has_kinds() { p.facet = p.next_facet(.Kind) }
         }
-        .UnitMenu { .. } | .PeriodMenu { .. } | .Again { .. } => {}
+        .UnitMenu { .. } | .PeriodMenu { .. } | .Again { .. } | .Source { .. } => {}
+        .Prices => {
+            p.shows_prices = !p.shows_prices
+            p.all_prices = false
+            if p.prices.is_none() { p.prices = .Some(headroom.PriceList.known()) }
+        }
+        .AllPrices => p.all_prices = !p.all_prices
         .Listing { listing } => p.listing = listing
         .Sort { column } => if p.sort == column { p.is_rising = !p.is_rising } else {
             p.sort = column

@@ -109,6 +109,8 @@ int32_t headroom_notify(const uint8_t *title, uint64_t title_len, const uint8_t 
 // Returns 1 while macOS holds this app's notifications back. Nobody having been asked yet is not that.
 uint32_t headroom_muted(void);
 void headroom_open_notes(void);
+// Opens a page on the web in the browser. Anything but an https address is left alone.
+void headroom_open_page(const uint8_t *page, uint64_t len);
 
 // Asks where to save this text under the main window's title bar, and writes it there.
 void headroom_export(const uint8_t *name, uint64_t name_len, const uint8_t *text, uint64_t text_len);

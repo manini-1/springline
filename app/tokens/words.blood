@@ -177,8 +177,12 @@ priv fn State.year_words(s: State, sums: Sums, today: i64) -> (str, str) {
     (head, "$under$best")
 }
 
-/// One of the four figures: the number, what it is, how it changed, and what a tooltip adds.
-pub struct Figure { pub number: str, pub name: str, pub change: str, pub hint: str = "" }
+/// One of the five figures: the number, what it is, how it changed, and what a tooltip adds.
+pub struct Figure {
+    pub number: str, pub name: str, pub change: str, pub hint: str = ""
+    /// What the number leaves out, in quiet words under its name.
+    pub without: str = ""
+}
 
 /// `+31%`, `−6%`, `same` or `5×`. Nothing where there was nothing before.
 pub fn change_mark(now: i64, was: i64) -> str {
@@ -212,7 +216,14 @@ pub fn Sums.figures(sums: Sums, zone: headroom.Zone) -> Vec<Figure> {
         let them = if nameless == 1 { "it" } else { "them" }
         "${counted(zone, nameless, "reply names", "replies name")} no session. The average is without $them."
     }
+    let (cost, cost_was) = (cost_of(sums.now), cost_of(sums.before))
     [
+        Figure {
+            // Without any price there is no sum to show.
+            number: if is_unpriced(now, cost) { "–" } else { headroom.money_text(zone, cost.total()) }
+            name: AT_API_PRICES.clone(), change: change_mark(cost.total(), cost_was.total())
+            without: without_text(now, cost)
+        }
         Figure {
             number: headroom.count_text(zone, pace.sessions), name: if pace.sessions == 1 { "Session" } else { "Sessions" }
             change: change_mark(pace.sessions, pace_was.sessions)
@@ -233,6 +244,17 @@ pub fn Sums.figures(sums: Sums, zone: headroom.Zone) -> Vec<Figure> {
     ]
 }
 
+/// What a cost is called wherever it shows. It is never "spent": nobody has to have paid it.
+priv const AT_API_PRICES: str = "At API prices"
+
+/// Nobody knows the price of any of these tokens.
+priv fn is_unpriced(t: headroom.Tokens, cost: headroom.Cost) -> bool { cost.unpriced > 0 && cost.unpriced == t.total(true) }
+
+/// `without 3% of the tokens`, where no price is known for some. All four kinds count here.
+priv fn without_text(t: headroom.Tokens, cost: headroom.Cost) -> str {
+    if cost.unpriced <= 0 { "" } else { "without ${share_text(cost.unpriced, t.total(true))} of the tokens" }
+}
+
 /// `1 session` or `12 sessions`.
 pub fn counted(zone: headroom.Zone, n: i64, one: str, many: str) -> str {
     "${headroom.count_text(zone, n)} ${if n == 1 { one } else { many }}"
@@ -240,13 +262,32 @@ pub fn counted(zone: headroom.Zone, n: i64, one: str, many: str) -> str {
 
 /// A number in the unit that is chosen.
 pub fn State.unit_text(s: State, n: i64) -> str {
-    if s.tokens.unit.has_kinds() { headroom.num_text(n) } else { headroom.count_text(s.zone, n) }
+    match s.tokens.unit {
+        .Tokens => headroom.num_text(n)
+        .Cost => headroom.money_cell(s.zone, n)
+        .Sessions | .Replies => headroom.count_text(s.zone, n)
+    }
+}
+
+/// Whether an amount beside a session, a block or a band is money or tokens. Those are never counted in sessions.
+pub fn TokenPage.amount(p: TokenPage) -> Unit { if p.unit is .Cost { .Cost } else { .Tokens } }
+
+/// What tokens come to where they are counted, or where their cost is.
+pub fn State.sum_text(s: State, m: Measure, t: headroom.Tokens, cost: headroom.Cost) -> str {
+    if !(s.tokens.unit is .Cost) { return headroom.num_text(m.of(t)) }
+    if is_unpriced(t, cost) { "no price" } else { headroom.money_cell(s.zone, cost.total()) }
+}
+
+/// The same for who can't see what the numbers are.
+pub fn State.sum_words(s: State, m: Measure, t: headroom.Tokens, cost: headroom.Cost) -> str {
+    "${s.sum_text(m, t, cost)}${if s.tokens.unit is .Cost { "" } else { " ${m.noun()}" }}"
 }
 
 /// The same with its unit, for who can't see the menu that names it: `806K new tokens`.
 pub fn State.unit_words(s: State, n: i64) -> str {
     match s.tokens.unit {
         .Tokens => "${headroom.num_text(n)} ${s.measure().noun()}"
+        .Cost => "${headroom.money_text(s.zone, n)} at API prices"
         .Sessions => counted(s.zone, n, "session", "sessions")
         .Replies => counted(s.zone, n, "reply", "replies")
     }
@@ -256,9 +297,16 @@ pub fn State.unit_words(s: State, n: i64) -> str {
 pub fn State.measure(s: State) -> Measure { Measure.new(s.settings.cache_reads) }
 
 pub fn Unit.name(u: Unit) -> str {
-    match u { .Tokens => "Tokens", .Sessions => "Sessions", .Replies => "Replies" }
+    match u { .Tokens => "Tokens", .Cost => "Cost", .Sessions => "Sessions", .Replies => "Replies" }
 }
-/// The same with what counts as a token.
-pub fn Unit.name_in(u: Unit, m: Measure) -> str { if u is .Tokens { m.name() } else { u.name() } }
+/// The same with what counts as a token, or as its cost.
+pub fn Unit.name_in(u: Unit, m: Measure) -> str {
+    match u { .Tokens => m.name(), .Cost => AT_API_PRICES.clone(), .Sessions | .Replies => u.name() }
+}
 /// For a table that leaves the page.
-pub fn Unit.full_name(u: Unit, m: Measure) -> str { if u is .Tokens { m.full_name() } else { u.name() } }
+pub fn Unit.full_name(u: Unit, m: Measure) -> str {
+    match u { .Tokens => m.full_name(), .Cost => COST_COLUMN.clone(), .Sessions | .Replies => u.name() }
+}
+priv const COST_COLUMN: str = "US dollars at API prices"
+/// One of its numbers there, with nothing left out.
+pub fn Unit.exact(u: Unit, n: i64) -> str { if u is .Cost { headroom.money_exact(n) } else { "$n" } }

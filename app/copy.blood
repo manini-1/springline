@@ -87,11 +87,13 @@ priv fn State.chart_sheet(s: State, chart: Chart) -> Vec<Vec<str>> {
     let head: Vec<str> = [p.unit.full_name(s.measure())]
     for row in 0..chart.series.len() { head.push(p.series_name(chart, row)) }
     head.push("Together")
+    if !chart.costs.is_empty() { head.push(COST_COLUMN.clone()) }
     let out: Vec<Vec<str>> = [head]
     for column in 0..chart.columns.len() {
         let line: Vec<str> = [chart.column_name(column, s.zone, s.zone.day(s.at))]
-        for row in chart.cells { line.push("${row[column]}") }
-        line.push("${chart.total(column)}")
+        for row in chart.cells { line.push(p.unit.exact(row[column])) }
+        line.push(p.unit.exact(chart.total(column)))
+        if !chart.costs.is_empty() { line.push(headroom.money_exact(chart.costs[column])) }
         out.push(line)
     }
     out
@@ -106,8 +108,10 @@ priv fn TokenPage.bar_sheet(p: TokenPage, sums: Sums, before: str) -> Vec<Vec<st
     if sums.compares { head.push(before.clone()) }
     let out: Vec<Vec<str>> = [head]
     for group in groups {
-        let line: Vec<str> = [facet_name(p.facet, group.key), "${group.value}", share_text(group.value, all)]
-        if sums.compares { line.push("${group.was}") }
+        let is_unknown = p.unit is .Cost && is_unpriced(group.tokens, group.cost)
+        let sum = if is_unknown { "–" } else { p.unit.exact(group.value) }
+        let line: Vec<str> = [facet_name(p.facet, group.key), sum, share_text(group.value, all)]
+        if sums.compares { line.push(p.unit.exact(group.was)) }
         out.push(line)
     }
     out
@@ -121,14 +125,15 @@ priv fn TokenPage.number_sheet(p: TokenPage, sums: Sums) -> Vec<Vec<str>> {
     let groups = sums.groups(p.ledger, p.facet, p.unit)
     for at in p.sorted(groups, sums.measure) {
         let line: Vec<str> = [facet_name(p.facet, groups[at].key)]
-        for i in 1..7u64 { line.push(groups[at].number_text(p.unit, sums.measure, i, true)) }
+        for i in 1..8u64 { line.push(groups[at].number_text(p.unit, sums.measure, i, headroom.Zone.fixed(0), true)) }
         out.push(line)
     }
     out
 }
 
-/// What went from each project through an agent to a model, the largest first. The flow is always in tokens.
+/// What went from each project through an agent to a model, the largest first.
 priv fn TokenPage.flow_sheet(p: TokenPage, sums: Sums) -> Vec<Vec<str>> {
+    let unit = p.amount()
     let places: Map<(str, str, str), u64> = Map.new()
     let found: Vec<((str, str, str), i64)> = []
     for e in sums.now {
@@ -143,10 +148,10 @@ priv fn TokenPage.flow_sheet(p: TokenPage, sums: Sums) -> Vec<Vec<str>> {
             found.push((key.clone(), 0))
             next
         }
-        found[at].1 += sums.measure.of(e.tokens)
+        found[at].1 += unit.of(e, sums.measure)
     }
     found.sort_by { a, b => b.1.cmp(a.1) }
-    let out: Vec<Vec<str>> = [["Project", "Agent", "Model", sums.measure.full_name()]]
-    for ((project, agent, model), sum) in found { out.push([project.clone(), agent.clone(), model.clone(), "$sum"]) }
+    let out: Vec<Vec<str>> = [["Project", "Agent", "Model", unit.full_name(sums.measure)]]
+    for ((project, agent, model), sum) in found { out.push([project.clone(), agent.clone(), model.clone(), unit.exact(sum)]) }
     out
 }

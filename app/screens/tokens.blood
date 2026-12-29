@@ -68,7 +68,13 @@ priv fn token_part(mut v: ui.View<Msg>, s: State, c: Counts, id: headroom.Agent,
         return
     }
     let input = sum.fresh + sum.cache_write + sum.cache_read
-    let figures: [(str, str); 3] = [
+    let cost = usage.cost ?? headroom.Cost {}
+    let gaps = without_text(sum, cost)
+    let figures: [(str, str); 4] = [
+        (
+            if usage.cost.is_none() || is_unpriced(sum, cost) { "–" } else { headroom.money_text(s.zone, cost.total()) },
+            if gaps == "" { AT_API_PRICES.clone() } else { "$AT_API_PRICES, $gaps" }
+        )
         (headroom.num_text(all), if s.settings.cache_reads { "Tokens, cache reads included" } else { "New tokens" })
         (headroom.num_text(sum.output), "Written by models")
         (

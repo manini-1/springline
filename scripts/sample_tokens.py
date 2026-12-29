@@ -3,15 +3,17 @@ answers that the page asks the server for."""
 import datetime, functools
 
 from sample_day import Clock, Dice
+from sample_prices import cost
 
+# Nobody knows a price for one of the models, as it happens.
 # How many days ago each agent was first used, how often a day it is, how large its sessions are, and its models.
 AGENTS = {
-    "claude": (419, 1.9, 1.5, ("Claude Opus", "Claude Sonnet", "Claude Haiku")),
-    "codex": (330, 1.1, 1.15, ("GPT", "GPT mini")),
-    "go": (201, 0.5, 0.8, ("Open models", "Open coder")),
-    "agy": (150, 0.5, 0.65, ("Gemini", "Claude Sonnet", "Gemini Flash")),
+    "claude": (419, 1.9, 1.5, ("claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5")),
+    "codex": (330, 1.1, 1.15, ("gpt-5.6-sol", "gpt-5.6-luna")),
+    "go": (201, 0.5, 0.8, ("glm-5.4", "kimi-k3")),
+    "agy": (150, 0.5, 0.65, ("gemini-4-neon", "claude-sonnet-5-6", "gemini-flash-preview")),
 }
-MORE = {"devin": (60, 0.5, 0.9, ("Devin",)), "zcode": (45, 0.6, 0.8, ("Open models",))}
+MORE = {"devin": (60, 0.5, 0.9, ("swe-2",)), "zcode": (45, 0.6, 0.8, ("glm-5.4",))}
 # How many days ago each project began and ended, and how much of the work it has.
 PROJECTS = {
     "storefront": (419, 0, 10), "mobile-app": (300, 0, 7), "billing-api": (240, 0, 5), "scripts": (419, 0, 2),
@@ -108,15 +110,16 @@ def ledger(told, now, start=0, step=10 ** 12):
         if day < start:
             continue
         place = sessions.setdefault(session, (len(sessions), agent, project))[0]
-        entry = entries.setdefault((day, place, models.setdefault(model, len(models)), at // step), [at, at, [0] * 4, 0])
+        entry = entries.setdefault((day, place, models.setdefault(model, len(models)), at // step), [at, at, [0] * 4, 0, [0] * 5])
         entry[1] = at
         entry[3] += 1
         add(entry[2], tokens)
+        add(entry[4], cost(model, day, tokens))
     first = day_of(told[0][0]) if told else None
     return {
         "from": max(start, first or 0), "today": day_of(now), "first": first, "models": list(models),
         "sessions": [{"id": id, "agent": agent, "project": project} for id, (_, agent, project) in sessions.items()],
-        "entries": [[place, model, day, a, b, *sums, n] for (day, place, model, _), (a, b, sums, n) in sorted(entries.items())],
+        "entries": [[place, model, day, a, b, *sums, n, *costs] for (day, place, model, _), (a, b, sums, n, costs) in sorted(entries.items())],
     }
 
 
@@ -162,7 +165,7 @@ def shares(told, plans):
             start, end = limit["starts_at"], limit["resets_at"]
             if start is None or end is None or end <= start:
                 continue
-            is_mine = lambda model: not limit["pool"] or plan["id"] != "agy" or (limit["pool"] == "gemini") == model.startswith("Gemini")
+            is_mine = lambda model: not limit["pool"] or plan["id"] != "agy" or (limit["pool"] == "gemini") == model.startswith("gemini")
             inside = [r for r in told if r[2] == plan["id"] and start <= r[0] < end and is_mine(r[4])]
             projects = {}
             for at, _, _, project, _, tokens in inside:
@@ -188,7 +191,7 @@ def sample_tokens(pose, now, is_laid_around, plans):
     if pose.get("off"):
         told = [reply for reply in told if reply[2] != pose["off"]]
     if pose.get("long"):
-        told = [(*r[:3], LONG if r[3] == "storefront" else r[3], "Open models through a self-hosted gateway" if r[4] == "Open models" else r[4], r[5]) for r in told]
+        told = [(*r[:3], LONG if r[3] == "storefront" else r[3], "Open models through a self-hosted gateway" if r[4] == "glm-5.4" else r[4], r[5]) for r in told]
     if pose.get("first") or pose.get("case") == "none":
         told = []
     if pose.get("reading"):

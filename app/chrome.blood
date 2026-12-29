@@ -115,6 +115,7 @@ pub fn State.read(s: State, line: str) -> Option<Msg> {
         "by project" => .Some(s.told_apart(.Project))
         "by kind" => .Some(s.told_apart(.Kind))
         "unit tokens" => .Some(.Tokens { what: .Unit { unit: .Tokens } })
+        "unit cost" => .Some(.Tokens { what: .Unit { unit: .Cost } })
         "unit sessions" => .Some(.Tokens { what: .Unit { unit: .Sessions } })
         "unit replies" => .Some(.Tokens { what: .Unit { unit: .Replies } })
         "period day" => .Some(.Tokens { what: .Period { length: .Day } })

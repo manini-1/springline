@@ -195,11 +195,7 @@ priv fn agent_link_as(
 
 /// A button that is only a symbol, for the menu bar item's panel.
 priv fn tool_button(mut v: ui.View<Msg>, pal: Palette, key: str, name: str, words: str, move msg: Msg) {
-    let st = v.style(pal.ringed(ui.Style {
-        bg: .Some(ui.Color.clear()), hover_bg: .Some(pal.glass), pressed_bg: .Some(pal.glass), radius: 6.0
-        color: .Some(ui.Color.clear()), hover_color: .Some(ui.Color.clear())
-        pressed_color: .Some(ui.Color.clear()), clip_children: true
-    }))
+    let st = v.style(unseen(pal, 6.0))
     v.stack(key, ui.Box { w: .Fixed(28.0), h: .Fixed(24.0) }) { mut v =>
         v.button_box("hit", words, .Fixed(28.0), .Fixed(24.0), st, move msg)
         v.row("way", ui.Box { pad: ui.Insets.xy(5.0, 3.0) }) { mut v =>
@@ -207,6 +203,15 @@ priv fn tool_button(mut v: ui.View<Msg>, pal: Palette, key: str, name: str, word
         }
         v.decorative()
     }
+}
+
+/// A button whose own words are only read out. What it shows lies over it.
+priv fn unseen(pal: Palette, radius: f32) -> ui.Style {
+    pal.ringed(ui.Style {
+        bg: .Some(ui.Color.clear()), hover_bg: .Some(pal.glass), pressed_bg: .Some(pal.glass), radius
+        color: .Some(ui.Color.clear()), hover_color: .Some(ui.Color.clear())
+        pressed_color: .Some(ui.Color.clear()), clip_children: true
+    })
 }
 
 /// The small switch that System Settings uses in its rows.
@@ -232,6 +237,15 @@ priv fn toggle(mut v: ui.View<Msg>, pal: Palette, key: str, words: str, on: bool
             v.rect("knob", ui.Box { style: knob, w: .Fixed(21.0), h: .Fixed(13.0) })
         }
         v.decorative()
+    }
+}
+
+/// The same switch where it has nothing to switch.
+priv fn still_toggle(mut v: ui.View<Msg>, pal: Palette, key: str, on: bool) {
+    v.stack(key, ui.Box { w: .Fixed(36.0), h: .Fixed(16.0) }) { mut v =>
+        fill_rect(mut v, ui.Rect.new(0.0, 0.0, 36.0, 16.0), if on { pal.accent } else { pal.off }, 8.0)
+        let knob = ui.Rect.new(if on { 13.5 } else { 1.5 }, 1.5, 21.0, 13.0)
+        fill_rect(mut v, knob, ui.Color.from_rgb(0xffffff, 1.0), 6.5)
     }
 }
 

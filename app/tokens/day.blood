@@ -14,7 +14,8 @@ priv fn day_blocks(p: TokenPage) -> Vec<headroom.Block> {
         headroom.Block {
             session: p.ledger.sessions[one.at].id, agent: p.ledger.sessions[one.at].agent
             project: p.ledger.sessions[one.at].project.clone(), model: p.ledger.models[one.model].clone()
-            others: one.others.to_i64(), from: one.from, to: one.to, tokens: one.tokens, replies: one.replies
+            others: one.others.to_i64(), from: one.from, to: one.to, tokens: one.tokens
+            cost: .Some(one.cost), replies: one.replies
         } for one in session_sums([e for e in p.ledger.held(p.only) if e.day == day])
     ]
     out.sort_by { a, b => a.from.cmp(b.from) }
@@ -117,7 +118,7 @@ priv fn hour_lines(mut v: ui.View<Msg>, s: State, pal: Palette, plan: DayPlan, d
         )
     }
     // What the numbers in the blocks are, left of the hours.
-    let _ = v.paint_text(m.name(), ui.PaintText {
+    let _ = v.paint_text(s.tokens.amount().name_in(m), ui.PaintText {
         at: ui.Rect.new(0.0, tall + 5.0, LANE_NAMES - 8.0, 18.0), color: pal.mute, font: ui.Font.sized(SMALL, SANS)
     })
     if s.at >= plan.from && s.at < plan.to {
@@ -127,11 +128,12 @@ priv fn hour_lines(mut v: ui.View<Msg>, s: State, pal: Palette, plan: DayPlan, d
 }
 
 /// `shop, GPT Codex +1, 9:36 AM, 38 min, 806K new tokens`
-priv fn block_aloud(block: headroom.Block, zone: headroom.Zone, m: Measure) -> str {
+priv fn block_aloud(s: State, block: headroom.Block, m: Measure) -> str {
+    let zone = s.zone
     let more = if block.others > 0 { " +${block.others}" } else { "" }
     let when = "${headroom.time_text(zone, block.from)}, ${headroom.length_text(block.to - block.from)}"
     let what = "${facet_name(.Project, block.project)}, ${facet_name(.Model, block.model)}$more"
-    "$what, $when, ${headroom.num_text(m.of(block.tokens))} ${m.noun()}"
+    "$what, $when, ${s.sum_words(m, block.tokens, block.cost ?? headroom.Cost {})}"
 }
 
 priv fn draw_block(
@@ -162,8 +164,9 @@ priv fn draw_block(
             }
         ) { mut v =>
             v.on_click(tokens(.Seek { id: block.session }))
-            v.describe(if on { ui.SELECTED } else { 0 }, "${block_aloud(block, s.zone, m)}. Opens the session below")
-            let (name, sum) = (facet_name(.Project, block.project), headroom.num_text(m.of(block.tokens)))
+            v.describe(if on { ui.SELECTED } else { 0 }, "${block_aloud(s, block, m)}. Opens the session below")
+            let name = facet_name(.Project, block.project)
+            let sum = s.sum_text(m, block.tokens, block.cost ?? headroom.Cost {})
             let (a, b) = (
                 v.measure_text(name, ui.Font.sized(SMALL, MEDIUM)),
                 v.measure_text(sum, ui.Font.sized(SMALL, SANS))

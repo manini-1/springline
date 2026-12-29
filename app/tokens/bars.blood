@@ -259,7 +259,7 @@ priv fn plot_scale(mut v: ui.View<Msg>, s: State, pal: Palette, plot: Plot) {
         let y = plot.y(n)
         fill_rect(mut v, ui.Rect.new(PLOT_LEFT, y - 0.5, plot.far - PLOT_LEFT, 1.0), pal.line, 0.0)
         let _ = v.paint_text(
-            s.unit_text(n),
+            if s.tokens.unit is .Cost { headroom.money_step(n) } else { s.unit_text(n) },
             ui.PaintText { at: ui.Rect.new(0.0, y - 9.0, PLOT_LEFT - 8.0, 18.0), color: pal.mute, font }
         )
     }
@@ -354,7 +354,8 @@ priv fn column_aloud(s: State, chart: Chart, column: u64) -> str {
     }
     let was = if chart.was[column] > 0 { " Before that ${s.unit_words(chart.was[column])}." } else { "" }
     let when = chart.column_name(column, s.zone, today)
-    "$when: ${s.unit_words(chart.total(column))}. ${std.text.join(parts, ", ")}.$was"
+    let cost = if chart.costs.is_empty() { "" } else { " ${headroom.money_text(s.zone, chart.costs[column])} at API prices." }
+    "$when: ${s.unit_words(chart.total(column))}. ${std.text.join(parts, ", ")}.$cost$was"
 }
 
 priv fn plot_tip(
@@ -386,6 +387,7 @@ priv fn plot_tip(
                 label(mut v, "q", s.unit_text(total), SMALL, SEMIBOLD, pal.ink)
             }
         }
+        cost_line(mut v, s, pal, chart, column)
         if chart.was[column] > 0 {
             v.row("was", ui.Box {}) { mut v =>
                 // Only today's mark ends in the middle of the day.
@@ -397,12 +399,27 @@ priv fn plot_tip(
     }
 }
 
-/// The chart in numbers: a line for each day or week, the newest first.
+/// What a column cost, under what it counts.
+priv fn cost_line(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, column: u64) {
+    if chart.costs.is_empty() || chart.costs[column] <= 0 { return }
+    v.row("cost", ui.Box {}) { mut v =>
+        paragraph(mut v, "n", AT_API_PRICES, SMALL, SANS, pal.mute)
+        label(mut v, "q", headroom.money_text(s.zone, chart.costs[column]), SMALL, SANS, pal.ink)
+    }
+}
+
+/// The least that a column of the table needs, so that the cost still fits beside the others.
+priv const COST_ROOM: f32 = 74.0
+
+/// The chart in numbers: a line for each day or week, the newest first. What each cost is the last column.
 priv fn chart_table(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, w: f32) {
     let p = s.tokens
     let today = s.zone.day(s.at)
-    let cell = std.num.min((w - 100.0) / (chart.series.len() + 1).to_f32(), 130.0)
-    let first = w - cell * (chart.series.len() + 1).to_f32()
+    let count = chart.series.len() + 1
+    let has_cost = !chart.costs.is_empty() && (w - 100.0) / (count + 1).to_f32() >= COST_ROOM
+    if has_cost { count += 1 }
+    let cell = std.num.min((w - 100.0) / count.to_f32(), 130.0)
+    let first = w - cell * count.to_f32()
     v.row("h", ui.Box { h: .Fixed(28.0), align: .Center }) { mut v =>
         v.row("k", ui.Box { w: .Fixed(first) }) { mut v => label(mut v, "t", "When", SMALL, MEDIUM, pal.mute) }
         for row in 0..chart.series.len() {
@@ -413,6 +430,7 @@ priv fn chart_table(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, w
             v.describe(0, name)
         }
         right_label(mut v, "sum", "Together", cell, SMALL, MEDIUM, pal.mute)
+        if has_cost { right_label(mut v, "cost", "Cost", cell, SMALL, MEDIUM, pal.mute) }
     }
     for i in 0..chart.columns.len() {
         let column = chart.columns.len() - 1 - i
@@ -435,6 +453,10 @@ priv fn chart_table(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, w
                     )
                 }
                 right_label(mut v, "sum", s.unit_text(chart.total(column)), cell, BODY, FIGURES, pal.ink)
+                if has_cost {
+                    let cost = headroom.money_cell(s.zone, chart.costs[column])
+                    right_label(mut v, "cost", cost, cell, BODY, FIGURES, pal.ink)
+                }
             }
         }
     }

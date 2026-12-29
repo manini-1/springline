@@ -13,24 +13,24 @@ test "with the chart, Copy takes what the page says, its figures and the list, t
     let lines = two_days().as_text().split("\n")
     assert lines[0] == "Dec 17 to Dec 23"
     assert lines[1].starts_with("You used 66 new tokens.")
-    assert lines[3] == "Sessions\t2"
-    assert lines[8] == "Agent\tNew tokens\tShare"
-    assert lines[9] == "Codex\t60\t91%"
-    assert lines[10] == "Claude Code\t6\t9%"
-    assert lines.len() == 11
+    assert lines[3] == "At API prices\t$$0.86" && lines[4] == "Sessions\t2"
+    assert lines[9] == "Agent\tNew tokens\tShare"
+    assert lines[10] == "Codex\t60\t91%"
+    assert lines[11] == "Claude Code\t6\t9%"
+    assert lines.len() == 12
 }
 
 test "with the table, Copy takes the days too, as they are on screen" {
     let s = two_days()
     s.table = true
     let lines = s.as_text().split("\n")
-    assert lines[8] == "New tokens\tCodex\tClaude Code\tTogether"
-    assert lines[14] == "Tuesday, Dec 22\t0\t6\t6"
-    assert lines[15] == "Wednesday, Dec 23\t60\t0\t60"
-    assert lines[16] == "" && lines[18] == "Codex\t60\t91%"
+    assert lines[9] == "New tokens\tCodex\tClaude Code\tTogether\tUS dollars at API prices"
+    assert lines[15] == "Tuesday, Dec 22\t0\t6\t6\t0.078"
+    assert lines[16] == "Wednesday, Dec 23\t60\t0\t60\t0.78"
+    assert lines[17] == "" && lines[19] == "Codex\t60\t91%"
     told(mut s, .Cache)
     let lines = s.as_text().split("\n")
-    assert lines[8].starts_with("Tokens, cache reads included\t") && lines[15] == "Wednesday, Dec 23\t240\t0\t240"
+    assert lines[9].starts_with("Tokens, cache reads included\t") && lines[16] == "Wednesday, Dec 23\t240\t0\t240\t0.78"
 }
 
 test "Copy goes by what is counted, and by how the list shows" {
@@ -38,8 +38,8 @@ test "Copy goes by what is counted, and by how the list shows" {
     s.table = true
     told(mut s, .Tokens { what: .Unit { unit: .Sessions } })
     let lines = s.as_text().split("\n")
-    assert lines[8] == "Sessions\tCodex\tClaude Code\tTogether" && lines[15] == "Wednesday, Dec 23\t1\t0\t1"
-    assert lines[17] == "Agent\tSessions\tShare" && lines[18] == "Codex\t1\t50%"
+    assert lines[9].starts_with("Sessions\tCodex\tClaude Code\tTogether\t") && lines[16] == "Wednesday, Dec 23\t1\t0\t1\t0.78"
+    assert lines[18] == "Agent\tSessions\tShare" && lines[19] == "Codex\t1\t50%"
     s.table = false
     told(mut s, .Tokens { what: .Unit { unit: .Tokens } })
     told(mut s, .Tokens { what: .Facet { facet: .Kind } })
@@ -48,9 +48,12 @@ test "Copy goes by what is counted, and by how the list shows" {
     told(mut s, .Tokens { what: .Facet { facet: .Project } })
     told(mut s, .Tokens { what: .Listing { listing: .Numbers } })
     told(mut s, .Tokens { what: .Sort { column: 0 } })
-    assert s.as_text().ends_with("New tokens\ndocs\t60\t0\t0\t180\t75%\t60\nshop\t6\t0\t0\t18\t75%\t6")
+    assert s.as_text().ends_with("New tokens\tCost\ndocs\t60\t0\t0\t180\t75%\t60\t0.78\nshop\t6\t0\t0\t18\t75%\t6\t0.078")
     told(mut s, .Tokens { what: .Listing { listing: .Flow } })
     assert s.as_text().ends_with("Model\tNew tokens\ndocs\tCodex\topus\t60\nshop\tClaude Code\topus\t6")
+    // What it cost goes along in full.
+    told(mut s, .Tokens { what: .Unit { unit: .Cost } })
+    assert s.as_text().ends_with("Model\tUS dollars at API prices\ndocs\tCodex\topus\t0.78\nshop\tClaude Code\topus\t0.078")
 }
 
 test "with the hours of a day, Copy takes them, also up to the same time yesterday" {
@@ -67,7 +70,7 @@ test "with the hours of a day, Copy takes them, also up to the same time yesterd
         ]
     }
     s.tokens.take_minutes([WEDNESDAY, WEDNESDAY - 1], day, WEDNESDAY, s.zone)
-    assert s.as_text().contains("\n9 AM to 10 AM\t20\t20\n10 AM to 11 AM\t40\t40\n11 AM to 12 PM\t0\t0\n")
+    assert s.as_text().contains("\n9 AM to 10 AM\t20\t20\t0\n10 AM to 11 AM\t40\t40\t0\n11 AM to 12 PM\t0\t0\t0\n")
     // The keys go from hour to hour, and an hour can't be chosen.
     told(mut s, .Tokens { what: .PointColumn { column: .Some(23) } })
     told(mut s, .Tokens { what: .EnterColumn })

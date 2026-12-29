@@ -21,10 +21,11 @@ priv fn group_list(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, ther
     let groups = if is_flow { [] } else { sums.groups(p.ledger, p.facet, p.unit) }
     v.row("groups-top", PART_ROW) { mut v =>
         if is_flow {
+            let amounts = if p.unit is .Cost { "US dollars at API prices" } else { sums.measure.noun() }
             part_name(
                 mut v, pal, "Where it went",
-                if w > 700.0 { "In ${sums.measure.noun()}. Each colour is an agent. Click a name to follow it." } else {
-                    "In ${sums.measure.noun()}"
+                if w > 700.0 { "In $amounts. Each colour is an agent. Click a name to follow it." } else {
+                    "In $amounts"
                 }
             )
         } else {
@@ -116,7 +117,11 @@ priv fn group_row(
             if !(p.facet is .Kind) { v.on_click(tokens(.Follow { facet: p.facet, key: group.key.clone() })) }
             names_line(mut v, p, IN_LIST + at, p.facet, .Some(group.key.clone()))
             let more = if group.beside > 0 { ", and ${group.beside} more beside another model" } else { "" }
-            v.describe(0, "$name, ${s.unit_words(group.value)}, ${share_text(group.value, all)}$more")
+            let is_unknown = p.unit is .Cost && is_unpriced(group.tokens, group.cost)
+            let aloud = if is_unknown { "no known price" } else {
+                "${s.unit_words(group.value)}, ${share_text(group.value, all)}"
+            }
+            v.describe(0, "$name, $aloud$more")
             facet_mark(mut v, s, pal, p.facet, group.key)
             v.row(
                 "n",
@@ -136,13 +141,13 @@ priv fn group_row(
             }
             v.decorative()
             // The number goes from the one measure to the other as calmly as the bar.
-            let now = if p.unit.has_kinds() && !(p.facet is .Kind) { sums.measure.of(group.tokens) } else { group.value }
-            let sum = s.unit_text(now)
+            let now = if p.unit is .Tokens && !(p.facet is .Kind) { sums.measure.of(group.tokens) } else { group.value }
+            let sum = if is_unknown { "no price" } else { s.unit_text(now) }
             let is_new = sums.compares && group.was <= 0 && group.value > 0
             let change = if is_new { "new" } else { change_mark(group.value, group.was) }
             let words = if group.beside > 0 { "$sum +${group.beside}" } else { sum }
             right_label(mut v, "sum", words, sum_w + 12.0, BODY, SEMIBOLD, pal.ink)
-            right_label(mut v, "share", share_text(group.value, all), share_w, BODY, FIGURES, pal.mute)
+            right_label(mut v, "share", if is_unknown { "" } else { share_text(group.value, all) }, share_w, BODY, FIGURES, pal.mute)
             right_label(
                 mut v, "change", change, change_w, SMALL, SANS,
                 pal.mute
@@ -195,18 +200,31 @@ priv fn change_bar(mut v: ui.View<Msg>, pal: Palette, ink: ui.Color, part: f32, 
 }
 
 /// The columns of the table with all numbers, as parts of its width.
-priv const NUMBER_SHARE: [f32; 7] = [0.25, 0.125, 0.135, 0.105, 0.135, 0.12, 0.13]
+priv const NUMBER_SHARE: [f32; 8] = [0.22, 0.115, 0.12, 0.1, 0.125, 0.11, 0.115, 0.095]
 /// The same where the names are short, so that none is cut.
-priv const NUMBER_TIGHT: [f32; 7] = [0.25, 0.12, 0.125, 0.125, 0.125, 0.14, 0.115]
-/// And beside the settings.
-priv const NUMBER_LEAST: [f32; 7] = [0.24, 0.12, 0.125, 0.125, 0.12, 0.135, 0.135]
+priv const NUMBER_TIGHT: [f32; 8] = [0.215, 0.11, 0.11, 0.115, 0.11, 0.125, 0.105, 0.11]
+/// And beside the settings, where there is only room for one of the two before the last: how much came from the cache
+/// while cost is what counts, or else the cost.
+priv const NUMBER_LEAST: [f32; 8] = [0.24, 0.12, 0.125, 0.125, 0.12, 0.135, 0.135, 0.135]
+
+/// The columns that there is room for.
+priv fn Unit.shown(unit: Unit, is_least: bool) -> Vec<u64> {
+    let without: u64 = if !is_least { 8 } else if unit is .Cost { 5 } else { 7 }
+    [i for i in 0..8u64 if i != without]
+}
 
 /// What stands in one of the unit's columns.
 pub fn GroupSum.number(g: GroupSum, unit: Unit, m: Measure, column: u64) -> i64 {
     match column {
         5 => return cached_share(g.tokens)
         6 => return m.of(g.tokens)
+        7 => return g.cost.total()
         _ => {}
+    }
+    if unit is .Cost {
+        return match column {
+            1 => g.cost.fresh, 2 => g.cost.cache_write, 3 => g.cost.output, _ => g.cost.cache_read
+        }
     }
     if unit.has_kinds() {
         return match column {
@@ -220,10 +238,19 @@ pub fn GroupSum.number(g: GroupSum, unit: Unit, m: Measure, column: u64) -> i64 
     }
 }
 
-/// The same in words, exactly or short. An average of no sessions is a dash.
-pub fn GroupSum.number_text(g: GroupSum, unit: Unit, m: Measure, column: u64, is_exact: bool) -> str {
+/// Whether a column has money in it.
+pub fn Unit.is_money(unit: Unit, column: u64) -> bool { column == 7 || unit is .Cost && column >= 1 && column <= 4 }
+
+/// The same in words, exactly or short. An average of no sessions is a dash, and so is a price that nobody knows.
+pub fn GroupSum.number_text(
+    g: GroupSum, unit: Unit, m: Measure, column: u64, zone: headroom.Zone, is_exact: bool
+) -> str {
     let n = g.number(unit, m, column)
     if !unit.has_kinds() && (column == 3 || column == 4) && g.sessions == 0 { return "–" }
+    if unit.is_money(column) {
+        if is_unpriced(g.tokens, g.cost) { return "–" }
+        return if is_exact { headroom.money_exact(n) } else { headroom.money_cell(zone, n) }
+    }
     if column == 5 { "$n%" } else if is_exact { "$n" } else { headroom.num_text(n) }
 }
 
@@ -248,11 +275,12 @@ priv fn numbers_table(
     let p = s.tokens
     let (is_small, is_least) = (w < 740.0, w < 560.0)
     let shares = if is_least { NUMBER_LEAST } else if is_small { NUMBER_TIGHT } else { NUMBER_SHARE }
-    let wide = [w * shares[i] for i in 0..7u64]
+    let wide = [w * shares[i] for i in 0..8u64]
+    let shown = p.unit.shown(is_least)
     // What a name keeps free on its left, outside its button and in it.
     let (before, inner): (f32, f32) = if is_least { (0.0, 2.0) } else { (4.0, 6.0) }
     v.row("h", ui.Box { h: .Fixed(30.0), align: .Center }) { mut v =>
-        for i in 0..7u64 {
+        for i in shown {
             let on = p.sort == i
             let name = if i == 0 { p.facet.one() } else { p.unit.columns(m, is_small)[i].clone() }
             let words = if on { "$name ${if p.is_rising { "↑" } else { "↓" }}" } else { name }
@@ -302,8 +330,9 @@ priv fn numbers_table(
                     facet_mark(mut v, s, pal, p.facet, group.key)
                     label(mut v, "n", fit_text(mut v, name, BODY, SANS, wide[0] - 46.0), BODY, SANS, pal.ink)
                 }
-                for i in 1..7u64 {
-                    let words = group.number_text(p.unit, m, i, false)
+                for i in shown {
+                    if i == 0 { continue }
+                    let words = group.number_text(p.unit, m, i, s.zone, false)
                     v.row_ix(
                         i,
                         ui.Box {

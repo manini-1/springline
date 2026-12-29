@@ -69,6 +69,11 @@ priv fn part_until(e: headroom.Entry, until: i64) -> Option<headroom.Entry> {
         to: until, replies: share_of(e.replies, part), tokens: headroom.Tokens {
             fresh: share_of(e.tokens.fresh, part), cache_write: share_of(e.tokens.cache_write, part)
             output: share_of(e.tokens.output, part), cache_read: share_of(e.tokens.cache_read, part)
+        }
+        cost: headroom.Cost {
+            fresh: share_of(e.cost.fresh, part), cache_write: share_of(e.cost.cache_write, part)
+            output: share_of(e.cost.output, part), cache_read: share_of(e.cost.cache_read, part)
+            unpriced: share_of(e.cost.unpriced, part)
         }, ..e
     })
 }
@@ -78,6 +83,12 @@ priv fn share_of(n: i64, part: f64) -> i64 { (n.to_f64() * part).to_i64() }
 pub fn total_of(entries: Vec<headroom.Entry>) -> headroom.Tokens {
     let sum = headroom.Tokens {}
     for e in entries { sum.add(e.tokens) }
+    sum
+}
+
+pub fn cost_of(entries: Vec<headroom.Entry>) -> headroom.Cost {
+    let sum = headroom.Cost {}
+    for e in entries { sum.add(e.cost) }
     sum
 }
 
@@ -101,7 +112,7 @@ pub fn cached_share(t: headroom.Tokens) -> i64 {
 
 /// What a unit counts of an entry. Sessions are counted otherwise, since one has many entries.
 pub fn Unit.of(unit: Unit, e: headroom.Entry, m: Measure) -> i64 {
-    match unit { .Tokens | .Sessions => m.of(e.tokens), .Replies => e.replies }
+    match unit { .Tokens | .Sessions => m.of(e.tokens), .Cost => e.cost.total(), .Replies => e.replies }
 }
 
 /// The four kinds of tokens, in the order they are listed.
@@ -110,8 +121,17 @@ pub fn kind_of(t: headroom.Tokens, i: u64) -> i64 {
     match i { 0 => t.output, 1 => t.fresh, 2 => t.cache_write, _ => t.cache_read }
 }
 
-/// The kinds that count. Without the cache reads the others can be told apart.
-priv fn kinds_in(m: Measure) -> u64 { if m.reads { 4 } else { 3 } }
+pub fn cost_kind(c: headroom.Cost, i: u64) -> i64 {
+    match i { 0 => c.output, 1 => c.fresh, 2 => c.cache_write, _ => c.cache_read }
+}
+
+/// The kinds that count. Without the cache reads the others can be told apart. They cost something all the same.
+priv fn Unit.kinds(unit: Unit, m: Measure) -> u64 { if m.reads || unit is .Cost { 4 } else { 3 } }
+
+/// What an entry has of a kind, in tokens or in money.
+priv fn Unit.of_kind(unit: Unit, e: headroom.Entry, i: u64) -> i64 {
+    if unit is .Cost { cost_kind(e.cost, i) } else { kind_of(e.tokens, i) }
+}
 
 /// Puts the ledger's entries into groups: each agent, project or model.
 pub struct Groups { pub keys: Vec<str>, priv facet: Facet, priv places: Vec<u64> }
@@ -146,8 +166,7 @@ priv fn Groups.place_of(groups: Groups, session: u64, model: u64) -> u64 {
 pub fn Groups.values(groups: Groups, entries: Vec<headroom.Entry>, unit: Unit, m: Measure) -> Vec<i64> {
     let out: Vec<i64> = [0 for _ in groups.keys]
     if groups.facet is .Kind {
-        let sum = total_of(entries)
-        for i in 0..kinds_in(m) { out[i] = kind_of(sum, i) }
+        for e in entries { for i in 0..unit.kinds(m) { out[i] += unit.of_kind(e, i) } }
         return out
     }
     if unit is .Sessions {
@@ -181,6 +200,8 @@ priv fn main_models(entries: Vec<headroom.Entry>) -> Map<u64, u64> {
 /// One agent, project, model or kind, with what it had before.
 pub struct GroupSum {
     pub key: str, pub value: i64, pub was: i64, pub tokens: headroom.Tokens
+    /// What it cost. A kind's is only known while that is what counts.
+    pub cost: headroom.Cost = headroom.Cost {}
     /// In how many sessions more a model was used beside the main one.
     pub beside: i64 = 0
     /// How many sessions and replies it had, while those are counted.
@@ -197,12 +218,16 @@ pub fn Sums.groups(sums: Sums, ledger: headroom.Ledger, facet: Facet, unit: Unit
     let m = sums.measure.end()
     let (now, was) = (groups.values(sums.now, unit, m), groups.values(sums.before, unit, m))
     let tokens: Vec<headroom.Tokens> = [headroom.Tokens {} for _ in groups.keys]
-    if !(facet is .Kind) { for e in sums.now { tokens[groups.place(e)].add(e.tokens) } }
+    let cost: Vec<headroom.Cost> = [headroom.Cost {} for _ in groups.keys]
+    if !(facet is .Kind) {
+        for e in sums.now { let at = groups.place(e); tokens[at].add(e.tokens); cost[at].add(e.cost) }
+    }
     let beside = if unit is .Sessions { groups.beside(sums.now) } else { [0 for _ in groups.keys] }
     let out = [
         GroupSum {
-            key: groups.keys[i].clone(), value: now[i], was: was[i], tokens: tokens[i], beside: beside[i]
-        } for i in 0..now.len() if now[i] > 0 || beside[i] > 0
+            key: groups.keys[i].clone(), value: now[i], was: was[i], tokens: tokens[i], cost: cost[i], beside: beside[i]
+            // What nobody knows the price of is there too, and says so.
+        } for i in 0..now.len() if now[i] > 0 || beside[i] > 0 || unit is .Cost && cost[i].unpriced > 0
     ]
     if !unit.has_kinds() {
         let places: Map<str, u64> = Map.new()
@@ -231,6 +256,8 @@ pub struct Chart {
     pub is_hours: bool = false
     pub columns: Vec<Days>, pub series: Vec<Option<str>>, pub rest: u64 = 0
     pub cells: Vec<Vec<i64>>, pub was: Vec<i64>, pub top: i64
+    /// What each column cost, beside a chart that counts something else.
+    pub costs: Vec<i64> = []
 }
 
 /// The hour on the clock in which a minute began.
@@ -265,14 +292,16 @@ pub fn TokenPage.chart(p: TokenPage, sums: Sums, zone: headroom.Zone, is_hours: 
     let others = named.len()
     if rest > 0 { named.push(.None) }
     let cells: Vec<Vec<i64>> = [[0 for _ in columns] for _ in named]
+    let costs: Vec<i64> = [0 for _ in columns]
     let was: Vec<i64> = [0 for _ in columns]
     let main: Map<u64, u64> = if p.unit is .Sessions { main_models(sums.now) } else { Map.new() }
     let seen: Set<(u64, u64)> = Set.new()
     for e in sums.now {
         let column = if is_hours { hour_of(zone, e) } else { place[(e.day - sums.days.from).to_u64()] }
+        costs[column] += e.cost.total()
         if p.facet is .Kind {
-            for i in 0..kinds_in(m) {
-                if rows.lookup(KINDS[i]) is .Some(row) { cells[row][column] += kind_of(e.tokens, i) }
+            for i in 0..p.unit.kinds(m) {
+                if rows.lookup(KINDS[i]) is .Some(row) { cells[row][column] += p.unit.of_kind(e, i) }
             }
             continue
         }
@@ -296,7 +325,8 @@ pub fn TokenPage.chart(p: TokenPage, sums: Sums, zone: headroom.Zone, is_hours: 
             was[column] += p.unit.of(e, m)
         }
     }
-    let chart = Chart { is_hours, columns, series: named, rest, cells, was, top: 1 }
+    if p.unit is .Cost { costs = [] }
+    let chart = Chart { is_hours, columns, series: named, rest, cells, was, costs, top: 1 }
     let most: i64 = 1
     for i in 0..chart.was.len() { most = std.num.max(most, std.num.max(chart.was[i], chart.total(i))) }
     chart.top = if p.unit is .Sessions { std.num.max((most + 3) / 4 * 4, 4) } else { scale_top(most) }
@@ -309,6 +339,7 @@ pub struct SessionSum {
     /// Its place in the ledger.
     pub at: u64
     pub from: i64, pub to: i64, pub tokens: headroom.Tokens, pub replies: i64 = 0
+    pub cost: headroom.Cost = headroom.Cost {}
     /// The model that used the most, and how many others there were.
     pub model: u64, pub others: u64
     /// On how many days it was used, and how long it was from the first to the last reply on each, taken
@@ -350,6 +381,7 @@ pub fn session_sums(entries: Vec<headroom.Entry>) -> Vec<SessionSum> {
         out[place].from = std.num.min(out[place].from, e.from)
         out[place].to = std.num.max(out[place].to, e.to)
         out[place].tokens.add(e.tokens)
+        out[place].cost.add(e.cost)
         out[place].replies += e.replies
         let known = false
         for i in 0..models[place].len() {
@@ -381,7 +413,9 @@ pub fn TokenPage.sessions(p: TokenPage, entries: Vec<headroom.Entry>, m: Measure
         s for s in session_sums(entries) if words == "" || p.has_words(s, models.lookup(s.at) ?? "", words)
     ]
     match p.order {
-        .Biggest => out.sort_by { a, b => m.of(b.tokens).cmp(m.of(a.tokens)) }
+        .Biggest => if p.unit is .Cost { out.sort_by { a, b => b.cost.total().cmp(a.cost.total()) } } else {
+            out.sort_by { a, b => m.of(b.tokens).cmp(m.of(a.tokens)) }
+        }
         .Latest => out.sort_by { a, b => b.to.cmp(a.to) }
         .Longest => out.sort_by { a, b => b.long.cmp(a.long) }
     }

@@ -124,7 +124,7 @@ toolbar, Command-[ or Escape leads back.
 The Tokens page shows a year of days, each as large as what was used on it. Click a day or a month, or drag over some
 days, and everything below is about those. A click on an agent, a project or a model looks only at that. Escape takes
 the last step back. The chart shows lines, bars or a table. In the lines a day that isn't over is dashed, and pointing
-at a name brings its line forward. The chart counts tokens, sessions or replies. Tokens are new ones, until "Count
+at a name brings its line forward. The chart counts tokens, their cost, sessions or replies. Tokens are new ones, until "Count
 cache reads" at the top adds what was read again from the cache, for the whole page and the agents' own pages. When
 today is among the days, the ones before count up to the same time of day. A single day shows its hours, or its
 sessions on a timeline, where a click opens one in the list below. File > Export as CSV… saves what the page shows. A
@@ -136,6 +136,11 @@ A limit says how far away its reset is, such as "Resets in 2 days". Point at it 
 In Classic's window and panel the mark on a bar is where an even pace would be now. The slim line up to it is
 your headroom, and what is past it is amber. A limit that runs out before its reset says when, at the tip of its
 bar.
+
+"At API prices" is what the tokens would cost at the prices that the models' makers ask for their API. It isn't what you
+paid: with a plan you pay for the plan. The small "i" beside it opens the prices that count, each with its source and the
+day it was looked up, and the models that no price is known for. The prices are part of the app, in `core/prices.blood`.
+Headroom never asks for them over the network.
 
 ## What is kept
 

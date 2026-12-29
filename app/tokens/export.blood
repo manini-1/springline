@@ -2,7 +2,9 @@
 namespace headroom.app
 
 /// A line for every day, or for every hour while the page shows those, and for each agent, project, model or kind
-/// that had something then. The page's days, filter and measure hold. Numbers are whole, dates are `2026-12-23`.
+/// that had something then. The page's days, filter and measure hold. Numbers are whole, dates are `2026-12-23`, and
+/// what the tokens cost is in dollars with nothing rounded. How many of all four kinds have no known price stands
+/// beside that.
 pub fn State.tokens_as_csv(s: State) -> str {
     let p = s.tokens
     let sums = p.sums(p.days, s.zone, s.at, s.measure())
@@ -17,7 +19,11 @@ pub fn State.tokens_as_csv(s: State) -> str {
     }
     let head: Vec<str> = if is_hours { ["Date", "Hour"] } else { ["Date"] }
     head.push(p.facet.one())
-    head.push(p.unit.full_name(sums.measure))
+    if !(p.unit is .Cost) { head.push(p.unit.full_name(sums.measure)) }
+    // One of the kinds has no tokens of its own without a price: that is known for a model only.
+    let has_unpriced = !(p.facet is .Kind)
+    if has_unpriced || p.unit is .Cost { head.push(COST_COLUMN.clone()) }
+    if has_unpriced { head.push("Tokens without a price") }
     let out: Vec<str> = [csv_line(head)]
     for i in 0..count {
         let day = if is_hours { sums.days.from } else { sums.days.from + i.to_i64() }
@@ -27,11 +33,17 @@ pub fn State.tokens_as_csv(s: State) -> str {
         }
         for group in part.groups(p.ledger, p.facet, p.unit) {
             // A session that also used this one counts where it used the most.
-            if group.value == 0 { continue }
+            if group.value == 0 && !(p.unit is .Cost && group.cost.unpriced > 0) { continue }
             let line: Vec<str> = [headroom.iso_date(day)]
             if is_hours { line.push("$i") }
             line.push(facet_name(p.facet, group.key))
-            line.push("${group.value}")
+            if !(p.unit is .Cost) { line.push("${group.value}") }
+            if has_unpriced {
+                line.push(headroom.money_exact(group.cost.total()))
+                line.push("${group.cost.unpriced}")
+            } else if p.unit is .Cost {
+                line.push(headroom.money_exact(group.value))
+            }
             out.push(csv_line(line))
         }
     }

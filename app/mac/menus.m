@@ -56,6 +56,7 @@
 - (NSMenu *)units {
     NSMenu *m = [NSMenu new];
     [m addItem:[self choice:@"Tokens" does:HeadroomUnitTokens]];
+    [m addItem:[self choice:@"Cost" does:HeadroomUnitCost]];
     [m addItem:[self choice:@"Sessions" does:HeadroomUnitSessions]];
     [m addItem:[self choice:@"Replies" does:HeadroomUnitReplies]];
     return m;
@@ -136,6 +137,9 @@ static NSString *refresh_words(void) {
         if (i.tag == HeadroomByKind && (HeadroomIs(@"unit", @"sessions") || HeadroomIs(@"unit", @"replies"))) return NO;
         if (i.tag == HeadroomByAgent || i.tag == HeadroomByKind) return HeadroomIs(@"agent", @"");
         if (i.tag == HeadroomByProject && HeadroomYes(@"only_models")) return NO;
+        // What tokens cost always has the cache reads in it.
+        if (i.tag == HeadroomCache && HeadroomIs(@"agent", @"") && HeadroomIs(@"screen", @"tokens") &&
+            HeadroomIs(@"unit", @"cost")) return NO;
         // An agent's own page has bars and the table, and a single day has no table.
         if (i.tag == HeadroomViewLines) return HeadroomIs(@"agent", @"") && !HeadroomYes(@"first");
         if (i.tag == HeadroomViewTable && HeadroomYes(@"one_day")) return NO;

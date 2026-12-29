@@ -16,7 +16,7 @@ priv fn session_list(mut v: ui.View<Msg>, s: State, pal: Palette, m: Measure, w:
     let sessions = p.sessions(entries, m.end())
     v.row("sessions-top", PART_ROW) { mut v =>
         let n = sessions.len().to_i64()
-        let beside = if w < 640.0 { headroom.count_text(s.zone, n) } else { sessions_beside(s.zone, n, m) }
+        let beside = if w < 640.0 { headroom.count_text(s.zone, n) } else { sessions_beside(s, n, m) }
         part_name(mut v, pal, "Sessions", beside)
         v.space()
         find_field(mut v, pal, p.find, std.num.clamp(w * 0.2, 120.0, 180.0))
@@ -67,9 +67,11 @@ priv fn session_list(mut v: ui.View<Msg>, s: State, pal: Palette, m: Measure, w:
 }
 
 /// How many there are, and what the amounts at the end of the rows are.
-priv fn sessions_beside(zone: headroom.Zone, n: i64, m: Measure) -> str {
-    let count = headroom.count_text(zone, n)
-    if n == 0 { count } else { "$count, with ${if n == 1 { "its" } else { "their" }} ${m.noun()}" }
+priv fn sessions_beside(s: State, n: i64, m: Measure) -> str {
+    let count = headroom.count_text(s.zone, n)
+    if n == 0 { return count }
+    if s.tokens.unit is .Cost { return "$count, at API prices" }
+    "$count, with ${if n == 1 { "its" } else { "their" }} ${m.noun()}"
 }
 
 priv fn find_field(mut v: ui.View<Msg>, pal: Palette, words: str, w: f32) {
@@ -124,10 +126,10 @@ priv fn session_row(
         if on { s.unfolded.set(v.scope_id()) }
         v.on_click(tokens(.Session { id: session.id }))
         let aloud = "${facet_name(.Project, session.project)}, ${session.agent.name()}, ${began_text(s, one.from)}"
-        let sum = headroom.num_text(m.of(one.tokens))
+        let sum = s.sum_text(m, one.tokens, one.cost)
         v.describe(
             if on { ui.SELECTED } else { 0 }
-            "$aloud, ${counted(s.zone, one.replies, "reply", "replies")}, $sum ${m.noun()}"
+            "$aloud, ${counted(s.zone, one.replies, "reply", "replies")}, ${s.sum_words(m, one.tokens, one.cost)}"
         )
         v.row("when", ui.Box { w: .Fixed(when_w) }) { mut v =>
             label(mut v, "t", began_text(s, one.from), SMALL, SANS, pal.mute)
@@ -157,13 +159,13 @@ priv fn session_row(
         right_label(mut v, "sum", sum, sum_w, BODY, SEMIBOLD, pal.ink)
     }
     let foot = session_foot(s, session, one, m)
-    let (models, blocks) = (models_of(entries, m.end()), p.session_blocks(entries))
+    let (models, blocks) = (models_of(entries, p.amount(), m.end()), p.session_blocks(entries))
     let height = split_height() + paragraph_height(mut v, foot, SMALL, SANS, w - 20.0) + 10.0
     if models.len() > 1 { height += line_height(SMALL) + 6.0 }
     if blocks.len() > 1 { height += std.num.min(blocks.len(), BLOCKS + 1).to_f32() * BLOCK_ROW + 6.0 }
     drawer(mut v, "open", on, { mut _v => height }) { mut v =>
         v.col("in", ui.Box { pad: ui.Insets { left: 10.0, top: 0.0, right: 10.0, bottom: 0.0 } }) { mut v =>
-            kind_split(mut v, s, pal, one.tokens, w - 20.0)
+            kind_split(mut v, s, pal, one, w - 20.0)
             if models.len() > 1 { model_split(mut v, s, pal, models) }
             v.col("foot", ui.Box { pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 10.0 } }) { mut v =>
                 paragraph(mut v, "t", foot, SMALL, SANS, pal.mute)
@@ -177,13 +179,13 @@ priv fn session_row(
 priv const BLOCKS: u64 = 6
 priv const BLOCK_ROW: f32 = 22.0
 
-/// The models of some entries with their tokens, the one that used the most first.
-pub fn models_of(entries: Vec<headroom.Entry>, m: Measure) -> Vec<(u64, i64)> {
+/// The models of some entries with their tokens or what those cost, the largest first.
+pub fn models_of(entries: Vec<headroom.Entry>, unit: Unit, m: Measure) -> Vec<(u64, i64)> {
     let out: Vec<(u64, i64)> = []
     for e in entries {
         let is_known = false
-        for i in 0..out.len() { if out[i].0 == e.model { out[i].1 += m.of(e.tokens); is_known = true } }
-        if !is_known { out.push((e.model, m.of(e.tokens))) }
+        for i in 0..out.len() { if out[i].0 == e.model { out[i].1 += unit.of(e, m); is_known = true } }
+        if !is_known { out.push((e.model, unit.of(e, m))) }
     }
     out.sort_by { a, b => b.1.cmp(a.1) }
     out
@@ -234,7 +236,8 @@ priv fn block_rows(mut v: ui.View<Msg>, s: State, pal: Palette, blocks: Vec<head
                     mut v, "replies", counted(s.zone, block.replies, "reply", "replies"), 80.0, SMALL, SANS, pal.mute
                 )
                 right_label(
-                    mut v, "sum", headroom.num_text(m.of(block.tokens)), 56.0, SMALL, SEMIBOLD, pal.ink
+                    mut v, "sum", s.sum_text(m, block.tokens, block.cost ?? headroom.Cost {}), 56.0, SMALL, SEMIBOLD
+                    pal.ink
                 )
             }
         }
@@ -267,22 +270,31 @@ priv fn session_foot(s: State, session: headroom.Session, one: SessionSum, m: Me
     }
     let each = m.of(one.tokens) / std.num.max(one.replies, 1)
     let replies = "${counted(s.zone, one.replies, "reply", "replies")} with ${headroom.num_text(each)} ${m.noun()}"
-    "${session.agent.name()}, $times. $replies${if one.replies == 1 { "" } else { " each" }}.$word"
+    let left_out = without_text(one.tokens, one.cost)
+    let cost = if is_unpriced(one.tokens, one.cost) { "Nobody knows what they cost." } else {
+        let sum = headroom.money_text(s.zone, one.cost.total())
+        "All its tokens are $sum at API prices${if left_out == "" { "" } else { ", $left_out" }}."
+    }
+    "${session.agent.name()}, $times. $replies${if one.replies == 1 { "" } else { " each" }}. $cost$word"
 }
 
 /// How tall `kind_split` is.
 priv fn split_height() -> f32 { 2.0 + 10.0 + 6.0 + line_height(SMALL) + 6.0 }
 
-/// The four kinds of tokens as parts of one bar, and in numbers.
-priv fn kind_split(mut v: ui.View<Msg>, s: State, pal: Palette, sum: headroom.Tokens, w: f32) {
-    let all = std.num.max(sum.total(true), 1)
+/// The four kinds of tokens as parts of one bar, and in numbers, or what each of them cost.
+priv fn kind_split(mut v: ui.View<Msg>, s: State, pal: Palette, one: SessionSum, w: f32) {
+    let is_cost = s.tokens.unit is .Cost
+    let parts = [if is_cost { cost_kind(one.cost, i) } else { kind_of(one.tokens, i) } for i in 0..4u64]
+    let all: i64 = 0
+    for part in parts { all += part }
+    all = std.num.max(all, 1)
     v.col(
         "split", ui.Box { pad: ui.Insets { left: 0.0, top: 2.0, right: 0.0, bottom: 6.0 }, gap: 6.0 }
     ) { mut v =>
         v.col("bar", ui.Box { h: .Fixed(10.0) }) { mut v =>
             let x: f32 = 0.0
             for i in 0..4u64 {
-                let part = (kind_of(sum, i).to_f64() / all.to_f64()).to_f32()
+                let part = (parts[i].to_f64() / all.to_f64()).to_f32()
                 if part <= 0.0 { continue }
                 let wide = std.num.max(part * (w - 6.0), 2.0)
                 fill_rect(mut v, ui.Rect.new(x, 0.0, wide, 10.0), s.tokens.tint(pal, .Kind, KINDS[i]), 2.0)
@@ -295,7 +307,8 @@ priv fn kind_split(mut v: ui.View<Msg>, s: State, pal: Palette, sum: headroom.To
                 v.row_ix(i, ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
                     colour_dot(mut v, s.tokens.tint(pal, .Kind, KINDS[i]))
                     label(mut v, "n", KINDS[i], SMALL, SANS, pal.mute)
-                    label(mut v, "q", headroom.num_text(kind_of(sum, i)), SMALL, SEMIBOLD, pal.ink)
+                    let number = if is_cost { headroom.money_cell(s.zone, parts[i]) } else { headroom.num_text(parts[i]) }
+                    label(mut v, "q", number, SMALL, SEMIBOLD, pal.ink)
                 }
             }
         }

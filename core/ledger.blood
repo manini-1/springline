@@ -158,6 +158,8 @@ pub struct Block {
     pub from: i64
     pub to: i64
     pub tokens: Tokens
+    /// Only where the app has cut the ledger into blocks itself.
+    pub cost: Option<Cost> = .None
     pub replies: i64 = 0
 }
 

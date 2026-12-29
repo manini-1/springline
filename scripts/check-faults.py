@@ -223,7 +223,7 @@ def impossible(c):
     c.srv.stop()
     db = c.data()
     db.executemany(
-        "INSERT INTO usage_event VALUES (?,'codex',?,'s','m','p',?,?,0,1,0)",
+        "INSERT INTO usage_event VALUES (?,'codex',?,'s','gpt-5.6-sol','p',?,?,0,1,0,0)",
         [("x1", NOW - 50, huge, huge), ("x2", NOW - 40, huge, 1), ("x3", (NOW - 30) * 1000, 1, 1)],
     )
     db.execute(

@@ -4,10 +4,11 @@ test "Export writes a line for each day and agent, with whole numbers and dates 
     let s = on_wednesday([
         Used { ago: 1, session: 1, agent: .Claude, fresh: 6 }
         Used { ago: 0, session: 2, agent: .Codex, fresh: 1_234_567, is_second: true }
-        Used { ago: 0, session: 3, agent: .Claude, fresh: 9 }
+        Used { ago: 0, session: 3, agent: .Claude, fresh: 9, is_mini: true }
     ])
     assert s.tokens_as_csv() == std.text.join([
-        "Date,Agent,New tokens", "2026-12-22,Claude Code,6", "2026-12-23,Codex,1234567", "2026-12-23,Claude Code,9", ""
+        "Date,Agent,New tokens,US dollars at API prices,Tokens without a price", "2026-12-22,Claude Code,6,0.078,0"
+        "2026-12-23,Codex,1234567,16049.371,0", "2026-12-23,Claude Code,9,0,36", ""
     ], "\r\n")
     assert s.csv_name() == "Headroom 2026-12-17 to 2026-12-23.csv"
     // It follows the measure, the grouping, the filter and the days of the page.
@@ -15,7 +16,7 @@ test "Export writes a line for each day and agent, with whole numbers and dates 
     told(mut s, .Tokens { what: .Facet { facet: .Project } })
     told(mut s, .Tokens { what: .Follow { facet: .Agent, key: "codex" } })
     told(mut s, .Tokens { what: .Period { length: .Day } })
-    assert s.tokens_as_csv() == "Date,Project,Replies\r\n2026-12-23,docs,1\r\n"
+    assert s.tokens_as_csv() == "Date,Project,Replies,US dollars at API prices,Tokens without a price\r\n2026-12-23,docs,1,16049.371,0\r\n"
     assert s.csv_name() == "Headroom Codex 2026-12-23.csv"
 }
 
