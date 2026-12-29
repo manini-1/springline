@@ -82,6 +82,7 @@ priv fn draw_agent(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
         v.spacer("s-source", .Fill, .Fixed(28.0))
     }
     agent_limits(mut v, s, pal, room.w)
+    month_card(mut v, s, pal, id, room.w)
     agent_tokens(mut v, s, pal, id, room)
     if !is_source_first { agent_source(mut v, s, pal, id) }
 }
@@ -162,6 +163,8 @@ priv fn agent_origin(mut v: ui.View<Msg>, s: State, pal: Palette, source: headro
         }
     }
     divider(mut v, pal, "line")
+    pay_line(mut v, s, pal, id)
+    divider(mut v, pal, "line-pay")
     v.col("in", ui.Box {
         max_w: 680.0, pad: ui.Insets { left: 0.0, top: 12.0, right: 0.0, bottom: 14.0 }, gap: 10.0
     }) { mut v =>

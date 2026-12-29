@@ -30,6 +30,7 @@ entry, and the compiler or a test tells you what is still missing.
    app, colour, how it can be asked, and what the first minute says about it. The id stands in people's data files, so choose it for good.
    Then look at the names that it gives its models. `core/prices.blood` needs those that it lacks, each with the page of
    the model's maker. If the agent adds endings of its own to a name, `PriceList.find` takes them off by a list.
+   If its maker sells plans at a fixed price, add those to `core/plan_prices.blood`, with the page and the day.
 4. **Run `blood check`** and answer each question. The compiler names every place where agents really differ: how it
    is asked and how often, how its lines are read, when its figures are old, and what its own page says.
 5. **Run `blood test`.** "no agent lacks anything" says in plain words what the entry lacks or shares with another

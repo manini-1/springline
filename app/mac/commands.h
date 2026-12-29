@@ -60,7 +60,16 @@
     /* And these with an agent's id. */           \
     line(HeadroomOpenAgent, "agent")             \
     line(HeadroomAgentOn, "agent-on")            \
-    line(HeadroomAgentOff, "agent-off")
+    line(HeadroomAgentOff, "agent-off")          \
+    line(HeadroomPayUnfold, "pay")               \
+    line(HeadroomPayEarlier, "pay-earlier")      \
+    line(HeadroomPayPage, "pay-page")            \
+    line(HeadroomPayUndo, "pay-undo")            \
+    /* Which of the agent's prices, or which offer, comes behind the id, then what someone typed. */ \
+    line(HeadroomPayAmount, "pay-amount")        \
+    line(HeadroomPayFrom, "pay-from")            \
+    line(HeadroomPayDrop, "pay-drop")            \
+    line(HeadroomPayOffer, "pay-offer")
 
 #define HEADROOM_CONSTANT(name, text) name,
 typedef NS_ENUM(NSInteger, HeadroomCommand) { HEADROOM_COMMANDS(HEADROOM_CONSTANT) };

@@ -161,6 +161,10 @@ pub enum Msg {
     /// Saves an agent's key from the clipboard, so that it never shows on screen.
     PasteKey { id: headroom.Agent, site: str }
     DropKey { id: headroom.Agent }
+    /// Something about what they pay for an agent's plan.
+    Pay { id: headroom.Agent, what: PayMsg }
+    /// Nobody should ask for that on the Tokens page again.
+    HidePlans
     /// The pointer has rested on a row for as long as a tooltip waits.
     Rested
     Tick

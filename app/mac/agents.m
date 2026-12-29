@@ -24,6 +24,9 @@ static const CGFloat INSET = 12, ICON = 26, TALL = 48;
 @property HeadroomOpenButton *open;
 @property NSSwitch *on;
 @property NSBox *line;
+@property NSButton *pays;
+@property NSStackView *more;
+@property HeadroomPay *pay;
 @end
 
 @implementation HeadroomAgentRow
@@ -53,21 +56,38 @@ static const CGFloat INSET = 12, ICON = 26, TALL = 48;
     self.on.action = @selector(flip:);
     self.line = [NSBox new];
     self.line.boxType = NSBoxSeparator;
-    HeadroomAdd(self, @[self.icon, words, self.open, self.on, self.line]);
+    // What its plan costs, on a line of its own, and all of that below when it is unfolded.
+    self.pays = [NSButton buttonWithTitle:@"" target:self action:@selector(unfold:)];
+    self.pays.bordered = NO;
+    self.pays.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+    self.pays.contentTintColor = NSColor.secondaryLabelColor;
+    self.pays.imagePosition = NSImageTrailing;
+    self.pays.imageHugsTitle = YES;
+    self.pays.symbolConfiguration = [NSImageSymbolConfiguration configurationWithPointSize:8 weight:NSFontWeightSemibold];
+    self.more = HeadroomColumn(@[self.pays], 6);
+    self.more.edgeInsets = NSEdgeInsetsMake(0, 0, 8, 0);
+    NSLayoutGuide *top = [NSLayoutGuide new];
+    [self addLayoutGuide:top];
+    HeadroomAdd(self, @[self.icon, words, self.open, self.on, self.line, self.more]);
     [NSLayoutConstraint activateConstraints:@[
         [self.widthAnchor constraintEqualToConstant:HEADROOM_ROW + 2 * INSET],
-        [self.heightAnchor constraintEqualToConstant:TALL],
-        [self.open.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+        [top.topAnchor constraintEqualToAnchor:self.topAnchor],
+        [top.heightAnchor constraintEqualToConstant:TALL],
+        [self.more.topAnchor constraintEqualToAnchor:top.bottomAnchor constant:-5],
+        // A button without a border has two points of air at its left.
+        [self.more.leadingAnchor constraintEqualToAnchor:words.leadingAnchor constant:-2],
+        [self.more.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
+        [self.open.centerYAnchor constraintEqualToAnchor:top.centerYAnchor],
         [self.open.heightAnchor constraintEqualToConstant:TALL - 6],
         [self.open.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:4],
         [self.open.trailingAnchor constraintEqualToAnchor:self.on.leadingAnchor constant:-8],
         [self.icon.centerXAnchor constraintEqualToAnchor:self.leadingAnchor constant:INSET + ICON / 2],
-        [self.icon.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+        [self.icon.centerYAnchor constraintEqualToAnchor:top.centerYAnchor],
         [words.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:INSET + ICON + 10],
         [words.trailingAnchor constraintLessThanOrEqualToAnchor:self.on.leadingAnchor constant:-10],
-        [words.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+        [words.centerYAnchor constraintEqualToAnchor:top.centerYAnchor],
         [self.on.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-INSET],
-        [self.on.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+        [self.on.centerYAnchor constraintEqualToAnchor:top.centerYAnchor],
         [self.line.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:INSET],
         [self.line.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-INSET],
         [self.line.topAnchor constraintEqualToAnchor:self.topAnchor],
@@ -77,6 +97,7 @@ static const CGFloat INSET = 12, ICON = 26, TALL = 48;
 }
 
 - (void)show:(id)sender { HeadroomDoWith(HeadroomOpenAgent, self.told[@"id"] ?: @""); }
+- (void)unfold:(id)sender { HeadroomDoWith(HeadroomPayUnfold, self.told[@"id"] ?: @""); }
 - (void)flip:(NSSwitch *)s {
     HeadroomDoWith(s.state == NSControlStateValueOn ? HeadroomAgentOn : HeadroomAgentOff, self.told[@"id"] ?: @"");
 }
@@ -99,6 +120,32 @@ static const CGFloat INSET = 12, ICON = 26, TALL = 48;
     self.on.accessibilityLabel = self.on.cell.accessibilityLabel = [NSString stringWithFormat:@"%@ on", a[@"name"]];
     NSControlStateValue on = [a[@"on"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
     if (self.on.state != on) (is_new ? self.on : self.on.animator).state = on;
+    [self showPay];
+}
+
+- (void)showPay {
+    NSString *words = self.told[@"pays"];
+    NSDictionary<NSString *, id> *pay = [self.told[@"pay"] isKindOfClass:NSDictionary.class] ? self.told[@"pay"] : nil;
+    self.pays.title = words;
+    self.pays.image = HeadroomSymbol(pay ? @"chevron.up" : @"chevron.down", nil);
+    self.pays.accessibilityLabel = self.pays.cell.accessibilityLabel = [NSString stringWithFormat:@"%@: %@", self.told[@"name"], words];
+    self.pays.accessibilityExpanded = self.pays.cell.accessibilityExpanded = pay != nil;
+    if (!pay) {
+        [self.pay removeFromSuperview];
+        self.pay = nil;
+        return;
+    }
+    BOOL is_new = !self.pay;
+    if (is_new) {
+        self.pay = [[HeadroomPay alloc] initWithAgent:self.told[@"id"] ?: @""];
+        [self.more addArrangedSubview:self.pay];
+    }
+    [self.pay show:pay];
+    // Typing can begin at once. The row has to be in the window for that.
+    if (is_new) {
+        HeadroomPay *here = self.pay;
+        dispatch_async(dispatch_get_main_queue(), ^{ if (here.window) [here begin]; });
+    }
 }
 @end
 

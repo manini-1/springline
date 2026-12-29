@@ -97,6 +97,8 @@ pub struct AgentRow {
     pub app: str, pub letter: str, pub colour: Vec<f32>
     /// There is something wrong with it, which its page says in words.
     pub is_wrong: bool
+    /// What its plan costs, and the rest of that when it is unfolded.
+    pub pays: str, pub pay: Option<PayRow>
 }
 
 /// Nothing before the first start is done: its own page asks the same.
@@ -106,7 +108,7 @@ pub fn State.agent_rows(s: State) -> Vec<AgentRow> {
         AgentRow {
             id: source.id.id(), name: source_title(source.id), state: source_state(s, source), on: source.enabled
             app: s.app_of(source.id), letter: initial(source.id), colour: s.colour_of(source.id)
-            is_wrong: source.enabled && source.error != ""
+            is_wrong: source.enabled && source.error != "", pays: s.pay_words(source.id), pay: s.pay_row(source.id)
         } for source in s.sources
     ]
 }

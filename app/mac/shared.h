@@ -142,6 +142,14 @@ void HeadroomAdd(NSView *to, NSArray<NSView *> *views);
 - (void)update;
 @end
 
+// pay.m: what an agent's plan costs, unfolded under its row.
+@interface HeadroomPay : NSStackView
+- (instancetype)initWithAgent:(NSString *)agent;
+- (void)show:(NSDictionary<NSString *, id> *)pay;
+// Puts the keyboard into the first amount.
+- (void)begin;
+@end
+
 // notifications.m: takes clicks on notifications from now on.
 void HeadroomHearNotes(void);
 

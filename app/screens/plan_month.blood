@@ -1,0 +1,95 @@
+/// Whether an agent's plan has paid for itself in the calendar month so far, on the agent's own page.
+namespace headroom.app
+
+/// Nothing without a price, for a free plan, and until the server's answer has the month.
+pub fn State.month_of(s: State, id: headroom.Agent) -> Option<headroom.PlanMonth> {
+    if s.agent_page.id != id { return .None }
+    let prices = s.prices_of(id)
+    let usage = s.agent_page.counts.usage ?? return .None
+    let days = usage.month ?? return .None
+    if prices.is_empty() { return .None }
+    headroom.plan_month(prices, days, s.zone.day(s.at), s.first_used(id) ?? return .None)
+}
+
+/// The moment that a plan has paid for itself, once, for whoever sees it happen.
+pub fn State.cheer(mut s: State, was: Option<headroom.PlanMonth>) {
+    let before = was ?? return
+    let now = s.month_of(s.agent_page.id) ?? return
+    // Another price or another month is no such moment.
+    if before.paid_on.is_some() || now.paid_on.is_none() || before.plan != now.plan { return }
+    if s.on_agent && s.is_seen() && !s.system.still { s.agent_page.cheers = true }
+}
+
+/// `Paid for itself on Dec 4` or `$6 to go this month`, and what that goes by.
+pub fn State.month_words(s: State, month: headroom.PlanMonth) -> (str, str) {
+    let today = s.zone.day(s.at)
+    let has_gaps = month.tokens.unpriced > 0
+    let head = if month.paid_on is .Some(day) {
+        // With models that have no known price it may have been earlier.
+        if has_gaps { "Paid for itself by ${headroom.short_date(day)}" } else if day == today { "Paid for itself today" } else {
+            "Paid for itself on ${headroom.short_date(day)}"
+        }
+    } else {
+        let rest = headroom.money_text(s.zone, month.plan - month.tokens.total())
+        if has_gaps { "At most $rest to go this month" } else { "$rest to go this month" }
+    }
+    let name = headroom.month_name(today)
+    let least = if has_gaps { "at least " } else { "" }
+    let (plan, tokens) = (headroom.money_text(s.zone, month.plan), headroom.money_text(s.zone, month.tokens.total()))
+    (head, "The plan costs $plan for $name. Its tokens would cost $least$tokens at API prices so far.")
+}
+
+priv fn month_card(mut v: ui.View<Msg>, s: State, pal: Palette, id: headroom.Agent, w: f32) {
+    let month = s.month_of(id) ?? return
+    let (head, under) = s.month_words(month)
+    section_name(mut v, pal, "month-name", "What your plan gives you")
+    let box = card(mut v, pal, "month", ui.Insets { left: 12.0, top: 12.0, right: 12.0, bottom: 12.0 })
+    let one = PlanValue { agent: id, plan: month.plan, tokens: month.tokens }
+    let wide = w - 24.0 - 64.0
+    v.row("top", ui.Box { gap: 7.0, align: .Center }) { mut v =>
+        if month.paid_on.is_some() { symbol(mut v, "ok", "checkmark.circle.fill", 15.0, 18.0, 18.0, pal.agent_tint(id)) }
+        renewed(mut v, head, false, 0.0) { mut v => label(mut v, "t", head, 17.0, SEMIBOLD, pal.ink) }
+    }
+    v.spacer("s1", .Fill, .Fixed(4.0))
+    paragraph(mut v, "sub", under, BODY, SANS, pal.mute)
+    v.spacer("s2", .Fill, .Fixed(10.0))
+    v.row("r", ui.Box { h: .Fixed(22.0), align: .Center }) { mut v =>
+        v.col("bar", ui.Box { w: .Fixed(wide), h: .Fixed(22.0) }) { mut v =>
+            let room = room_for([one.clone()])
+            plan_bar(mut v, pal, pal.agent_tint(id), one, room, 1.0, wide)
+            cheer_dots(mut v, s, pal, pal.agent_tint(id), wide / room.to_f32())
+        }
+        v.decorative()
+        let times = times_text(one.tokens.total(), one.plan)
+        right_label(mut v, "times", if one.tokens.unpriced > 0 { "≥$times" } else { times }, 64.0, BODY, SEMIBOLD, pal.ink)
+    }
+    v.end(move box)
+    v.col("month-foot", ui.Box { pad: ui.Insets { left: 12.0, top: 8.0, right: 12.0, bottom: 0.0 } }) { mut v =>
+        paragraph(
+            mut v, "t", "The line is the plan's price. Only tokens on this Mac count, not the website, the phone or another computer."
+            SMALL, SANS, pal.mute
+        )
+    }
+    v.spacer("s-month", .Fill, .Fixed(28.0))
+}
+
+/// How the moment goes: dots rise from the mark and open into an arch like the one in Headroom's icon.
+priv const CHEER: ui.motion.Token = ui.motion.Token {
+    enter: ui.motion.Spring { duration: 1.1, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.001, bounce: 0.0 }
+}
+priv const CHEER_DOTS: u64 = 11
+
+priv fn cheer_dots(mut v: ui.View<Msg>, s: State, pal: Palette, ink: ui.Color, x: f32) {
+    let part = v.spring("cheer", if s.agent_page.cheers { 1.0 } else { 0.0 }, CHEER)
+    if part <= 0.01 || part >= 0.99 { return }
+    let (wide, tall) = (10.0 + 34.0 * part, 6.0 + 12.0 * part)
+    // They pale over the second half.
+    let faint = std.num.min(1.0, (1.0 - part) * 2.0)
+    for i in 0..CHEER_DOTS {
+        let angle = std.f32.PI * i.to_f32() / (CHEER_DOTS - 1).to_f32()
+        let side: f32 = if i % 2 == 0 { 5.0 } else { 3.5 }
+        let (cx, cy) = (x + std.f32.cos(angle) * wide, 7.0 - std.f32.sin(angle) * tall)
+        let fill = if i % 2 == 0 { ink } else { pal.accent }
+        fill_rect(mut v, ui.Rect.new(cx - side / 2.0, cy - side / 2.0, side, side), fill.with_alpha(faint), side / 2.0)
+    }
+}

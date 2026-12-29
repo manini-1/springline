@@ -1,0 +1,207 @@
+/// Entering what an agent's plan costs. The fields are the system's own, in the settings, see `mac/pay.m`. What
+/// someone typed comes here as it is, so everything about it is decided here.
+namespace headroom.app
+
+pub enum PayMsg {
+    /// Unfolds an agent's prices in the settings, or folds them up.
+    Unfold
+    /// The same from a page, which opens the settings there.
+    Show
+    /// What they typed for the price at this place, the newest first, and whether that is for a year.
+    Amount { at: u64, yearly: bool, text: str }
+    /// The first day of that price.
+    From { at: u64, day: i64 }
+    /// One more price, for the days before the oldest one.
+    Earlier
+    Drop { at: u64 }
+    /// Takes the price of a plan that its maker sells.
+    Offer { at: u64 }
+    /// The page that those prices are from.
+    Page
+    Undo
+}
+
+@derive(Eq)
+priv struct Paying {
+    /// The agent whose prices are unfolded.
+    pub id: Option<headroom.Agent> = .None
+    /// Why what they typed wasn't taken.
+    pub note: str = ""
+    /// The prices of all agents before each change, for undo. They go when it is folded up.
+    pub before: Vec<Vec<headroom.PlanPrice>> = []
+}
+
+/// `app/mac/pay.m` reads these by their names.
+@derive(Eq, Show, std.Json)
+pub struct PayRow {
+    /// Each price as its amount, `1` when it is for a year, and its first day, such as `2026-12-01`. The oldest has none.
+    pub prices: Vec<Vec<str>>
+    /// `Pro, $20 a month`, and where that is from.
+    pub offers: Vec<str>, pub source: str
+    /// The last day that a price can begin on.
+    pub today: str
+    pub note: str, pub can_undo: bool, pub can_add: bool
+}
+
+pub fn State.prices_of(s: State, id: headroom.Agent) -> Vec<headroom.PlanPrice> {
+    headroom.prices_of(s.settings.plan_prices, id)
+}
+
+/// What stands under an agent's name in the settings.
+pub fn State.pay_words(s: State, id: headroom.Agent) -> str {
+    let prices = s.prices_of(id)
+    if prices.is_empty() { return "Enter what you pay" }
+    let words = prices[0].words()
+    let what = if prices[0].cents == 0 { "Free plan" } else { "You pay $words" }
+    if prices[0].from == 0 { what } else { "$what since ${headroom.date_near(prices[0].from, s.zone.day(s.at))}" }
+}
+
+/// The plans that fit an agent, by the name it gives its own.
+priv fn State.offers(s: State, id: headroom.Agent) -> Vec<headroom.PlanOffer> {
+    let plan = ""
+    if s.now is .Some(now) { for one in now.plans { if one.id == id { plan = one.plan.clone() } } }
+    headroom.offers_for(id, plan)
+}
+
+pub fn State.pay_row(s: State, id: headroom.Agent) -> Option<PayRow> {
+    if s.paying.id != .Some(id) { return .None }
+    let (prices, offers) = (s.prices_of(id), s.offers(id))
+    let today = s.zone.day(s.at)
+    let row = PayRow {
+        prices: [], offers: [], source: "", today: headroom.iso_date(today), note: s.paying.note.clone()
+        can_undo: !s.paying.before.is_empty(), can_add: !prices.is_empty() && prices.len() < headroom.MOST_PRICES
+    }
+    for one in prices {
+        row.prices.push([
+            headroom.cents_text(one.cents), if one.yearly { "1" } else { "0" }, if one.from == 0 { "" } else { headroom.iso_date(one.from) }
+        ])
+    }
+    for one in offers {
+        let price = headroom.PlanPrice { agent: one.agent.clone(), cents: one.cents }
+        // What they pay already is no offer.
+        if prices.len() > 0 && prices[0].cents == one.cents && !prices[0].yearly { continue }
+        row.offers.push("${one.name}: ${if one.cents == 0 { "$$0" } else { price.words() }}")
+    }
+    if offers.len() > 0 {
+        row.source = "List prices from ${site_of(offers[0].page)}, ${headroom.date_near(offers[0].looked_up, today)}"
+    }
+    .Some(row)
+}
+
+pub fn State.on_pay(mut s: State, id: headroom.Agent, move what: PayMsg) {
+    match move what {
+        .Unfold => {
+            let is_on = s.paying.id == .Some(id)
+            s.paying = Paying { id: if is_on { .None } else { .Some(id) } }
+        }
+        .Show => {
+            if s.paying.id != .Some(id) { s.paying = Paying { id: .Some(id) } }
+            s.open_settings()
+            s.errands.push(.ShowAgents)
+        }
+        .Page => { for one in s.offers(id) { s.errands.push(.OpenPage { page: one.page.clone() }); return } }
+        .Undo => {
+            let count = s.paying.before.len()
+            if count == 0 { return }
+            s.settings.plan_prices = s.paying.before[count - 1].clone()
+            s.paying.before = [s.paying.before[i].clone() for i in 0..count - 1]
+            s.paying.note = ""
+            s.save()
+        }
+        .Amount { at, yearly, text } => {
+            let prices = s.prices_of(id)
+            if at > prices.len() || (at == prices.len() && at > 0) { return }
+            if text.trim() == "" {
+                if at < prices.len() { s.put_prices(id, [prices[i].clone() for i in 0..prices.len() if i != at]) }
+                return
+            }
+            let cents = headroom.cents_in(text) ?? {
+                let is_below = text.trim().starts_with("-") || text.trim().starts_with("−")
+                s.paying.note = if is_below { "That is less than nothing. Enter 0 for a free plan." } else {
+                    "Enter an amount such as 20 or 19.99."
+                }
+                return
+            }
+            if cents > headroom.MOST_CENTS {
+                s.paying.note = "That is too much for a plan. The most is $$100,000."
+                return
+            }
+            if prices.is_empty() {
+                prices.push(headroom.PlanPrice { agent: id.id(), cents, yearly })
+            } else {
+                prices[at].cents = cents
+                prices[at].yearly = yearly
+            }
+            s.put_prices(id, prices)
+        }
+        .From { at, day } => {
+            let prices = s.prices_of(id)
+            if at + 1 >= prices.len() { return }
+            if day > s.zone.day(s.at) || day < 1 { return }
+            for i in 0..prices.len() {
+                if i != at && prices[i].from == day {
+                    s.paying.note = "Another price begins on that day already."
+                    return
+                }
+            }
+            prices[at].from = day
+            // The oldest price holds before the first of the others.
+            s.put_prices(id, prices)
+        }
+        .Earlier => {
+            let prices = s.prices_of(id)
+            if prices.is_empty() || prices.len() >= headroom.MOST_PRICES { return }
+            let last = prices.len() - 1
+            let old = prices[last].clone()
+            // The first of this month, or of the month before the next price.
+            let begin = headroom.first_day(s.zone.day(s.at), .Month)
+            if last > 0 && prices[last - 1].from <= begin { begin = headroom.first_day(prices[last - 1].from - 1, .Month) }
+            prices[last].from = begin
+            // The same amount, so that nothing changes before they enter another one.
+            prices.push(old)
+            s.put_prices(id, prices)
+        }
+        .Drop { at } => {
+            let prices = s.prices_of(id)
+            if at >= prices.len() { return }
+            s.put_prices(id, [prices[i].clone() for i in 0..prices.len() if i != at])
+        }
+        .Offer { at } => {
+            let prices = s.prices_of(id)
+            // The list leaves out what they pay already.
+            let offers = [
+                one.clone() for one in s.offers(id)
+                if prices.is_empty() || prices[0].cents != one.cents || prices[0].yearly
+            ]
+            if at >= offers.len() { return }
+            if prices.is_empty() {
+                prices.push(headroom.PlanPrice { agent: id.id(), cents: offers[at].cents })
+            } else {
+                prices[0].cents = offers[at].cents
+                prices[0].yearly = false
+            }
+            s.put_prices(id, prices)
+        }
+    }
+}
+
+/// Keeps other prices for an agent, when they are others, and what there was before.
+priv fn State.put_prices(mut s: State, id: headroom.Agent, move prices: Vec<headroom.PlanPrice>) {
+    s.paying.note = ""
+    let next = headroom.with_prices(s.settings.plan_prices, id, move prices)
+    if next == s.settings.plan_prices { return }
+    s.paying.before.push(s.settings.plan_prices.clone())
+    s.settings.plan_prices = next
+    s.save()
+}
+
+/// What they pay, on the agent's own page, and the way to change it.
+priv fn pay_line(mut v: ui.View<Msg>, s: State, pal: Palette, id: headroom.Agent) {
+    let is_empty = s.prices_of(id).is_empty()
+    v.row("pay", ui.Box { h: .Fixed(44.0), gap: 12.0, align: .Center }) { mut v =>
+        label(mut v, "t", "What you pay", BODY, SANS, pal.ink)
+        v.space()
+        if !is_empty { label(mut v, "w", s.pay_words(id).replace("You pay ", ""), BODY, SANS, pal.mute) }
+        button(mut v, pal, "b", if is_empty { "Enter a Price" } else { "Change" }, false, .Pay { id, what: .Show })
+    }
+}

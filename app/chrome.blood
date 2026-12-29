@@ -180,8 +180,36 @@ priv fn State.read_value(s: State, line: str) -> Option<Msg> {
         }
         "tray" => if tray_choices().any({ c => c[0] == value }) { .Some(.Tray { tray: value.clone() }) } else { .None }
         "look" => .Some(.Look { to: headroom.Look.named(value) })
+        "pay-amount" => {
+            // Which price, whether it is for a year, and what they typed.
+            let words = value.split(" ")
+            if words.len() < 4 { return .None }
+            let text = std.text.join([words[i].clone() for i in 3..words.len()], " ")
+            priced(words[0], .Amount { at: std.num.parse_u64(words[1]) ?? return .None, yearly: words[2] == "1", text })
+        }
+        "pay-from" => {
+            let words = value.split(" ")
+            if words.len() != 3 { return .None }
+            let day = headroom.day_named(words[2]) ?? return .None
+            priced(words[0], .From { at: std.num.parse_u64(words[1]) ?? return .None, day })
+        }
+        "pay-drop" => {
+            let words = value.split(" ")
+            if words.len() != 2 { return .None }
+            priced(words[0], .Drop { at: std.num.parse_u64(words[1]) ?? return .None })
+        }
+        "pay-offer" => {
+            let words = value.split(" ")
+            if words.len() != 2 { return .None }
+            priced(words[0], .Offer { at: std.num.parse_u64(words[1]) ?? return .None })
+        }
         _ => s.read_agent(parts.before, value)
     }
+}
+
+priv fn priced(id: str, move what: PayMsg) -> Option<Msg> {
+    let id = headroom.Agent.from_id(id) ?? return .None
+    .Some(.Pay { id, what: move what })
 }
 
 /// The commands about one agent, whose id is their value.
@@ -191,6 +219,10 @@ priv fn State.read_agent(s: State, what: str, value: str) -> Option<Msg> {
         "agent" => .Some(.OpenAgent { id })
         "agent-on" => .Some(.Switch { id, on: true })
         "agent-off" => .Some(.Switch { id, on: false })
+        "pay" => .Some(.Pay { id, what: .Unfold })
+        "pay-earlier" => .Some(.Pay { id, what: .Earlier })
+        "pay-page" => .Some(.Pay { id, what: .Page })
+        "pay-undo" => .Some(.Pay { id, what: .Undo })
         _ => .None
     }
 }

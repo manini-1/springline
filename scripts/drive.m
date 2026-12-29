@@ -5,6 +5,7 @@
 //   windows | app-menu | low HEIGHT | item-menu [CHOICE] (its right button's) | click X Y | down X Y | drag X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
 //   real-click [MS [eager]] (on the item, as macOS 27 tells of it) | control-press (on it)
 //   no-item (as if nobody could see it) | item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | film-all FOLDER MS | watch FOLDER MS (the window) | icon (where the item's is) | frames | alerts | states | size W H | tree | press LABEL | close | front (opened again) | active | quit [MS] | quit-event |
+//   type TEXT (into the field that has the keyboard, all of it anew, then Return) |
 //   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | status | beside | notes |
 //   other-space | other-app | back [[white|black] pop|settings] | cover [off] | minimise | behind | key-window | menu TITLE | menus | right X Y | pull X Y [CHOICE] | wish contrast|solid|still|
 //   save FOLDER (in the panel that asks where a file goes) | no-apps [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
@@ -868,6 +869,15 @@ static void act(NSArray<NSString *> *a) {
             used = i.view ? use(i.view, label) : i.enabled && [i.label isEqual:label] && [NSApp sendAction:i.action to:i.target from:i];
         }
         if (!used) fprintf(g_out, "no control named %s\n", label.UTF8String);
+    }
+    if ([c isEqual:@"type"]) {
+        NSTextView *field = (NSTextView *)to.firstResponder;
+        if ([field isKindOfClass:NSTextView.class]) {
+            [field selectAll:nil];
+            [field insertText:[[a subarrayWithRange:NSMakeRange(1, a.count - 1)] componentsJoinedByString:@" "]
+                replacementRange:field.selectedRange];
+            [field doCommandBySelector:@selector(insertNewline:)];
+        } else fprintf(g_out, "no field has the keyboard, but %s\n", field.className.UTF8String);
     }
     if ([c isEqual:@"press"]) g_pressed = NO;
     if ([c isEqual:@"press"])

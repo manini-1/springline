@@ -91,4 +91,12 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
   give it a free one, and it goes by its name. Two or more are grey and one.
 - Money is whole billionths of a dollar (`DOLLAR`), and only `money_text` and the like in `core/text.blood` write it. It is
   called "At API prices", never spent or paid. Cache reads always cost, whatever `State.measure()` says.
+- What someone pays for their plans is in the settings (`plan_prices`) and nowhere else: not in Copy, a CSV or a log.
+  `core/plans.blood` sets it against the tokens. A price is for each day a part of its month or year, today is a whole
+  day, and nobody pays before the first reply. Never say "saved": at API prices nobody would have bought all that.
+- `core/plan_prices.blood` has the makers' list prices, each with its page and the day. They are only offered. Never
+  enter one without a click, and offer none where the maker has no fixed price.
+- In "What your plans give you" each bar has room for 2, 4 or 8 times its plan's price, one scale for all, so that the
+  marks stand below each other and never at the edge. A longer bar has a gap at its end, and the figure beside it is true.
+- A layer draws an `NSImage` later, with the Mac's appearance and not the view's: give it a plain colour, no dynamic one.
 - What two looks need goes into `app/looks/drawing.blood`, not from one look's folder into another's.

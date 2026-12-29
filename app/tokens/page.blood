@@ -44,6 +44,7 @@ pub fn draw_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     v.spacer("s4", .Fill, .Fixed(PART_GAP))
     if !sums.now.is_empty() {
         group_list(mut v, s, pal, sums, there, room.w)
+        plan_part(mut v, s, pal, sums, there, room.w)
         v.spacer("s6", .Fill, .Fixed(PART_GAP))
     }
     if p.days.has(s.zone.day(s.at)) { limit_shares(mut v, s, pal, room.w) }

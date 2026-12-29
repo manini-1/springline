@@ -756,7 +756,7 @@ def fresh(log):
     note = lambda: drive("tree settings")
     check("the settings say how agents are asked", "Headroom asks all your agents at the same time." in note(), note())
     drive("menu Every 2 minutes")
-    check("the menu has the same choice", sent('"check_every":2}'), log.read_text()[-400:])
+    check("the menu has the same choice", sent('"check_every":2,'), log.read_text()[-400:])
     check("so short a time comes with a warning", until(lambda: "make an agent stop answering for a while" in note()), note())
     drive("menu Only when I refresh")
     check("and it goes with it", until(lambda: "only as new as your last refresh" in note()), note())
@@ -1058,6 +1058,52 @@ def start_with(icon_only):
     subprocess.run(switch, capture_output=True)
 
 
+def plans(log):
+    """What someone pays for their plans: typed into the settings, and what the pages say of it."""
+    until(lambda: "Codex, 5-hour" in drive("tree"))
+    there = lambda *words: until(lambda: all(word in drive("tree") for word in words))
+    beside_it = lambda *words: until(lambda: all(word in drive("tree settings") for word in words))
+    kept = lambda part: until(lambda: part in log.read_text().rsplit("PUT /v1/settings", 1)[-1])
+    drive("size 1060 740", "key-window", "menu Tokens", "wait 1.2", "scroll 500 400 -700", "wait 0.5")
+    check("without a price there is only a question", there("What do your plans give you?") and "What your plans give you" not in drive("tree"), drive("tree"))
+    drive("press Enter What You Pay", "wait 1")
+    check("it opens the settings at an agent, with the field ready", beside_it("Amount in US dollars") and "NSText" in beside()[3], (beside(), drive("tree settings")))
+    check("which offer the maker's price", beside_it("a month", "List prices from"), drive("tree settings"))
+    check("and enter none", '"plan_prices":[{' not in log.read_text(), log.read_text()[-300:])
+    drive("type 19,99", "wait 0.6")
+    check("what they type is kept, in cents", kept('"plan_prices":[{"agent":"codex","cents":1999,"yearly":false,"from":0}]'), log.read_text()[-900:])
+    check("and shows as it is meant", beside_it("You pay $19.99 a month", "19.99"), drive("tree settings"))
+    check("the page sets the plan against its tokens", there("What your plans give you", "Your Codex plan costs", "times as much"), drive("tree"))
+    drive("type abc", "wait 0.5")
+    check("something else isn't taken, and it says so", beside_it("Enter an amount such as 20 or 19.99.", "19.99"), drive("tree settings"))
+    drive("type 100", "wait 0.5", "use Undo", "wait 0.5")
+    check("Undo takes the last change back", kept('"cents":1999'), log.read_text()[-900:])
+    drive("use Add an Earlier Price", "wait 0.6")
+    check("an earlier price has the day that the later one began", beside_it("since", "before that", "The first day of this price"), drive("tree settings"))
+    check("and is kept", kept('"from":0}]') and log.read_text().rsplit("PUT /v1/settings", 1)[-1].count('"agent":"codex"') == 2, log.read_text()[-900:])
+    drive("use Undo", "wait 0.5", "use Codex: You pay $19.99 a month", "wait 0.6")
+    check("it folds up again", until(lambda: "Amount in US dollars" not in drive("tree settings")), drive("tree settings"))
+    drive("wait 1")
+    frames = int(drive("frames"))
+    drive("wait 3")
+    check("and then nothing is drawn", int(drive("frames")) - frames <= 2, drive("frames"))
+    drive("use Done", "wait 0.6", "menu Limits", "wait 0.8", "press Codex", "wait 0.8")
+    check("the agent's page says whether it has paid for itself", there("What your plan gives you", "Paid for itself"), drive("tree"))
+    drive("key-window", "scroll 500 400 -3000", "wait 0.5", "press Change", "wait 1")
+    check("and has the way to change it", beside_it("Amount in US dollars"), drive("tree settings"))
+    # The tokens of the month so far come to a known sum, and each count adds four dollars.
+    cost = float(re.search(r"tokens would cost \$([\d,.]+)", drive("tree"))[1].replace(",", ""))
+    drive(f"type {cost + 2:.2f}", "wait 1", "use Done", "wait 0.8", "scroll 500 400 3000", "wait 0.4")
+    check("with a higher price there is a rest to go", there("to go this month"), drive("tree"))
+    frames = int(drive("frames"))
+    drive("use Refresh", "wait 3.5")
+    check("the moment that it has paid for itself is seen", there("Paid for itself today"), drive("tree"))
+    drive("wait 1")
+    frames = int(drive("frames"))
+    drive("wait 3")
+    check("and is over soon", int(drive("frames")) - frames <= 2, drive("frames"))
+
+
 def on_a_test_copy(work, icon_only=False, pose={}):
     """Opens the app on a made-up day, does `work` with the log of what the app asks its server, and quits."""
     global port
@@ -1110,6 +1156,7 @@ PART = {
     "walk": lambda: on_a_test_copy(walk),
     "agent": lambda: on_a_test_copy(agent_page, pose={"every": True, "wrong": "claude"}),
     **{look.lower(): lambda look=look: on_a_test_copy(in_look(look)) for look in (*PICKS, "Classic")},
+    "plans": lambda: on_a_test_copy(plans, pose={"every": True}),
     "fresh": lambda: on_a_test_copy(fresh, pose={"every": True, "case": "refused", "unread": "agy", "slow": {"claude": 2}, "fails": ["zcode"]}),
     "memory": lambda: on_a_test_copy(memory),
     "icon": on_icon,
@@ -1121,7 +1168,7 @@ PART = {
 
 
 # macOS lets only one item of the menu bar be open. So the parts that open one take turns, and these go beside them.
-ASIDE = ("settings", "agent", "starts", "quits")
+ASIDE = ("settings", "agent", "plans", "starts", "quits")
 
 
 def all_parts(names):

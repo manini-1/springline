@@ -167,6 +167,17 @@ all+=$'\n''agent-smallest {"agent":"codex","by":"project"} 720 740'
 all+=$'\n''agent-off {"agent":"zcode","by":"project","every":true,"off":"zcode"} 1060 1200'
 all+=$'\n''agent-wrong {"agent":"claude","by":"project","wrong":"claude"} 1060 1500'
 all+=$'\n''left {"amounts":"left","open":"codex..five_hour"}'$'\n''pop-left {"amounts":"left","pop":true}'
+all+=$'\n''plans {"screen":"tokens","days":30,"every":true,"pays":{"claude":[[100,"month"]],"codex":[[20,"month"]],"go":[[10,"month"]],"agy":[[19.99,"month"]],"devin":[[20,"month"]],"zcode":[[80,"month"]]}} 1060 2600'
+all+=$'\n''plans-dark {"screen":"tokens","days":30,"every":true,"dark":true,"pays":{"claude":[[100,"month"]],"codex":[[20,"month"]],"go":[[10,"month"]],"agy":[[19.99,"month"]],"devin":[[20,"month"]],"zcode":[[80,"month"]]}} 1060 2600'
+all+=$'\n''plans-small {"screen":"tokens","days":30,"every":true,"pays":{"claude":[[100,"month"]],"codex":[[20,"month"]],"go":[[10,"month"]],"agy":[[19.99,"month"]],"devin":[[20,"month"]],"zcode":[[80,"month"]]}} 720 2600'
+all+=$'\n''plans-least {"screen":"tokens","days":30,"every":true,"dark":true,"side":344,"pays":{"claude":[[100,"month"]],"codex":[[20,"month"]],"go":[[10,"month"]],"agy":[[19.99,"month"]],"devin":[[20,"month"]],"zcode":[[80,"month"]]}} 864 3000'
+all+=$'\n''plans-three {"screen":"tokens","days":7,"pays":{"claude":[[100,"month"]],"codex":[[200,"month"]],"agy":[[199.99,"year"]]}} 1060 2300'
+all+=$'\n''plans-one {"screen":"tokens","days":30,"pays":{"claude":[[200,"month"]]}} 1060 2300'
+all+=$'\n''plans-changed {"screen":"tokens","days":30,"pays":{"codex":[[200,"month",9],[20,"month"]]},"tokens":{"only":["agent=codex"]}} 1060 2300'
+all+=$'\n''plans-none {"screen":"tokens","days":30} 1060 2300'
+all+=$'\n''agent-to-go {"agent":"zcode","by":"project","every":true,"pays":{"zcode":[[80,"month"]]}} 1060 1500'
+all+=$'\n''agent-paid {"agent":"codex","by":"project","every":true,"pays":{"codex":[[200,"month"]]}} 1060 1500'
+all+=$'\n''agent-paid-dark {"agent":"codex","by":"project","every":true,"dark":true,"pays":{"codex":[[200,"month"]]}} 720 1700'
 while read -r name pose w h; do
   [ $# -gt 0 ] && [[ " $* " != *" $name "* ]] && continue
   shot "$name" "$pose" ${w:-} ${h:-} &

@@ -63,10 +63,15 @@ def usage(query):
     days = 0
     if start:
         days = (datetime.date.today() - datetime.date.fromtimestamp(start)).days + 1
-    day = sample_day({**POSE, "days": days, "by": query["by"][0], "agent": query.get("agent", [None])[0]}, time.time())["usage"]
+    pays = {price["agent"]: [] for price in DAY["settings"]["plan_prices"]}
+    pose = {**POSE, "days": days, "by": query["by"][0], "agent": query.get("agent", [None])[0], "pays": pays}
+    day = sample_day(pose, time.time())["usage"]
     for _ in range(POSE.get("more", 0)):
         day["cells"][0][-1]["output"] += 400_000
         day["groups"][0]["sum"]["output"] += 400_000
+        if day["month"]:
+            # At $10 for a million.
+            day["month"][-1]["cost"]["output"] += 4_000_000_000
     return day
 
 

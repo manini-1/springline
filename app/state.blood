@@ -31,6 +31,8 @@ pub struct AgentPage {
     /// Whether the switch, the error and the key come before the limits and tokens. Decided when the page opens and
     /// kept until someone leaves it, so that nothing jumps under the pointer that flips the switch.
     pub is_source_first: bool = false
+    /// Its plan has just paid for itself, while someone looked.
+    pub cheers: bool = false
 }
 
 pub struct State {
@@ -67,6 +69,8 @@ pub struct State {
 
     /// The settings show, beside the page or over it.
     pub settings_open: bool = false
+    /// What someone does there with the prices of their plans.
+    pub paying: Paying = Paying {}
     /// The first minute, once the choice on its first page is made.
     pub first: First = First {}
     /// The agents without a tick on the first start's page.

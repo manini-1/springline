@@ -1,0 +1,204 @@
+/// What someone's plans give them: their price for some days beside what the same tokens would cost at API prices. Nobody
+/// would have bought all of those there, so nothing here says that anything was saved.
+namespace headroom.app
+
+/// An agent's plan for the days that show.
+@derive(Eq, Show)
+pub struct PlanValue { pub agent: headroom.Agent, pub plan: i64, pub tokens: headroom.Cost }
+
+/// The first day that an agent was used on.
+pub fn State.first_used(s: State, id: headroom.Agent) -> Option<i64> {
+    let source = s.source(id) ?? return .None
+    match source.first { .Some(at) => .Some(s.zone.day(at)), .None => .None }
+}
+
+/// The plans that cost anything on those days, the one that gives the most first. A plan is for all projects and all
+/// models, so there are none while the page shows only one of those.
+pub fn State.plan_values(s: State, sums: Sums) -> Vec<PlanValue> {
+    let only = s.tokens.only
+    if s.settings.plan_prices.is_empty() || only.project.is_some() || only.model.is_some() { return [] }
+    let (out, spans): (Vec<PlanValue>, Vec<headroom.PlanDays>) = ([], [])
+    for agent in headroom.Agent.values() {
+        if only.agent.is_some() && only.agent != .Some(agent) { continue }
+        let first = s.first_used(agent) ?? continue
+        let days = headroom.plan_days(s.prices_of(agent), sums.days.from, sums.days.to, first)
+        if days.cost == 0 { continue }
+        out.push(PlanValue { agent, plan: days.cost, tokens: headroom.Cost {} })
+        spans.push(days)
+    }
+    for e in sums.now {
+        let agent = s.tokens.ledger.sessions[e.session].agent
+        for i in 0..out.len() { if out[i].agent == agent && spans[i].has(e.day) { out[i].tokens.add(e.cost) } }
+    }
+    out.sort_by { a, b => tenths(b.tokens.total(), b.plan).cmp(tenths(a.tokens.total(), a.plan)) }
+    out
+}
+
+/// How many tenths of its price a plan gives.
+priv fn tenths(tokens: i64, plan: i64) -> i64 {
+    let plan = std.num.max(plan, 1)
+    // In thousandths of a cent, since ten times a large sum has no room otherwise.
+    let (tokens, plan) = if tokens > i64.MAX / 20 { (tokens / 10_000, std.num.max(plan / 10_000, 1)) } else { (tokens, plan) }
+    (tokens * 10 + plan / 2) / plan
+}
+
+/// `15×` or `3.4×`, and `62%` for less than the plan costs. Less is never rounded up to all of it.
+pub fn times_text(tokens: i64, plan: i64) -> str {
+    if plan <= 0 { return "" }
+    if tokens < plan {
+        let share = (tokens.to_f64() * 100.0 / plan.to_f64()).to_i64()
+        return if share == 0 && tokens > 0 { "<1%" } else { "${std.num.min(share, 99)}%" }
+    }
+    "${times_number(tokens, plan)}×"
+}
+
+priv fn times_number(tokens: i64, plan: i64) -> str {
+    let n = tenths(tokens, plan)
+    if n >= 100 || n % 10 == 0 { "${(n + 5) / 10}" } else { "${n / 10}.${n % 10}" }
+}
+
+/// How that goes on in a sentence: `15 times as much`.
+priv fn times_words(tokens: i64, plan: i64) -> str {
+    if tokens < plan { return "${times_text(tokens, plan)} of that" }
+    if tenths(tokens, plan) == 10 { "about as much" } else { "${times_number(tokens, plan)} times as much" }
+}
+
+/// `today`, `this day` or `these 30 days`.
+priv fn these_days(days: Days, today: i64) -> str {
+    if days.len() > 1 { "these ${days.len()} days" } else if days.to == today { "today" } else { "this day" }
+}
+
+/// `Your plans cost $38 for these 30 days. At API prices their tokens would cost $410, 11 times as much.`
+pub fn State.plan_words(s: State, values: [PlanValue], days: Days) -> str {
+    let (plan, tokens) = (0i64, headroom.Cost {})
+    for one in values { plan += one.plan; tokens.add(one.tokens) }
+    let (whose, their) = if values.len() == 1 {
+        ("Your ${values[0].agent.name()} plan costs", "its")
+    } else {
+        ("Your plans cost", "their")
+    }
+    let head = "$whose ${headroom.money_text(s.zone, plan)} for ${these_days(days, s.zone.day(s.at))}."
+    let least = if tokens.unpriced > 0 { "at least " } else { "" }
+    if tokens.total() == 0 {
+        return if tokens.unpriced > 0 { "$head Nobody names a price for $their tokens." } else { "$head Nothing was used." }
+    }
+    "$head At API prices $their tokens would cost $least${headroom.money_text(s.zone, tokens.total())}, ${times_words(tokens.total(), plan)}."
+}
+
+/// How many times the plan's price a bar has room for. The same for all of them, so the price is at one place in every
+/// row, never nearer to the left than an eighth. A bar that needs more room has a gap at its end.
+priv fn room_for(values: [PlanValue]) -> i64 {
+    let most: i64 = 0
+    for one in values { most = std.num.max(most, tenths(one.tokens.total(), one.plan)) }
+    if most <= 20 { 2 } else if most <= 40 { 4 } else { 8 }
+}
+
+/// The bar for what the tokens would cost, and a mark for the plan's price, as the one for the pace on Limits.
+priv fn plan_bar(mut v: ui.View<Msg>, pal: Palette, ink: ui.Color, one: PlanValue, room: i64, there: f32, w: f32) {
+    let mid: f32 = 11.0
+    let part = (one.tokens.total().to_f64() / one.plan.to_f64()).to_f32() / room.to_f32()
+    let goes_on = part > 1.0
+    let mark = std.f32.round(v.spring("mark", w / room.to_f32(), FILLING))
+    let long = filling(mut v, "part", std.f32.round(std.num.min(part, 1.0) * w), there)
+    fill_rect(mut v, ui.Rect.new(0.0, mid - 4.0, w, 8.0), pal.soft, 4.0)
+    if one.tokens.total() > 0 {
+        fill_rect(mut v, ui.Rect.new(0.0, mid - 4.0, std.num.max(long, 3.0), 8.0), ink, std.num.min(4.0, std.num.max(long, 3.0) / 2.0))
+    }
+    if goes_on && long > w - 1.0 {
+        for at in [w - 22.0, w - 16.0] { fill_rect(mut v, ui.Rect.new(at, mid - 5.0, 3.0, 10.0), pal.card, 0.0) }
+    }
+    let at = std.num.min(mark, w - 1.0)
+    // On a bar it needs an edge to stand out.
+    fill_rect(mut v, ui.Rect.new(at - 2.0, mid - 7.0, 4.0, 14.0), pal.card, 1.0)
+    fill_rect(mut v, ui.Rect.new(at - 1.0, mid - 7.0, 2.0, 14.0), even_ink(pal), 1.0)
+}
+
+priv fn plan_part(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, there: f32, w: f32) {
+    let values = s.plan_values(sums)
+    if values.is_empty() { plan_question(mut v, s, pal, sums); return }
+    v.spacer("plans-gap", .Fill, .Fixed(PART_GAP))
+    v.row("plans-top", PART_ROW) { mut v => part_name(mut v, pal, "What your plans give you", "") }
+    v.col("plans-say", ui.Box { pad: ui.Insets { left: 12.0, top: 0.0, right: 12.0, bottom: 10.0 } }) { mut v =>
+        paragraph(mut v, "t", s.plan_words(values, sums.days), BODY, SANS, pal.ink)
+    }
+    let box = card(mut v, pal, "plans", ui.Insets { left: 2.0, top: 3.0, right: 2.0, bottom: 3.0 })
+    let room = room_for(values)
+    let is_small = w < 700.0
+    let (name_w, plan_w, sum_w, times_w): (f32, f32, f32, f32) =
+        if is_small { (142.0, 50.0, 56.0, 48.0) } else { (184.0, 62.0, 66.0, 56.0) }
+    let bar_w = w - 4.0 - 20.0 - name_w - plan_w - 14.0 - sum_w - times_w
+    v.row("names", ui.Box { h: .Fixed(24.0), align: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+        v.spacer("s", .Fixed(name_w), .Fill)
+        right_label(mut v, "plan", "Plan", plan_w, SMALL, SANS, pal.mute)
+        v.space()
+        right_label(mut v, "sum", "At API prices", sum_w + 40.0, SMALL, SANS, pal.mute)
+        v.spacer("e", .Fixed(times_w), .Fill)
+    }
+    v.decorative()
+    for one in values {
+        v.col_at("plan", key_number(one.agent.id()), ui.Box {}) { mut v =>
+            v.row("r", ui.Box { h: .Fixed(GROUP_H), align: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+                let (plan, tokens) = (headroom.money_cell(s.zone, one.plan), headroom.money_cell(s.zone, one.tokens.total()))
+                let times = times_text(one.tokens.total(), one.plan)
+                let least = if one.tokens.unpriced > 0 { "at least " } else { "" }
+                v.describe(0, "${one.agent.name()}. The plan costs $plan, its tokens $least$tokens at API prices, $times")
+                agent_icon(mut v, s, pal, one.agent, 18.0)
+                v.row("n", ui.Box { w: .Fixed(name_w - 18.0), pad: ui.Insets { left: 8.0, top: 0.0, right: 4.0, bottom: 0.0 } }) { mut v =>
+                    label(mut v, "t", one.agent.name(), BODY, SANS, pal.ink)
+                }
+                right_label(mut v, "plan", plan, plan_w, BODY, FIGURES, pal.mute)
+                v.spacer("g", .Fixed(14.0), .Fill)
+                v.col("bar", ui.Box { w: .Fixed(bar_w), h: .Fixed(22.0) }) { mut v =>
+                    plan_bar(mut v, pal, pal.agent_tint(one.agent), one, room, there, bar_w)
+                }
+                v.decorative()
+                right_label(mut v, "sum", tokens, sum_w, BODY, FIGURES, pal.mute)
+                right_label(mut v, "times", if least == "" { times } else { "≥$times" }, times_w, BODY, SEMIBOLD, pal.ink)
+            }
+        }
+    }
+    v.end(move box)
+    v.col("plans-foot", ui.Box { pad: ui.Insets { left: 12.0, top: 8.0, right: 12.0, bottom: 0.0 } }) { mut v =>
+        paragraph(mut v, "t", s.plan_note(sums, values, room), SMALL, SANS, pal.mute)
+    }
+}
+
+/// How to read the bars, what isn't counted, and whose price is missing.
+priv fn State.plan_note(s: State, sums: Sums, values: [PlanValue], room: i64) -> str {
+    let out: Vec<str> = ["The line in each bar is the plan's price."]
+    if values.any({ one => tenths(one.tokens.total(), one.plan) > room * 10 }) { out.push("A bar with a gap goes on further.") }
+    out.push("Only tokens on this Mac count, not the website, the phone or another computer.")
+    let missing = [agent.name() for agent in s.unpriced_agents(sums)]
+    if missing.len() > 0 { out.push("You haven't entered what you pay for ${listed(missing)}.") }
+    std.text.join(out, " ")
+}
+
+priv fn listed(names: [str]) -> str {
+    if names.len() == 1 { return names[0].clone() }
+    "${std.text.join([names[i].clone() for i in 0..names.len() - 1], ", ")} and ${names[names.len() - 1]}"
+}
+
+/// The agents with tokens on these days whose price nobody has entered, the one with the largest cost first.
+priv fn State.unpriced_agents(s: State, sums: Sums) -> Vec<headroom.Agent> {
+    let costs: Map<headroom.Agent, i64> = Map.new()
+    for e in sums.now {
+        let agent = s.tokens.ledger.sessions[e.session].agent
+        costs.insert(agent, (costs.lookup(agent) ?? 0) + e.cost.total())
+    }
+    let out = [agent for agent in headroom.Agent.values() if costs.lookup(agent).is_some() && s.prices_of(agent).is_empty()]
+    out.sort_by { a, b => (costs.lookup(b) ?? 0).cmp(costs.lookup(a) ?? 0) }
+    out
+}
+
+/// One quiet line for whoever has entered no price at all. It stays away for good once someone says so.
+priv fn plan_question(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums) {
+    if s.settings.hides_plans || !s.settings.plan_prices.is_empty() { return }
+    let agents = s.unpriced_agents(sums)
+    if agents.is_empty() { return }
+    v.spacer("plans-gap", .Fill, .Fixed(14.0))
+    v.row("plans-ask", ui.Box { h: .Fixed(28.0), gap: 10.0, align: .Center, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+        label(mut v, "t", "What do your plans give you?", BODY, SANS, pal.mute)
+        button(mut v, pal, "b", "Enter What You Pay", false, .Pay { id: agents[0], what: .Show })
+        tool_button(mut v, pal, "x", "xmark", "Don't ask again", .HidePlans)
+    }
+}

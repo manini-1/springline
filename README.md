@@ -137,6 +137,12 @@ In Classic's window and panel the mark on a bar is where an even pace would be n
 your headroom, and what is past it is amber. A limit that runs out before its reset says when, at the tip of its
 bar.
 
+"What your plans give you" sets what you pay for your plans against what their tokens would cost at API prices, for the
+days that show. Enter what you pay under Agents in the settings, per month or per year. Headroom offers the maker's list
+price where it knows the plan, and enters nothing by itself. "Add an Earlier Price" is for a change of plan. An agent's
+own page says when its plan has paid for itself this month. Only the tokens on this Mac count, not the website, the phone
+or another computer. What you enter stays in the settings on this Mac.
+
 "At API prices" is what the tokens would cost at the prices that the models' makers ask for their API. It isn't what you
 paid: with a plan you pay for the plan. The small "i" beside it opens the prices that count, each with its source and the
 day it was looked up, and the models that no price is known for. The prices are part of the app, in `core/prices.blood`.

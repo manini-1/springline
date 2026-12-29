@@ -20,11 +20,13 @@ A pose says what shots/main.blood should draw. These keys change the day itself:
     agent    the id of an agent whose own page shows, with only its tokens
     case     one of the unusual days below, such as "old"
     tokens   what someone chose on the Tokens page, see `Tokens` in shots/main.blood
+    pays     what someone pays for their plans: for each agent's id a list of [dollars, "month" or "year", days ago that it
+             began], the newest first and the oldest without the last part
 """
 import datetime, json, math, os, sys, time
 
 # These only change the day. The rest of a pose is passed on to the picture.
-DAY_ONLY = ("first", "out", "asking", "reading", "long", "case", "amounts", "every", "wrong", "off", "nobody", "minutes", "counted", "gap", "itself", "unread", "without")
+DAY_ONLY = ("first", "out", "asking", "reading", "long", "case", "amounts", "every", "wrong", "off", "nobody", "minutes", "counted", "gap", "itself", "unread", "without", "pays")
 
 NAMES = {
     "agent": ["claude", "codex", "go", "agy"],
@@ -336,7 +338,33 @@ def usage(pose, clock):
         "from": starts[0], "to": clock.now, "by": by, "bucket": bucket, "buckets": starts,
         "groups": [{"key": name, "sum": whole(sum)} for name, sum in zip(names, sums)],
         "cells": [[whole(cell) for cell in row] for row in cells], "models": models if pose.get("agent") else None,
+        "month": month_costs(clock, told) if pose.get("agent") in pose.get("pays", {}) else None,
     }
+
+
+def month_costs(clock, told):
+    """What an agent's replies cost on each day of the month so far."""
+    from sample_prices import cost
+    today, parts = clock.now // 86_400, {}
+    for ago, _, places, tokens in told:
+        if ago >= clock.today.day:
+            continue
+        out = parts.setdefault(today - ago, [0] * 5)
+        for i, kind in enumerate(("fresh", "cache_write", "output", "cache_read")):
+            one = [0] * 4
+            one[i] = 1
+            for k, n in enumerate(cost(NAMES["model"][places["model"]], today, one)):
+                out[k] += n * rounded(tokens[kind])
+    names = ("fresh", "cache_write", "output", "cache_read", "unpriced")
+    return [{"day": day, "cost": dict(zip(names, out))} for day, out in sorted(parts.items())]
+
+
+def plan_prices(pose, clock):
+    today = clock.now // 86_400
+    return [
+        {"agent": id, "cents": rounded(price[0] * 100), "yearly": price[1] == "year", "from": today - price[2] if len(price) > 2 else 0}
+        for id, prices in pose.get("pays", {}).items() for price in prices
+    ]
 
 
 def agent_costs(pose, clock, names, sums, told, days):
@@ -414,7 +442,7 @@ def sample_day(pose, around=None, with_tokens=False):
         "settings": {
             "alert_dry": True, "alert_near": True, "alert_back": True, "level": 80, "tray": "tight",
             "appearance": "auto", "amounts": pose.get("amounts", "auto"), "counts_by_itself": bool(pose.get("itself")), "setup": started,
-            "check_every": pose.get("minutes", EVERY // 60),
+            "check_every": pose.get("minutes", EVERY // 60), "plan_prices": plan_prices(pose, clock),
         },
         "sources": sources(pose, clock, shown),
         "now": {
