@@ -53,6 +53,28 @@ for a in json.load(sys.stdin)[1:]:
     done
 }
 
+# The app was called Headroom at first. Now the word only stands for the room that is left under a limit.
+old_name() {
+    python3 - <<'P'
+import pathlib, re, sys
+room = re.compile("|".join((
+    r"[Yy]our headroom", r"(line|points?|\$many) of headroom", r"is(?: no)? headroom (?:or not|to draw)", r"its headroom",
+    r"[Tt]he headroom (?:itself|in words)", r"to the mark: the headroom", r"points: headroom", r"[Ll]imit\.headroom\b", r"\)\.headroom\(", r"\bheadroom_bar\b",
+)))
+wrong = []
+for place in ("app", "client", "core", "docs", "fixtures", "scripts", "server", "shots", "AGENTS.md", "README.md"):
+    place = pathlib.Path(place)
+    for f in sorted(place.rglob("*")) if place.is_dir() else [place]:
+        if not f.is_file() or "__pycache__" in f.parts: continue
+        if "headroom" in f.name.lower() and f.name != "headroom_bar.blood": wrong.append(f"{f}: its name")
+        if f == pathlib.Path("scripts/check-all.sh"): continue
+        for at, line in enumerate(f.read_bytes().decode("utf8", "replace").split("\n"), 1):
+            if "headroom" in room.sub("", line).lower(): wrong.append(f"{f}:{at}: {line.strip()[:100]}")
+print("\n".join(wrong))
+sys.exit(bool(wrong))
+P
+}
+
 # Every excerpt in the reading guide has to be in the code, line by line.
 guide() {
     python3 - <<'P'
@@ -84,6 +106,7 @@ step objective-c objective_c
 step bridge python3 scripts/check-bridge.py
 step tests blood test
 step reading-guide guide
+step name old_name
 # One after the other: a second build in the same folder cancels the first.
 step package scripts/package.sh build/next
 step icon icon
