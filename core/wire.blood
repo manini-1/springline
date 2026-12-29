@@ -124,6 +124,8 @@ pub struct UsageReply {
     pub cells: Vec<Vec<Tokens>> = []
     /// What each model cost, when it is about a single agent.
     pub models: Option<Vec<ModelCost>> = .None
+    /// What each day of the month so far cost, when it is about a single agent whose plan has a price.
+    pub month: Option<Vec<DayCost>> = .None
 }
 
 /// What a model cost between two moments, and on which days it was used.
@@ -238,6 +240,10 @@ pub struct Settings {
     pub setup: bool = false
     /// In minutes: how often all agents are asked for their limits. 0 is only when someone presses Refresh.
     pub check_every: i64 = 5
+    /// What someone pays for their plans, as they entered it. Nobody else is told: it isn't in Copy, Export or a log.
+    pub plan_prices: Vec<PlanPrice> = []
+    /// They don't want to be asked for it on the Tokens page.
+    pub hides_plans: bool = false
 }
 
 /// What someone can choose for that. The first ones are so short that an agent may ask for a break.
@@ -265,7 +271,7 @@ pub fn Settings.problem(s: Settings) -> Option<str> {
     } else if !is_tray(s.tray) {
         .Some("tray is $TIGHTEST or the id of an agent with limits")
     } else {
-        .None
+        prices_problem(s.plan_prices)
     }
 }
 

@@ -103,7 +103,7 @@ pub fn PriceList.read(table: str) -> PriceList {
     list
 }
 
-priv fn day_named(text: str) -> Option<i64> {
+pub fn day_named(text: str) -> Option<i64> {
     match parse_time("${text}T00:00:00Z") { .Some(at) => .Some(at / DAY), .None => .None }
 }
 

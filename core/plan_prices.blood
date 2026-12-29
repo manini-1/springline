@@ -1,0 +1,49 @@
+/// What the makers ask for their plans, for a month in the United States, without tax. Headroom only offers these to
+/// whoever enters what they pay. It never takes one for what someone pays.
+///
+/// A line that starts with `=` names an agent, the page that the prices under it were read from, and the day they were.
+/// Then each line is one plan:
+///
+///     name | US dollars a month | how the agent calls it
+///
+/// The last part is as `plan_text` writes it, in small letters, with `;` between two. Some makers call plans of
+/// different prices the same. Without any, the agent never says which plan it is, and all of them are offered.
+namespace headroom
+
+pub const PLAN_TABLE: str = r#"
+= claude | https://claude.com/pricing | 2026-12-29
+  Pro                 | 20     | pro
+  Max                 | 100    | max
+  Ultra               | 200    | ultra; max
+  Team                | 25     | team
+  Team Premium        | 125    | team
+
+= codex | https://learn.chatgpt.com/docs/pricing | 2026-12-29
+  Free                | 0      | chatgpt free
+  Go                  | 8      | chatgpt go
+  Plus                | 20     | chatgpt plus
+  Pro 100             | 100    | chatgpt pro
+  Pro 200             | 200    | chatgpt pro
+  Pro 500             | 500    | chatgpt pro
+  Business            | 25     | chatgpt business
+
+= go | https://opencode.ai/docs/console/go/ | 2026-12-29
+  Go                  | 10     | go
+  Go Plus             | 40     | go
+  Go Teams            | 20     | go
+
+= agy | https://gemini.google/subscriptions/ | 2026-12-29
+  Google AI Plus      | 4.99   | google ai plus
+  Google AI Pro       | 19.99  | google ai pro
+  Google AI Ultra 5x  | 99.99  | google ai ultra
+  Google AI Ultra 20x | 199.99 | google ai ultra
+
+= devin | https://devin.ai/pricing | 2026-12-29
+  Pro                 | 20     |
+  Max                 | 200    |
+
+= zcode | https://z.ai/subscribe | 2026-12-29
+  Lite                | 18     |
+  Pro                 | 80     |
+  Max                 | 168    |
+"#

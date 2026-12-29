@@ -43,12 +43,17 @@ test "what someone chose for the menu bar is read from older settings and writte
     let ids: [str; 5] = ["tight", "claude", "codex", "go", "agy"]
     for i in 0..5u64 {
         // As version 0.1 wrote them, with every field.
-        let old = r#"{"alert_dry":true,"alert_near":false,"alert_back":true,"level":85,"tray":"ID","appearance":"dark","look":"air","amounts":"left","counts_by_itself":true,"cache_reads":false,"reads_history":false,"setup":true,"check_every":10}"#
+        let old = r#"{"alert_dry":true,"alert_near":false,"alert_back":true,"level":85,"tray":"ID","appearance":"dark","look":"air","amounts":"left","counts_by_itself":true,"cache_reads":false,"reads_history":false,"setup":true,"check_every":10,"plan_prices":[{"agent":"claude","cents":1999,"yearly":false,"from":20805}],"hides_plans":true}"#
             .replace("ID", ids[i])
         let read = std.json.decode<Settings>(old)?
         assert Agent.from_id(read.tray) == agents[i]
         assert std.json.encode(read) == old
     }
+}
+
+test "settings from a newer version can be read, and older ones have no prices" {
+    let read = std.json.decode<Settings>(r#"{"level":85,"something_new":[{"a":1}],"setup":true}"#)?
+    assert read == Settings { level: 85, setup: true } && read.plan_prices.is_empty() && !read.hides_plans
 }
 
 test "settings with a choice that doesn't exist are refused" {

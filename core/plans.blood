@@ -1,0 +1,204 @@
+/// What someone pays for their agents' plans, as they entered it, and what a plan costs for some days.
+namespace headroom
+
+/// What a plan costs from a day on. A plan's oldest price has 0 there and counts since the first reply.
+@derive(Eq, Show, std.Json)
+pub struct PlanPrice {
+    /// The agent's id, as text, so that one from a newer version does no harm.
+    pub agent: str
+    /// In US cents, for a month or for a year.
+    pub cents: i64
+    pub yearly: bool = false
+    pub from: i64 = 0
+}
+
+/// Nobody pays more for one plan.
+pub const MOST_CENTS: i64 = 100_000 * 100
+/// So many changes of price can be entered for one agent.
+pub const MOST_PRICES: u64 = 12
+/// Behind every day that a price can begin on.
+priv const LAST_DAY: i64 = 60_000
+
+/// What is wrong with prices that someone sent, if anything is.
+pub fn prices_problem(all: [PlanPrice]) -> Option<str> {
+    if all.len() > MOST_PRICES * Agent.values().len() { return .Some("there are too many prices of plans") }
+    for one in all {
+        if one.cents < 0 || one.cents > MOST_CENTS { return .Some("a plan costs from 0 to $MOST_CENTS cents") }
+        if one.from < 0 || one.from > LAST_DAY { return .Some("a plan's price begins on a day counted from 1970") }
+    }
+    .None
+}
+
+/// An agent's prices, the newest first. The last one has no first day.
+pub fn prices_of(all: [PlanPrice], agent: Agent) -> Vec<PlanPrice> {
+    let id = agent.id()
+    in_order([one.clone() for one in all if one.agent == id])
+}
+
+priv fn in_order(move prices: Vec<PlanPrice>) -> Vec<PlanPrice> {
+    prices.sort_by { a, b => b.from.cmp(a.from) }
+    if prices.len() > 0 { prices[prices.len() - 1].from = 0 }
+    prices
+}
+
+/// All prices with other ones for an agent.
+pub fn with_prices(all: [PlanPrice], agent: Agent, move prices: Vec<PlanPrice>) -> Vec<PlanPrice> {
+    let id = agent.id()
+    let out = [one.clone() for one in all if one.agent != id]
+    for one in in_order(move prices) { out.push(one.clone()) }
+    out
+}
+
+/// What a plan costs for some days, and on which of them it costs anything.
+@derive(Eq, Show)
+pub struct PlanDays {
+    /// In billionths of a dollar.
+    pub cost: i64 = 0
+    pub spans: Vec<(i64, i64)> = []
+}
+
+pub fn PlanDays.has(d: PlanDays, day: i64) -> bool { d.spans.any({ span => day >= span.0 && day <= span.1 }) }
+
+/// The first day of the month or the year that a day is in, and the first one after it.
+priv fn paid_span(day: i64, yearly: bool) -> (i64, i64) {
+    let from = first_day(day, .Month)
+    if !yearly { return (from, next_day(from, .Month)) }
+    while year_of(from - 1) == year_of(day) { from = first_day(from - 1, .Month) }
+    let to = from
+    while year_of(to) == year_of(from) { to = next_day(to, .Month) }
+    (from, to)
+}
+
+/// What a plan costs from the day `from` to the day `to`, both included. A month's price is spread over the days of
+/// that month, and a year's over those of the year, so a whole month costs its price to the cent. Nobody pays before
+/// `first`, the day of the first reply. Days on which the plan costs nothing aren't in the answer.
+pub fn plan_days(prices: [PlanPrice], from: i64, to: i64, first: i64) -> PlanDays {
+    let out = PlanDays {}
+    let day = std.num.max(from, first)
+    while day <= to {
+        let now = prices.len()
+        let last = to
+        for i in 0..prices.len() {
+            if prices[i].from <= day || i + 1 == prices.len() { now = i; break }
+            last = std.num.min(last, prices[i].from - 1)
+        }
+        if now == prices.len() { return out }
+        let price = prices[now]
+        if price.cents > 0 {
+            let (begin, end) = paid_span(day, price.yearly)
+            last = std.num.min(last, end - 1)
+            let long = end - begin
+            out.cost += (price.cents * (DOLLAR / 100) * (last - day + 1) + long / 2) / long
+            let count = out.spans.len()
+            if count > 0 && out.spans[count - 1].1 == day - 1 { out.spans[count - 1].1 = last } else { out.spans.push((day, last)) }
+        }
+        day = last + 1
+    }
+    out
+}
+
+/// What an agent's replies of one day cost.
+@derive(Eq, Show, std.Json)
+pub struct DayCost { pub day: i64, pub cost: Cost = Cost {} }
+
+/// What a plan and its tokens come to in the month so far.
+@derive(Eq, Show)
+pub struct PlanMonth {
+    /// What the plan costs for all of the month.
+    pub plan: i64
+    /// What the tokens would cost at API prices.
+    pub tokens: Cost
+    /// The day on which they had cost as much as the plan. With models that no price is known for it can only have
+    /// been earlier.
+    pub paid_on: Option<i64> = .None
+}
+
+/// Nothing for a month that costs nothing. `today` is in that month.
+pub fn plan_month(prices: [PlanPrice], costs: [DayCost], today: i64, first: i64) -> Option<PlanMonth> {
+    let begin = first_day(today, .Month)
+    let days = plan_days(prices, begin, next_day(begin, .Month) - 1, first)
+    if days.cost == 0 { return .None }
+    let out = PlanMonth { plan: days.cost, tokens: Cost {} }
+    let sorted = [one.clone() for one in costs if one.day <= today && days.has(one.day)]
+    sorted.sort_by { a, b => a.day.cmp(b.day) }
+    for one in sorted {
+        out.tokens.add(one.cost)
+        if out.paid_on.is_none() && out.tokens.total() >= out.plan { out.paid_on = .Some(one.day) }
+    }
+    .Some(out)
+}
+
+/// An amount in US dollars as people write one, in cents: `20`, `$19.99`, `19,99` or `1,200.50`. Nothing for what
+/// isn't one, and for one below nothing.
+pub fn cents_in(text: str) -> Option<i64> {
+    let kept = text.replace("$$", "").replace(" ", "").replace("\u{a0}", "").replace("'", "")
+    let parts = kept.replace(",", ".").split(".")
+    if kept == "" || parts.len() > 4 { return .None }
+    let last = parts[parts.len() - 1].clone()
+    let cents = ""
+    // Behind the last point or comma stand cents. Three figures there are thousands.
+    if parts.len() > 1 && last.len() < 3 {
+        cents = last
+        parts = [parts[i].clone() for i in 0..parts.len() - 1]
+    }
+    if parts.len() == 1 && parts[0] == "" && cents != "" { parts[0] = "0" }
+    for i in 0..parts.len() {
+        let is_right = if i == 0 { parts[i] != "" && parts[i].len() < 10 } else { parts[i].len() == 3 }
+        if !is_right || !only_figures(parts[i]) { return .None }
+    }
+    if !only_figures(cents) { return .None }
+    while cents.len() < 2 { cents.push("0") }
+    let whole = std.text.join(parts, "")
+    if whole.len() > 12 { return .None }
+    .Some(std.num.parse_i64("$whole$cents") catch { _ => return .None })
+}
+
+priv fn only_figures(text: str) -> bool {
+    for c in text.chars() { if c < '0' || c > '9' { return false } }
+    true
+}
+
+/// `20` or `19.99`, as someone would type it.
+pub fn cents_text(cents: i64) -> str {
+    let rest = cents % 100
+    if rest == 0 { return "${cents / 100}" }
+    "${cents / 100}.${if rest < 10 { "0" } else { "" }}$rest"
+}
+
+/// `$20 a month`, or `Free` for nothing.
+pub fn PlanPrice.words(p: PlanPrice) -> str {
+    if p.cents == 0 { return "Free" }
+    "$$${cents_text(p.cents)} a ${if p.yearly { "year" } else { "month" }}"
+}
+
+/// A plan that its maker sells, see `plan_prices.blood`.
+@derive(Eq, Show)
+pub struct PlanOffer { pub agent: str, pub name: str, pub cents: i64, pub called: Vec<str>, pub page: str, pub looked_up: i64 }
+
+/// Reads a table in that form, and says which lines of it can't be read.
+pub fn plan_offers(table: str) -> (Vec<PlanOffer>, Vec<str>) {
+    let (out, faults): (Vec<PlanOffer>, Vec<str>) = ([], [])
+    let (agent, page, looked_up) = ("", "", 0i64)
+    for line in table.lines() {
+        let parts = [part.trim().clone() for part in line.split("|")]
+        if line.trim() == "" { continue }
+        if line.starts_with("= ") && parts.len() == 3 && day_named(parts[2]) is .Some(day) {
+            agent = parts[0].replace("= ", ""); page = parts[1].clone(); looked_up = day
+            continue
+        }
+        let cents = if parts.len() == 3 && parts[0] != "" && agent != "" { cents_in(parts[1]) } else { Option<i64>.None }
+        let cents = cents ?? { faults.push(line.clone()); continue }
+        let called = [name.trim().clone() for name in parts[2].split(";") if name.trim() != ""]
+        out.push(PlanOffer { agent: agent.clone(), name: parts[0].clone(), cents, called, page: page.clone(), looked_up })
+    }
+    (out, faults)
+}
+
+/// What to offer someone whose agent calls their plan `plan`. All plans of its maker where that says too little.
+pub fn offers_for(agent: Agent, plan: str) -> Vec<PlanOffer> {
+    let id = agent.id()
+    let all = [one.clone() for one in plan_offers(PLAN_TABLE).0 if one.agent == id]
+    let name = plan.trim().lower()
+    let known = [one.clone() for one in all if one.called.contains(name)]
+    if known.is_empty() { [one.clone() for one in all if one.cents > 0] } else { known }
+}

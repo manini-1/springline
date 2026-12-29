@@ -1,0 +1,110 @@
+/// What a plan costs, whatever the calendar does, and what people type for it.
+namespace headroom
+
+priv fn pays(cents: i64, from: str = "", yearly: bool = false) -> PlanPrice {
+    PlanPrice { agent: "claude", cents, yearly, from: if from == "" { 0 } else { on(from) } }
+}
+
+priv fn cost(prices: [PlanPrice], from: str, to: str, first: str = "2020-01-01") -> i64 {
+    plan_days(prices, on(from), on(to), on(first)).cost
+}
+
+test "a whole month costs its price, however long it is" {
+    let twenty = [pays(2_000)]
+    for (from, to) in [
+        ("2026-12-01", "2026-12-31"), ("2026-11-01", "2026-11-30"), ("2026-02-01", "2026-02-28"), ("2028-02-01", "2028-02-29")
+    ] { assert cost(twenty, from, to) == 20 * DOLLAR }
+    // A day is a part of its own month.
+    assert cost(twenty, "2027-02-05", "2027-02-05") == 714_285_714 && cost(twenty, "2028-02-05", "2028-02-05") == 689_655_172
+    // 30 days over two months: 10 of 30 and 20 of 31.
+    assert cost([pays(3_100)], "2026-11-21", "2026-12-20") == 10_333_333_333 + 20 * DOLLAR
+    assert cost(twenty, "2026-01-01", "2026-12-31") == 240 * DOLLAR
+}
+
+test "a year's price is spread over the days of that year" {
+    let yearly = [pays(20_000, "", true)]
+    assert cost(yearly, "2026-01-01", "2026-12-31") == 200 * DOLLAR && cost(yearly, "2028-01-01", "2028-12-31") == 200 * DOLLAR
+    assert cost(yearly, "2027-07-01", "2027-07-01") == 547_945_205 && cost(yearly, "2028-07-01", "2028-07-01") == 546_448_087
+    assert cost(yearly, "2027-12-31", "2028-01-01") == 547_945_205 + 546_448_087
+}
+
+test "each price counts from its first day, and nobody pays before the first reply" {
+    let prices = prices_of([pays(2_000), pays(20_000, "2026-12-11"), pays(10_000, "2026-11-01")], .Claude)
+    assert [one.cents for one in prices] == [20_000, 10_000, 2_000] && prices[2].from == 0
+    let days = plan_days(prices, on("2026-10-31"), on("2026-12-31"), 0)
+    // One of 31 at $20, then November at $100, then 10 of 31 at $100 and 21 of 31 at $200.
+    assert days.cost == 645_161_290 + 100 * DOLLAR + 32_258_064_516 + 135_483_870_968
+    assert days.spans == [(on("2026-10-31"), on("2026-12-31"))]
+    assert cost(prices, "2026-12-10", "2026-12-11") == 3_225_806_452 + 6_451_612_903
+    assert cost([pays(3_100)], "2026-12-01", "2026-12-31", "2026-12-22") == 10 * DOLLAR
+    assert cost([pays(3_100)], "2026-12-01", "2026-12-05", "2026-12-06") == 0 && cost([], "2026-12-01", "2026-12-05") == 0
+}
+
+test "days without a price that costs anything are left out" {
+    let prices = prices_of([pays(3_100), pays(0, "2026-12-11"), pays(6_200, "2026-12-21")], .Claude)
+    let days = plan_days(prices, on("2026-12-01"), on("2026-12-31"), 0)
+    assert days.cost == 32 * DOLLAR
+    assert days.spans == [(on("2026-12-01"), on("2026-12-10")), (on("2026-12-21"), on("2026-12-31"))]
+    assert days.has(on("2026-12-10")) && !days.has(on("2026-12-11")) && !days.has(on("2026-12-20")) && days.has(on("2026-12-21"))
+    assert plan_days([pays(0)], on("2026-12-01"), on("2026-12-31"), 0) == PlanDays {}
+}
+
+priv fn spent(days: [(str, i64)], unpriced: i64 = 0) -> Vec<DayCost> {
+    [DayCost { day: on(one.0), cost: Cost { output: one.1, unpriced } } for one in days]
+}
+
+test "a month is paid for on the day that its tokens cost as much as the plan" {
+    let (today, prices) = (on("2026-12-23"), [pays(2_000)])
+    let none = PlanMonth { plan: 0, tokens: Cost {} }
+    let month = plan_month(prices, spent([("2026-12-04", 5 * DOLLAR), ("2026-12-02", 15 * DOLLAR - 1)]), today, 0) ?? none
+    assert month.plan == 20 * DOLLAR && month.tokens.total() == 20 * DOLLAR - 1 && month.paid_on.is_none()
+    // Exactly the price is enough.
+    let month = plan_month(prices, spent([("2026-12-04", 5 * DOLLAR), ("2026-12-02", 15 * DOLLAR)]), today, 0) ?? none
+    assert month.paid_on == .Some(on("2026-12-04"))
+    // Someone who began on the 22nd pays for ten days of it.
+    let month = plan_month([pays(3_100)], spent([("2026-12-22", 10 * DOLLAR)]), today, on("2026-12-22")) ?? none
+    assert month.plan == 10 * DOLLAR && month.paid_on == .Some(on("2026-12-22"))
+    // What was used while the plan was free doesn't pay for it later.
+    let prices = prices_of([pays(0), pays(3_100, "2026-12-11")], .Claude)
+    let month = plan_month(prices, spent([("2026-12-10", 90 * DOLLAR), ("2026-12-12", 3 * DOLLAR)]), today, 0) ?? none
+    assert month.plan == 21 * DOLLAR && month.tokens.total() == 3 * DOLLAR && month.paid_on.is_none()
+    assert plan_month([pays(0)], spent([("2026-12-10", 1)]), today, 0).is_none()
+}
+
+test "amounts are read the way people write them" {
+    let read: Vec<(str, i64)> = [
+        ("20", 2_000), ("$$20", 2_000), (" 19.99 ", 1_999), ("19,99", 1_999), ("19,9", 1_990), ("0", 0), (".5", 50)
+        ("1,200", 120_000), ("1.200", 120_000), ("1,200.50", 120_050), ("1.200,50", 120_050), ("1 200", 120_000), ("20.", 2_000)
+        ("1'200.00", 120_000)
+    ]
+    for (text, cents) in read { assert cents_in(text) == .Some(cents) }
+    for text in ["", " ", "-5", "−5", "abc", "1.2.3", "20 a month", "1,20,300", "12e3", "٣", "99999999999999999999", ",", "$$"] {
+        assert cents_in(text).is_none()
+    }
+    for cents in [0i64, 5, 50, 1_999, 2_000, 120_050] { assert cents_in(cents_text(cents)) == .Some(cents) }
+    assert pays(1_999).words() == "$$19.99 a month" && pays(20_000, "", true).words() == "$$200 a year" && pays(0).words() == "Free"
+}
+
+test "the plans that makers sell can all be read, and go by the name that an agent gives" {
+    let (offers, faults) = plan_offers(PLAN_TABLE)
+    assert faults == [] && offers.all({ one => one.page.starts_with("https://") && one.cents <= MOST_CENTS && one.looked_up > 20_000 })
+    for agent in Agent.values() { assert offers.any({ one => one.agent == agent.id() }) }
+    let named = [one.name.clone() for one in offers_for(.Claude, plan_text(.Claude, "pro"))]
+    assert named == ["Pro"]
+    // Someone on Max can pay either price, so both are offered.
+    assert [one.cents for one in offers_for(.Claude, plan_text(.Claude, "max"))] == [10_000, 20_000]
+    assert [one.cents for one in offers_for(.Codex, plan_text(.Codex, "pro"))] == [10_000, 20_000, 50_000]
+    assert [one.cents for one in offers_for(.Codex, plan_text(.Codex, "free"))] == [0]
+    assert [one.cents for one in offers_for(.Antigravity, "Google AI Pro")] == [1_999]
+    // Where an agent doesn't say, it is one of them, and never free.
+    assert offers_for(.ZCode, "").len() == 3 && offers_for(.Codex, "").all({ one => one.cents > 0 })
+}
+
+test "only prices that can be right are kept" {
+    assert Settings { plan_prices: [pays(2_000)] }.problem() is .None
+    assert Settings { plan_prices: [pays(-1)] }.problem() is .Some(_)
+    assert Settings { plan_prices: [pays(MOST_CENTS + 1)] }.problem() is .Some(_)
+    assert Settings { plan_prices: [PlanPrice { from: i64.MAX, ..pays(1) }] }.problem() is .Some(_)
+    let two = with_prices([pays(1), PlanPrice { agent: "codex", cents: 5 }], .Claude, [pays(2), pays(3, "2026-12-01")])
+    assert [one.cents for one in two] == [5, 3, 2]
+}
