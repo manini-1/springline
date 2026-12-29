@@ -70,12 +70,8 @@ pub const PRICE_TABLE: str = r#"
   gpt-5.6-sol                                        | 2026-08-21 | 272000 | 8     | 0.8      | 10      | 20    | 30    | lower for a while
   gpt-5.6-sol                                        | 2026-11-21 |        | 5     | 0.5      | 6.25    | 12.5  | 30
   gpt-5.6-sol                                        | 2026-11-21 | 272000 | 10    | 1        | 12.5    | 25    | 45
-  gpt-5.6-terra                                      | 2026-07-09 |        | 2.5   | 0.25     | 3.125   | 6.25  | 15    | from models.dev
-  gpt-5.6-terra                                      | 2026-07-09 | 272000 | 5     | 0.5      | 6.25    | 12.5  | 22.5  | from models.dev
   gpt-5.6-terra                                      | 2026-07-30 |        | 2     | 0.2      | 2.5     | 5     | 12
   gpt-5.6-terra                                      | 2026-07-30 | 272000 | 4     | 0.4      | 5       | 10    | 18
-  gpt-5.6-luna                                       | 2026-07-09 |        | 1     | 0.1      | 1.25    | 2.5   | 6     | from models.dev
-  gpt-5.6-luna                                       | 2026-07-09 | 272000 | 2     | 0.2      | 2.5     | 5     | 9     | from models.dev
   gpt-5.6-luna                                       | 2026-07-30 |        | 0.2   | 0.02     | 0.25    | 0.5   | 1.2
   gpt-5.6-luna                                       | 2026-07-30 | 272000 | 0.4   | 0.04     | 0.5     | 1     | 1.8
   gpt-5.5                                            |            |        | 5     | 0.5      |         |       | 30
@@ -108,6 +104,12 @@ pub const PRICE_TABLE: str = r#"
 = OpenAI | https://developers.openai.com/api/docs/models/gpt-5-nano.md | 2026-12-29
   gpt-5-nano                                         |            |        | 0.05  | 0.005    |         |       | 0.4
 
+= OpenAI | https://web.archive.org/web/20260709175029/https://developers.openai.com/api/docs/pricing | 2026-12-29
+  gpt-5.6-terra                                      | 2026-07-09 |        | 2.5   | 0.25     | 3.125   | 6.25  | 15
+  gpt-5.6-terra                                      | 2026-07-09 | 272000 | 5     | 0.5      | 6.25    | 12.5  | 22.5
+  gpt-5.6-luna                                       | 2026-07-09 |        | 1     | 0.1      | 1.25    | 2.5   | 6
+  gpt-5.6-luna                                       | 2026-07-09 | 272000 | 2     | 0.2      | 2.5     | 5     | 9
+
 = Google | https://ai.google.dev/gemini-api/docs/pricing | 2026-12-29
   gemini-4-carbon                                    |            |        | 4     | 0.2      |         |       | 20
   gemini-4-carbon                                    | 2027-01-12 |        | 4     | 0.2      | 5       |       | 20    | cache writes cost more from here on
@@ -121,7 +123,6 @@ pub const PRICE_TABLE: str = r#"
   gemini-3.8-flash                                   | 2027-01-01 |        | 1.5   | 0.15     |         |       | 7.5
   gemini-3.7-flash                                   | 2026-08-13 |        | 0.75  | 0.075    |         |       | 3.75  | half price until the end of 2026
   gemini-3.7-flash                                   | 2027-01-01 |        | 1.5   | 0.15     |         |       | 7.5
-  gemini-3.6-flash                                   | 2026-07-21 |        | 1.5   | 0.15     |         |       | 7.5   | from models.dev
   gemini-3.6-flash                                   | 2026-08-13 |        | 0.75  | 0.075    |         |       | 3.75  | half price until the end of 2026
   gemini-3.6-flash                                   | 2027-01-01 |        | 1.5   | 0.15     |         |       | 7.5
   gemini-3.5-flash-lite                              |            |        | 0.3   | 0.03     |         |       | 2.5
@@ -129,22 +130,29 @@ pub const PRICE_TABLE: str = r#"
   gemini-3-flash-preview                             |            |        | 0.5   | 0.05     |         |       | 3
   gemini-3.1-pro-preview gemini-3.1-pro              |            |        | 2     | 0.2      |         |       | 12
   gemini-3.1-pro-preview gemini-3.1-pro              |            | 200000 | 4     | 0.4      |         |       | 18
-  gemini-3-pro-preview                               |            |        | 2     | 0.2      |         |       | 12    | from models.dev, no longer on the page
-  gemini-3-pro-preview                               |            | 200000 | 4     | 0.4      |         |       | 18    | from models.dev, no longer on the page
+
+= Google | https://web.archive.org/web/20260722024041/https://ai.google.dev/gemini-api/docs/pricing | 2026-12-29
+  gemini-3.6-flash                                   | 2026-07-21 |        | 1.5   | 0.15     |         |       | 7.5
+
+= Google | https://web.archive.org/web/20251206112346/https://ai.google.dev/gemini-api/docs/pricing | 2026-12-29
+  gemini-3-pro-preview                               |            |        | 2     | 0.2      |         |       | 12    | no longer on the page
+  gemini-3-pro-preview                               |            | 200000 | 4     | 0.4      |         |       | 18    | no longer on the page
 
 = xAI | https://docs.x.ai/developers/pricing | 2026-12-29
   grok-4.7                                           |            |        | 2     | 0.5      |         |       | 6
   grok-4.7                                           |            | 199999 | 4     | 1        |         |       | 12
   grok-4.6                                           |            |        | 2     | 0.5      |         |       | 6
   grok-4.6                                           |            | 199999 | 4     | 1        |         |       | 12
-  grok-4.5                                           | 2026-07-08 |        | 2     | 0.5      |         |       | 6     | from models.dev
-  grok-4.5                                           | 2026-07-08 | 199999 | 4     | 1        |         |       | 12    | from models.dev
   grok-4.5                                           | 2026-07-19 |        | 2     | 0.3      |         |       | 6
   grok-4.5                                           | 2026-07-19 | 199999 | 4     | 0.6      |         |       | 12
   grok-4.3                                           |            |        | 1.25  | 0.2      |         |       | 2.5
   grok-4.3                                           |            | 199999 | 2.5   | 0.4      |         |       | 5
-  grok-build-0.1                                     |            |        | 1     | 0.2      |         |       | 2     | from models.dev, no longer on the page
-  grok-build-0.1                                     |            | 199999 | 2     | 0.4      |         |       | 4     | from models.dev, no longer on the page
+
+= xAI | https://web.archive.org/web/20260718103049/https://docs.x.ai/developers/pricing | 2026-12-29
+  grok-4.5                                           | 2026-07-08 |        | 2     | 0.5      |         |       | 6
+  grok-4.5                                           | 2026-07-08 | 199999 | 4     | 1        |         |       | 12
+  grok-build-0.1                                     |            |        | 1     | 0.2      |         |       | 2     | no longer on the page
+  grok-build-0.1                                     |            | 199999 | 2     | 0.4      |         |       | 4     | no longer on the page
 
 = Z.ai | https://docs.z.ai/guides/overview/pricing.md | 2026-12-29
   glm-5.4 glm-5.3 glm-5.2 glm-5.1                    |            |        | 1.4   | 0.26     |         |       | 4.4
