@@ -96,9 +96,12 @@ To know your limits, somebody has to ask the makers:
 Springline never reads an agent's login. The first three use their own, and the keys that you save are in Keychain.
 OpenCode Go and ZCode are only asked once you save a key.
 
-Codex, Claude Code and Antigravity are their makers' programs. When one of them starts it may also send what it always
-sends, such as statistics of its own or a look for a newer version. We saw Claude Code, for example, also reach the
-logging service that it uses. That is between you and its maker.
+Codex, Claude Code and Antigravity are their makers' programs, and may send statistics of their own when they start.
+Springline asks two of them not to, each time with their maker's own switch and without changing your settings:
+[`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`](https://code.claude.com/docs/en/env-vars) for Claude Code, and
+[`analytics.enabled=false`](https://learn.chatgpt.com/docs/config-file/config-advanced) for Codex. With the first one we saw
+Claude Code no longer reach the logging service that it uses otherwise. Antigravity has no such switch, only a setting
+that you can change there yourself.
 
 They are asked every 5 minutes. In the settings you can make that anything from 2 minutes to an hour, or only when you
 press Refresh. An agent that is asked too often can stop answering for a while, so one that gives no answer sits out the

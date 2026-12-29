@@ -2,11 +2,12 @@
 namespace springline.server
 
 /// Starts Codex's own server, asks for the limits and stops it. Codex uses its own login, so no
-/// token passes through here.
+/// token passes through here. For this start only it sends no statistics, by a setting of its own that
+/// `codex -c` changes for one run. See https://learn.chatgpt.com/docs/config-file/config-advanced.
 priv fn ask_codex(places: Places, now: i64) -> springline.Status
     needs { std.sys.Fs, std.sys.Process } fails { Silent } {
     let program = find_program(places, "codex") ?? fail Silent { text: "Codex isn't installed" }
-    let cmd = bare_command(places, [program, "app-server"])
+    let cmd = bare_command(places, [program, "-c", "analytics.enabled=false", "app-server"])
     cmd.timeout_ns = 25 * SECOND
     let child = start_and_ask(cmd, """
         {"id":1,"method":"initialize","params":{"clientInfo":{"name":"springline","title":"Springline","version":"0.1.0"}}}

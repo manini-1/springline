@@ -4,14 +4,16 @@ namespace springline.server
 /// Starts Claude Code, asks it for the plan's limits and lets it end. No prompt is sent, so it
 /// costs nothing, and Claude Code uses its own login. The flags keep it from loading settings,
 /// hooks and MCP servers and from saving a session. It tidies its folder of plugins on each start,
-/// so it gets an empty one: with the real one it would mark versions that are in use as unused.
+/// so it gets an empty one: with the real one it would mark versions that are in use as unused. What it would send
+/// besides, statistics and reports of errors, it leaves out. That is a switch of its own, for this start only, and
+/// nobody's settings change. See https://code.claude.com/docs/en/env-vars.
 priv fn ask_claude(places: Places, now: i64) -> springline.Status
     needs { std.sys.Fs, std.sys.Process } fails { Silent } {
     let program = find_program(places, "claude") ?? fail Silent {
         text: "Claude Code's command, claude, isn't on this Mac"
     }
     let cmd = bare_command(places, [
-        "CLAUDE_CODE_PLUGIN_CACHE_DIR=${places.dir}/agents/claude-plugins"
+        "CLAUDE_CODE_PLUGIN_CACHE_DIR=${places.dir}/agents/claude-plugins", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"
         program, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"
         "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config", "--tools", ""
         "--no-chrome"

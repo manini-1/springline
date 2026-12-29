@@ -531,11 +531,12 @@ def run(srv, home, log, last):
         "Codex's limits", (plan["plan"], [(l["kind"], l["used"]) for l in plan["limits"]]),
         ("ChatGPT Plus", [("five_hour", 82.0), ("weekly", 27.0)]),
     )
-    folder_, leak = (home / "codex.log").read_text().splitlines()[0].split("|")
+    folder_, leak, args = (home / "codex.log").read_text().splitlines()[0].split("|")
     check(
         "Codex runs bare, in Springline's folder",
         (pathlib.Path(folder_).resolve() == (folder / "agents").resolve(), leak), (True, ""),
     )
+    check("and is told to send no statistics", args, "-c analytics.enabled=false app-server")
 
     plan = until(
         lambda: next((p
@@ -546,7 +547,7 @@ def run(srv, home, log, last):
         (plan["plan"], plan["origin"], [(l["kind"], l["used"]) for l in plan["limits"]]),
         ("Pro", "asked", [("five_hour", 41.0), ("weekly", 63.0)]),
     )
-    folder_, plugins, leak, args = (home / "claude.log").read_text().splitlines()[0].split("|")
+    folder_, plugins, quiet, leak, args = (home / "claude.log").read_text().splitlines()[0].split("|")
     check(
         "Claude Code runs bare, in Springline's folder",
         (
@@ -555,6 +556,7 @@ def run(srv, home, log, last):
         ),
         (True, True, "", True),
     )
+    check("and is told to send nothing besides", quiet, "1")
 
     own = home / "own.sh"
     own.write_text("#!/bin/sh\ncat >/dev/null\necho mine\n")

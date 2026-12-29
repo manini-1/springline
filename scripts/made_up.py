@@ -60,7 +60,7 @@ def old_codex_lines(thread, t, replies):
 # Each of the three notes whether it was given the setting that is only meant for the server.
 FAKE_CODEX = f"""#!/bin/sh
 echo "codex ${{MallocSpaceEfficient-without}}" >> "$HOME/setting.log"
-echo "$PWD|$LEAK" >> "$HOME/codex.log"
+echo "$PWD|$LEAK|$*" >> "$HOME/codex.log"
 while read -r line; do case "$line" in *rateLimits/read*) echo '{json.dumps({"id": 2, "result": {"rateLimits": {
     "limitId": "codex", "planType": "plus",
     "primary": {"usedPercent": 82, "windowDurationMins": 300, "resetsAt": NOW + 9600},
@@ -71,7 +71,7 @@ while read -r line; do case "$line" in *rateLimits/read*) echo '{json.dumps({"id
 # Claude Code answers with 41% and 63%. It notes how it was started, and `claude.out` breaks it.
 FAKE_CLAUDE = f"""#!/bin/sh
 echo "claude ${{MallocSpaceEfficient-without}}" >> "$HOME/setting.log"
-echo "$PWD|$CLAUDE_CODE_PLUGIN_CACHE_DIR|$LEAK|$*" >> "$HOME/claude.log"
+echo "$PWD|$CLAUDE_CODE_PLUGIN_CACHE_DIR|$CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC|$LEAK|$*" >> "$HOME/claude.log"
 while read -r line; do case "$line" in *get_usage*)
   if [ -e "$HOME/claude.out" ]; then echo '{json.dumps({"type": "control_response", "response": {"subtype": "success", "request_id": "2", "response": {"rate_limits": None}}})}'
   else echo '{json.dumps({"type": "control_response", "response": {"subtype": "success", "request_id": "2", "response": {"subscription_type": "pro", "rate_limits": {
