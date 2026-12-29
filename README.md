@@ -1,156 +1,160 @@
 # Springline
 
-What is left on every AI plan, and where your tokens go. A Mac app with its own local server,
-written in [Blood](https://github.com/anomalyco/blood). No analytics, no tracking and no account.
+**What is left on every AI plan, and where your tokens go.** A Mac app that lives in your menu bar.
 
-New to the code, or to Blood? Start with [docs/reading-guide.md](docs/reading-guide.md).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/panel-dark.webp">
+  <img src="docs/pictures/panel-light.webp" width="380" align="right" alt="The menu bar panel: a bar for each limit of each agent, with a mark where an even pace would be, and when it resets. One limit runs out in 30 minutes.">
+</picture>
 
-- `core/` holds the rules that every part shares: reading each agent's format, the forecast, every sentence.
-- `server/` is `springline`, the server and the command line. It listens on 127.0.0.1:4797 only.
-  `collect/` reads the agents' files and asks for limits, `store/` is the database.
-- `client/` finds the server and asks it. The command line and the app both use it.
-- `app/` is the Mac app: the window, the menu bar item and its panel. It only talks to the server.
-  `screens/` draws, and `mac/` holds what is the system's own.
-- `shots/` draws the window's screens into pictures, so that a change that shows is noticed.
-- `fixtures/` holds answers in the form that each agent gives them. Every name, id, count and time is made up.
+You pay for a plan, and the plan has limits: so much in five hours, so much in a week. Springline shows them all in one
+place, says which one runs out before it resets, and counts where your tokens went.
+
+- **Six agents:** Claude Code, Codex, OpenCode, Antigravity, Devin and ZCode.
+- **One glance:** the icon in the menu bar says `+18%`, and that is what's left of your tightest limit.
+- **A forecast:** "Codex runs out in about 30 minutes, two hours before it resets."
+- **Your whole history:** by day, project, model and session, and what it would have cost at API prices.
+- **On your Mac:** no account, no analytics and no server of ours. See [what leaves this Mac](#what-leaves-this-mac).
+
+The pictures here show made-up numbers, and letters where the app shows each agent's own icon.
+
+<br clear="right">
+
+## A look around
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/tokens-dark.webp">
+  <img src="docs/pictures/tokens-light.webp" alt="The Tokens page: a year of days, each square as large as what was used on that day, and below it the figures and lines for the chosen week.">
+</picture>
+
+**Tokens.** A year of days, each as large as what you used on it. Click a day or drag over some, and everything below is
+about those: the agents, projects, models and sessions, and what they come to at API prices. File > Export as CSV… saves
+what the page shows.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/limits-dark.webp">
+  <img src="docs/pictures/limits-light.webp" alt="The Limits page: each agent's limits with bars, and one of them opened onto a chart of how it was used and where it leads.">
+</picture>
+
+**Limits.** The mark on a bar is where an even pace would be now. The slim line up to it is your headroom, and what is
+past it is amber. Open a limit to see how you got there and where it leads.
+
+| Classic | Air | Instrument | Companion |
+| --- | --- | --- | --- |
+| <img src="docs/pictures/look-classic.webp" alt="Classic: a card of bars for each agent"> | <img src="docs/pictures/look-air.webp" alt="Air: each agent floats as high as what is left"> | <img src="docs/pictures/look-instrument.webp" alt="Instrument: a gauge with a needle, and small ones below it"> | <img src="docs/pictures/look-companion.webp" alt="Companion: round pebbles, as large as what is left"> |
+
+**Four looks.** They say the same things, and you change between them in the settings.
+
+## Installing it
+
+There is no finished download yet, so you build it yourself. You need a Mac with Apple silicon, macOS 15 or newer and
+Xcode's command line tools (`xcode-select --install`). It was made and tested on macOS 27.
+
+Springline is written in [Blood](https://github.com/anomalyco/blood), a young language. This is how its makers install it:
 
 ```sh
-scripts/package.sh                        # makes build/Springline.app, or in the folder you name
+curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh
+export PATH="$HOME/.blood/bin:$PATH"
+```
+
+Springline needs exactly Blood 0.0.21. `workspace.blood` says so, and Blood fetches that version by itself. Then:
+
+```sh
+git clone https://github.com/manini-1/springline.git
+cd springline
+scripts/package.sh
 open build/Springline.app
 ```
 
-The app starts the server it carries and ends it on quitting. A server that already runs is used and
-left alone. With the window closed the menu bar item stays; click it with the right button to quit.
+You can move `build/Springline.app` to your Applications folder.
 
-The first time, Springline shows which agents it found on this Mac and waits. It opens none of their files before you
-choose what it may read. Then it reads this week first and the rest of your history after that.
+The first time, Springline shows which agents it found and waits. It opens none of their files before you choose what it
+may read. Then it reads this week first, and the rest of your history after that.
 
-## Checking a change
-
-```sh
-scripts/check-all.sh
-```
-
-This runs every check in about a minute and a half, on made-up data and with servers of its own. It needs
-Python 3.14 or newer and Xcode's command line tools. While you work, `blood check && blood test` is enough.
-
-| Check | What it looks at |
-| --- | --- |
-| `blood test` | The rules, the store and the app's state |
-| `scripts/check-live.py` | The real server on a made-up home folder |
-| `scripts/check-first.py` | The first minute: nothing is opened before the choice, and the order changes no total |
-| `scripts/check-faults.py` | Damaged files, a full disk, a locked database |
-| `scripts/check-bridge.py` | Whether Blood and `app/mac/` know the same commands, values and numbers |
-| `scripts/check-window.py` | The real app: its window, menus and what it asks the server |
-| `shots/shoot.sh` | Pictures of every screen. `check-all.sh --accept` takes new ones for right |
-
-To try the first minute, `scripts/first_minute.py` makes a test app with made-up agents in `build/first-minute-test/`.
-
-To look at the app yourself without anyone's own numbers, build it into another folder and drive it:
-
-```sh
-scripts/package.sh build/next
-scripts/sample-server.py /tmp/springline-sample 4795 &
-APP=build/next/Springline.app scripts/drive.sh open /tmp/springline-sample 4795
-scripts/drive.sh do "menu Tokens" "wait 1" "shot /tmp/tokens.png" quit
-```
-
-`drive.sh` clicks, types and takes pictures from inside the app's own process, behind your other windows.
-`scripts/drive.m` lists its commands.
-
-The page is drawn by Blood. The toolbar, the menus and the settings beside it are the
-system's own, from `app/mac`.
-
-Blood is pinned in `workspace.blood`. Its language still changes, so move the pin on purpose.
+To remove it, quit it, throw the app away and delete the folder `~/.springline`. Keys that you saved are in Keychain
+Access, under names that begin with `springline`.
 
 ## What leaves this Mac
 
-Springline sends a request of its own only where you save a key for it, which it keeps in Keychain. macOS's own
-`curl` then asks. For the others it asks the agent's own program, which uses its own login and contacts its maker:
+Nothing goes to us, because there is no us to send it to: no server, no analytics, no crash reports, no check for
+updates. Springline's own server listens on `127.0.0.1:4797`, which only your Mac can reach, and wants a token there.
 
-| Agent | How its limits are asked |
-| --- | --- |
-| Codex | `codex app-server`, which asks OpenAI |
-| Claude Code | a `get_usage` request to `claude`, which asks Anthropic. No prompt is sent |
-| Antigravity | `agy usage --json`, which asks Google |
-| OpenCode Go | with your Go key at opencode.ai |
-| ZCode | with the key of your GLM Coding Plan, at the site you say it is from: api.z.ai or open.bigmodel.cn |
+To know your limits, somebody has to ask the makers:
 
-All of them are asked at the same time, every 5 minutes. "Check limits" in Settings makes that anything from 2
-minutes to an hour, or only when you press Refresh. Asked too often, an agent can stop answering for a while. One
-that gives no answer sits out the next rounds, for up to an hour.
+| Agent | Who asks, and how | How official that is |
+| --- | --- | --- |
+| Codex | Codex itself: `codex app-server`, which asks OpenAI | A part of Codex, and documented |
+| Claude Code | Claude Code itself: a `get_usage` request, which asks Anthropic. No prompt is sent | A part of Claude Code, marked experimental |
+| Antigravity | Antigravity itself: `agy usage --json`, which asks Google | A command of its own |
+| OpenCode Go | macOS's `curl`, with a Go key that you save, at opencode.ai | OpenCode's own address for it |
+| ZCode | macOS's `curl`, with the key of your GLM Coding Plan, at api.z.ai or open.bigmodel.cn | Z.ai's own plugin asks there, but it isn't documented |
+| Devin | Nobody. Its limits only show in Devin itself | |
 
-Springline never reads an agent's login. `get_usage` is experimental, so it can stop working.
-So can ZCode's limits: Z.ai's own usage plugin asks that address, but Z.ai doesn't document it.
+Springline never reads an agent's login. The first three use their own, and the keys that you save are in Keychain.
+OpenCode Go and ZCode are only asked once you save a key.
 
-Tokens are counted from the agents' own files on this Mac. Antigravity's are SQLite files in a form
-that nobody documents. `core/agents/antigravity_files.blood` says what is known about it, and a file that doesn't fit
-shows as an error on its page. Its oldest conversations, in `.pb` files, are encrypted and can't be counted.
+Codex, Claude Code and Antigravity are their makers' programs. When one of them starts it may also send what it always
+sends, such as statistics of its own or a look for a newer version. We saw Claude Code, for example, also reach the
+logging service that it uses. That is between you and its maker.
 
-The first run reads every file there is, and after that only what is new in them. That happens when
-Springline starts and when you press Refresh on the Tokens page. In Settings you can have it look every 10
-seconds instead.
+They are asked every 5 minutes. In the settings you can make that anything from 2 minutes to an hour, or only when you
+press Refresh. An agent that is asked too often can stop answering for a while, so one that gives no answer sits out the
+next rounds.
 
-Devin's tokens come from the database of its command line tool, in a form that isn't documented either. Its cloud
-agents leave no counts on this Mac, and its limits only show in Devin itself, so Springline has neither.
-ZCode's come from its database too, which nobody documents. A reply counts from its table of requests, or for
-the time before it had one, from the message.
+A link that you click opens in your browser.
 
-Codex's files changed their form in late 2026. The older ones give a reply's tokens and
-the thread's total, and a fork repeats its parent's, so `core/agents/codex.blood` tells replies apart by
-those figures.
+## Where the numbers come from
 
-## Names and icons
+**Tokens** are counted from the files that the agents keep on this Mac. No maker promises that their form stays the
+same. Antigravity, Devin and ZCode don't document theirs at all, and a file that doesn't fit shows as an error instead of
+a wrong number. Not everything can be counted:
 
-Claude, Codex, OpenCode, Antigravity, Devin and ZCode belong to their makers, who have nothing to do with Springline.
-Their icons aren't in this repository: macOS gives them from the apps on your Mac. Without the app you see a letter.
+- What you use on a website, a phone or another computer isn't on this Mac.
+- Antigravity's oldest conversations are encrypted.
+- Devin's cloud agents leave no counts here.
 
-Springline's own icon is `app/icon/Springline.icon`, for light, dark, clear and tinted. Icon Composer opens it. After
-a change run `scripts/icon.sh`, which needs Xcode, and commit what it writes.
+A reply is counted once, even when a session was copied, continued or split. Tokens are new ones, until "Count cache
+reads" adds what was read again from the cache.
 
-The menu bar shows the icon and what is left: `+18%` means that 18% of the limit is left. A warning sign
-means that it runs low, a filled one that it is used up. The tooltip has the words.
+**At API prices** is what the tokens would cost at the prices that the models' makers ask for their API. It isn't what
+you paid. Each price is in [`core/prices.blood`](core/prices.blood) with the maker's own page and the day it was looked
+up. A model without a known price gets none, and the app says how much is missing. It never asks for prices over the
+network, so they can be out of date.
 
-"Limits show" in Settings decides whether everything counts what is used or what is left. With "Used" the menu bar
-says `82%`, without the plus. "Auto" lets each look choose, and the menu bar shows what is left.
+**What your plans give you** sets that against what you pay, once you enter it. Your prices stay in the settings on
+this Mac.
 
-"Start with only the menu bar icon" in Settings opens Springline without its window and without a Dock icon.
-To see the window, click the icon and choose Open Springline, or open the app again.
-
-An agent's name opens a page of its own: its limits, its tokens by project or model, and where those numbers come from,
-with the switch and the key. That last part comes first when the agent is off or something is wrong. The arrow in the
-toolbar, Command-[ or Escape leads back.
-
-The Tokens page shows a year of days, each as large as what was used on it. Click a day or a month, or drag over some
-days, and everything below is about those. A click on an agent, a project or a model looks only at that. Escape takes
-the last step back. The chart shows lines, bars or a table. In the lines a day that isn't over is dashed, and pointing
-at a name brings its line forward. The chart counts tokens, their cost, sessions or replies. Tokens are new ones, until "Count
-cache reads" at the top adds what was read again from the cache, for the whole page and the agents' own pages. When
-today is among the days, the ones before count up to the same time of day. A single day shows its hours, or its
-sessions on a timeline, where a click opens one in the list below. File > Export as CSV… saves what the page shows. A
-session's length goes from its first reply to its last one on each day, pauses included, so it isn't the time that you
-worked.
-
-A limit says how far away its reset is, such as "Resets in 2 days". Point at it for the exact time, or open it.
-
-In Classic's window and panel the mark on a bar is where an even pace would be now. The slim line up to it is
-your headroom, and what is past it is amber. A limit that runs out before its reset says when, at the tip of its
-bar.
-
-"What your plans give you" sets what you pay for your plans against what their tokens would cost at API prices, for the
-days that show. Enter what you pay under Agents in the settings, per month or per year. Springline offers the maker's list
-price where it knows the plan, and enters nothing by itself. "Add an Earlier Price" is for a change of plan. An agent's
-own page says when its plan has paid for itself this month. Only the tokens on this Mac count, not the website, the phone
-or another computer. What you enter stays in the settings on this Mac.
-
-"At API prices" is what the tokens would cost at the prices that the models' makers ask for their API. It isn't what you
-paid: with a plan you pay for the plan. The small "i" beside it opens the prices that count, each with its source and the
-day it was looked up, and the models that no price is known for. The prices are part of the app, in `core/prices.blood`.
-Springline never asks for them over the network.
+**The forecast** goes on at the pace of the current window. It is an estimate, and early in a window it says so.
 
 ## What is kept
 
-Counts, times, plan names, model names and folder names, in `~/.springline/springline.db`, with the ids of sessions
-and replies, and which files were read and how far. Tokens stay there for good, also
-when an agent deletes its own files. Readings of the limits go after 40 days. Prompts, replies and
-email addresses are dropped on arrival. The keys you save are in Keychain.
+Counts, times, and the names of plans, models and folders, in `~/.springline/springline.db`, with the ids of sessions and
+replies, and which files were read and how far. Tokens stay there for good, also when an agent deletes its own files.
+Readings of the limits go after 40 days. Prompts, replies and email addresses are dropped on arrival.
+
+## Good to know
+
+- **The menu bar.** A warning sign means that a limit runs low, a filled one that it is used up. The tooltip says it in
+  words. "Limits show" in the settings makes everything count what is used instead of what is left.
+- **Less in the Dock.** "Start with only the menu bar icon" opens it without a window. Quit with a right click on the icon.
+- **A session's length** goes from its first reply to its last on each day, pauses included. It isn't your working time.
+- **Agents' pages.** Click an agent's name for its limits, its tokens and where those numbers come from.
+
+## Reading and changing the code
+
+[docs/developing.md](docs/developing.md) says how the parts fit together and how to check a change.
+[docs/reading-guide.md](docs/reading-guide.md) is for you if you have never seen Blood.
+[docs/adding-an-agent.md](docs/adding-an-agent.md) is for an agent that is missing here, and
+[CONTRIBUTING.md](CONTRIBUTING.md) for sending something back. [docs/how-it-was-made.md](docs/how-it-was-made.md) tells
+the story: the panel, the memory, and what was thrown away.
+
+Springline was made by Mosab Anini together with Claude, Anthropic's model, which wrote most of the code. The commits
+name it as co-author.
+
+## Names, icons and licence
+
+Springline is not affiliated with Anthropic, OpenAI, Google, Cognition, Z.ai or the makers of OpenCode, and none of them
+has approved it. Claude, Codex, Antigravity, Devin, ZCode and OpenCode are their makers' names. Their icons aren't in this
+repository: macOS gives them from the apps on your Mac.
+
+[MIT](LICENSE) © 2026 Mosab Anini. What others wrote is named in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

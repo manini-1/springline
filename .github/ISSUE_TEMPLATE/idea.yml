@@ -1,0 +1,13 @@
+name: An idea
+description: Something that Springline could do, or an agent that is missing
+labels: [idea]
+body:
+  - type: textarea
+    id: want
+    attributes: { label: What would you like to know or do? }
+    validations: { required: true }
+  - type: textarea
+    id: agent
+    attributes:
+      label: Is it about another agent?
+      description: Which files does it keep on the Mac, and does it have a way of its own to tell its limits? docs/adding-an-agent.md says what is needed.

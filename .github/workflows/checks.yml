@@ -1,0 +1,32 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    # A private repository pays for each minute on a Mac, a public one doesn't.
+    if: ${{ !github.event.repository.private }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Install Blood
+        run: |
+          curl -fsSLO --output-dir "$RUNNER_TEMP" https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
+          sh "$RUNNER_TEMP/install.sh"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      # The real window and the pictures need a screen and macOS 27, so they run on the maker's Mac.
+      - run: scripts/check-all.sh --no-screen

@@ -1,0 +1,29 @@
+name: Something is wrong
+description: A number that can't be right, an agent that isn't found, a crash
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please leave out prompts, keys, project names and your own numbers. A picture of the app shows your projects' names.
+  - type: textarea
+    id: saw
+    attributes: { label: What did you see, and what did you expect? }
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: How can someone else see it? }
+  - type: checkboxes
+    id: agent
+    attributes:
+      label: Which agent is it about?
+      options:
+        - { label: Claude Code }
+        - { label: Codex }
+        - { label: OpenCode }
+        - { label: Antigravity }
+        - { label: Devin }
+        - { label: ZCode }
+  - type: input
+    id: versions
+    attributes: { label: "Versions of macOS, Springline and the agent", placeholder: "macOS 27.3, Springline 0.1, Codex 0.150" }
+    validations: { required: true }
