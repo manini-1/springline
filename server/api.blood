@@ -193,7 +193,11 @@ priv fn usage_answer(req: http.Request, now: i64) -> http.Response
     if bucket == .Hour && to - from > 40 * headroom.DAY {
         fail Refused { why: "Hours go back 40 days at most" }
     }
-    http.Response.json(200, Store.usage(from, to, by, bucket, zone, only)?)
+    let reply = Store.usage(from, to, by, bucket, zone, only)?
+    if only is .Some(agent) && Store.settings()?.plan_prices.any({ price => price.agent == agent.id() }) {
+        reply.month = .Some(Store.month_costs(now, zone, agent)?)
+    }
+    http.Response.json(200, reply)
 }
 
 priv fn change_settings(req: http.Request, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> http.Response

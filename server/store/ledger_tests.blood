@@ -245,6 +245,24 @@ test "each reply costs what its size and its local day say, and one entry holds 
             pages.add(page.cost() ?? headroom.Cost {})
         }
         assert pages == all
+        // The month that its last day is in, by the day, over a clock change too.
+        let month = headroom.Cost {}
+        let begin = headroom.first_day(day, .Month)
+        let days: Vec<i64> = []
+        for agent in headroom.Agent.values() {
+            for one in Store.month_costs(change + 1_000, zone, agent)? {
+                month.add(one.cost)
+                days.push(one.day)
+                assert one.cost == ({
+                    let sum = headroom.Cost {}
+                    for e in ledger.entries { if e.day == one.day && ledger.sessions[e.session].agent == agent { sum.add(e.cost) } }
+                    sum
+                })
+            }
+        }
+        let since = headroom.Cost {}
+        for e in ledger.entries { if e.day >= begin { since.add(e.cost) } }
+        assert month == since && days.contains(day)
         assert Store.usage(change - 8 * headroom.HOUR, change + 1_000, .Model, .Hour, zone)?.models.is_none()
     }
 }

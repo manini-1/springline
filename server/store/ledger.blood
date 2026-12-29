@@ -121,12 +121,11 @@ priv struct CostRow {
     day: i64, model: str, input: i64, fresh: i64, cache_write: i64, write_long: i64, output: i64, cache_read: i64
 }
 
-/// What an agent's replies between two moments cost, by model.
-pub fn Store.model_costs(
+/// What an agent's replies between two moments cost, for each day, model and size of request.
+priv fn costs_between(
     from: i64, to: i64, zone: headroom.Zone, agent: headroom.Agent
-) -> Vec<headroom.ModelCost> needs { sql.Db } fails { sql.Error } {
-    let (prices, out): (headroom.PriceList, Vec<headroom.ModelCost>) = (headroom.PriceList.known(), [])
-    let places: Map<str, u64> = Map.new()
+) -> Vec<(i64, str, headroom.Cost)> needs { sql.Db } fails { sql.Error } {
+    let (prices, out): (headroom.PriceList, Vec<(i64, str, headroom.Cost)>) = (headroom.PriceList.known(), [])
     for (start, end, offset) in zone.stretches(from, to) {
         let rows = sql"""
             SELECT (at + $offset) / 86400 AS day, model, ${priced_size(prices.steps())} AS input, sum(input_fresh) AS fresh,
@@ -138,14 +137,42 @@ pub fn Store.model_costs(
             let tokens = headroom.Tokens {
                 fresh: row.fresh, cache_write: row.cache_write, output: row.output, cache_read: row.cache_read
             }
-            let at = places.lookup(row.model) ?? out.len()
-            if at == out.len() {
-                places.insert(row.model.clone(), at)
-                out.push(headroom.ModelCost { model: row.model.clone(), from: row.day, to: row.day })
-            }
-            out[at].add(row.day, prices.cost(agent, row.model, row.day, row.input, tokens, row.write_long))
+            let cost = prices.cost(agent, row.model, row.day, row.input, tokens, row.write_long)
+            out.push((row.day, row.model.clone(), cost))
         }
     }
+    out
+}
+
+/// The same by model.
+pub fn Store.model_costs(
+    from: i64, to: i64, zone: headroom.Zone, agent: headroom.Agent
+) -> Vec<headroom.ModelCost> needs { sql.Db } fails { sql.Error } {
+    let (places, out): (Map<str, u64>, Vec<headroom.ModelCost>) = (Map.new(), [])
+    for (day, model, cost) in costs_between(from, to, zone, agent)? {
+        let at = places.lookup(model) ?? out.len()
+        if at == out.len() {
+            places.insert(model.clone(), at)
+            out.push(headroom.ModelCost { model: model.clone(), from: day, to: day })
+        }
+        out[at].add(day, cost)
+    }
+    out
+}
+
+/// What an agent's replies cost on each day of the calendar month that `now` is in, the oldest day first.
+pub fn Store.month_costs(now: i64, zone: headroom.Zone, agent: headroom.Agent) -> Vec<headroom.DayCost>
+    needs { sql.Db } fails { sql.Error } {
+    let begin = zone.day_start(headroom.first_day(zone.day(now), .Month))
+    let out: Vec<headroom.DayCost> = []
+    // A day with a clock change is in two parts.
+    for (day, _, cost) in costs_between(begin, now + 1, zone, agent)? {
+        let at = out.len()
+        for i in 0..out.len() { if out[i].day == day { at = i } }
+        if at == out.len() { out.push(headroom.DayCost { day }) }
+        out[at].cost.add(cost)
+    }
+    out.sort_by { a, b => a.day.cmp(b.day) }
     out
 }
 
