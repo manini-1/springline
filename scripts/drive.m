@@ -2,14 +2,14 @@
 // own windows. Loaded only by scripts/drive.sh. The app never loads it by itself.
 //
 // Reads one command a line from the file SPRINGLINE_DRIVE (a FIFO) and answers in SPRINGLINE_DRIVE.out:
-//   windows | app-menu | low HEIGHT | item-menu [CHOICE] (its right button's) | click X Y | down X Y | drag X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
+//   windows | app-menu | low HEIGHT | item-menu [CHOICE] (its right button's) | click X Y | down X Y | drag X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop|about]
 //   real-click [MS [eager]] (on the item, as macOS 27 tells of it) | control-press (on it)
 //   no-item (as if nobody could see it) | item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | film-all FOLDER MS | watch FOLDER MS (the window) | icon (where the item's is) | frames | alerts | states | size W H | tree | press LABEL | close | front (opened again) | active | quit [MS] | quit-event |
 //   ghost (over all other windows, but nobody sees it and clicks go through) | pictures (that Blood's layers hold) |
 //   trace (a line in the app's log for each picture drawn, shown or let go) |
 //   type TEXT (into the field that has the keyboard, all of it anew, then Return) |
 //   use LABEL (a control of the toolbar or Settings) | dark | light | auto | title | status | beside | notes |
-//   other-space | other-app | back [[white|black] pop|settings] | cover [off] | minimise | behind | key-window | menu TITLE | menus | right X Y | pull X Y [CHOICE] | wish contrast|solid|still|
+//   other-space | other-app | back [[white|black] pop|settings|off] | cover [off] | minimise | behind | key-window | menu TITLE | menus | right X Y | pull X Y [CHOICE] | wish contrast|solid|still|
 //   save FOLDER (in the panel that asks where a file goes) | no-apps [off] | front-app | full | keep-clip | set-clip TEXT | clip | put-clip
 #import <AppKit/AppKit.h>
 #import <Metal/Metal.h>
@@ -665,7 +665,12 @@ static void act(NSArray<NSString *> *a) {
                 w.contentMinSize.width, w.contentMinSize.height, (unsigned long)g_watching.count);
     }
     NSWindow *to = [a.lastObject isEqual:@"pop"] ? pop : w;
-    if ([c isEqual:@"back"]) backdrop(to, a.count > 2 ? a[1] : nil);
+    // About has no title and no class of its own.
+    if ([a.lastObject isEqual:@"about"])
+        for (NSWindow *x in NSApp.windows) if (x.visible && !x.title.length && [x isKindOfClass:NSPanel.class]) to = x;
+    // Before another panel opens it has to go: a panel that comes up covered doesn't draw.
+    if ([c isEqual:@"back"] && [a.lastObject isEqual:@"off"]) [g_back orderOut:nil];
+    else if ([c isEqual:@"back"]) backdrop(to, a.count > 2 ? a[1] : nil);
     if ([c isEqual:@"behind"] && g_quiet) {
         g_active = NO;
         backdrop(w, nil);
