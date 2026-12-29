@@ -1,6 +1,6 @@
-/// The first minute with Headroom: whom it found, the first reading of their history, and a look back at it. The
+/// The first minute with Springline: whom it found, the first reading of their history, and a look back at it. The
 /// window itself is the welcome. Nothing of this is saved: whoever closes the window or goes elsewhere has seen it.
-namespace headroom.app
+namespace springline.app
 
 /// Where someone is after their choice. Before it `State.is_first_start` holds.
 @derive(Copy, Eq) pub enum FirstStep {
@@ -15,7 +15,7 @@ namespace headroom.app
     Flying
 }
 
-/// What Headroom does by itself, which someone decides at the end.
+/// What Springline does by itself, which someone decides at the end.
 @derive(Copy, Eq) pub enum Habit { Count, Warn, Login }
 
 pub struct First {
@@ -35,7 +35,7 @@ pub struct First {
     /// macOS was just asked whether alerts may show, and then didn't allow them.
     pub asks_alerts: bool = false
     pub is_refused: bool = false
-    /// Headroom opens when someone logs in, as macOS says, and what is wrong with that.
+    /// Springline opens when someone logs in, as macOS says, and what is wrong with that.
     pub at_login: bool = false
     pub login_trouble: str = ""
     /// The arch, set by drawing it, so that it can leave from there.
@@ -75,7 +75,7 @@ pub fn First.take(mut f: First, days: Vec<i64>, is_still: bool) {
 }
 
 /// How much of everything has been read, from 0 to 1. Nothing is known before every agent has been looked at.
-pub fn read_share(now: headroom.Now) -> f32 {
+pub fn read_share(now: springline.Now) -> f32 {
     let reading = now.reading ?? return 0.0
     if reading.whole <= 0 { return 0.0 }
     std.num.clamp((reading.done.to_f64() / reading.whole.to_f64()).to_f32(), 0.0, 1.0)
@@ -88,7 +88,7 @@ priv fn State.share_there(s: State) -> f32 {
 
 priv fn State.total_there(s: State) -> f64 {
     let sum: i64 = 0
-    for e in s.tokens.ledger.entries { sum += std.num.min(e.tokens.new_total(), headroom.MOST_TOKENS) }
+    for e in s.tokens.ledger.entries { sum += std.num.min(e.tokens.new_total(), springline.MOST_TOKENS) }
     sum.to_f64()
 }
 
@@ -115,13 +115,13 @@ pub fn State.begin(mut s: State, history: bool) {
     let agents = [source.id for source in s.sources if source.found && !s.unticked.contains(source.id)]
     if agents.is_empty() || !s.is_first_start() { return }
     for i in 0..s.sources.len() { s.sources[i].enabled = agents.contains(s.sources[i].id) }
-    s.settings = headroom.Settings {
+    s.settings = springline.Settings {
         setup: true, reads_history: history, counts_by_itself: false, alert_dry: false, alert_near: false
         alert_back: false, ..s.settings.clone()
     }
-    s.asks.push(.Begin { begin: headroom.Begin { agents, history } })
+    s.asks.push(.Begin { begin: springline.Begin { agents, history } })
     // So that nothing calls it up to date meanwhile.
-    if s.now is .Some(now) { s.now = .Some(headroom.Now { counting: history, ..now.clone() }) }
+    if s.now is .Some(now) { s.now = .Some(springline.Now { counting: history, ..now.clone() }) }
     if history { s.start_reading() } else { s.screen = .Limits }
 }
 
@@ -161,7 +161,7 @@ pub fn State.end_first(mut s: State) {
     s.first = First { at_login: s.first.at_login, points_up: s.first.points_up }
 }
 
-/// Whether Headroom does something by itself.
+/// Whether Springline does something by itself.
 pub fn State.has_habit(s: State, habit: Habit) -> bool {
     match habit {
         .Count => s.settings.counts_by_itself
@@ -190,9 +190,9 @@ pub fn State.set_habit(mut s: State, habit: Habit, on: bool) {
 pub fn State.hear_login(mut s: State, on: bool, now: u32) {
     s.first.at_login = now == LOGIN_ON
     s.first.login_trouble = if now == LOGIN_FAILED {
-        "macOS didn't take that. Headroom may have to be in your Applications folder first."
+        "macOS didn't take that. Springline may have to be in your Applications folder first."
     } else if on && now == LOGIN_WAITS {
-        "macOS waits for your word: allow Headroom under Login Items in System Settings."
+        "macOS waits for your word: allow Springline under Login Items in System Settings."
     } else {
         ""
     }

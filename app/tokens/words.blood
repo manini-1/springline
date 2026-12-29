@@ -1,16 +1,16 @@
 /// What the Tokens page says about the chosen days: the sentence at the top, the line under it, and the four
 /// figures.
-namespace headroom.app
+namespace springline.app
 
 /// `Today`, `Friday, Dec 18`, `Dec 20 to Dec 26` or `Last 12 months`.
 pub fn days_text(days: Days, today: i64) -> str {
     if days.len() == 1 {
         if days.to == today { return "Today" }
         if days.to == today - 1 { return "Yesterday" }
-        return "${headroom.weekday_name(days.to)}, ${headroom.date_near(days.to, today)}"
+        return "${springline.weekday_name(days.to)}, ${springline.date_near(days.to, today)}"
     }
     if days.to == today && days.len() == YEAR { return "Last 12 months" }
-    "${headroom.date_near(days.from, today)} to ${headroom.date_near(days.to, today)}"
+    "${springline.date_near(days.from, today)} to ${springline.date_near(days.to, today)}"
 }
 
 /// What the days before are called: `the week before`, `yesterday by this time` or `the 12 days before`.
@@ -25,15 +25,15 @@ priv fn before_text(days: Days, today: i64) -> str {
 
 /// The same as the name of a mark in the chart or the list. When today is counted, it says up to what time the days
 /// before are too: `The week before, until 2:20 PM`.
-pub fn Sums.before_name(sums: Sums, zone: headroom.Zone, today: i64) -> str {
+pub fn Sums.before_name(sums: Sums, zone: springline.Zone, today: i64) -> str {
     let words = before_text(sums.days, today)
     let until = sums.until ?? return "${words[0..1].upper()}${words[1..]}"
     let name = if sums.days.len() == 1 { "Yesterday" } else { "${words[0..1].upper()}${words[1..]}" }
-    "$name, until ${headroom.time_text(zone, until)}"
+    "$name, until ${springline.time_text(zone, until)}"
 }
 
 /// Whoever is followed, as the one that did it.
-priv fn who(only: headroom.Only) -> str {
+priv fn who(only: springline.Only) -> str {
     let project = facet_name(.Project, only.project ?? "")
     if only.agent is .Some(agent) {
         return if only.project.is_some() { "${agent.name()} in $project" } else { agent.name() }
@@ -45,7 +45,7 @@ priv fn who(only: headroom.Only) -> str {
 
 /// `12% more than the week before`, or nothing without anything to compare with.
 priv fn compared(now: i64, was: i64, before: str) -> str {
-    match headroom.change_text(now, was) {
+    match springline.change_text(now, was) {
         "" => ""
         "about the same" => "about as much as $before"
         "over 4 times" => "over 4 times as much as $before"
@@ -54,7 +54,7 @@ priv fn compared(now: i64, was: i64, before: str) -> str {
 }
 
 /// The largest of some groups, with its share of all of them.
-priv fn leading(sums: Sums, ledger: headroom.Ledger, facet: Facet) -> Option<(str, i64)> {
+priv fn leading(sums: Sums, ledger: springline.Ledger, facet: Facet) -> Option<(str, i64)> {
     let groups = sums.groups(ledger, facet, .Tokens)
     if groups.is_empty() { return .None }
     let all: i64 = 0
@@ -63,7 +63,7 @@ priv fn leading(sums: Sums, ledger: headroom.Ledger, facet: Facet) -> Option<(st
 }
 
 /// Less than this before a limit is empty, someone wants to know what fills it.
-priv const URGENT: i64 = 2 * headroom.HOUR
+priv const URGENT: i64 = 2 * springline.HOUR
 
 /// The limit that is about to run out before its reset, with the project that uses the most of it.
 priv fn State.filling(s: State) -> str {
@@ -100,7 +100,7 @@ pub fn State.token_words(s: State, sums: Sums) -> (str, str) {
     let (m, now) = (sums.measure, total_of(sums.now))
     let before = before_text(days, today)
     let change = if sums.compares { compared(m.end().of(now), m.end().of(total_of(sums.before)), before) } else { "" }
-    let head = "$name used ${headroom.num_text(m.of(now))} ${m.noun()}${if change == "" { "" } else { ", $change" }}."
+    let head = "$name used ${springline.num_text(m.of(now))} ${m.noun()}${if change == "" { "" } else { ", $change" }}."
     let pace = pace_of(sums.now, m.end())
     let why = if sums.compares { why_text(pace, pace_of(sums.before, m.end()), before) } else {
         pace_text(pace, days_in(sums.now), days.len())
@@ -166,13 +166,13 @@ priv fn State.year_words(s: State, sums: Sums, today: i64) -> (str, str) {
     }
     let m = sums.measure
     let included = if m.reads { ", cache reads included" } else { "" }
-    let under = "${headroom.num_text(m.of(total_of(sums.now)))} ${m.noun()} on $worked$included."
+    let under = "${springline.num_text(m.of(total_of(sums.now)))} ${m.noun()} on $worked$included."
     let best = if longest.days < 2 {
         ""
     } else if run.days >= longest.days {
         " It is your longest run so far."
     } else {
-        " The longest run was ${longest.days} days, until ${headroom.date_near(longest.to, today)}."
+        " The longest run was ${longest.days} days, until ${springline.date_near(longest.to, today)}."
     }
     (head, "$under$best")
 }
@@ -197,14 +197,14 @@ pub fn change_mark(now: i64, was: i64) -> str {
 @derive(Copy) pub struct Pace { pub sessions: i64 = 0, pub each: i64 = 0 }
 
 /// Only replies that name their session are in the average.
-pub fn pace_of(entries: Vec<headroom.Entry>, m: Measure) -> Pace {
+pub fn pace_of(entries: Vec<springline.Entry>, m: Measure) -> Pace {
     let sessions = sessions_in(entries)
     if sessions == 0 { return Pace {} }
     let sum = m.of(total_of([e for e in entries if e.is_known]))
     Pace { sessions, each: sum / sessions }
 }
 
-pub fn Sums.figures(sums: Sums, zone: headroom.Zone) -> Vec<Figure> {
+pub fn Sums.figures(sums: Sums, zone: springline.Zone) -> Vec<Figure> {
     let (now, was) = (total_of(sums.now), total_of(sums.before))
     let m = sums.measure
     let (pace, pace_was) = (pace_of(sums.now, m.end()), pace_of(sums.before, m.end()))
@@ -220,20 +220,20 @@ pub fn Sums.figures(sums: Sums, zone: headroom.Zone) -> Vec<Figure> {
     [
         Figure {
             // Without any price there is no sum to show.
-            number: if is_unpriced(now, cost) { "–" } else { headroom.money_text(zone, cost.total()) }
+            number: if is_unpriced(now, cost) { "–" } else { springline.money_text(zone, cost.total()) }
             name: AT_API_PRICES.clone(), change: change_mark(cost.total(), cost_was.total())
             without: without_text(now, cost)
         }
         Figure {
-            number: headroom.count_text(zone, pace.sessions), name: if pace.sessions == 1 { "Session" } else { "Sessions" }
+            number: springline.count_text(zone, pace.sessions), name: if pace.sessions == 1 { "Session" } else { "Sessions" }
             change: change_mark(pace.sessions, pace_was.sessions)
         }
         Figure {
-            number: headroom.count_text(zone, replies), name: if replies == 1 { "Reply" } else { "Replies" }
+            number: springline.count_text(zone, replies), name: if replies == 1 { "Reply" } else { "Replies" }
             change: change_mark(replies, replies_was)
         }
         Figure {
-            number: if pace.sessions == 0 { "–" } else { headroom.num_text(pace_of(sums.now, m).each) }
+            number: if pace.sessions == 0 { "–" } else { springline.num_text(pace_of(sums.now, m).each) }
             name: "${m.name()} per session"
             change: change_mark(pace.each, pace_was.each), hint: left_out
         }
@@ -248,24 +248,24 @@ pub fn Sums.figures(sums: Sums, zone: headroom.Zone) -> Vec<Figure> {
 priv const AT_API_PRICES: str = "At API prices"
 
 /// Nobody knows the price of any of these tokens.
-priv fn is_unpriced(t: headroom.Tokens, cost: headroom.Cost) -> bool { cost.unpriced > 0 && cost.unpriced == t.total(true) }
+priv fn is_unpriced(t: springline.Tokens, cost: springline.Cost) -> bool { cost.unpriced > 0 && cost.unpriced == t.total(true) }
 
 /// `without 3% of the tokens`, where no price is known for some. All four kinds count here.
-priv fn without_text(t: headroom.Tokens, cost: headroom.Cost) -> str {
+priv fn without_text(t: springline.Tokens, cost: springline.Cost) -> str {
     if cost.unpriced <= 0 { "" } else { "without ${share_text(cost.unpriced, t.total(true))} of the tokens" }
 }
 
 /// `1 session` or `12 sessions`.
-pub fn counted(zone: headroom.Zone, n: i64, one: str, many: str) -> str {
-    "${headroom.count_text(zone, n)} ${if n == 1 { one } else { many }}"
+pub fn counted(zone: springline.Zone, n: i64, one: str, many: str) -> str {
+    "${springline.count_text(zone, n)} ${if n == 1 { one } else { many }}"
 }
 
 /// A number in the unit that is chosen.
 pub fn State.unit_text(s: State, n: i64) -> str {
     match s.tokens.unit {
-        .Tokens => headroom.num_text(n)
-        .Cost => headroom.money_cell(s.zone, n)
-        .Sessions | .Replies => headroom.count_text(s.zone, n)
+        .Tokens => springline.num_text(n)
+        .Cost => springline.money_cell(s.zone, n)
+        .Sessions | .Replies => springline.count_text(s.zone, n)
     }
 }
 
@@ -273,21 +273,21 @@ pub fn State.unit_text(s: State, n: i64) -> str {
 pub fn TokenPage.amount(p: TokenPage) -> Unit { if p.unit is .Cost { .Cost } else { .Tokens } }
 
 /// What tokens come to where they are counted, or where their cost is.
-pub fn State.sum_text(s: State, m: Measure, t: headroom.Tokens, cost: headroom.Cost) -> str {
-    if !(s.tokens.unit is .Cost) { return headroom.num_text(m.of(t)) }
-    if is_unpriced(t, cost) { "no price" } else { headroom.money_cell(s.zone, cost.total()) }
+pub fn State.sum_text(s: State, m: Measure, t: springline.Tokens, cost: springline.Cost) -> str {
+    if !(s.tokens.unit is .Cost) { return springline.num_text(m.of(t)) }
+    if is_unpriced(t, cost) { "no price" } else { springline.money_cell(s.zone, cost.total()) }
 }
 
 /// The same for who can't see what the numbers are.
-pub fn State.sum_words(s: State, m: Measure, t: headroom.Tokens, cost: headroom.Cost) -> str {
+pub fn State.sum_words(s: State, m: Measure, t: springline.Tokens, cost: springline.Cost) -> str {
     "${s.sum_text(m, t, cost)}${if s.tokens.unit is .Cost { "" } else { " ${m.noun()}" }}"
 }
 
 /// The same with its unit, for who can't see the menu that names it: `806K new tokens`.
 pub fn State.unit_words(s: State, n: i64) -> str {
     match s.tokens.unit {
-        .Tokens => "${headroom.num_text(n)} ${s.measure().noun()}"
-        .Cost => "${headroom.money_text(s.zone, n)} at API prices"
+        .Tokens => "${springline.num_text(n)} ${s.measure().noun()}"
+        .Cost => "${springline.money_text(s.zone, n)} at API prices"
         .Sessions => counted(s.zone, n, "session", "sessions")
         .Replies => counted(s.zone, n, "reply", "replies")
     }
@@ -309,4 +309,4 @@ pub fn Unit.full_name(u: Unit, m: Measure) -> str {
 }
 priv const COST_COLUMN: str = "US dollars at API prices"
 /// One of its numbers there, with nothing left out.
-pub fn Unit.exact(u: Unit, n: i64) -> str { if u is .Cost { headroom.money_exact(n) } else { "$n" } }
+pub fn Unit.exact(u: Unit, n: i64) -> str { if u is .Cost { springline.money_exact(n) } else { "$n" } }

@@ -1,4 +1,4 @@
-namespace headroom.app
+namespace springline.app
 
 priv fn draw_seen(s: State, mut v: ui.View<Msg>) { draw_window(mut v, s) }
 

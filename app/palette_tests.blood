@@ -1,4 +1,4 @@
-namespace headroom.app
+namespace springline.app
 
 /// How bright a colour is, as in the Web's rules for contrast. Blood's colours are in linear light.
 priv fn brightness(c: ui.Color) -> f32 { 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b }
@@ -59,7 +59,7 @@ test "the letter that stands for an agent can be read on its colour" {
     for dark in [false, true] {
         for contrast_wish in [false, true] {
             let pal = Palette.make(System { dark, contrast: contrast_wish })
-            for agent in headroom.Agent.values() {
+            for agent in springline.Agent.values() {
                 let back = pal.agent_tint(agent)
                 assert contrast(letter_ink(back), back) >= 3.0
             }
@@ -67,5 +67,5 @@ test "the letter that stands for an agent can be read on its colour" {
     }
     // White wherever it can be. Antigravity's yellow is too bright for it.
     let pal = Palette.make(System {})
-    for agent in headroom.Agent.values() { assert (letter_ink(pal.agent_tint(agent)).r > 0.5) == (agent != .Antigravity) }
+    for agent in springline.Agent.values() { assert (letter_ink(pal.agent_tint(agent)).r > 0.5) == (agent != .Antigravity) }
 }

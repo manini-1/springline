@@ -5,9 +5,9 @@
 static const CGFloat INSET = 12, ICON = 26, TALL = 48;
 
 // Lies over a row's words and icon, so that a click on any of them opens the page.
-@interface HeadroomOpenButton : NSButton
+@interface SpringlineOpenButton : NSButton
 @end
-@implementation HeadroomOpenButton
+@implementation SpringlineOpenButton
 - (void)drawRect:(NSRect)dirty {
     if (!self.highlighted) return;
     [NSColor.quaternaryLabelColor setFill];
@@ -17,28 +17,28 @@ static const CGFloat INSET = 12, ICON = 26, TALL = 48;
 - (NSRect)focusRingMaskBounds { return self.bounds; }
 @end
 
-@interface HeadroomAgentRow : NSView
+@interface SpringlineAgentRow : NSView
 @property NSDictionary<NSString *, id> *told;
 @property NSImageView *icon;
 @property NSTextField *name, *state;
-@property HeadroomOpenButton *open;
+@property SpringlineOpenButton *open;
 @property NSSwitch *on;
 @property NSBox *line;
 @property NSButton *pays;
 @property NSStackView *more;
-@property HeadroomPay *pay;
+@property SpringlinePay *pay;
 @end
 
-@implementation HeadroomAgentRow
+@implementation SpringlineAgentRow
 - (instancetype)init {
     if (!(self = [super initWithFrame:NSZeroRect])) return nil;
-    NSImageView *arrow = [NSImageView imageViewWithImage:HeadroomSymbol(@"chevron.right", nil)];
+    NSImageView *arrow = [NSImageView imageViewWithImage:SpringlineSymbol(@"chevron.right", nil)];
     arrow.symbolConfiguration = [NSImageSymbolConfiguration configurationWithPointSize:9 weight:NSFontWeightSemibold];
     arrow.contentTintColor = NSColor.tertiaryLabelColor;
     self.icon = [NSImageView new];
     for (NSImageView *v in @[arrow, self.icon]) v.accessibilityElement = v.cell.accessibilityElement = NO;
-    self.name = HeadroomLabel(@"");
-    self.state = HeadroomLabel(@"");
+    self.name = SpringlineLabel(@"");
+    self.state = SpringlineLabel(@"");
     self.state.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
     // The button says both.
     for (NSTextField *l in @[self.name, self.state]) {
@@ -47,8 +47,8 @@ static const CGFloat INSET = 12, ICON = 26, TALL = 48;
     }
     NSStackView *title = [NSStackView stackViewWithViews:@[self.name, arrow]];
     title.spacing = 5;
-    NSStackView *words = HeadroomColumn(@[title, self.state], 1);
-    self.open = [HeadroomOpenButton buttonWithTitle:@"" target:self action:@selector(show:)];
+    NSStackView *words = SpringlineColumn(@[title, self.state], 1);
+    self.open = [SpringlineOpenButton buttonWithTitle:@"" target:self action:@selector(show:)];
     self.open.bordered = NO;
     self.on = [NSSwitch new];
     self.on.controlSize = NSControlSizeMini;
@@ -64,13 +64,13 @@ static const CGFloat INSET = 12, ICON = 26, TALL = 48;
     self.pays.imagePosition = NSImageTrailing;
     self.pays.imageHugsTitle = YES;
     self.pays.symbolConfiguration = [NSImageSymbolConfiguration configurationWithPointSize:8 weight:NSFontWeightSemibold];
-    self.more = HeadroomColumn(@[self.pays], 6);
+    self.more = SpringlineColumn(@[self.pays], 6);
     self.more.edgeInsets = NSEdgeInsetsMake(0, 0, 8, 0);
     NSLayoutGuide *top = [NSLayoutGuide new];
     [self addLayoutGuide:top];
-    HeadroomAdd(self, @[self.icon, words, self.open, self.on, self.line, self.more]);
+    SpringlineAdd(self, @[self.icon, words, self.open, self.on, self.line, self.more]);
     [NSLayoutConstraint activateConstraints:@[
-        [self.widthAnchor constraintEqualToConstant:HEADROOM_ROW + 2 * INSET],
+        [self.widthAnchor constraintEqualToConstant:SPRINGLINE_ROW + 2 * INSET],
         [top.topAnchor constraintEqualToAnchor:self.topAnchor],
         [top.heightAnchor constraintEqualToConstant:TALL],
         [self.more.topAnchor constraintEqualToAnchor:top.bottomAnchor constant:-5],
@@ -96,10 +96,10 @@ static const CGFloat INSET = 12, ICON = 26, TALL = 48;
     return self;
 }
 
-- (void)show:(id)sender { HeadroomDoWith(HeadroomOpenAgent, self.told[@"id"] ?: @""); }
-- (void)unfold:(id)sender { HeadroomDoWith(HeadroomPayUnfold, self.told[@"id"] ?: @""); }
+- (void)show:(id)sender { SpringlineDoWith(SpringlineOpenAgent, self.told[@"id"] ?: @""); }
+- (void)unfold:(id)sender { SpringlineDoWith(SpringlinePayUnfold, self.told[@"id"] ?: @""); }
 - (void)flip:(NSSwitch *)s {
-    HeadroomDoWith(s.state == NSControlStateValueOn ? HeadroomAgentOn : HeadroomAgentOff, self.told[@"id"] ?: @"");
+    SpringlineDoWith(s.state == NSControlStateValueOn ? SpringlineAgentOn : SpringlineAgentOff, self.told[@"id"] ?: @"");
 }
 
 - (void)show:(NSDictionary<NSString *, id> *)a first:(BOOL)first {
@@ -108,7 +108,7 @@ static const CGFloat INSET = 12, ICON = 26, TALL = 48;
     BOOL is_new = !self.told;
     if (![a[@"app"] isEqual:self.told[@"app"]] || ![a[@"colour"] isEqual:self.told[@"colour"]]) {
         // An app's icon has air around it.
-        self.icon.image = HeadroomAgentPicture(a, ICON / 0.805);
+        self.icon.image = SpringlineAgentPicture(a, ICON / 0.805);
     }
     self.told = a;
     self.name.stringValue = a[@"name"] ?: @"";
@@ -127,7 +127,7 @@ static const CGFloat INSET = 12, ICON = 26, TALL = 48;
     NSString *words = self.told[@"pays"];
     NSDictionary<NSString *, id> *pay = [self.told[@"pay"] isKindOfClass:NSDictionary.class] ? self.told[@"pay"] : nil;
     self.pays.title = words;
-    self.pays.image = HeadroomSymbol(pay ? @"chevron.up" : @"chevron.down", nil);
+    self.pays.image = SpringlineSymbol(pay ? @"chevron.up" : @"chevron.down", nil);
     self.pays.accessibilityLabel = self.pays.cell.accessibilityLabel = [NSString stringWithFormat:@"%@: %@", self.told[@"name"], words];
     self.pays.accessibilityExpanded = self.pays.cell.accessibilityExpanded = pay != nil;
     if (!pay) {
@@ -137,19 +137,19 @@ static const CGFloat INSET = 12, ICON = 26, TALL = 48;
     }
     BOOL is_new = !self.pay;
     if (is_new) {
-        self.pay = [[HeadroomPay alloc] initWithAgent:self.told[@"id"] ?: @""];
+        self.pay = [[SpringlinePay alloc] initWithAgent:self.told[@"id"] ?: @""];
         [self.more addArrangedSubview:self.pay];
     }
     [self.pay show:pay];
     // Typing can begin at once. The row has to be in the window for that.
     if (is_new) {
-        HeadroomPay *here = self.pay;
+        SpringlinePay *here = self.pay;
         dispatch_async(dispatch_get_main_queue(), ^{ if (here.window) [here begin]; });
     }
 }
 @end
 
-@implementation HeadroomAgents
+@implementation SpringlineAgents
 - (instancetype)init {
     if (!(self = [super initWithFrame:NSZeroRect])) return nil;
     self.orientation = NSUserInterfaceLayoutOrientationVertical;
@@ -159,9 +159,9 @@ static const CGFloat INSET = 12, ICON = 26, TALL = 48;
 }
 
 - (void)update {
-    NSArray<NSDictionary<NSString *, id> *> *agents = HeadroomValue(@"agents");
+    NSArray<NSDictionary<NSString *, id> *> *agents = SpringlineValue(@"agents");
     while (self.arrangedSubviews.count > agents.count) [self.arrangedSubviews.lastObject removeFromSuperview];
-    while (self.arrangedSubviews.count < agents.count) [self addArrangedSubview:[HeadroomAgentRow new]];
-    for (NSUInteger i = 0; i < agents.count; i++) [(HeadroomAgentRow *)self.arrangedSubviews[i] show:agents[i] first:!i];
+    while (self.arrangedSubviews.count < agents.count) [self addArrangedSubview:[SpringlineAgentRow new]];
+    for (NSUInteger i = 0; i < agents.count; i++) [(SpringlineAgentRow *)self.arrangedSubviews[i] show:agents[i] first:!i];
 }
 @end

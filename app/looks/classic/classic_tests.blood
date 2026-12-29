@@ -1,5 +1,5 @@
 /// Classic's panel. That it draws every situation and comes to rest is tested in `app/looks_tests.blood`.
-namespace headroom.app
+namespace springline.app
 
 /// Everything flat in the panel once it rests, as x, y, width and height.
 priv fn flat_parts(move s: State) -> Vec<[f32; 4]> {
@@ -41,7 +41,7 @@ priv fn slim(parts: Vec<[f32; 4]>) -> Option<(f32, f32)> {
 }
 
 /// A plan with this many limits.
-priv fn plan_of_many(id: headroom.Agent, count: u64) -> headroom.NowPlan {
+priv fn plan_of_many(id: springline.Agent, count: u64) -> springline.NowPlan {
     let plan = a_plan(id)
     let one = plan.limits[0].clone()
     plan.limits = []
@@ -53,15 +53,15 @@ priv fn plan_of_many(id: headroom.Agent, count: u64) -> headroom.NowPlan {
     plan
 }
 
-priv fn panel_with(plans: Vec<headroom.NowPlan>) -> State {
+priv fn panel_with(plans: Vec<springline.NowPlan>) -> State {
     let s = still_state()
     s.panel = .Shown
-    s.now = .Some(headroom.Now { at: 9_000, plans: plans.clone() })
+    s.now = .Some(springline.Now { at: 9_000, plans: plans.clone() })
     s
 }
 
 /// One limit, half of whose time has passed.
-priv fn panel_of(used: f64, state: headroom.State, amounts: headroom.Amounts) -> State {
+priv fn panel_of(used: f64, state: springline.State, amounts: springline.Amounts) -> State {
     let plan = plan_of_many(.Codex, 1)
     plan.limits[0].used = used
     plan.limits[0].state = state
@@ -112,8 +112,8 @@ test "past an even pace the bar has two parts, and only a warning is amber" {
 }
 
 test "the mark of an even pace shows whether there is headroom or not, in used and in left" {
-    for (used, state) in [(20.0f64, headroom.State.Fine), (80.0, .Low), (50.0, .Fine)] {
-        for amounts in [headroom.Amounts.Used, .Left] {
+    for (used, state) in [(20.0f64, springline.State.Fine), (80.0, .Low), (50.0, .Fine)] {
+        for amounts in [springline.Amounts.Used, .Left] {
             let marks = [r for r in flat_parts(panel_of(used, state, amounts)) if r[2] == 2.0 && r[3] == BAR_ROW - 2.0]
             assert marks.len() == 1
         }
@@ -122,9 +122,9 @@ test "the mark of an even pace shows whether there is headroom or not, in used a
 
 test "exactly on pace, used up and beyond, and without a reading there is no headroom to draw" {
     for (used, state) in [
-        (50.0f64, headroom.State.Fine), (100.0, .Out), (130.0, .Out), (40.0, .Unknown)
+        (50.0f64, springline.State.Fine), (100.0, .Out), (130.0, .Out), (40.0, .Unknown)
     ] {
-        for amounts in [headroom.Amounts.Used, .Left] {
+        for amounts in [springline.Amounts.Used, .Left] {
             let parts = flat_parts(panel_of(used, state, amounts))
             assert tracks(parts.clone()).len() == 1
             let gap = match slim(parts.clone()) { .Some((from, to)) => to - from, .None => 0.0 }
@@ -185,7 +185,7 @@ test "an agent without limits takes one line, and its place in the order" {
     let s = panel_with([plan_of_many(.Codex, 1), move none, plan_of_many(.OpenCode, 2)])
     let view = s.overview()
     let nowhere = ui.Rect.new(0.0, 0.0, 0.0, 0.0)
-    let ids = [headroom.Agent.Claude, .OpenCode]
+    let ids = [springline.Agent.Claude, .OpenCode]
     let ys = [(classic_panel_icon(view, id) ?? nowhere).y for id in ids]
     let (own, rise) = (plan_height(view.plans[1]), plan_rise(view.plans[1]))
     assert ys[0] > PANEL_TOP && ys[1] - ys[0] == own + GROUP_GAP + rise
@@ -199,7 +199,7 @@ test "an agent without limits takes one line, and its place in the order" {
 }
 
 /// Classic's page with these plans, once it rests.
-priv fn page_with(plans: Vec<headroom.NowPlan>, amounts: headroom.Amounts, shows_time: bool) -> Stage {
+priv fn page_with(plans: Vec<springline.NowPlan>, amounts: springline.Amounts, shows_time: bool) -> Stage {
     let s = panel_with(plans)
     s.panel = .Closed
     s.settings.amounts = amounts
@@ -210,7 +210,7 @@ priv fn page_with(plans: Vec<headroom.NowPlan>, amounts: headroom.Amounts, shows
 }
 
 test "in the window too a limit that runs out has a flag, and its row makes room for it without a jump" {
-    for (amounts, shows_time) in [(headroom.Amounts.Used, false), (.Left, false), (.Used, true)] {
+    for (amounts, shows_time) in [(springline.Amounts.Used, false), (.Left, false), (.Used, true)] {
         let plan = plan_of_many(.Codex, 2)
         let calm = page_with([plan.clone()], amounts, shows_time)
         let row = "codex/1/row"
@@ -220,7 +220,7 @@ test "in the window too a limit that runs out has a flag, and its row makes room
         plan.limits[1].dry_at = .Some(9_600)
         assert page_with([plan.clone()], amounts, shows_time).at(row).h == ROW_H + ROW_FLAG
         // While someone looks it grows little by little.
-        calm.s.now = .Some(headroom.Now { at: 9_000, plans: [move plan] })
+        calm.s.now = .Some(springline.Now { at: 9_000, plans: [move plan] })
         calm.scene.invalidate()
         let last = ROW_H
         let frames: u64 = 0

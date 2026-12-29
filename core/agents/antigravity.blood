@@ -1,4 +1,4 @@
-namespace headroom
+namespace springline
 
 /// Splits a bucket id such as `gemini-weekly` into its pool and the length of its window. An id in
 /// another form is a pool whose window isn't known.

@@ -1,6 +1,6 @@
 /// A gauge like a watch's power reserve: the needle says how much is still in the spring, or how much is used. The agent's icon is
 /// its hub. For two limits it has two halves, see `halves.blood`.
-namespace headroom.app
+namespace springline.app
 
 /// What a gauge shows of a limit.
 @derive(Copy)
@@ -50,7 +50,7 @@ priv fn disc(mut v: ui.View<Msg>, key: str, half: f32, r: f32, look: ui.Style) {
 /// Draws a gauge of radius `r` in a box as large as itself. `there` is from `arrive.blood`. It is `bare` while
 /// its icon is still on its way from the menu bar.
 priv fn gauge(
-    mut v: ui.View<Msg>, s: State, pal: Palette, m: Metal, agent: headroom.Agent, told: Halves, r: f32
+    mut v: ui.View<Msg>, s: State, pal: Palette, m: Metal, agent: springline.Agent, told: Halves, r: f32
     there: f32, bare: bool = false
 ) {
     let dial = gauge_dial(mut v, pal, m, agent, told, there)

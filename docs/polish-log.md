@@ -1,4 +1,4 @@
-# Making Headroom a Mac app
+# Making Springline a Mac app
 
 Compared with Apple's Human Interface Guidelines and with a small SwiftUI window of the same content,
 measured on macOS 27.3. Pictures come from the real window on made-up data (`scripts/sample-server.py`,
@@ -41,7 +41,7 @@ measured on macOS 27.3. Pictures come from the real window on made-up data (`scr
 - Increase Contrast, Reduce Transparency and Reduce Motion were pretended inside the test app
   (`wish` in `scripts/drive.m`), so no system setting was changed. What the system does by itself with
   the sidebar's material under Reduce Transparency can't be seen that way.
-- The test app stays behind other windows and never takes the keyboard, unless `HEADROOM_FRONT` is set.
+- The test app stays behind other windows and never takes the keyboard, unless `SPRINGLINE_FRONT` is set.
 
 ## Where Linen and macOS disagreed
 

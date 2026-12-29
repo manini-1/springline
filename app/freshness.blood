@@ -1,22 +1,22 @@
 /// How fresh the limits are, in words: on the pages, in the panel and at the window's upper left. A time never says
 /// more than is true for every figure that it stands for.
-namespace headroom.app
+namespace springline.app
 
-pub fn State.ago(s: State, at: i64) -> str { headroom.ago_text(std.num.max(s.at - at, 0)) }
+pub fn State.ago(s: State, at: i64) -> str { springline.ago_text(std.num.max(s.at - at, 0)) }
 
 /// After this long without an answer from an agent, its name is told.
 priv const SLOW: i64 = 3
 /// How long the outcome of a press of Refresh shows.
 priv const OUTCOME: i64 = 3
 /// From this age on, figures say how to get new ones, when only a press of Refresh does.
-priv const WANTS_REFRESH: i64 = 30 * headroom.MINUTE
+priv const WANTS_REFRESH: i64 = 30 * springline.MINUTE
 
 /// How a plan's figures arrived and how old they are. After an error, when it was last tried too.
-priv fn read_when(s: State, plan: headroom.NowPlan) -> str {
+priv fn read_when(s: State, plan: springline.NowPlan) -> str {
     let waits = s.settings.check_every == 0
     if !s.is_up() {
-        if plan.read_at is .Some(at) { return "Last known at ${headroom.when_text(s.zone, at, s.at)}" }
-        if plan.asked_at is .Some(at) { return "Last tried at ${headroom.when_text(s.zone, at, s.at)}" }
+        if plan.read_at is .Some(at) { return "Last known at ${springline.when_text(s.zone, at, s.at)}" }
+        if plan.asked_at is .Some(at) { return "Last tried at ${springline.when_text(s.zone, at, s.at)}" }
         return "Never asked"
     }
     if plan.error != "" {
@@ -38,15 +38,15 @@ priv fn read_when(s: State, plan: headroom.NowPlan) -> str {
 
 /// Old enough to say so: two rounds late, or a day for figures that only come when an agent is used or someone
 /// presses Refresh.
-priv fn is_stale(s: State, plan: headroom.NowPlan) -> bool {
+priv fn is_stale(s: State, plan: springline.NowPlan) -> bool {
     let age = s.at - (plan.read_at ?? s.at)
     let every = s.settings.check_every
-    let wait = if plan.was_asked() && every != 0 { (2 * every + 5) * headroom.MINUTE } else { headroom.DAY }
+    let wait = if plan.was_asked() && every != 0 { (2 * every + 5) * springline.MINUTE } else { springline.DAY }
     !s.is_up() || age > wait
 }
 
 /// How often an agent is asked and when the next time is, for whoever points at the age of its figures.
-priv fn rhythm(s: State, plan: headroom.NowPlan) -> str {
+priv fn rhythm(s: State, plan: springline.NowPlan) -> str {
     if !s.is_up() { return "Nobody is asked while the server is stopped." }
     if !plan.id.has_limits() { return "It shows its limits itself." }
     if plan.asking_since.is_some() { return "Being asked now." }
@@ -55,16 +55,16 @@ priv fn rhythm(s: State, plan: headroom.NowPlan) -> str {
     if s.settings.check_every == 0 { return "Only asked when you press Refresh." }
     let often = "Asked ${every_words(s.settings.check_every)}, together with your other agents."
     let next = plan.next_at ?? return often
-    let ahead = headroom.ahead_text(next - s.at)
+    let ahead = springline.ahead_text(next - s.at)
     let round = match s.now { .Some(now) => now.next_at ?? next, .None => next }
-    if next > round { return "No answer, so Headroom waits longer than usual. Next try $ahead." }
+    if next > round { return "No answer, so Springline waits longer than usual. Next try $ahead." }
     "$often Next check $ahead."
 }
 
 /// An agent said that it was asked too often.
-priv fn asks_for_break(s: State, plan: headroom.NowPlan) -> str {
+priv fn asks_for_break(s: State, plan: springline.NowPlan) -> str {
     let next = plan.next_at ?? return "${plan.name} asked for a break."
-    "${plan.name} asked for a break. Next try ${headroom.ahead_text(next - s.at)}."
+    "${plan.name} asked for a break. Next try ${springline.ahead_text(next - s.at)}."
 }
 
 /// How often the agents can be asked, for the middle of a sentence.
@@ -74,7 +74,7 @@ priv fn every_words(minutes: i64) -> str {
 
 /// What someone can choose in the settings and the menu, each with its number.
 priv fn check_choices() -> Vec<Vec<str>> {
-    [["$n", if n == 0 { "Only when I refresh" } else { "E${every_words(n)[1..]}" }] for n in headroom.CHECKS[..]]
+    [["$n", if n == 0 { "Only when I refresh" } else { "E${every_words(n)[1..]}" }] for n in springline.CHECKS[..]]
 }
 
 /// What stands below that choice: what it does, or that so short a time can do harm.
@@ -84,11 +84,11 @@ pub fn State.check_note(s: State) -> str {
     } else if s.settings.check_every == 0 {
         "Then your limits are only as new as your last refresh."
     } else {
-        "Headroom asks all your agents at the same time."
+        "Springline asks all your agents at the same time."
     }
 }
 
-pub fn State.needs_care(s: State) -> bool { s.settings.check_every != 0 && s.settings.check_every < headroom.CAREFUL }
+pub fn State.needs_care(s: State) -> bool { s.settings.check_every != 0 && s.settings.check_every < springline.CAREFUL }
 
 /// Below it, who has asked for a break and until when.
 pub fn State.break_note(s: State) -> str {
@@ -97,7 +97,7 @@ pub fn State.break_note(s: State) -> str {
 }
 
 /// The last time that any agent was asked or told its limits by itself.
-priv fn checked_at(now: headroom.Now) -> Option<i64> {
+priv fn checked_at(now: springline.Now) -> Option<i64> {
     let latest: Option<i64> = .None
     for plan in now.plans {
         for at in [plan.asked_at, plan.read_at] {
@@ -112,7 +112,7 @@ priv fn checked_at(now: headroom.Now) -> Option<i64> {
 pub struct PanelLines { pub age: str = "", pub next: Vec<str> = [] }
 
 /// The oldest age of the figures that came with the last round or since. When there are none it is the youngest.
-priv fn shared_age(s: State, now: headroom.Now) -> Option<i64> {
+priv fn shared_age(s: State, now: springline.Now) -> Option<i64> {
     let youngest: Option<i64> = .None
     let shared: Option<i64> = .None
     for plan in now.plans {
@@ -126,14 +126,14 @@ priv fn shared_age(s: State, now: headroom.Now) -> Option<i64> {
 }
 
 /// Whether the panel's line speaks for this plan's figures too.
-priv fn is_shared(s: State, now: headroom.Now, plan: headroom.NowPlan) -> bool {
+priv fn is_shared(s: State, now: springline.Now, plan: springline.NowPlan) -> bool {
     if !s.is_up() || plan.error != "" || plan.limits.is_empty() { return false }
     let shared = shared_age(s, now) ?? return false
     s.at - (plan.read_at ?? return false) <= shared
 }
 
 /// From when the limits of these agents are, as times of day, which stay true on a page that is seldom drawn.
-pub fn State.limits_as_of(s: State, agents: Vec<headroom.Agent>) -> str {
+pub fn State.limits_as_of(s: State, agents: Vec<springline.Agent>) -> str {
     let now = s.now ?? return ""
     let (shared, own): (Option<i64>, Vec<str>) = (.None, [])
     for plan in now.plans {
@@ -142,13 +142,13 @@ pub fn State.limits_as_of(s: State, agents: Vec<headroom.Agent>) -> str {
         if is_shared(s, now, plan) {
             shared = .Some(std.num.min(shared ?? at, at))
         } else {
-            own.push("${plan.name}'s ${headroom.when_text(s.zone, at, s.at)}")
+            own.push("${plan.name}'s ${springline.when_text(s.zone, at, s.at)}")
         }
     }
     let others = std.text.join(own, ", ")
     match shared {
         .Some(at) => {
-            let when = headroom.when_text(s.zone, at, s.at)
+            let when = springline.when_text(s.zone, at, s.at)
             if others == "" { "Limits as of $when." } else { "Limits as of $when, $others." }
         }
         .None => if others == "" { "" } else { "Limits as of: $others." }
@@ -156,18 +156,18 @@ pub fn State.limits_as_of(s: State, agents: Vec<headroom.Agent>) -> str {
 }
 
 /// The age that stands beside a plan in the panel. An agent without figures shows when it was tried.
-priv fn own_age(s: State, now: headroom.Now, plan: headroom.NowPlan) -> str {
+priv fn own_age(s: State, now: springline.Now, plan: springline.NowPlan) -> str {
     if is_shared(s, now, plan) { return "" }
     let at = if plan.limits.is_empty() { plan.asked_at } else { plan.read_at }
     match at { .Some(at) => s.ago(at), .None => "" }
 }
 
-priv fn panel_lines(s: State, now: headroom.Now) -> PanelLines {
+priv fn panel_lines(s: State, now: springline.Now) -> PanelLines {
     if !s.is_up() {
         let at = checked_at(now) ?? return PanelLines {}
         return PanelLines { age: "Checked ${s.ago(at)}", next: ["Server stopped"] }
     }
-    let age = match shared_age(s, now) { .Some(age) => "Updated ${headroom.ago_text(age)}", .None => "" }
+    let age = match shared_age(s, now) { .Some(age) => "Updated ${springline.ago_text(age)}", .None => "" }
     PanelLines { age, next: next_step(s, now) }
 }
 
@@ -175,7 +175,7 @@ priv fn panel_lines(s: State, now: headroom.Now) -> PanelLines {
 priv fn in_forms(what: str, who: str) -> Vec<str> { ["$what $who", "$what\n$who"] }
 
 /// What happens now or next: a check and whom it waits for, its outcome, or when the next one is.
-priv fn next_step(s: State, now: headroom.Now) -> Vec<str> {
+priv fn next_step(s: State, now: springline.Now) -> Vec<str> {
     if s.is_checking() {
         let slow = s.slow_one()
         return if slow == "" { ["Checking…"] } else { in_forms("Waiting for", "$slow…") }
@@ -185,7 +185,7 @@ priv fn next_step(s: State, now: headroom.Now) -> Vec<str> {
         return if who == "" { [s.outcome()] } else { in_forms("Couldn't check", who) }
     }
     if now.plans.is_empty() { return [] }
-    let ahead = headroom.ahead_text((now.next_at ?? return []) - s.at)
+    let ahead = springline.ahead_text((now.next_at ?? return []) - s.at)
     ["Next check $ahead", "Next $ahead"]
 }
 
@@ -244,7 +244,7 @@ priv fn State.outcome(s: State) -> str {
 }
 
 /// The agents that are on and whose files couldn't all be read.
-priv fn State.uncounted(s: State) -> Vec<headroom.Agent> {
+priv fn State.uncounted(s: State) -> Vec<springline.Agent> {
     [source.id for source in s.sources if source.enabled && source.token_error != ""]
 }
 
@@ -260,7 +260,7 @@ priv fn State.unread(s: State) -> str {
 
 /// Holds an answer of the server against the presses that wait: have they ended, and who didn't answer? One that was
 /// on its way before the press reached the server knows nothing about it.
-pub fn State.hear_check(mut s: State, mut now: headroom.Now) {
+pub fn State.hear_check(mut s: State, mut now: springline.Now) {
     let at = s.at
     let since = s.check.since
     if s.check.hear(now.asking, now.at, at) { now.asking = true }
@@ -348,16 +348,16 @@ pub fn State.follow_watch(mut s: State) {
 }
 
 /// The agents that are on and have an error.
-pub fn State.troubled(s: State) -> Vec<headroom.Agent> {
+pub fn State.troubled(s: State) -> Vec<springline.Agent> {
     [source.id for source in s.sources if source.enabled && source.error != ""]
 }
 
 /// Whom the window's upper left names. On Tokens it tells of the count, and a refused key has nothing to do with that.
-pub fn State.to_look_at(s: State) -> Vec<headroom.Agent> {
+pub fn State.to_look_at(s: State) -> Vec<springline.Agent> {
     match s.screen { .Limits => s.troubled(), .Tokens => s.uncounted() }
 }
 
-/// While Headroom counts by itself, the server looks every ten seconds. It doesn't tell of each look, and the app asks
+/// While Springline counts by itself, the server looks every ten seconds. It doesn't tell of each look, and the app asks
 /// once a minute, so up to this age of its last answer the count is newer than that says.
 priv const HEARD_OF: i64 = 90
 
@@ -373,12 +373,12 @@ priv fn State.counted_ago(s: State) -> Option<str> {
 /// When tokens are counted, for whoever points at how long ago that was.
 pub fn State.count_note(s: State) -> str {
     if !s.is_up() { return "Nothing is counted while the server is stopped." }
-    if s.settings.counts_by_itself { return "Headroom looks for new tokens about every 10 seconds." }
+    if s.settings.counts_by_itself { return "Springline looks for new tokens about every 10 seconds." }
     "Counted only when you press Refresh. “Count new tokens automatically” in Settings does it for you."
 }
 
 /// How old the count of one agent's tokens is, for its own page. Files that can't be read leave it behind the others.
-pub fn State.counted_words(s: State, source: headroom.SourceInfo) -> str {
+pub fn State.counted_words(s: State, source: springline.SourceInfo) -> str {
     if source.token_error != "" {
         let at = source.counted_at ?? return "Not all counted yet"
         return "All last counted ${s.ago(at)}"
@@ -406,7 +406,7 @@ pub fn State.status(s: State) -> Vec<str> {
     // Alone, after how old the figures are, and in short.
     let (alone, long, short): (str, str, str) = match s.server {
         .Starting => ("Server starting", "server starting", "starting")
-        .Down { since, .. } => ("Stopped since ${headroom.time_text(s.zone, since)}", "server stopped", "stopped")
+        .Down { since, .. } => ("Stopped since ${springline.time_text(s.zone, since)}", "server stopped", "stopped")
         .Up => if s.screen is .Limits && s.check.since.is_some() {
             ("Checking…", "checking…", "checking…")
         } else if s.screen is .Tokens && s.is_counting() {

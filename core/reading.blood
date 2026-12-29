@@ -1,4 +1,4 @@
-namespace headroom
+namespace springline
 
 /// How a reading arrived: the server asked for it, or the agent handed it over by itself.
 @derive(Copy, Eq) pub enum Origin { Asked, Pushed }

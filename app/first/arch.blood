@@ -1,5 +1,5 @@
-/// Headroom's arch with someone standing under it, as in the app's icon. While the history is read it fills up.
-namespace headroom.app
+/// Springline's arch with someone standing under it, as in the app's icon. While the history is read it fills up.
+namespace springline.app
 
 /// The icon's own measures, of which the arch needs this much from its left and its top.
 priv const ARCH_FROM: f32 = 150.0

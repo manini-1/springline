@@ -1,5 +1,5 @@
 /// A plan's limits as rows of words, for a look that lists them beside its picture.
-namespace headroom.app
+namespace springline.app
 
 /// The colours of the page that the rows are on.
 @derive(Copy)

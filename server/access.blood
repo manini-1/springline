@@ -1,8 +1,8 @@
 /// The two secrets that open the server, and the check of the one a request brings.
-namespace headroom.server
+namespace springline.server
 
 /// `client` opens everything. `ingest` sits in agents' settings files and can only add events.
-priv struct AccessTokens { pub client: str, pub ingest: str, pub port: u16 = headroom.client.PORT }
+priv struct AccessTokens { pub client: str, pub ingest: str, pub port: u16 = springline.client.PORT }
 
 /// Compares without stopping at the first difference, so timing gives nothing away.
 priv fn same_token(a: str, b: str) -> bool { b != "" && a.len() == b.len() && std.crypto.ct_eq(a, b) }
@@ -19,14 +19,14 @@ priv fn new_token() -> str needs { std.sys.Random } fails { std.os.Errno } {
 }
 
 /// Reads a token file, making it on first use. Only this user can open it.
-fn token(site: headroom.client.Site, name: str) -> str needs { std.sys.Fs, std.sys.Random } fails { Stop } {
+fn token(site: springline.client.Site, name: str) -> str needs { std.sys.Fs, std.sys.Random } fails { Stop } {
     let path = "${site.dir}/$name"
     let held = std.sys.Fs.read_text(path) ?? ""
     if held.trim() != "" { return held.trim() }
     try {
         let t = new_token()?
         let fd = std.sys.Fs.open_mode_os(
-            std.path.OsPath.from_str(path), std.sys.OpenHow.Truncate, headroom.client.OWN_FILE
+            std.path.OsPath.from_str(path), std.sys.OpenHow.Truncate, springline.client.OWN_FILE
         )?
         defer std.sys.Fs.close_quiet(move fd)
         std.sys.Fs.write_all(fd, t)?
@@ -34,9 +34,9 @@ fn token(site: headroom.client.Site, name: str) -> str needs { std.sys.Fs, std.s
     } catch { _ => fail Stop { text: "couldn't write $path" } }
 }
 
-fn tokens(site: headroom.client.Site) -> AccessTokens needs { std.sys.Fs, std.sys.Random } fails { Stop } {
+fn tokens(site: springline.client.Site) -> AccessTokens needs { std.sys.Fs, std.sys.Random } fails { Stop } {
     if !(std.sys.Fs.exists(site.dir) ?? false) {
-        std.sys.Fs.create_dir_mode(site.dir, headroom.client.OWN_FOLDER) catch {
+        std.sys.Fs.create_dir_mode(site.dir, springline.client.OWN_FOLDER) catch {
             _ => fail Stop { text: "couldn't make ${site.dir}" }
         }
     }

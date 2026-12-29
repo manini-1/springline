@@ -1,14 +1,14 @@
 /// The Mac's own time zone.
-namespace headroom.client
+namespace springline.client
 
 priv fn offset_at(at: i64) -> i64 needs { std.sys.Clock } {
     let d = std.time.local(std.time.Timestamp { ns: at * 1_000_000_000 }) ?? return 0
     let t = d.time
-    let of_day = t.hour.to_i64() * headroom.HOUR + t.minute.to_i64() * headroom.MINUTE + t.second.to_i64()
-    std.time.days_from_civil(d.date) * headroom.DAY + of_day - at
+    let of_day = t.hour.to_i64() * springline.HOUR + t.minute.to_i64() * springline.MINUTE + t.second.to_i64()
+    std.time.days_from_civil(d.date) * springline.DAY + of_day - at
 }
 
 pub fn seconds_now() -> i64 needs { std.sys.Clock } { std.time.wall_ns() / 1_000_000_000 }
-pub fn local_zone(now: i64) -> headroom.Zone needs { std.sys.Clock } {
-    headroom.Zone.scan(now, { at => offset_at(at) })
+pub fn local_zone(now: i64) -> springline.Zone needs { std.sys.Clock } {
+    springline.Zone.scan(now, { at => offset_at(at) })
 }

@@ -1,5 +1,5 @@
 /// The Tokens page, from top to bottom.
-namespace headroom.app
+namespace springline.app
 
 priv fn tokens(move what: TokenMsg) -> Msg { .Tokens { what: move what } }
 
@@ -91,7 +91,7 @@ priv fn reading_note(s: State) -> str {
     }
     if s.files_left() > 0 {
         out.push(
-            "Headroom is reading your history once. It takes about a minute, and these numbers grow meanwhile."
+            "Springline is reading your history once. It takes about a minute, and these numbers grow meanwhile."
         )
     }
     std.text.join(out, " ")
@@ -219,13 +219,13 @@ priv fn step_button(
     v.decorative()
 }
 
-priv struct Chip { facet: Facet, key: str, name: str, agent: Option<headroom.Agent> }
+priv struct Chip { facet: Facet, key: str, name: str, agent: Option<springline.Agent> }
 
 priv fn chips_of(p: TokenPage) -> Vec<Chip> {
     let out: Vec<Chip> = []
     for facet in [Facet.Agent, .Project, .Model] {
         let key = followed(p.only, facet) ?? continue
-        let agent: Option<headroom.Agent> = if facet is .Agent { headroom.Agent.from_id(key) } else { .None }
+        let agent: Option<springline.Agent> = if facet is .Agent { springline.Agent.from_id(key) } else { .None }
         out.push(Chip { facet, name: facet_name(facet, key), agent, key })
     }
     out

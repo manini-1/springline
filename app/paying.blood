@@ -1,6 +1,6 @@
 /// Entering what an agent's plan costs. The fields are the system's own, in the settings, see `mac/pay.m`. What
 /// someone typed comes here as it is, so everything about it is decided here.
-namespace headroom.app
+namespace springline.app
 
 pub enum PayMsg {
     /// Unfolds an agent's prices in the settings, or folds them up.
@@ -24,11 +24,11 @@ pub enum PayMsg {
 @derive(Eq)
 priv struct Paying {
     /// The agent whose prices are unfolded.
-    pub id: Option<headroom.Agent> = .None
+    pub id: Option<springline.Agent> = .None
     /// Why what they typed wasn't taken.
     pub note: str = ""
     /// The prices of all agents before each change, for undo. They go when it is folded up.
-    pub before: Vec<Vec<headroom.PlanPrice>> = []
+    pub before: Vec<Vec<springline.PlanPrice>> = []
 }
 
 /// `app/mac/pay.m` reads these by their names.
@@ -43,52 +43,52 @@ pub struct PayRow {
     pub note: str, pub can_undo: bool, pub can_add: bool
 }
 
-pub fn State.prices_of(s: State, id: headroom.Agent) -> Vec<headroom.PlanPrice> {
-    headroom.prices_of(s.settings.plan_prices, id)
+pub fn State.prices_of(s: State, id: springline.Agent) -> Vec<springline.PlanPrice> {
+    springline.prices_of(s.settings.plan_prices, id)
 }
 
 /// What stands under an agent's name in the settings.
-pub fn State.pay_words(s: State, id: headroom.Agent) -> str {
+pub fn State.pay_words(s: State, id: springline.Agent) -> str {
     let prices = s.prices_of(id)
     if prices.is_empty() { return "Enter what you pay" }
     let words = prices[0].words()
     let what = if prices[0].cents == 0 { "Free plan" } else { "You pay $words" }
-    if prices[0].from == 0 { what } else { "$what since ${headroom.date_near(prices[0].from, s.zone.day(s.at))}" }
+    if prices[0].from == 0 { what } else { "$what since ${springline.date_near(prices[0].from, s.zone.day(s.at))}" }
 }
 
 /// The plans that fit an agent, by the name it gives its own.
-priv fn State.offers(s: State, id: headroom.Agent) -> Vec<headroom.PlanOffer> {
+priv fn State.offers(s: State, id: springline.Agent) -> Vec<springline.PlanOffer> {
     let plan = ""
     if s.now is .Some(now) { for one in now.plans { if one.id == id { plan = one.plan.clone() } } }
-    headroom.offers_for(id, plan)
+    springline.offers_for(id, plan)
 }
 
-pub fn State.pay_row(s: State, id: headroom.Agent) -> Option<PayRow> {
+pub fn State.pay_row(s: State, id: springline.Agent) -> Option<PayRow> {
     if s.paying.id != .Some(id) { return .None }
     let (prices, offers) = (s.prices_of(id), s.offers(id))
     let today = s.zone.day(s.at)
     let row = PayRow {
-        prices: [], offers: [], source: "", today: headroom.iso_date(today), note: s.paying.note.clone()
-        can_undo: !s.paying.before.is_empty(), can_add: !prices.is_empty() && prices.len() < headroom.MOST_PRICES
+        prices: [], offers: [], source: "", today: springline.iso_date(today), note: s.paying.note.clone()
+        can_undo: !s.paying.before.is_empty(), can_add: !prices.is_empty() && prices.len() < springline.MOST_PRICES
     }
     for one in prices {
         row.prices.push([
-            headroom.cents_text(one.cents), if one.yearly { "1" } else { "0" }, if one.from == 0 { "" } else { headroom.iso_date(one.from) }
+            springline.cents_text(one.cents), if one.yearly { "1" } else { "0" }, if one.from == 0 { "" } else { springline.iso_date(one.from) }
         ])
     }
     for one in offers {
-        let price = headroom.PlanPrice { agent: one.agent.clone(), cents: one.cents }
+        let price = springline.PlanPrice { agent: one.agent.clone(), cents: one.cents }
         // What they pay already is no offer.
         if prices.len() > 0 && prices[0].cents == one.cents && !prices[0].yearly { continue }
         row.offers.push("${one.name}: ${if one.cents == 0 { "$$0" } else { price.words() }}")
     }
     if offers.len() > 0 {
-        row.source = "List prices from ${site_of(offers[0].page)}, ${headroom.date_near(offers[0].looked_up, today)}"
+        row.source = "List prices from ${site_of(offers[0].page)}, ${springline.date_near(offers[0].looked_up, today)}"
     }
     .Some(row)
 }
 
-pub fn State.on_pay(mut s: State, id: headroom.Agent, move what: PayMsg) {
+pub fn State.on_pay(mut s: State, id: springline.Agent, move what: PayMsg) {
     match move what {
         .Unfold => {
             let is_on = s.paying.id == .Some(id)
@@ -115,19 +115,19 @@ pub fn State.on_pay(mut s: State, id: headroom.Agent, move what: PayMsg) {
                 if at < prices.len() { s.put_prices(id, [prices[i].clone() for i in 0..prices.len() if i != at]) }
                 return
             }
-            let cents = headroom.cents_in(text) ?? {
+            let cents = springline.cents_in(text) ?? {
                 let is_below = text.trim().starts_with("-") || text.trim().starts_with("−")
                 s.paying.note = if is_below { "That is less than nothing. Enter 0 for a free plan." } else {
                     "Enter an amount such as 20 or 19.99."
                 }
                 return
             }
-            if cents > headroom.MOST_CENTS {
+            if cents > springline.MOST_CENTS {
                 s.paying.note = "That is too much for a plan. The most is $$100,000."
                 return
             }
             if prices.is_empty() {
-                prices.push(headroom.PlanPrice { agent: id.id(), cents, yearly })
+                prices.push(springline.PlanPrice { agent: id.id(), cents, yearly })
             } else {
                 prices[at].cents = cents
                 prices[at].yearly = yearly
@@ -150,12 +150,12 @@ pub fn State.on_pay(mut s: State, id: headroom.Agent, move what: PayMsg) {
         }
         .Earlier => {
             let prices = s.prices_of(id)
-            if prices.is_empty() || prices.len() >= headroom.MOST_PRICES { return }
+            if prices.is_empty() || prices.len() >= springline.MOST_PRICES { return }
             let last = prices.len() - 1
             let old = prices[last].clone()
             // The first of this month, or of the month before the next price.
-            let begin = headroom.first_day(s.zone.day(s.at), .Month)
-            if last > 0 && prices[last - 1].from <= begin { begin = headroom.first_day(prices[last - 1].from - 1, .Month) }
+            let begin = springline.first_day(s.zone.day(s.at), .Month)
+            if last > 0 && prices[last - 1].from <= begin { begin = springline.first_day(prices[last - 1].from - 1, .Month) }
             prices[last].from = begin
             // The same amount, so that nothing changes before they enter another one.
             prices.push(old)
@@ -175,7 +175,7 @@ pub fn State.on_pay(mut s: State, id: headroom.Agent, move what: PayMsg) {
             ]
             if at >= offers.len() { return }
             if prices.is_empty() {
-                prices.push(headroom.PlanPrice { agent: id.id(), cents: offers[at].cents })
+                prices.push(springline.PlanPrice { agent: id.id(), cents: offers[at].cents })
             } else {
                 prices[0].cents = offers[at].cents
                 prices[0].yearly = false
@@ -186,9 +186,9 @@ pub fn State.on_pay(mut s: State, id: headroom.Agent, move what: PayMsg) {
 }
 
 /// Keeps other prices for an agent, when they are others, and what there was before.
-priv fn State.put_prices(mut s: State, id: headroom.Agent, move prices: Vec<headroom.PlanPrice>) {
+priv fn State.put_prices(mut s: State, id: springline.Agent, move prices: Vec<springline.PlanPrice>) {
     s.paying.note = ""
-    let next = headroom.with_prices(s.settings.plan_prices, id, move prices)
+    let next = springline.with_prices(s.settings.plan_prices, id, move prices)
     if next == s.settings.plan_prices { return }
     s.paying.before.push(s.settings.plan_prices.clone())
     s.settings.plan_prices = next
@@ -196,7 +196,7 @@ priv fn State.put_prices(mut s: State, id: headroom.Agent, move prices: Vec<head
 }
 
 /// What they pay, on the agent's own page, and the way to change it.
-priv fn pay_line(mut v: ui.View<Msg>, s: State, pal: Palette, id: headroom.Agent) {
+priv fn pay_line(mut v: ui.View<Msg>, s: State, pal: Palette, id: springline.Agent) {
     let is_empty = s.prices_of(id).is_empty()
     v.row("pay", ui.Box { h: .Fixed(44.0), gap: 12.0, align: .Center }) { mut v =>
         label(mut v, "t", "What you pay", BODY, SANS, pal.ink)

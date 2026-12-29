@@ -1,20 +1,20 @@
 // Export as CSV: macOS's own panel asks where the file goes.
 #import "shared.h"
 
-void headroom_open_page(const uint8_t *page, uint64_t len) {
+void springline_open_page(const uint8_t *page, uint64_t len) {
     @autoreleasepool {
-        NSURL *url = [NSURL URLWithString:HeadroomString(page, len)];
+        NSURL *url = [NSURL URLWithString:SpringlineString(page, len)];
         if ([url.scheme isEqual:@"https"]) [NSWorkspace.sharedWorkspace openURL:url];
     }
 }
 
-void headroom_export(const uint8_t *name, uint64_t name_len, const uint8_t *text, uint64_t text_len) {
+void springline_export(const uint8_t *name, uint64_t name_len, const uint8_t *text, uint64_t text_len) {
     @autoreleasepool {
-        NSWindow *window = HeadroomWindow();
+        NSWindow *window = SpringlineWindow();
         if (!window || window.attachedSheet) return;
         NSData *data = [NSData dataWithBytes:text length:text_len];
         NSSavePanel *panel = [NSSavePanel savePanel];
-        panel.nameFieldStringValue = HeadroomString(name, name_len);
+        panel.nameFieldStringValue = SpringlineString(name, name_len);
         panel.canCreateDirectories = YES;
         [panel beginSheetModalForWindow:window completionHandler:^(NSModalResponse answer) {
             NSURL *file = panel.URL;

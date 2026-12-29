@@ -1,20 +1,20 @@
-namespace headroom.server
+namespace springline.server
 
 priv const HELP: str = """
-    headroom now [--json]             what's left on every plan
-    headroom usage [DAYS|all] [BY]    tokens by agent, model or project
-    headroom sources [ID on|off]      what is being read
-    headroom key [ID [SITE]]          save an OpenCode Go key, or another agent's, read from standard input
-                                      SITE is where the key comes from: headroom key zcode bigmodel.cn
-    headroom connect ID               the lines an agent's settings need
-    headroom serve                    run the server
-    headroom statusline [--from antigravity] [-- YOUR COMMAND]
+    springline now [--json]             what's left on every plan
+    springline usage [DAYS|all] [BY]    tokens by agent, model or project
+    springline sources [ID on|off]      what is being read
+    springline key [ID [SITE]]          save an OpenCode Go key, or another agent's, read from standard input
+                                      SITE is where the key comes from: springline key zcode bigmodel.cn
+    springline connect ID               the lines an agent's settings need
+    springline serve                    run the server
+    springline statusline [--from antigravity] [-- YOUR COMMAND]
                                       for an agent's status line setting
     """
 
 priv struct Stop { text: str }
 
-fn run(site: headroom.client.Site, args: Vec<str>) -> str
+fn run(site: springline.client.Site, args: Vec<str>) -> str
     needs { std.sys.Host, http.Client, std.tasks.Tasks, Environment } fails { Stop } {
     let verb = if args.is_empty() { "now" } else { args[0].clone() }
     match verb {
@@ -25,7 +25,7 @@ fn run(site: headroom.client.Site, args: Vec<str>) -> str
             } else if args.len() > 1 {
                 std.num.clamp(
                     std.num.parse_i64(args[1]) catch {
-                        _ => fail Stop { text: "how many days? For example: headroom usage 7 model" }
+                        _ => fail Stop { text: "how many days? For example: springline usage 7 model" }
                     },
                     1, 365
                 )
@@ -38,7 +38,7 @@ fn run(site: headroom.client.Site, args: Vec<str>) -> str
             if args.len() > 1 {
                 if args.len() != 3 || (args[2] != "on" && args[2] != "off") {
                     fail Stop {
-                        text: "switch which source on or off? For example: headroom sources claude on"
+                        text: "switch which source on or off? For example: springline sources claude on"
                     }
                 }
                 let _ = ask(
@@ -54,7 +54,7 @@ fn run(site: headroom.client.Site, args: Vec<str>) -> str
             let key = std.text.from_utf8_lossy(typed.view_of())
             let _ = ask(
                 site, tokens(site)?.client, .Patch, "/v1/sources/${if args.len() > 1 { args[1].clone() } else { "go" }}",
-                .Some(std.json.encode(headroom.SourcePatch {
+                .Some(std.json.encode(springline.SourcePatch {
                     key: .Some(key.trim()), site: if args.len() > 2 { .Some(args[2].clone()) } else { .None }
                 })), 15_000
             )?
@@ -63,7 +63,7 @@ fn run(site: headroom.client.Site, args: Vec<str>) -> str
         "connect" => {
             let tokens = tokens(site)?
             let which = Stop { text: "connect which agent? claude, codex or agy" }
-            let id = headroom.Agent.from_id(if args.len() > 1 { args[1].clone() } else { "" }) ?? fail which
+            let id = springline.Agent.from_id(if args.len() > 1 { args[1].clone() } else { "" }) ?? fail which
             let lines = connect_lines(id, places_of(site), tokens) ?? fail which
             std.sys.Stdio.eprintln("Add this to ${lines.file}:")
             lines.text
@@ -80,8 +80,8 @@ pub fn main() -> u8 needs { std.sys.Host } {
             allow_http: true, allow_private_ips: true
         }), Environment
     } {
-        try { std.sys.Stdio.write_out(run(headroom.client.Site.find(), std.os.args())?)?; 0 } catch {
-            Stop { text } => { std.sys.Stdio.eprintln("headroom: $text"); 1 }
+        try { std.sys.Stdio.write_out(run(springline.client.Site.find(), std.os.args())?)?; 0 } catch {
+            Stop { text } => { std.sys.Stdio.eprintln("springline: $text"); 1 }
             _ => 1
         }
     }

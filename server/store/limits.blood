@@ -1,5 +1,5 @@
 /// Limits: the latest reading of each, and the readings that make its curve.
-namespace headroom.server
+namespace springline.server
 
 @derive(sql.Row)
 priv struct Held { used: f64, resets_at: Option<i64>, read_at: i64, last: Option<i64> }
@@ -14,7 +14,7 @@ priv fn same_reset(a: Option<i64>, b: Option<i64>) -> bool {
 
 /// Saves a reading. History gains a row only when the figure changed or five minutes passed, so an
 /// agent that redraws its status line every second doesn't fill the file.
-pub fn Store.put_reading(reading: headroom.Reading) -> bool needs { sql.Db } fails { sql.Error } {
+pub fn Store.put_reading(reading: springline.Reading) -> bool needs { sql.Db } fails { sql.Error } {
     let id = reading.window_id()
     let held = sql"""
         SELECT used, resets_at, read_at, (SELECT max(at) FROM limit_reading WHERE window_id = $id) AS last
@@ -22,7 +22,7 @@ pub fn Store.put_reading(reading: headroom.Reading) -> bool needs { sql.Db } fai
         """.query_opt<Held>()?
     // Claude Code can answer with what it knew some minutes ago, when its status line has told more since.
     if held is .Some(last_one) {
-        if last_one.read_at > reading.at && last_one.read_at - reading.at < headroom.HOUR { return false }
+        if last_one.read_at > reading.at && last_one.read_at - reading.at < springline.HOUR { return false }
     }
     let changed = match held {
         .None => true
@@ -46,7 +46,7 @@ pub fn Store.put_reading(reading: headroom.Reading) -> bool needs { sql.Db } fai
 }
 
 /// Drops a source's limits that the provider no longer reports, as when a plan changes.
-pub fn Store.keep_windows(source: headroom.Agent, ids: Vec<str>) needs { sql.Db } fails { sql.Error } {
+pub fn Store.keep_windows(source: springline.Agent, ids: Vec<str>) needs { sql.Db } fails { sql.Error } {
     for old in sql"SELECT id FROM limit_window WHERE source_id = ${source.id()}".query_as<IdRow>()? {
         if ids.contains(old.id) { continue }
         let _ = sql"DELETE FROM limit_reading WHERE window_id = ${old.id}".exec()?
@@ -76,15 +76,15 @@ priv struct PointRow { at: i64, used: f64 }
 /// At most this many points are sent for one curve.
 priv const CURVE_POINTS: u64 = 120
 
-priv fn curve(id: str, from: i64) -> Vec<headroom.Point> needs { sql.Db } fails { sql.Error } {
+priv fn curve(id: str, from: i64) -> Vec<springline.Point> needs { sql.Db } fails { sql.Error } {
     let rows = sql"""
         SELECT at, used FROM limit_reading WHERE window_id = $id AND at >= $from ORDER BY at
         """.query_as<PointRow>()?
     let step = rows.len() / CURVE_POINTS + 1
-    let out: Vec<headroom.Point> = []
+    let out: Vec<springline.Point> = []
     for i in 0..rows.len() {
         if i % step == 0 || i + 1 == rows.len() {
-            out.push(headroom.Point { at: rows[i].at, used: rows[i].used })
+            out.push(springline.Point { at: rows[i].at, used: rows[i].used })
         }
     }
     out
@@ -92,38 +92,38 @@ priv fn curve(id: str, from: i64) -> Vec<headroom.Point> needs { sql.Db } fails 
 
 /// The order limits are listed in: by pool, then shortest window first.
 priv fn window_rank(w: WindowRow) -> i64 {
-    let pool: i64 = if headroom.is_main_pool(w.pool) { 0 } else { 1_000_000 }
+    let pool: i64 = if springline.is_main_pool(w.pool) { 0 } else { 1_000_000 }
     pool + (w.minutes ?? 44_640)
 }
 
 /// What is known about every plan that can have limits. The curves are only for a window that draws them.
-pub fn Store.now(at: i64, curves: bool = true) -> headroom.Now needs { sql.Db } fails { sql.Error } {
+pub fn Store.now(at: i64, curves: bool = true) -> springline.Now needs { sql.Db } fails { sql.Error } {
     let rows = sql"""
         SELECT id, source_id, kind, pool, minutes, used, resets_at, read_at, origin FROM limit_window
         """.query_as<WindowRow>()?
     rows.sort_by { a, b => window_rank(a).cmp(window_rank(b)) }
-    let out = headroom.Now { at, setup: Store.settings()?.setup }
+    let out = springline.Now { at, setup: Store.settings()?.setup }
     if Store.settings_damaged()? { out.notice = DAMAGED.clone() }
     for source in Store.sources()? {
         if !source.enabled || !source.agent()?.has_limits() { continue }
-        let plan = headroom.NowPlan {
+        let plan = springline.NowPlan {
             id: source.agent()?, name: source.name.clone(), error: source.error.clone(), asked_at: source.asked_at
-            plan: headroom.plan_text(source.agent()?, source.plan)
+            plan: springline.plan_text(source.agent()?, source.plan)
         }
         for window in rows {
             if window.source_id != source.id { continue }
-            let judged = headroom.forecast(window.used, window.resets_at, window.minutes, at)
+            let judged = springline.forecast(window.used, window.resets_at, window.minutes, at)
             let starts: Option<i64> = match window.resets_at {
-                .Some(end) => .Some(headroom.window_start(end, window.minutes))
+                .Some(end) => .Some(springline.window_start(end, window.minutes))
                 .None => .None
             }
             plan.origin = window.origin.clone()
             plan.read_at = .Some(std.num.max(plan.read_at ?? 0, window.read_at))
-            plan.limits.push(headroom.NowLimit {
+            plan.limits.push(springline.NowLimit {
                 id: window.id.clone(), kind: window.kind.clone(), pool: window.pool.clone(), used: window.used
                 read_at: window.read_at, starts_at: starts, resets_at: window.resets_at
                 state: judged.state, dry_at: judged.dry_at, at_reset: judged.at_reset, elapsed: judged.elapsed
-                points: if curves { curve(window.id, starts ?? at - 7 * headroom.DAY)? } else { [] }
+                points: if curves { curve(window.id, starts ?? at - 7 * springline.DAY)? } else { [] }
             })
         }
         out.plans.push(plan)

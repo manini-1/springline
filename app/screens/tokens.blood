@@ -1,9 +1,9 @@
 /// The tokens on an agent's page: the figures at the top, the chart and the table below it.
-namespace headroom.app
+namespace springline.app
 
-pub fn group_name(by: headroom.GroupBy, key: str) -> str {
+pub fn group_name(by: springline.GroupBy, key: str) -> str {
     if by == .Agent {
-        return match headroom.Agent.from_id(key) { .Some(a) => a.name(), .None => key.clone() }
+        return match springline.Agent.from_id(key) { .Some(a) => a.name(), .None => key.clone() }
     }
     if key == "" { return if by == .Project { "No folder given" } else { "No model given" } }
     if by == .Project && is_number(key) { return "Unnamed folder ${key[0..4]}" }
@@ -46,7 +46,7 @@ priv const TOTALS_LEAST: [f32; 6] = [0.0, 94.0, 100.0, 66.0, 100.0, 56.0]
 priv const TOTALS_TIGHT: [f32; 6] = [0.0, 74.0, 82.0, 52.0, 78.0, 46.0]
 
 /// Whether older files are still being read, and what couldn't be.
-priv fn history_note(s: State, id: headroom.Agent) -> str {
+priv fn history_note(s: State, id: springline.Agent) -> str {
     let source = s.source(id) ?? return ""
     if !source.enabled { return "" }
     let out: Vec<str> = []
@@ -56,14 +56,14 @@ priv fn history_note(s: State, id: headroom.Agent) -> str {
 }
 
 /// The figures, the chart and the tables of one agent.
-priv fn token_part(mut v: ui.View<Msg>, s: State, c: Counts, id: headroom.Agent, pal: Palette, room: Room) {
+priv fn token_part(mut v: ui.View<Msg>, s: State, c: Counts, id: springline.Agent, pal: Palette, room: Room) {
     let .Some(usage) = c.usage else {
         let words = if s.is_up() { "Counting…" } else { "Your tokens show here once the server runs again." }
         paragraph(mut v, "wait", words, BODY, SANS, pal.mute)
         return
     }
     let order = largest_first(usage, s.settings.cache_reads)
-    let sum = headroom.Tokens {}
+    let sum = springline.Tokens {}
     for group in usage.groups { sum.add(group.sum) }
     let all = sum.total(s.settings.cache_reads)
     if order.is_empty() {
@@ -82,13 +82,13 @@ priv fn token_part(mut v: ui.View<Msg>, s: State, c: Counts, id: headroom.Agent,
     let input = sum.fresh + sum.cache_write + sum.cache_read
     let (cost, gaps) = match usage.cost() {
         .Some(cost) => (
-            if is_unpriced(sum, cost) { "–" } else { headroom.money_text(s.zone, cost.total()) }, without_text(sum, cost)
+            if is_unpriced(sum, cost) { "–" } else { springline.money_text(s.zone, cost.total()) }, without_text(sum, cost)
         )
         .None => ("–", "")
     }
     let figures: [(str, str); 3] = [
-        (headroom.num_text(all), if s.settings.cache_reads { "Tokens, cache reads included" } else { "New tokens" })
-        (headroom.num_text(sum.output), "Written by models")
+        (springline.num_text(all), if s.settings.cache_reads { "Tokens, cache reads included" } else { "New tokens" })
+        (springline.num_text(sum.output), "Written by models")
         (
             "${if input > 0 { (sum.cache_read * 100 + input / 2) / input } else { 0 }}%",
             "Of input read from cache"
@@ -149,7 +149,7 @@ priv fn token_part(mut v: ui.View<Msg>, s: State, c: Counts, id: headroom.Agent,
 
 /// What the chart's colours stand for. It goes on in a new line where the next name doesn't fit into `w`.
 priv fn legend(
-    mut v: ui.View<Msg>, c: Counts, pal: Palette, usage: headroom.UsageReply, order: Vec<u64>, w: f32
+    mut v: ui.View<Msg>, c: Counts, pal: Palette, usage: springline.UsageReply, order: Vec<u64>, w: f32
 ) {
     let lines: Vec<Vec<u64>> = [[]]
     let used: f32 = 0.0

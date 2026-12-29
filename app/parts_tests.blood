@@ -1,4 +1,4 @@
-namespace headroom.app
+namespace springline.app
 
 /// As if every letter were as wide as a space.
 priv fn lines_of(words: str, marked: str, w: f32) -> Vec<Vec<(str, bool)>> {

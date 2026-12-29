@@ -1,8 +1,8 @@
-namespace headroom.app
+namespace springline.app
 
 /// What an agent still lacks or shares with another one, in plain sentences.
-priv fn lacks(agent: headroom.Agent) -> Vec<str> {
-    let (own, out): (headroom.AgentFacts, Vec<str>) = (agent.facts(), [])
+priv fn lacks(agent: springline.Agent) -> Vec<str> {
+    let (own, out): (springline.AgentFacts, Vec<str>) = (agent.facts(), [])
     let who = if own.name == "" { "The agent ${own.id}" } else { own.name.clone() }
     for (what, text) in [
         ("id", own.id.clone()), ("name", own.name.clone()), ("name for its plan", own.plan.clone())
@@ -11,21 +11,21 @@ priv fn lacks(agent: headroom.Agent) -> Vec<str> {
     ] { if text == "" { out.push("$who has no $what.") } }
     let written = std.json.encode(agent)
     if written != "\"${own.id}\"" { out.push("$who is written as $written in JSON, but its id is ${own.id}.") }
-    if own.status_line.is_some() && headroom.connect_text(agent, "c", "t", 1) is .None {
+    if own.status_line.is_some() && springline.connect_text(agent, "c", "t", 1) is .None {
         out.push("$who has a status line, but Settings shows no lines to add for it.")
     }
     if own.key is .Some(key) {
         if key.name == "" || key.sites.is_empty() { out.push("$who wants a key without a name or a site.") }
         for site in key.sites {
             // The service goes into a command for `security` as it is.
-            if site.id == "" || !site.service.starts_with("headroom.") || site.service.contains(" ") {
+            if site.id == "" || !site.service.starts_with("springline.") || site.service.contains(" ") {
                 out.push("$who has a site for keys that isn't whole.")
             }
         }
     }
     let pal = Palette.make(System {})
     if pal.agent_tint(agent) == pal.gone { out.push("$who has no colour. There are only $CHART_COLOURS, see Palette.tint.") }
-    for other in headroom.Agent.values() {
+    for other in springline.Agent.values() {
         if other == agent { break }
         let its = other.facts()
         for (what, same) in [
@@ -45,7 +45,7 @@ priv fn lacks(agent: headroom.Agent) -> Vec<str> {
 
 test "no agent lacks anything" {
     // One at a time, because a long text would be cut short.
-    for agent in headroom.Agent.values() { for sentence in lacks(agent) { assert sentence == "" } }
+    for agent in springline.Agent.values() { for sentence in lacks(agent) { assert sentence == "" } }
 }
 
 test "the first page counts as many agents as there are" {

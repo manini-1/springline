@@ -8,23 +8,23 @@
 // come up first.
 static NSString *const KEY = @"StartsWithIconOnly";
 
-BOOL HeadroomStartsWithIcon(void) { return [NSUserDefaults.standardUserDefaults boolForKey:KEY]; }
-void HeadroomStartWithIcon(BOOL on) { [NSUserDefaults.standardUserDefaults setBool:on forKey:KEY]; }
+BOOL SpringlineStartsWithIcon(void) { return [NSUserDefaults.standardUserDefaults boolForKey:KEY]; }
+void SpringlineStartWithIcon(BOOL on) { [NSUserDefaults.standardUserDefaults setBool:on forKey:KEY]; }
 
 // Stands in until Blood brings its own. NSApplication doesn't keep its delegate, so g_start does.
-@interface HeadroomStart : NSObject <NSApplicationDelegate>
+@interface SpringlineStart : NSObject <NSApplicationDelegate>
 @end
-@implementation HeadroomStart
+@implementation SpringlineStart
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
-    HeadroomHappened(HEADROOM_QUIT);
+    SpringlineHappened(SPRINGLINE_QUIT);
     return NSTerminateCancel;
 }
 @end
 
-static HeadroomStart *g_start;
+static SpringlineStart *g_start;
 static BOOL g_ours;
 
-void HeadroomShowInDock(BOOL shown) {
+void SpringlineShowInDock(BOOL shown) {
     g_ours = YES;
     [NSApp setActivationPolicy:shown ? NSApplicationActivationPolicyRegular
                                      : NSApplicationActivationPolicyAccessory];
@@ -32,7 +32,7 @@ void HeadroomShowInDock(BOOL shown) {
 }
 
 // Blood finishes the launch and puts the app in the Dock with its first window, even if that is only the
-// panel. By then the launch is long over, and the Dock is up to HeadroomShowInDock.
+// panel. By then the launch is long over, and the Dock is up to SpringlineShowInDock.
 static void keep_out_of_the_dock(void) {
     SEL policy = @selector(setActivationPolicy:), finish = @selector(finishLaunching);
     Method set = class_getInstanceMethod(NSApplication.class, policy);
@@ -46,17 +46,17 @@ static void keep_out_of_the_dock(void) {
     method_setImplementation(launch, imp_implementationWithBlock(^(NSApplication *a) {}));
 }
 
-uint32_t headroom_start(void) {
-    if (!NSThread.isMainThread || !HeadroomStartsWithIcon()) return 0;
+uint32_t springline_start(void) {
+    if (!NSThread.isMainThread || !SpringlineStartsWithIcon()) return 0;
     @autoreleasepool {
         [NSApplication sharedApplication];
         [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
-        g_start = [HeadroomStart new];
+        g_start = [SpringlineStart new];
         NSApp.delegate = g_start;
         [NSApp finishLaunching];
         keep_out_of_the_dock();
-        HeadroomHearMac();
-        HeadroomStartOnce();
+        SpringlineHearMac();
+        SpringlineStartOnce();
     }
     return 1;
 }

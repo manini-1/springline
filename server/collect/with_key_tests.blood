@@ -1,4 +1,4 @@
-namespace headroom.server
+namespace springline.server
 
 /// Something that listens on this Mac and gives one answer to the first who asks.
 priv fn stand_in(port: u64, answer: str) -> std.sys.IoChild needs { std.sys.Host } fails { std.sys.IoError } {

@@ -1,13 +1,13 @@
 /// What someone types for their plans, and what the pages make of it.
-namespace headroom.app
+namespace springline.app
 
-priv fn paying(mut s: State, id: headroom.Agent, move what: PayMsg) { told(mut s, .Pay { id, what: move what }) }
+priv fn paying(mut s: State, id: springline.Agent, move what: PayMsg) { told(mut s, .Pay { id, what: move what }) }
 
 priv fn typed(mut s: State, text: str) { paying(mut s, .Claude, .Amount { at: 0, yearly: false, text: text.clone() }) }
 
-priv fn cents(s: State, id: headroom.Agent) -> Vec<i64> { [one.cents for one in s.prices_of(id)] }
+priv fn cents(s: State, id: springline.Agent) -> Vec<i64> { [one.cents for one in s.prices_of(id)] }
 
-priv fn row_of(s: State, id: headroom.Agent) -> PayRow {
+priv fn row_of(s: State, id: springline.Agent) -> PayRow {
     s.pay_row(id) ?? PayRow { prices: [], offers: [], source: "", today: "", note: "none", can_undo: false, can_add: false }
 }
 
@@ -18,15 +18,15 @@ priv fn month_said(s: State) -> (str, str) {
 /// Sources with a first reply so many days ago, for whoever is in `used`.
 priv fn since(mut s: State, ago: i64) {
     s.sources = [
-        headroom.SourceInfo {
+        springline.SourceInfo {
             id: agent, name: agent.name(), enabled: true, limits: .None, tokens: .Local
             first: .Some(s.zone.day_start(WEDNESDAY - ago) + 60)
-        } for agent in headroom.Agent.values()
+        } for agent in springline.Agent.values()
     ]
 }
 
 /// Entries whose costs are these many dollars, one for each, on a day so many days ago.
-priv fn with_costs(costs: Vec<(headroom.Agent, i64, i64)>) -> State {
+priv fn with_costs(costs: Vec<(springline.Agent, i64, i64)>) -> State {
     let used = [
         Used { ago: costs[i].1, session: i.to_i64() + 1, agent: costs[i].0, fresh: 10 } for i in 0..costs.len()
     ]
@@ -37,7 +37,7 @@ priv fn with_costs(costs: Vec<(headroom.Agent, i64, i64)>) -> State {
         let session = s.tokens.ledger.sessions[at]
         for (agent, ago, dollars) in costs {
             if session.agent == agent && s.tokens.ledger.entries[i].day == WEDNESDAY - ago {
-                s.tokens.ledger.entries[i].cost = headroom.Cost { output: dollars * headroom.DOLLAR }
+                s.tokens.ledger.entries[i].cost = springline.Cost { output: dollars * springline.DOLLAR }
             }
         }
     }
@@ -89,7 +89,7 @@ test "an earlier price holds until the day that the next one begins" {
     assert cents(s, .Claude).is_empty()
     typed(mut s, "100")
     paying(mut s, .Claude, .Earlier)
-    let begun = headroom.first_day(WEDNESDAY, .Month)
+    let begun = springline.first_day(WEDNESDAY, .Month)
     // The same price twice changes nothing before another amount is entered.
     assert cents(s, .Claude) == [10_000, 10_000] && [one.from for one in s.prices_of(.Claude)] == [begun, 0]
     paying(mut s, .Claude, .Amount { at: 1, yearly: false, text: "20" })
@@ -102,7 +102,7 @@ test "an earlier price holds until the day that the next one begins" {
     paying(mut s, .Claude, .Earlier)
     assert s.prices_of(.Claude).len() == 3 && s.prices_of(.Claude)[1].from < WEDNESDAY - 3
     let row = row_of(s, .Claude)
-    assert row.prices[0][2] == headroom.iso_date(WEDNESDAY - 3) && row.prices[2][2] == "" && row.can_undo
+    assert row.prices[0][2] == springline.iso_date(WEDNESDAY - 3) && row.prices[2][2] == "" && row.can_undo
     paying(mut s, .Claude, .From { at: 0, day: s.prices_of(.Claude)[1].from })
     assert s.paying.note == "Another price begins on that day already."
     // Without the newest the one before it goes on.
@@ -113,7 +113,7 @@ test "an earlier price holds until the day that the next one begins" {
 
 test "a maker's price is only taken with a click" {
     let s = on_wednesday([Used { ago: 0, session: 1, agent: .Claude, fresh: 5 }])
-    s.now = .Some(headroom.Now { at: AT, plans: [headroom.NowPlan { id: .Claude, name: "Claude", plan: "Pro" }] })
+    s.now = .Some(springline.Now { at: AT, plans: [springline.NowPlan { id: .Claude, name: "Claude", plan: "Pro" }] })
     paying(mut s, .Claude, .Unfold)
     let row = row_of(s, .Claude)
     assert row.offers == ["Pro: $$20 a month"] && row.source.starts_with("List prices from claude.com, ") && row.prices.is_empty()
@@ -134,11 +134,11 @@ test "a maker's price is only taken with a click" {
 test "what the settings send is understood" {
     let s = on_wednesday([])
     told(mut s, s.read("pay claude") ?? .Tick)
-    assert s.paying.id == .Some(headroom.Agent.Claude)
+    assert s.paying.id == .Some(springline.Agent.Claude)
     told(mut s, s.read("pay-amount claude 0 0 1 200.50") ?? .Tick)
     assert cents(s, .Claude) == [120_050]
     told(mut s, s.read("pay-earlier claude") ?? .Tick)
-    let day = headroom.iso_date(WEDNESDAY - 40)
+    let day = springline.iso_date(WEDNESDAY - 40)
     told(mut s, s.read("pay-from claude 0 $day") ?? .Tick)
     assert s.prices_of(.Claude)[0].from == WEDNESDAY - 40
     told(mut s, s.read("pay-drop claude 1") ?? .Tick)
@@ -159,8 +159,8 @@ test "plans are set against their tokens for the days that show" {
     paying(mut s, .Devin, .Amount { at: 0, yearly: false, text: "0" })
     // A free plan, and one without a price, are on neither side. The 30 days are 23 of December and 7 of November.
     let values = s.plan_values(sums_of(s))
-    assert [one.agent for one in values] == [headroom.Agent.Claude, .Codex]
-    assert values[0].plan == 23 * headroom.DOLLAR + 7_233_333_333 && values[0].tokens.total() == 300 * headroom.DOLLAR
+    assert [one.agent for one in values] == [springline.Agent.Claude, .Codex]
+    assert values[0].plan == 23 * springline.DOLLAR + 7_233_333_333 && values[0].tokens.total() == 300 * springline.DOLLAR
     assert said_of_plans(s) == "Your plans cost $$60 for these 30 days. At API prices their tokens would cost $$305, 5 times as much."
     told(mut s, .Tokens { what: .Follow { facet: .Agent, key: "codex" } })
     assert said_of_plans(s) == "Your Codex plan costs $$30 for these 30 days. At API prices its tokens would cost $$5.00, 16% of that."
@@ -179,7 +179,7 @@ test "today counts as a whole day, and nobody pays before the first reply" {
     assert said_of_plans(s) == "Your Claude Code plan costs $$1.00 for this day. Nothing was used."
     s.tokens.days = Days { from: WEDNESDAY - 29, to: WEDNESDAY }
     since(mut s, 9)
-    assert s.plan_values(sums_of(s))[0].plan == 10 * headroom.DOLLAR
+    assert s.plan_values(sums_of(s))[0].plan == 10 * springline.DOLLAR
 }
 
 test "tokens without a price make it at least as much" {
@@ -187,40 +187,40 @@ test "tokens without a price make it at least as much" {
     typed(mut s, "31")
     s.tokens.ledger.entries[0].cost.unpriced = 7
     assert said_of_plans(s).ends_with("At API prices its tokens would cost at least $$60, 2 times as much.")
-    s.tokens.ledger.entries[0].cost = headroom.Cost { unpriced: 7 }
+    s.tokens.ledger.entries[0].cost = springline.Cost { unpriced: 7 }
     assert said_of_plans(s).ends_with("Nobody names a price for its tokens.")
 }
 
 test "times are never better than they are" {
-    let d = headroom.DOLLAR
+    let d = springline.DOLLAR
     let told: Vec<(i64, i64, str)> = [
         (300 * d, 20 * d, "15×"), (68 * d, 20 * d, "3.4×"), (20 * d, 20 * d, "1×"), (20 * d - 1, 20 * d, "99%"), (0 * d, 20 * d, "0%")
         (d / 100, 20 * d, "<1%"), (199 * d, 20 * d, "10×"), (900_000_000 * d, 20 * d, "45000000×")
     ]
     for (tokens, plan, text) in told { assert times_text(tokens, plan) == text }
     // Three sizes, so that the marks of all are where someone can see them.
-    assert room_for([PlanValue { agent: .Claude, plan: d, tokens: headroom.Cost { output: 2 * d } }]) == 2
-    assert room_for([PlanValue { agent: .Claude, plan: d, tokens: headroom.Cost { output: 3 * d } }]) == 4
-    assert room_for([PlanValue { agent: .Claude, plan: d, tokens: headroom.Cost { output: 900 * d } }]) == 8
+    assert room_for([PlanValue { agent: .Claude, plan: d, tokens: springline.Cost { output: 2 * d } }]) == 2
+    assert room_for([PlanValue { agent: .Claude, plan: d, tokens: springline.Cost { output: 3 * d } }]) == 4
+    assert room_for([PlanValue { agent: .Claude, plan: d, tokens: springline.Cost { output: 900 * d } }]) == 8
 }
 
-priv fn month_reply(dollars: i64, unpriced: i64 = 0) -> headroom.UsageReply {
-    headroom.UsageReply {
+priv fn month_reply(dollars: i64, unpriced: i64 = 0) -> springline.UsageReply {
+    springline.UsageReply {
         month: .Some([
-            headroom.DayCost { day: WEDNESDAY - 5, cost: headroom.Cost { output: 10 * headroom.DOLLAR, unpriced } }
-            headroom.DayCost { day: WEDNESDAY, cost: headroom.Cost { output: dollars * headroom.DOLLAR } }
+            springline.DayCost { day: WEDNESDAY - 5, cost: springline.Cost { output: 10 * springline.DOLLAR, unpriced } }
+            springline.DayCost { day: WEDNESDAY, cost: springline.Cost { output: dollars * springline.DOLLAR } }
         ]), ..by_project("shop")
     }
 }
 
-priv fn month_came(mut s: State, move usage: headroom.UsageReply) {
+priv fn month_came(mut s: State, move usage: springline.UsageReply) {
     s.hear(.Usage { range: s.agent_page.counts.range, by: .Project, only: .Claude, usage: move usage })
 }
 
 test "an agent's page says when its plan has paid for itself, and celebrates that once" {
     let s = with_agents()
     s.at = AT
-    s.zone = headroom.Zone.fixed(0)
+    s.zone = springline.Zone.fixed(0)
     since(mut s, 300)
     s.system.still = false
     typed(mut s, "20")
@@ -237,14 +237,14 @@ test "an agent's page says when its plan has paid for itself, and celebrates tha
     month_came(mut s, month_reply(12))
     assert !s.agent_page.cheers
     typed(mut s, "10")
-    assert month_said(s).0 == "Paid for itself on ${headroom.short_date(WEDNESDAY - 5)}" && !s.agent_page.cheers
+    assert month_said(s).0 == "Paid for itself on ${springline.short_date(WEDNESDAY - 5)}" && !s.agent_page.cheers
     // Not with Reduce Motion.
     typed(mut s, "20")
     month_came(mut s, month_reply(4, 9))
     assert month_said(s).0 == "At most $$6.00 to go this month"
     s.system.still = true
     month_came(mut s, month_reply(10, 9))
-    assert month_said(s).0 == "Paid for itself by ${headroom.short_date(WEDNESDAY)}" && !s.agent_page.cheers
+    assert month_said(s).0 == "Paid for itself by ${springline.short_date(WEDNESDAY)}" && !s.agent_page.cheers
     typed(mut s, "0")
     assert s.month_of(.Claude).is_none()
 }
@@ -252,7 +252,7 @@ test "an agent's page says when its plan has paid for itself, and celebrates tha
 test "a new price asks for the month, and none of it is copied or exported" {
     let s = with_agents()
     s.at = AT
-    s.zone = headroom.Zone.fixed(0)
+    s.zone = springline.Zone.fixed(0)
     since(mut s, 300)
     told(mut s, s.read("agent claude") ?? .Tick)
     typed(mut s, "1234")

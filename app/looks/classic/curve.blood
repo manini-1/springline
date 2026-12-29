@@ -1,5 +1,5 @@
 /// The curve under an opened limit: what was used so far, or left, and where today's pace leads.
-namespace headroom.app
+namespace springline.app
 
 /// Where a moment and a percentage fall on the curve.
 @derive(Copy)
@@ -40,11 +40,11 @@ priv const CURVE_H: f32 = 190.0
 priv const CURVE_GAP: f32 = 8.0
 
 /// The room that `limit_curve` takes, with the gap after it.
-priv fn curve_height(limit: headroom.NowLimit) -> f32 {
+priv fn curve_height(limit: springline.NowLimit) -> f32 {
     if window_of(limit).is_some() { CURVE_H + CURVE_GAP } else { 0.0 }
 }
 
-priv fn limit_curve(mut v: ui.View<Msg>, s: State, pal: Palette, limit: headroom.NowLimit, width: f32) {
+priv fn limit_curve(mut v: ui.View<Msg>, s: State, pal: Palette, limit: springline.NowLimit, width: f32) {
     let (start, end) = window_of(limit) ?? return
     let way = way_round(mut v, s.counts_left())
     let axes = Axes { a: start, b: end, left: 40.0, far: width - 10.0, top: 20.0, low: 164.0, way }
@@ -61,9 +61,9 @@ priv fn limit_curve(mut v: ui.View<Msg>, s: State, pal: Palette, limit: headroom
         } else {
             axis_word(mut v, pal, "Limit", axes.left + 4.0, 0.0, 80.0, .Left)
         }
-        let began = headroom.when_text(s.zone, start, s.at)
+        let began = springline.when_text(s.zone, start, s.at)
         axis_word(mut v, pal, began, axes.left, 171.0, 160.0, .Left)
-        let reset = "Resets ${headroom.when_text(s.zone, end, s.at)}"
+        let reset = "Resets ${springline.when_text(s.zone, end, s.at)}"
         axis_word(mut v, pal, reset, axes.far - 200.0, 171.0, 200.0, .Right)
         // Between the two, where there is air on both sides of it.
         let small = ui.Font.sized(SMALL, SANS)

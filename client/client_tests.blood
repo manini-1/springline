@@ -1,4 +1,4 @@
-namespace headroom.client
+namespace springline.client
 
 test "a port that makes no sense never leads to the real server" {
     assert port_from("") == PORT

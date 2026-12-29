@@ -1,4 +1,4 @@
-namespace headroom
+namespace springline
 
 test "Antigravity's remaining fraction is turned into percent used" {
     let s = parse_antigravity_status(

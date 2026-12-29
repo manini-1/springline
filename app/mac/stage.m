@@ -38,12 +38,12 @@ static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDis
 
 // A sky over its ground, for a look that has them in place of glass. Blood draws the same over it, a moment
 // later.
-@interface HeadroomSky : NSView
+@interface SpringlineSky : NSView
 @property (nonatomic) NSArray *colours; // the top, the horizon and the ground
 @property (nonatomic) double horizon;   // how far down it is, as a part of the height
 @end
 
-@implementation HeadroomSky {
+@implementation SpringlineSky {
     CAGradientLayer *_air;
 }
 - (instancetype)initWithFrame:(NSRect)frame {
@@ -68,15 +68,15 @@ static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDis
 }
 @end
 
-@interface HeadroomStage : NSObject
-+ (HeadroomStage *)shared;
+@interface SpringlineStage : NSObject
++ (SpringlineStage *)shared;
 // Where the panel and the icon in it come to rest, on the screen. Without an icon `hero` is empty.
 @property (nonatomic) NSRect panel, hero;
 // The sky behind the panel, or nil for glass.
-@property (nonatomic) HeadroomSky *sky;
+@property (nonatomic) SpringlineSky *sky;
 @end
 
-@implementation HeadroomStage {
+@implementation SpringlineStage {
     NSWindow *_above, *_below;
     CALayer *_icon, *_shadow;
     CAShapeLayer *_shadowCut;
@@ -94,9 +94,9 @@ static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDis
     BOOL _opens, _isCut, _isDrawn, _landed;
 }
 
-+ (HeadroomStage *)shared {
-    static HeadroomStage *stage;
-    if (!stage) stage = [HeadroomStage new];
++ (SpringlineStage *)shared {
+    static SpringlineStage *stage;
+    if (!stage) stage = [SpringlineStage new];
     return stage;
 }
 
@@ -104,7 +104,7 @@ static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDis
 
 - (void)open {
     NSImage *picture;
-    _item = HeadroomItemIcon(&picture);
+    _item = SpringlineItemIcon(&picture);
     BOOL turns = _above != nil;
     if (!turns) [self raise];
     NSRect square = NSMakeRect(0, 0, ICON_PIXELS, ICON_PIXELS);
@@ -120,7 +120,7 @@ static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDis
         [_below orderFrontRegardless];
         [_above orderFrontRegardless];
     }
-    HeadroomItemIsAway(!is_still() && !NSIsEmptyRect(_hero));
+    SpringlineItemIsAway(!is_still() && !NSIsEmptyRect(_hero));
     [self run];
 }
 
@@ -160,14 +160,14 @@ static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDis
 - (void)land {
     if (_landed) return;
     _landed = YES;
-    HeadroomHappened(HEADROOM_LANDED);
+    SpringlineHappened(SPRINGLINE_LANDED);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
         if (self->_landed) self->_icon.hidden = YES;
     });
 }
 
 - (void)leave {
-    HeadroomItemIsAway(NO);
+    SpringlineItemIsAway(NO);
     // The menu bar needs a moment to have its icon back.
     NSWindow *above = _above, *below = _below;
     _above = _below = nil;
@@ -178,7 +178,7 @@ static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDis
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
         [above orderOut:nil];
     });
-    HeadroomHappened(HEADROOM_GONE);
+    SpringlineHappened(SPRINGLINE_GONE);
 }
 
 #pragma mark The windows
@@ -186,8 +186,8 @@ static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDis
 - (void)raise {
     // With room for the shadow, and for an icon that swings over.
     NSRect all = NSUnionRect(NSInsetRect(_panel, -50, -60), NSInsetRect(_item, -20, -4));
-    _above = [self sheet:all named:@"Headroom icon"];
-    _below = [self sheet:all named:@"Headroom shadow"];
+    _above = [self sheet:all named:@"Springline icon"];
+    _below = [self sheet:all named:@"Springline shadow"];
     _shadow = [CALayer layer];
     _shadow.frame = _below.contentView.bounds;
     _shadow.shadowColor = NSColor.blackColor.CGColor;
@@ -241,7 +241,7 @@ static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDis
     _cut.cornerCurve = kCACornerCurveContinuous;
     w.contentView.layer.mask = _cut;
     [self addGlass:w];
-    HeadroomAddPanelWheel(w);
+    SpringlineAddPanelWheel(w);
     // It took a moment to come, and nothing was to be seen before.
     _width = _height = (Spring){0, 0, _opens ? 1 : 0};
     [self place];
@@ -401,7 +401,7 @@ static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDis
     _glass.frame = at;
     if (@available(macOS 26.0, *))
         if ([_glass isKindOfClass:NSGlassEffectView.class]) ((NSGlassEffectView *)_glass).cornerRadius = radius;
-    NSView *drawing = HeadroomDrawing(_words);
+    NSView *drawing = SpringlineDrawing(_words);
     CALayer *layer = drawing.layer;
     double kx = NSWidth(at) / NSWidth(_panel), ky = NSHeight(at) / NSHeight(_panel);
     // A layer turns and scales around its anchor, which Blood's view may have anywhere.
@@ -417,11 +417,11 @@ static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDis
 }
 @end
 
-void HeadroomTakePanel(NSWindow *w) { [HeadroomStage.shared takeWords:w]; }
+void SpringlineTakePanel(NSWindow *w) { [SpringlineStage.shared takeWords:w]; }
 
 // `parts` has a top, a horizon and a ground, each as linear red, green and blue, and then how many points
 // down the horizon is.
-static HeadroomSky *sky_from(const float *parts, double height) {
+static SpringlineSky *sky_from(const float *parts, double height) {
     CGColorSpaceRef linear = CGColorSpaceCreateWithName(kCGColorSpaceLinearSRGB);
     NSMutableArray *colours = [NSMutableArray new];
     for (int i = 0; i < 9; i += 3) {
@@ -435,7 +435,7 @@ static HeadroomSky *sky_from(const float *parts, double height) {
         CGColorRelease(colour);
     }
     CGColorSpaceRelease(linear);
-    HeadroomSky *sky = [HeadroomSky new];
+    SpringlineSky *sky = [SpringlineSky new];
     sky.colours = colours;
     sky.horizon = parts[9] / height;
     return sky;
@@ -445,10 +445,10 @@ static NSRect hero_in(NSRect panel, float left, float top, float side) {
     return NSMakeRect(NSMinX(panel) + left, NSMaxY(panel) - top - side, side, side);
 }
 
-void headroom_open_panel(const float *at, uint64_t len) {
+void springline_open_panel(const float *at, uint64_t len) {
     if (!NSThread.isMainThread || !NSApp || len < 7) return;
     @autoreleasepool {
-        HeadroomStage *stage = HeadroomStage.shared;
+        SpringlineStage *stage = SpringlineStage.shared;
         stage.panel = NSMakeRect(at[0], at[1], at[2], at[3]);
         stage.hero = hero_in(stage.panel, at[4], at[5], at[6]);
         stage.sky = len < 17 ? nil : sky_from(at + 7, at[3]);
@@ -456,20 +456,20 @@ void headroom_open_panel(const float *at, uint64_t len) {
     }
 }
 
-void headroom_panel_is_drawn(void) {
+void springline_panel_is_drawn(void) {
     if (!NSThread.isMainThread || !NSApp) return;
     @autoreleasepool {
-        HeadroomLightItem(YES);
-        [HeadroomStage.shared wordsAreDrawn];
+        SpringlineLightItem(YES);
+        [SpringlineStage.shared wordsAreDrawn];
     }
 }
 
-void headroom_close_panel(float left, float top, float side) {
+void springline_close_panel(float left, float top, float side) {
     if (!NSThread.isMainThread || !NSApp) return;
     @autoreleasepool {
-        HeadroomStage *stage = HeadroomStage.shared;
+        SpringlineStage *stage = SpringlineStage.shared;
         stage.hero = hero_in(stage.panel, left, top, side);
-        HeadroomLightItem(NO);
+        SpringlineLightItem(NO);
         [stage close];
     }
 }

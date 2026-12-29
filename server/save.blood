@@ -1,8 +1,8 @@
 /// Takes in what the agents said and what the collector found, and saves it.
-namespace headroom.server
+namespace springline.server
 
 /// Saves what an agent said about its limits. Says whether anything is new.
-priv fn take_limits(source: headroom.Agent, status: headroom.Status) -> bool
+priv fn take_limits(source: springline.Agent, status: springline.Status) -> bool
     needs { sql.Db } fails { sql.Error } {
     let news = false
     for reading in status.readings { if Store.put_reading(reading)? { news = true } }
@@ -13,7 +13,7 @@ priv fn take_limits(source: headroom.Agent, status: headroom.Status) -> bool
 }
 
 /// Saves all of a telemetry request or nothing of it, because the sender repeats a whole request.
-priv fn take_logs(logs: headroom.Logs) needs { sql.Db } fails { sql.Error } {
+priv fn take_logs(logs: springline.Logs) needs { sql.Db } fails { sql.Error } {
     sql.tx_write({ mut tx: sql.Tx =>
         provide { sql.InTx(tx.id()) } {
             for usage in logs.usages {
@@ -65,7 +65,7 @@ priv fn save_found(
                 e => {
                     if held.again_at.is_none() {
                         std.sys.Stdio.eprintln(
-                            "headroom: a batch couldn't be saved and will be tried again: $e"
+                            "springline: a batch couldn't be saved and will be tried again: $e"
                         )
                     }
                     held.again_at = .Some(std.sys.Clock.now() + AGAIN)
@@ -85,7 +85,7 @@ priv fn save_found(
     news
 }
 
-priv fn mark_saved(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, agent: headroom.Agent) {
+priv fn mark_saved(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, agent: springline.Agent) {
     std.sync.Shared.with_mutex(wanted, { mut w =>
         if w.turns.lookup(agent) is .Some(turn) { w.turns.insert(agent, Turn { is_saved: true, ..turn }) }
     })

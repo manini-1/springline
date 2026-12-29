@@ -1,21 +1,21 @@
 /// What every minute of a few days had. The ledger only knows whole days, which is enough for almost everything.
 /// The rest is a day's own timeline and hours, an opened session, and the earlier day that is compared with today:
 /// it counts up to the same time on the clock.
-namespace headroom.app
+namespace springline.app
 
 /// One day, with an entry for each minute of each session.
 pub struct DayMinutes {
     pub day: i64
-    pub entries: Vec<headroom.Entry>
+    pub entries: Vec<springline.Entry>
     /// The day has changed since. Until the new answer is here this is still the best there is.
     pub is_old: bool = false
 }
 
 /// How many seconds the clock shows since midnight, on any day.
-pub fn clock_at(zone: headroom.Zone, at: i64) -> i64 { (at + zone.offset(at)) % headroom.DAY }
+pub fn clock_at(zone: springline.Zone, at: i64) -> i64 { (at + zone.offset(at)) % springline.DAY }
 
 /// The day's minutes of whoever is followed, once they are here.
-pub fn TokenPage.minutes_of(p: TokenPage, day: i64) -> Option<Vec<headroom.Entry>> {
+pub fn TokenPage.minutes_of(p: TokenPage, day: i64) -> Option<Vec<springline.Entry>> {
     for one in p.minutes { if one.day == day { return .Some(p.ledger.held_of(one.entries, p.only)) } }
     .None
 }
@@ -26,7 +26,7 @@ pub fn TokenPage.waits_for_hours(p: TokenPage) -> bool {
 }
 
 /// The same as `sums` for the one day that is chosen, minute by minute. Nothing until they are here.
-pub fn TokenPage.hour_sums(p: TokenPage, sums: Sums, zone: headroom.Zone) -> Option<Sums> {
+pub fn TokenPage.hour_sums(p: TokenPage, sums: Sums, zone: springline.Zone) -> Option<Sums> {
     let day = sums.days.to
     let now = p.minutes_of(day) ?? return .None
     // Only the bars compare.
@@ -39,7 +39,7 @@ pub fn TokenPage.hour_sums(p: TokenPage, sums: Sums, zone: headroom.Zone) -> Opt
 }
 
 /// The days that something on the page needs by the minute.
-pub fn TokenPage.wanted_days(p: TokenPage, today: i64, zone: headroom.Zone) -> Vec<i64> {
+pub fn TokenPage.wanted_days(p: TokenPage, today: i64, zone: springline.Zone) -> Vec<i64> {
     // What each period that ends today is compared with, so that none has to wait when it is chosen.
     let days: Vec<i64> = [today - length.days() for length in LENGTHS]
     let shown = p.looked_at(zone)
@@ -65,7 +65,7 @@ priv const SESSION_DAYS: u64 = 5
 
 /// Takes in the minutes of some days, and lets go of the days that nothing needs any more.
 pub fn TokenPage.take_minutes(
-    mut p: TokenPage, days: Vec<i64>, reply: headroom.LedgerReply, today: i64, zone: headroom.Zone
+    mut p: TokenPage, days: Vec<i64>, reply: springline.LedgerReply, today: i64, zone: springline.Zone
 ) {
     let entries = p.ledger.placed(reply)
     let wanted = p.wanted_days(today, zone)
@@ -98,22 +98,22 @@ pub fn State.want_minutes(mut s: State) {
 
 /// Cuts entries into blocks of work, earliest first: at a session's long pauses. `entries` are minutes, or whole days
 /// until those are here. What names no session is in none.
-pub fn TokenPage.blocks(p: TokenPage, entries: Vec<headroom.Entry>) -> Vec<headroom.Block> {
+pub fn TokenPage.blocks(p: TokenPage, entries: Vec<springline.Entry>) -> Vec<springline.Block> {
     let sorted = [e for e in entries if e.is_known]
     sorted.sort_by { a, b => if a.session != b.session { a.session.cmp(b.session) } else { a.from.cmp(b.from) } }
-    let out: Vec<headroom.Block> = []
+    let out: Vec<springline.Block> = []
     let i: u64 = 0
     while i < sorted.len() {
         let session = p.ledger.sessions[sorted[i].session]
-        let block = headroom.Block {
+        let block = springline.Block {
             session: session.id, agent: session.agent, project: session.project.clone(), from: sorted[i].from
-            to: sorted[i].to, tokens: headroom.Tokens {}
+            to: sorted[i].to, tokens: springline.Tokens {}
         }
-        let cost = headroom.Cost {}
+        let cost = springline.Cost {}
         let models: Map<u64, i64> = Map.new()
         let begin = i
         while i < sorted.len() && sorted[i].session == sorted[begin].session
-            && sorted[i].from - block.to <= headroom.PAUSE {
+            && sorted[i].from - block.to <= springline.PAUSE {
             let e = sorted[i]
             block.to = std.num.max(block.to, e.to)
             block.tokens.add(e.tokens)

@@ -1,6 +1,6 @@
 /// The only place anything is kept. Nothing here holds prompt text, an email address or an
 /// account id: the parsers never hand them over.
-namespace headroom.server
+namespace springline.server
 
 /// The data file. Everything it can do hangs on this name, and `sql.Db` is the open file itself.
 priv struct Store {}
@@ -119,13 +119,13 @@ pub fn Store.migrations() -> Vec<sql.Migration> {
         """ }]
 }
 
-/// Takes stored figures that can't be right out of the way, before anything adds them up. Headroom
+/// Takes stored figures that can't be right out of the way, before anything adds them up. Springline
 /// didn't check them at first, and an older one may have run since. The replies are kept, apart
 /// from the others, so that Sources can say that they are missing.
 pub fn Store.set_aside() needs { sql.Db } fails { sql.Error } {
     sql.tx_write({ mut tx: sql.Tx =>
         provide { sql.InTx(tx.id()) } {
-            let (first, last, most) = (headroom.EARLIEST, headroom.LATEST, headroom.MOST_TOKENS)
+            let (first, last, most) = (springline.EARLIEST, springline.LATEST, springline.MOST_TOKENS)
             let odd = sql"""
                 at NOT BETWEEN $first AND $last OR input_fresh NOT BETWEEN 0 AND $most OR cache_read NOT BETWEEN 0 AND $most
                 OR cache_write NOT BETWEEN 0 AND $most OR output NOT BETWEEN 0 AND $most OR reasoning NOT BETWEEN 0 AND $most
@@ -148,10 +148,10 @@ pub fn Store.set_aside() needs { sql.Db } fails { sql.Error } {
                 """.exec()?
             let _ = sql"""
                 DELETE FROM limit_reading WHERE window_id IN (
-                  SELECT id FROM limit_window WHERE minutes NOT BETWEEN 1 AND ${headroom.LONGEST_WINDOW})
+                  SELECT id FROM limit_window WHERE minutes NOT BETWEEN 1 AND ${springline.LONGEST_WINDOW})
                 """.exec()?
             let _ = sql"""
-                DELETE FROM limit_window WHERE minutes NOT BETWEEN 1 AND ${headroom.LONGEST_WINDOW}
+                DELETE FROM limit_window WHERE minutes NOT BETWEEN 1 AND ${springline.LONGEST_WINDOW}
                 """.exec()?
         }
     })?

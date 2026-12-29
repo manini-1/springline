@@ -1,6 +1,6 @@
 /// A smooth line through values that stand the same way apart from each other. It goes through every one of them, and
 /// between two of them it never leaves the room between the two: no hill over a peak and no dip below nothing.
-namespace headroom.app
+namespace springline.app
 
 pub struct Curve {
     pub values: Vec<f32>

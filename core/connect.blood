@@ -1,4 +1,4 @@
-namespace headroom
+namespace springline
 
 /// The file that an agent's own settings are in. OpenCode, Devin and ZCode need no change to be read.
 pub fn settings_file(source: Agent) -> Option<str> {

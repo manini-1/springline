@@ -1,5 +1,5 @@
 /// Scrolls the page to a session that a block in the day's timeline has unfolded.
-namespace headroom.app
+namespace springline.app
 
 /// Where the row comes to, and how much of what it unfolds should show below it.
 priv const SEEK_TOP: f32 = 110.0

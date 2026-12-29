@@ -1,5 +1,5 @@
 /// At what times someone works, and their records. Both go by the last months, whatever days are chosen.
-namespace headroom.app
+namespace springline.app
 
 priv fn habits(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, w: f32) {
     let m = sums.measure
@@ -51,7 +51,7 @@ priv fn week_card(
     for i in 0..hours.len() { if hours[i] > hours[best] { best = i } }
     // 5 January 1970 was a Monday.
     let (day, hour) = ((best / 24).to_i64(), (best % 24).to_i64())
-    let strongest = "Strongest on ${headroom.weekday_name(4 + day)} at ${headroom.hour_text(s.zone, hour)}"
+    let strongest = "Strongest on ${springline.weekday_name(4 + day)} at ${springline.hour_text(s.zone, hour)}"
     v.row("top", PART_ROW) { mut v =>
         part_name(
             mut v, pal, "Your week", if w > 460.0 { "${week_words(m)}. $strongest." } else { week_words(m) }
@@ -68,7 +68,7 @@ priv fn week_card(
             if row % 2 == 0 {
                 let at = ui.Rect.new(0.0, mid - 9.0, DAY_NAMES, 18.0)
                 let _ = v.paint_text(
-                    headroom.weekday_short(4 + day),
+                    springline.weekday_short(4 + day),
                     ui.PaintText { at, color: pal.mute, font: ui.Font.sized(SMALL, SANS) }
                 )
             }
@@ -86,7 +86,7 @@ priv fn week_card(
         for hour in [0i64, 6, 12, 18] {
             let at = ui.Rect.new(DAY_NAMES + hour.to_f32() * step, WEEK_ROW * 7.0 + 4.0, 60.0, 18.0)
             let _ = v.paint_text(
-                headroom.hour_text(s.zone, hour),
+                springline.hour_text(s.zone, hour),
                 ui.PaintText { at, color: pal.mute, font: ui.Font.sized(SMALL, SANS) }
             )
         }
@@ -105,7 +105,7 @@ priv fn week_ink(s: State, pal: Palette) -> ui.Color {
 }
 
 priv fn records(
-    mut v: ui.View<Msg>, s: State, pal: Palette, entries: Vec<headroom.Entry>, year: Days, m: Measure
+    mut v: ui.View<Msg>, s: State, pal: Palette, entries: Vec<springline.Entry>, year: Days, m: Measure
 ) {
     let p = s.tokens
     let today = year.to
@@ -119,11 +119,11 @@ priv fn records(
         if longest is .Some(long) { if one.long <= long.long { continue } }
         longest = .Some(one)
     }
-    let run_end = if run.to == today { "Until today" } else { "Until ${headroom.date_near(run.to, today)}" }
+    let run_end = if run.to == today { "Until today" } else { "Until ${springline.date_near(run.to, today)}" }
     let list: Vec<(str, str, str, Days)> = [
         (
-            "Busiest day", "${headroom.num_text(by_day[best])} ${m.noun()}"
-            "${headroom.weekday_name(day)}, ${headroom.date_near(day, today)}"
+            "Busiest day", "${springline.num_text(by_day[best])} ${m.noun()}"
+            "${springline.weekday_name(day)}, ${springline.date_near(day, today)}"
             Days { from: day, to: day }
         )
     ]
@@ -131,7 +131,7 @@ priv fn records(
         let day = s.zone.day(long.from)
         let project = facet_name(.Project, p.ledger.sessions[long.at].project)
         list.push((
-            "Longest session", headroom.length_text(long.long), "$project, ${headroom.date_near(day, today)}"
+            "Longest session", springline.length_text(long.long), "$project, ${springline.date_near(day, today)}"
             Days { from: day, to: day }
         ))
     }

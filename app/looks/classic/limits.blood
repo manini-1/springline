@@ -1,5 +1,5 @@
 /// Classic's Limits page: a group for each plan, with a card of its limits.
-namespace headroom.app
+namespace springline.app
 
 priv fn classic_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, view: Overview) {
     limits_notices(mut v, s, pal, view)

@@ -1,5 +1,5 @@
 /// The panel's way in and out. `mac/stage.m` moves it. This decides when, and gives it what it needs.
-namespace headroom.app
+namespace springline.app
 
 /// It starts to grow at once, while Blood still makes its window. That window gets its icons, draws itself
 /// with them, and only then shows its words. Closing, it goes back into the menu bar and can turn round on
@@ -23,7 +23,7 @@ priv fn panel_place(s: State, item: ItemPlace) -> ui.app.Point {
 }
 
 /// The agent in the menu bar, whose icon comes along into the panel, and where it rests there.
-pub fn State.flying_icon(s: State, view: Overview) -> Option<(headroom.Agent, ui.Rect)> {
+pub fn State.flying_icon(s: State, view: Overview) -> Option<(springline.Agent, ui.Rect)> {
     let now = s.now ?? return .None
     let spot = s.tray_spot() ?? return .None
     let agent = now.plans[spot.plan].id
@@ -31,7 +31,7 @@ pub fn State.flying_icon(s: State, view: Overview) -> Option<(headroom.Agent, ui
 }
 
 /// An agent's icon is still on its way from the menu bar, so the panel leaves its place empty.
-pub fn State.is_flying(s: State, view: Overview, agent: headroom.Agent) -> bool {
+pub fn State.is_flying(s: State, view: Overview, agent: springline.Agent) -> bool {
     if s.panel_has_icon { return false }
     match s.flying_icon(view) { .Some((own, _)) => own == agent, .None => false }
 }

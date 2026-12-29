@@ -1,5 +1,5 @@
 /// "How this is calculated": what is behind the figure "At API prices". It opens under the figures.
-namespace headroom.app
+namespace springline.app
 
 priv const PRICE_ROW: f32 = 34.0
 /// How many prices show before the rest is asked for.
@@ -26,15 +26,15 @@ pub struct PriceNote { pub open: bool = false, pub all: bool = false }
 pub fn PriceNote.turned(n: PriceNote) -> PriceNote { PriceNote { open: !n.open } }
 
 /// What each agent used of each model in the days that show.
-pub fn TokenPage.models_used(p: TokenPage, sums: Sums) -> Vec<(headroom.Agent, headroom.ModelCost)> {
+pub fn TokenPage.models_used(p: TokenPage, sums: Sums) -> Vec<(springline.Agent, springline.ModelCost)> {
     let places: Map<(str, u64), u64> = Map.new()
-    let out: Vec<(headroom.Agent, headroom.ModelCost)> = []
+    let out: Vec<(springline.Agent, springline.ModelCost)> = []
     for e in sums.now {
         let agent = p.ledger.sessions[e.session].agent
         let at = places.lookup((agent.id(), e.model)) ?? out.len()
         if at == out.len() {
             places.insert((agent.id(), e.model), at)
-            out.push((agent, headroom.ModelCost { model: p.ledger.models[e.model].clone(), from: e.day, to: e.day }))
+            out.push((agent, springline.ModelCost { model: p.ledger.models[e.model].clone(), from: e.day, to: e.day }))
         }
         out[at].1.add(e.day, e.cost)
     }
@@ -43,7 +43,7 @@ pub fn TokenPage.models_used(p: TokenPage, sums: Sums) -> Vec<(headroom.Agent, h
 
 /// `today` is the last day, for how the dates are told.
 pub fn price_sheet(
-    list: headroom.PriceList, all: Vec<(headroom.Agent, headroom.ModelCost)>, today: i64
+    list: springline.PriceList, all: Vec<(springline.Agent, springline.ModelCost)>, today: i64
 ) -> PriceSheet {
     let used = all.clone()
     used.sort_by { a, b => b.1.cost.total().cmp(a.1.cost.total()) }
@@ -56,7 +56,7 @@ pub fn price_sheet(
             if !out.unknown.contains(name) { out.unknown.push(name) }
             continue
         }
-        if headroom.is_free(model) { continue }
+        if springline.is_free(model) { continue }
         for at in list.between(agent, model, one.from, one.to) {
             // Two agents can use one model, and name it in two ways.
             if shown.contains(at) { continue }
@@ -69,23 +69,23 @@ pub fn price_sheet(
     out
 }
 
-priv fn price_line(price: headroom.Price, model: str, today: i64) -> PriceLine {
+priv fn price_line(price: springline.Price, model: str, today: i64) -> PriceLine {
     let about: Vec<str> = []
-    if price.from > 0 { about.push("from ${headroom.date_near(price.from, today)}") }
+    if price.from > 0 { about.push("from ${springline.date_near(price.from, today)}") }
     if price.over > 0 {
         // xAI counts the round number itself as large already.
         let is_from = price.over % 1_000 == 999
-        about.push(if is_from { "requests from ${headroom.num_text(price.over + 1)}" } else {
-            "requests over ${headroom.num_text(price.over)}"
+        about.push(if is_from { "requests from ${springline.num_text(price.over + 1)}" } else {
+            "requests over ${springline.num_text(price.over)}"
         })
     }
     if price.note != "" { about.push(price.note.clone()) }
     let rates = price.rates
-    let writes = headroom.price_text(rates.cache_write)
-    if rates.write_long != rates.cache_write { writes = "$writes, ${headroom.price_text(rates.write_long)}" }
+    let writes = springline.price_text(rates.cache_write)
+    if rates.write_long != rates.cache_write { writes = "$writes, ${springline.price_text(rates.write_long)}" }
     PriceLine {
-        model: model.clone(), about: std.text.join(about, ", "), fresh: headroom.price_text(rates.fresh)
-        reads: headroom.price_text(rates.cache_read), writes, output: headroom.price_text(rates.output)
+        model: model.clone(), about: std.text.join(about, ", "), fresh: springline.price_text(rates.fresh)
+        reads: springline.price_text(rates.cache_read), writes, output: springline.price_text(rates.output)
         site: site_of(price.source), page: price.source.clone()
     }
 }
@@ -125,8 +125,8 @@ priv fn unknown_text(sheet: PriceSheet, share: str) -> str {
 
 /// `used` is what `t`, all the tokens that the figure is for, are of.
 priv fn price_drawer(
-    mut v: ui.View<Msg>, s: State, pal: Palette, note: PriceNote, used: Vec<(headroom.Agent, headroom.ModelCost)>
-    t: headroom.Tokens, w: f32
+    mut v: ui.View<Msg>, s: State, pal: Palette, note: PriceNote, used: Vec<(springline.Agent, springline.ModelCost)>
+    t: springline.Tokens, w: f32
 ) {
     let list = s.tokens.prices ?? return
     let sheet = price_sheet(list, used, s.zone.day(s.at))
@@ -134,7 +134,7 @@ priv fn price_drawer(
     for (_, one) in used { unpriced += one.cost.unpriced }
     let count = if note.all { sheet.lines.len() } else { std.num.min(sheet.lines.len(), FEW_PRICES) }
     let (inner, unknown) = (w - 24.0, unknown_text(sheet, share_text(unpriced, t.total(true))))
-    let looked = "Prices are in US dollars for a million tokens, looked up on ${headroom.date_near(sheet.looked_up, s.zone.day(s.at))}. Of two prices for cache writes, the second is for the longer time. Headroom never asks for prices by itself."
+    let looked = "Prices are in US dollars for a million tokens, looked up on ${springline.date_near(sheet.looked_up, s.zone.day(s.at))}. Of two prices for cache writes, the second is for the longer time. Springline never asks for prices by itself."
     let words = [text.clone() for text in [HOW.clone(), unknown, NOT_IN_IT.clone()] if text != ""]
     let has_lines = !sheet.lines.is_empty()
     drawer(mut v, "prices", note.open, { mut v =>

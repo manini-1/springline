@@ -1,6 +1,6 @@
 /// Instrument's Limits page: the large gauge for the limit that is opened, or for the one to worry about first,
 /// and beside it every limit of every plan. A click on one of them turns the large gauge to it.
-namespace headroom.app
+namespace springline.app
 
 priv const LIST_GAP: f32 = 34.0
 /// The small gauge beside a plan's limits, and the space it takes.
@@ -43,7 +43,7 @@ priv fn instrument_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Roo
 
 priv fn hero_gauge(
     mut v: ui.View<Msg>, s: State, pal: Palette, m: Metal, plan: PlanView, i: u64
-    told: headroom.NowLimit, w: f32
+    told: springline.NowLimit, w: f32
 ) {
     let limit = plan.limits[i]
     let r = std.num.min(w / 2.0, 150.0)

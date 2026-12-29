@@ -1,9 +1,9 @@
 /// How each agent is asked for its limits, and the loop that decides when its files are read. When it is asked is in
 /// `rounds.blood`.
-namespace headroom.server
+namespace springline.server
 
 /// Asks an agent for its limits, in its own way.
-priv fn ask_agent(agent: headroom.Agent, places: Places, wishes: Wanted, now: i64) -> headroom.Status
+priv fn ask_agent(agent: springline.Agent, places: Places, wishes: Wanted, now: i64) -> springline.Status
     needs { std.sys.Fs, std.sys.Process } fails { Silent } {
     match agent {
         .Claude => ask_claude(places, now)?
@@ -16,7 +16,7 @@ priv fn ask_agent(agent: headroom.Agent, places: Places, wishes: Wanted, now: i6
     }
 }
 
-/// In seconds, for when Headroom counts by itself: how often the agents' files are looked at, and how often every
+/// In seconds, for when Springline counts by itself: how often the agents' files are looked at, and how often every
 /// single one of them is. In between it's only the recent ones, see `find_logs`. The second is a little under a
 /// minute, because a look can be late, and so is the first: with a ring every five seconds it comes to ten.
 priv const FILES_EVERY: i64 = 9
@@ -31,12 +31,12 @@ priv struct Progress {
     folders: Map<str, Folder>
     folders_since: Option<i64>
     /// What each agent's database looked like when all of it had been read, and what came of that.
-    databases: Map<headroom.Agent, (str, Look)>
+    databases: Map<springline.Agent, (str, Look)>
     claude: Gaps
     codex: Gaps
     agy: AgyNotes
     /// What was last passed on about each agent, so that only a change is.
-    told: Map<headroom.Agent, Look>
+    told: Map<springline.Agent, Look>
 }
 
 priv fn read_from(known: Vec<CursorRow>) -> Progress {
@@ -51,7 +51,7 @@ priv fn read_from(known: Vec<CursorRow>) -> Progress {
 
 /// Reads what is new in one agent's files, for a short turn, and hands over the replies.
 priv fn look_through(
-    agent: headroom.Agent, places: Places, mut progress: Progress, out: std.sync.Channel<Found>
+    agent: springline.Agent, places: Places, mut progress: Progress, out: std.sync.Channel<Found>
 ) -> Look needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
     match agent {
         .Claude => read_new(
@@ -86,12 +86,12 @@ priv fn look_through(
 priv fn part_of_table(path: str, more: bool) -> Look needs { std.sys.Fs, std.sys.Clock } {
     if !more { return Look {} }
     let whole = (std.sys.Fs.stat(path) catch { _ => return Look { left: 1 } }).len.to_i64()
-    Look { left: 1, whole, from: headroom.client.seconds_now() }
+    Look { left: 1, whole, from: springline.client.seconds_now() }
 }
 
 /// Reading a database starts a program, so that waits until the database has changed.
 priv fn look_if_changed(
-    agent: headroom.Agent, move mark: str, mut progress: Progress, read: |mut Progress| -> Look
+    agent: springline.Agent, move mark: str, mut progress: Progress, read: |mut Progress| -> Look
 ) -> Look {
     if progress.databases.lookup(agent) is .Some((known, look)) { if known == mark { return look } }
     let look = read(mut progress)
@@ -104,7 +104,7 @@ priv fn look_if_changed(
 }
 
 /// Whether the files should be looked at now: when that was wished or isn't finished, and otherwise only while
-/// Headroom counts by itself.
+/// Springline counts by itself.
 priv fn is_time_to_look(looked_at: Option<i64>, by_itself: bool, now: i64) -> bool {
     looked_at.is_none() || (by_itself && has_passed(FILES_EVERY, looked_at, now))
 }
@@ -129,7 +129,7 @@ priv fn watch_files(
             progress.folders_since = .None
             progress.told = Map.new()
         }
-        let now = headroom.client.seconds_now()
+        let now = springline.client.seconds_now()
         if is_time_to_look(looked_at, wishes.counts_by_itself, now) {
             looked_at = .Some(now)
             if has_passed(EVERYTHING_EVERY, progress.folders_since, now) {

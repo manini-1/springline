@@ -12,7 +12,7 @@ static const double SIGN = 1.4; // seconds that a tick or a warning shows at lea
 
 static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion; }
 
-@implementation HeadroomWheel {
+@implementation SpringlineWheel {
     CALayer *_arrow, *_sign;
     // Where the arrow was when it began to turn, in rounds, and when that was. 0 while it doesn't.
     double _from;
@@ -29,7 +29,7 @@ static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDis
     colour = [NSColor colorWithCGColor:colour.CGColor];
     NSImageSymbolConfiguration *how = [NSImageSymbolConfiguration configurationWithPointSize:_points weight:_weight];
     how = [how configurationByApplyingConfiguration:[NSImageSymbolConfiguration configurationWithPaletteColors:@[colour]]];
-    return [HeadroomSymbol(name, nil) imageWithSymbolConfiguration:how];
+    return [SpringlineSymbol(name, nil) imageWithSymbolConfiguration:how];
 }
 
 - (instancetype)initWithFrame:(NSRect)frame {
@@ -144,9 +144,9 @@ static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDis
 
 - (void)after:(double)seconds do:(void (^)(void))what {
     int mine = ++_turn;
-    __weak HeadroomWheel *me = self;
+    __weak SpringlineWheel *me = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        HeadroomWheel *there = me;
+        SpringlineWheel *there = me;
         if (there && mine == there->_turn) what();
     });
 }
@@ -200,40 +200,40 @@ static BOOL is_still(void) { return NSWorkspace.sharedWorkspace.accessibilityDis
 }
 @end
 
-static __weak HeadroomWheel *g_panel;
+static __weak SpringlineWheel *g_panel;
 
 // Blood's button stands at a fixed place from the lower right corner in every look, see `app/screens/panel.blood`.
-void HeadroomAddPanelWheel(NSWindow *panel) {
-    NSView *drawing = HeadroomDrawing(panel);
+void SpringlineAddPanelWheel(NSWindow *panel) {
+    NSView *drawing = SpringlineDrawing(panel);
     if (!drawing) return;
     NSSize button = {28, 28}, room = drawing.bounds.size;
     double low = drawing.isFlipped ? room.height - 12 - button.height : 12;
-    HeadroomWheel *wheel = [[HeadroomWheel alloc] initWithFrame:NSMakeRect(room.width - 14 - 28 - 4 - 28, low, 28, 28)];
+    SpringlineWheel *wheel = [[SpringlineWheel alloc] initWithFrame:NSMakeRect(room.width - 14 - 28 - 4 - 28, low, 28, 28)];
     wheel.autoresizingMask = NSViewMinXMargin | (drawing.isFlipped ? NSViewMinYMargin : NSViewMaxYMargin);
     [drawing addSubview:wheel];
     g_panel = wheel;
-    HeadroomUpdatePanelWheel();
+    SpringlineUpdatePanelWheel();
 }
 
-void HeadroomUpdatePanelWheel(void) {
-    HeadroomWheel *wheel = g_panel;
+void SpringlineUpdatePanelWheel(void) {
+    SpringlineWheel *wheel = g_panel;
     if (!wheel) return;
-    NSArray *ink = HeadroomValue(@"panel_ink");
-    if (ink.count == 3) wheel.ink = HeadroomLinearColour(ink);
-    NSString *state = HeadroomText(@"panel_wheel");
+    NSArray *ink = SpringlineValue(@"panel_ink");
+    if (ink.count == 3) wheel.ink = SpringlineLinearColour(ink);
+    NSString *state = SpringlineText(@"panel_wheel");
     wheel.hidden = !state.length;
     wheel.state = state.length ? state : @"rests";
 }
 
-void HeadroomSayCheck(void) {
+void SpringlineSayCheck(void) {
     static NSString *said = @"";
-    NSString *words = HeadroomText(@"check");
+    NSString *words = SpringlineText(@"check");
     if ([words isEqual:said]) return;
     said = words;
-    if (words.length) HeadroomSay(words);
+    if (words.length) SpringlineSay(words);
 }
 
-void HeadroomSay(NSString *words) {
+void SpringlineSay(NSString *words) {
     if (!NSWorkspace.sharedWorkspace.voiceOverEnabled) return;
     NSAccessibilityPostNotificationWithUserInfo(NSApp, NSAccessibilityAnnouncementRequestedNotification,
         @{NSAccessibilityAnnouncementKey: words, NSAccessibilityPriorityKey: @(NSAccessibilityPriorityHigh)});

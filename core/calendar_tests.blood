@@ -1,4 +1,4 @@
-namespace headroom
+namespace springline
 
 test "a day starts at local midnight across a clock change" {
     // New York's clocks went back on 1 November 2026 at 06:00 UTC.

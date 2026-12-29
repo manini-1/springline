@@ -1,5 +1,5 @@
 /// The page of one agent: the ways to it and back, and what it shows.
-namespace headroom.app
+namespace springline.app
 
 /// Limits of two plans, and all agents with replies.
 priv fn with_agents() -> State {
@@ -8,11 +8,11 @@ priv fn with_agents() -> State {
     s
 }
 
-priv fn by_project(key: str) -> headroom.UsageReply {
-    let sum = headroom.Tokens { fresh: 1, cache_write: 2, output: 3, cache_read: 40 }
-    headroom.UsageReply {
+priv fn by_project(key: str) -> springline.UsageReply {
+    let sum = springline.Tokens { fresh: 1, cache_write: 2, output: 3, cache_read: 40 }
+    springline.UsageReply {
         from: 0, to: 1, by: .Project, bucket: .Day, buckets: [0]
-        groups: [headroom.UsageGroup { key: key.clone(), sum }], cells: [[sum]]
+        groups: [springline.UsageGroup { key: key.clone(), sum }], cells: [[sum]]
     }
 }
 
@@ -116,7 +116,7 @@ test "the status leads to the agent that needs a look, or to all of them" {
 
 test "Refresh on an agent's page asks for limits only where there are any" {
     let s = with_agents()
-    for (id, asks) in [(headroom.Agent.Codex, 2u64), (.Devin, 1)] {
+    for (id, asks) in [(springline.Agent.Codex, 2u64), (.Devin, 1)] {
         s.now = still_state().now.clone()
         told(mut s, .OpenAgent { id })
         s.asks = []
@@ -128,7 +128,7 @@ test "Refresh on an agent's page asks for limits only where there are any" {
 test "every agent's page says how the agent is in one sentence" {
     let s = with_agents()
     for (id, says) in [
-        (headroom.Agent.Claude, "Claude Code isn't running out."), (.ZCode, "ZCode shows no limits yet.")
+        (springline.Agent.Claude, "Claude Code isn't running out."), (.ZCode, "ZCode shows no limits yet.")
         (.Devin, "Devin shares no limits, only tokens.")
     ] {
         s.agent_page.id = id
@@ -154,7 +154,7 @@ test "an agent's page has no part for what the agent doesn't have" {
 }
 
 /// Opens an agent's page and waits until it has come in.
-priv fn Stage.show_agent(mut t: Stage, id: headroom.Agent) {
+priv fn Stage.show_agent(mut t: Stage, id: springline.Agent) {
     t.send(.OpenAgent { id })
     for _ in 0..60u64 { t.frame() }
 }
@@ -196,7 +196,7 @@ test "the line under the sentence says that an agent needs a look, and the sente
     let s = with_agents()
     let plan = a_plan(.Claude)
     plan.read_at = .Some(s.at - 240)
-    s.now = .Some(headroom.Now { at: s.at, plans: [plan] })
+    s.now = .Some(springline.Now { at: s.at, plans: [plan] })
     s.agent_page.id = .Claude
     let (head, _) = s.agent_words()
     s.sources[0].error = "It gave no answer."
@@ -216,7 +216,7 @@ priv fn Stage.on_agent(t: Stage, part: str) -> ui.Rect {
 
 test "the page comes in from the right, and the way back finds the old page where it was" {
     let s = with_agents()
-    s.now = .Some(headroom.Now { at: 9_000, plans: [a_plan(id) for id in headroom.Agent.values()] })
+    s.now = .Some(springline.Now { at: 9_000, plans: [a_plan(id) for id in springline.Agent.values()] })
     let t = Stage.open(move s)
     let list = ui.key("root").child("page-0").child("limits")
     t.scene.input_with(mut t.s, .Wheel { x: 400.0, y: 400.0, dy: 60.0 }, draw, step)
@@ -252,14 +252,14 @@ test "with Reduce Motion the page is there at once" {
 test "an agent's page says how its own cost is calculated" {
     let s = with_agents()
     told(mut s, s.read("agent claude") ?? .Tick)
-    let cost = headroom.Cost { fresh: 3 * headroom.DOLLAR }
-    let usage = headroom.UsageReply {
+    let cost = springline.Cost { fresh: 3 * springline.DOLLAR }
+    let usage = springline.UsageReply {
         models: .Some([
-            headroom.ModelCost { model: "claude-opus-5-6", from: 20_810, to: 20_810, cost }
-            headroom.ModelCost { model: "nobody-knows", from: 20_810, to: 20_810, cost: headroom.Cost { unpriced: 4 } }
+            springline.ModelCost { model: "claude-opus-5-6", from: 20_810, to: 20_810, cost }
+            springline.ModelCost { model: "nobody-knows", from: 20_810, to: 20_810, cost: springline.Cost { unpriced: 4 } }
         ]), ..by_project("shop")
     }
-    assert usage.cost() == .Some(headroom.Cost { fresh: 3 * headroom.DOLLAR, unpriced: 4 })
+    assert usage.cost() == .Some(springline.Cost { fresh: 3 * springline.DOLLAR, unpriced: 4 })
     assert usage.clone().top(1, true).models.is_some()
     assert !s.agent_page.counts.note.open && s.tokens.prices.is_none()
     told(mut s, .Tokens { what: .Prices })
@@ -267,7 +267,7 @@ test "an agent's page says how its own cost is calculated" {
     assert s.agent_page.counts.note.open && !s.tokens.note.open && s.tokens.prices.is_some()
     told(mut s, .Tokens { what: .AllPrices })
     assert s.agent_page.counts.note.all && !s.tokens.note.all
-    let used = [(headroom.Agent.Claude, one.clone()) for one in usage.models ?? []]
-    let sheet = price_sheet(s.tokens.prices ?? headroom.PriceList {}, used, 20_810)
+    let used = [(springline.Agent.Claude, one.clone()) for one in usage.models ?? []]
+    let sheet = price_sheet(s.tokens.prices ?? springline.PriceList {}, used, 20_810)
     assert sheet.unknown == ["nobody-knows"] && [line.model.clone() for line in sheet.lines] == ["claude-opus-5-6"]
 }

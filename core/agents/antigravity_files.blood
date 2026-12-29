@@ -1,7 +1,7 @@
 /// Antigravity keeps each conversation in a SQLite file, and in it one protobuf message per step.
 /// The field numbers below were read from the program itself, and nobody promises they stay. So a
 /// file that doesn't fit fails as `Strange`, and is never taken for a conversation without usage.
-namespace headroom
+namespace springline
 
 /// One field's value: a number, or where its bytes lie.
 @derive(Copy) priv enum Wire { Num { n: u64 }, Part { from: u64, to: u64 }, Other }

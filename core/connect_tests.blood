@@ -1,23 +1,23 @@
-namespace headroom
+namespace springline
 
 test "a status line that was there is kept" {
-    assert status_command("/Apps/headroom", .Claude, "") == "/Apps/headroom statusline"
+    assert status_command("/Apps/springline", .Claude, "") == "/Apps/springline statusline"
     assert status_command(
-        "/Apps/headroom", .Claude, "bash \"/Users/ada/line.sh\""
-    ) == "/Apps/headroom statusline -- bash \"/Users/ada/line.sh\""
+        "/Apps/springline", .Claude, "bash \"/Users/ada/line.sh\""
+    ) == "/Apps/springline statusline -- bash \"/Users/ada/line.sh\""
     assert status_command(
-        "/Apps/headroom", .Antigravity, ""
-    ) == "/Apps/headroom statusline --from antigravity"
+        "/Apps/springline", .Antigravity, ""
+    ) == "/Apps/springline statusline --from antigravity"
 }
 
 test "a status line that uses the shell gets a shell" {
-    let c = status_command("/Apps/headroom", .Claude, "jq -r .model | tr a-z A-Z")
-    assert c == "/Apps/headroom statusline -- sh -c 'jq -r .model | tr a-z A-Z'"
+    let c = status_command("/Apps/springline", .Claude, "jq -r .model | tr a-z A-Z")
+    assert c == "/Apps/springline statusline -- sh -c 'jq -r .model | tr a-z A-Z'"
 }
 
 test "connecting twice doesn't wrap twice" {
-    let once = status_command("/Apps/headroom", .Claude, "bash line.sh")
-    assert status_command("/Apps/headroom", .Claude, once) == once
+    let once = status_command("/Apps/springline", .Claude, "bash line.sh")
+    assert status_command("/Apps/springline", .Claude, once) == once
 }
 
 test "the settings' own command is found" {
@@ -29,8 +29,8 @@ test "the settings' own command is found" {
 }
 
 test "a command with quotes stays one JSON string" {
-    let t = connect_text(.Claude, "headroom statusline -- bash \"/a b/c.sh\"", "tok", 4777) ?? ""
-    assert t.contains("\"command\": \"headroom statusline -- bash \\\"/a b/c.sh\\\"\"")
+    let t = connect_text(.Claude, "springline statusline -- bash \"/a b/c.sh\"", "tok", 4777) ?? ""
+    assert t.contains("\"command\": \"springline statusline -- bash \\\"/a b/c.sh\\\"\"")
     assert t.contains("authorization=Bearer tok")
     assert connect_text(.OpenCode, "", "tok", 4777).is_none()
 }

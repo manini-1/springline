@@ -2,11 +2,11 @@
 /// its own way: the menu bar item's panel and the Limits page. What there is to say comes from
 /// `app/overview.blood`, so a look can't get it wrong or say something else.
 ///
-/// To add one, write its folder and name it in `headroom.LOOKS`. The compiler then asks for its line in each
+/// To add one, write its folder and name it in `springline.LOOKS`. The compiler then asks for its line in each
 /// function here. Its small picture for Settings is in `app/mac/look_pictures.m`.
-namespace headroom.app
+namespace springline.app
 
-pub fn State.look(s: State) -> headroom.Look { headroom.Look.named(s.settings.look) }
+pub fn State.look(s: State) -> springline.Look { springline.Look.named(s.settings.look) }
 
 /// Whether the limits show what is left, not what is used. By itself each look does what its picture is made for.
 pub fn State.counts_left(s: State) -> bool {
@@ -21,7 +21,7 @@ pub fn State.counts_left(s: State) -> bool {
 pub fn State.says_left(s: State) -> bool { !(s.settings.amounts is .Used) }
 
 /// Whether the limit to worry about first is opened from the start, until someone opens another one.
-priv fn opens_first(look: headroom.Look) -> bool {
+priv fn opens_first(look: springline.Look) -> bool {
     match look { .Classic | .Instrument | .Companion => true, .Air => false }
 }
 
@@ -33,7 +33,7 @@ pub fn State.hero_limit(s: State, view: Overview) -> Option<(u64, u64)> {
 }
 
 /// Whether its bars can show time as well as use, which the toolbar and the menus then offer.
-priv fn has_two_ways(look: headroom.Look) -> bool {
+priv fn has_two_ways(look: springline.Look) -> bool {
     match look { .Classic => true, .Air | .Instrument | .Companion => false }
 }
 
@@ -68,7 +68,7 @@ priv fn panel_scene(s: State, pal: Palette, view: Overview) -> Option<(ui.Color,
 }
 
 /// Where an agent's icon is in the panel. The menu bar's own flies there when the panel opens.
-priv fn panel_icon(s: State, view: Overview, agent: headroom.Agent) -> Option<ui.Rect> {
+priv fn panel_icon(s: State, view: Overview, agent: springline.Agent) -> Option<ui.Rect> {
     match s.look() {
         .Classic => classic_panel_icon(view, agent)
         .Air => air_panel_icon(view, agent)
@@ -116,7 +116,7 @@ priv fn limits_page(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room, vie
 }
 
 /// How large the sentence at the top of a page is, and in which face.
-priv fn headline_font(look: headroom.Look) -> (f32, u8) {
+priv fn headline_font(look: springline.Look) -> (f32, u8) {
     match look {
         .Classic | .Air => (26.0, SERIF)
         .Instrument => (24.0, SEMIBOLD)

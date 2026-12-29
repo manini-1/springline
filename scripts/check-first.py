@@ -2,13 +2,13 @@
 """Checks the server's part of the first minute against a made-up home folder: that nothing is opened before the
 choice, that the newest is read first, and that neither the order nor a stop halfway changes what is counted.
 
-    scripts/check-first.py path/to/headroom
+    scripts/check-first.py path/to/springline
 """
 import collections, os, pathlib, shutil, sqlite3, sys, tempfile, threading, time
 
 # Many replies in small files: here only their number takes time.
-os.environ.setdefault("HEADROOM_PADDING", "500")
-os.environ.setdefault("HEADROOM_TIMES", "4")
+os.environ.setdefault("SPRINGLINE_PADDING", "500")
+os.environ.setdefault("SPRINGLINE_TIMES", "4")
 
 import first_minute
 from first_minute import TIMES
@@ -43,7 +43,7 @@ def forget(home):
 
 
 def expected(since=0):
-    """What the made-up files hold, added up here and not by Headroom."""
+    """What the made-up files hold, added up here and not by Springline."""
     sums, place = collections.defaultdict(lambda: [0] * 4), collections.Counter()
     for at, session, agent, _, _, (fresh, write, output, read) in replies(first_minute.NOW, False, False):
         n = TIMES if agent in ("claude", "codex") else 1
@@ -169,7 +169,7 @@ def oldest_first_with_a_stop(home):
         "someone with older settings never sees the welcome": "UPDATE setting SET value = json_remove(value, '$.reads_history')",
         "nor does someone with data and no settings": "DELETE FROM setting WHERE key = 'settings'",
     }.items():
-        db = sqlite3.connect(home / ".headroom/headroom.db")
+        db = sqlite3.connect(home / ".springline/springline.db")
         db.execute(change)
         db.commit()
         db.close()

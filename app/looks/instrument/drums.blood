@@ -1,5 +1,5 @@
 /// A figure on drums, like a mileage counter's: a digit rolls on while the one after it goes from nine to nought.
-namespace headroom.app
+namespace springline.app
 
 priv fn drum_width(h: f32) -> f32 { h * 0.68 }
 

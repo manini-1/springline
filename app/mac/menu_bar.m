@@ -12,7 +12,7 @@ static BOOL g_open;                           // the panel was last wanted open
 static BOOL g_by_itself;                      // and no click opened it, so the menu bar doesn't know
 
 // Many wakes at once need only one event. It has to be made on the main thread.
-void headroom_wake(void) {
+void springline_wake(void) {
     if (atomic_exchange(&g_wakes, true)) return;
     dispatch_async(dispatch_get_main_queue(), ^{
         atomic_store(&g_wakes, false);
@@ -23,7 +23,7 @@ void headroom_wake(void) {
     });
 }
 
-void headroom_rest(uint32_t ms) {
+void springline_rest(uint32_t ms) {
     if (!NSThread.isMainThread || !NSApp) return;
     @autoreleasepool {
         [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:[NSDate dateWithTimeIntervalSinceNow:ms / 1000.0]
@@ -31,9 +31,9 @@ void headroom_rest(uint32_t ms) {
     }
 }
 
-void HeadroomHappened(uint32_t what) {
+void SpringlineHappened(uint32_t what) {
     atomic_fetch_or(&g_events, what);
-    headroom_wake();
+    springline_wake();
 }
 
 static BOOL in_session(void) {
@@ -78,8 +78,8 @@ static void panel_wanted(BOOL open) {
     g_by_itself = NO;
     g_open = open;
     if (open) watch_clicks(); else stop_watching();
-    atomic_fetch_and(&g_events, ~(uint32_t)(HEADROOM_BEGAN | HEADROOM_OUTSIDE));
-    HeadroomHappened(open ? HEADROOM_BEGAN : HEADROOM_OUTSIDE);
+    atomic_fetch_and(&g_events, ~(uint32_t)(SPRINGLINE_BEGAN | SPRINGLINE_OUTSIDE));
+    SpringlineHappened(open ? SPRINGLINE_BEGAN : SPRINGLINE_OUTSIDE);
 }
 
 static void close_panel(void) {
@@ -137,10 +137,10 @@ static BOOL same_click(void) {
 }
 
 API_AVAILABLE(macos(27.0))
-@interface HeadroomSession : NSObject <NSStatusItemExpandedInterfaceDelegate>
+@interface SpringlineSession : NSObject <NSStatusItemExpandedInterfaceDelegate>
 @end
 
-@implementation HeadroomSession
+@implementation SpringlineSession
 - (void)statusItem:(NSStatusItem *)item didBeginExpandedInterfaceSession:(NSStatusItemExpandedInterfaceSession *)s {
     if (same_click()) {
         [s cancel];
@@ -162,29 +162,29 @@ API_AVAILABLE(macos(27.0))
 
 static id g_session;
 
-@interface HeadroomTarget : NSObject <NSMenuItemValidation>
+@interface SpringlineTarget : NSObject <NSMenuItemValidation>
 @end
 
-static HeadroomTarget *g_target;
+static SpringlineTarget *g_target;
 
-@implementation HeadroomTarget
+@implementation SpringlineTarget
 - (void)clicked:(id)sender {
     // The menu bar has already told of a click that began a session, and tells of its end.
     if (in_session()) return;
-    HeadroomHappened(HEADROOM_CLICKED);
-    // Or closes, which the app then says with HeadroomLightItem.
+    SpringlineHappened(SPRINGLINE_CLICKED);
+    // Or closes, which the app then says with SpringlineLightItem.
     g_open = YES;
     watch_clicks();
 }
 // With the window closed there is no app menu, so quitting is here too.
 - (void)openMenu {
     NSMenu *menu = [NSMenu new];
-    [menu addItemWithTitle:@"Open Headroom" action:@selector(open:) keyEquivalent:@""].target = self;
+    [menu addItemWithTitle:@"Open Springline" action:@selector(open:) keyEquivalent:@""].target = self;
     [menu addItemWithTitle:@"Refresh Limits" action:@selector(refresh:) keyEquivalent:@""].target = self;
-    if (!HeadroomYes(@"first")) [menu addItem:HeadroomMenus.shared.checks];
+    if (!SpringlineYes(@"first")) [menu addItem:SpringlineMenus.shared.checks];
     [menu addItemWithTitle:@"Settings…" action:@selector(settings:) keyEquivalent:@""].target = self;
     [menu addItem:NSMenuItem.separatorItem];
-    [menu addItemWithTitle:@"Quit Headroom" action:@selector(quit:) keyEquivalent:@""].target = self;
+    [menu addItemWithTitle:@"Quit Springline" action:@selector(quit:) keyEquivalent:@""].target = self;
     NSStatusBarButton *button = g_item.button;
     // On the screen, not in the button: a menu that would begin inside the menu bar loses its first item.
     NSRect bar = button.window.frame;
@@ -192,36 +192,36 @@ static HeadroomTarget *g_target;
     [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(NSMinX(bar), NSMinY(bar) - 6) inView:nil];
     [button highlight:NO];
 }
-- (void)open:(id)sender { HeadroomHappened(HEADROOM_OPENED); }
+- (void)open:(id)sender { SpringlineHappened(SPRINGLINE_OPENED); }
 - (void)outside:(NSNotification *)note { close_panel(); }
 // The panel can be open while another app is active, which then gives way to a third one.
 - (void)switched:(NSNotification *)note {
     NSRunningApplication *app = note.userInfo[NSWorkspaceApplicationKey];
     if (![app isEqual:NSRunningApplication.currentApplication]) close_panel();
 }
-- (void)quit:(id)sender { HeadroomHappened(HEADROOM_QUIT); }
-- (void)refresh:(id)sender { HeadroomDo(HeadroomRefresh); }
-- (void)settings:(id)sender { HeadroomDo(HeadroomOpenSettings); }
-- (BOOL)validateMenuItem:(NSMenuItem *)item { return item.action != @selector(refresh:) || HeadroomCanRefresh(HeadroomRefresh); }
+- (void)quit:(id)sender { SpringlineHappened(SPRINGLINE_QUIT); }
+- (void)refresh:(id)sender { SpringlineDo(SpringlineRefresh); }
+- (void)settings:(id)sender { SpringlineDo(SpringlineOpenSettings); }
+- (BOOL)validateMenuItem:(NSMenuItem *)item { return item.action != @selector(refresh:) || SpringlineCanRefresh(SpringlineRefresh); }
 // Someone opened the app again, in Finder, Spotlight or the Dock. That it became active says less: its start, the
 // panel make it active too.
 - (void)openEvent:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply {
-    HeadroomHappened(HEADROOM_OPENED);
+    SpringlineHappened(SPRINGLINE_OPENED);
     for (NSWindow *w in NSApp.windows) if (w.miniaturized) [w deminiaturize:nil];
 }
 - (void)quitEvent:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply {
-    HeadroomHappened(HEADROOM_QUIT);
+    SpringlineHappened(SPRINGLINE_QUIT);
 }
 // The system went from light to dark, or back.
 - (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change
                        context:(void *)context {
-    headroom_wake();
+    springline_wake();
 }
 @end
 
 static void prepare(void) {
     if (g_target) return;
-    g_target = [HeadroomTarget new];
+    g_target = [SpringlineTarget new];
     [NSNotificationCenter.defaultCenter addObserver:g_target selector:@selector(outside:)
                                                name:NSApplicationDidResignActiveNotification object:nil];
     NSNotificationCenter *workspace = NSWorkspace.sharedWorkspace.notificationCenter;
@@ -242,7 +242,7 @@ static void prepare(void) {
     }];
 }
 
-void HeadroomHearMac(void) {
+void SpringlineHearMac(void) {
     prepare();
     NSAppleEventManager *events = NSAppleEventManager.sharedAppleEventManager;
     [events setEventHandler:g_target andSelector:@selector(quitEvent:reply:)
@@ -256,7 +256,7 @@ void HeadroomHearMac(void) {
 static void take_quit(void) {
     static __weak NSMenu *seen;
     if (!NSApp || seen == NSApp.mainMenu) return;
-    HeadroomHearMac();
+    SpringlineHearMac();
     seen = NSApp.mainMenu;
     for (NSMenuItem *item in seen.itemArray.firstObject.submenu.itemArray) {
         if (![item.keyEquivalent isEqualToString:@"q"]) continue;
@@ -265,7 +265,7 @@ static void take_quit(void) {
     }
 }
 
-// Headroom's own gauge, for when there is no agent to show.
+// Springline's own gauge, for when there is no agent to show.
 static NSImage *gauge(void) {
     NSImage *image = [NSImage imageWithSize:NSMakeSize(18, 16) flipped:NO drawingHandler:^BOOL(NSRect rect) {
         NSBezierPath *arc = [NSBezierPath bezierPath];
@@ -319,7 +319,7 @@ static NSImage *app_icon(NSString *path, CGFloat side) {
     return image;
 }
 
-NSColor *HeadroomLinearColour(NSArray<NSNumber *> *rgb) {
+NSColor *SpringlineLinearColour(NSArray<NSNumber *> *rgb) {
     CGColorSpaceRef linear = CGColorSpaceCreateWithName(kCGColorSpaceLinearSRGB);
     CGFloat parts[] = {rgb[0].doubleValue, rgb[1].doubleValue, rgb[2].doubleValue, 1};
     CGColorRef fill = CGColorCreate(linear, parts);
@@ -332,7 +332,7 @@ NSColor *HeadroomLinearColour(NSArray<NSNumber *> *rgb) {
 // The same stand-in as in the window: a letter on the agent's colour, which is told in linear light.
 static NSImage *letter_tile(NSString *letter, NSArray<NSNumber *> *rgb, CGFloat side) {
     if (rgb.count < 3) return nil;
-    NSColor *colour = HeadroomLinearColour(rgb);
+    NSColor *colour = SpringlineLinearColour(rgb);
     double light = 0.2126 * rgb[0].doubleValue + 0.7152 * rgb[1].doubleValue + 0.0722 * rgb[2].doubleValue;
     return [NSImage imageWithSize:NSMakeSize(side, side) flipped:NO drawingHandler:^BOOL(NSRect rect) {
         CGFloat seen = side * 0.8;
@@ -351,7 +351,7 @@ static NSImage *letter_tile(NSString *letter, NSArray<NSNumber *> *rgb, CGFloat 
 }
 
 // The picture for an agent, or nil for none: its app's icon, or else the letter.
-NSImage *HeadroomAgentPicture(NSDictionary<NSString *, id> *agent, CGFloat side) {
+NSImage *SpringlineAgentPicture(NSDictionary<NSString *, id> *agent, CGFloat side) {
     NSString *app = agent[@"app"], *letter = agent[@"letter"];
     if (app.length) return app_icon(app, side);
     return letter.length ? letter_tile(letter, agent[@"colour"], side) : nil;
@@ -369,7 +369,7 @@ static void append_picture(NSMutableAttributedString *text, NSImage *picture, CG
 static void append_sign(NSMutableAttributedString *text, NSString *sign) {
     BOOL out = [sign isEqualToString:@"out"];
     NSString *name = out ? @"exclamationmark.triangle.fill" : @"exclamationmark.triangle";
-    NSImage *mark = [HeadroomSymbol(name, nil) imageWithSymbolConfiguration:
+    NSImage *mark = [SpringlineSymbol(name, nil) imageWithSymbolConfiguration:
         [NSImageSymbolConfiguration configurationWithPointSize:10 weight:NSFontWeightMedium]];
     mark.template = YES;
     append_picture(text, mark, 0);
@@ -388,7 +388,7 @@ static NSAttributedString *item_title(NSDictionary<NSString *, id> *item) {
         append_sign(text, sign);
     } else if ([other isKindOfClass:NSDictionary.class]) {
         [text appendAttributedString:thin];
-        append_picture(text, HeadroomAgentPicture(other, SMALL_ICON), 3);
+        append_picture(text, SpringlineAgentPicture(other, SMALL_ICON), 3);
         append_sign(text, other[@"sign"]);
     }
     [text addAttribute:NSFontAttributeName value:font range:NSMakeRange(0, text.length)];
@@ -407,19 +407,19 @@ static NSImage *wide_gauge(void) {
 }
 
 static void show_icon(void) {
-    NSImage *icon = HeadroomAgentPicture(g_shown, ICON);
+    NSImage *icon = SpringlineAgentPicture(g_shown, ICON);
     if (icon && g_away) icon = wide_gauge();
     g_item.button.image = icon ?: own_picture();
 }
 
-void HeadroomItemIsAway(BOOL away) {
+void SpringlineItemIsAway(BOOL away) {
     if (g_away == away) return;
     g_away = away;
     show_icon();
 }
 
-NSRect HeadroomItemIcon(NSImage **picture) {
-    *picture = HeadroomAgentPicture(g_shown, 128) ?: own_picture();
+NSRect SpringlineItemIcon(NSImage **picture) {
+    *picture = SpringlineAgentPicture(g_shown, 128) ?: own_picture();
     NSStatusBarButton *button = g_item.button;
     NSRect at = [button.cell imageRectForBounds:button.bounds];
     at = [button.window convertRectToScreen:[button convertRect:at toView:nil]];
@@ -437,25 +437,25 @@ static NSScreen *screen_of(NSRect frame) {
 }
 
 // A full menu bar has no room for the item, and macOS puts it behind the camera or off the screen.
-BOOL HeadroomItemPlace(NSRect *place) {
+BOOL SpringlineItemPlace(NSRect *place) {
     NSWindow *bar = g_item.button.window;
     NSScreen *screen = bar ? screen_of(bar.frame) : nil;
     if (!screen || !g_item.visible || NSWidth(bar.frame) < 4 || !(bar.occlusionState & NSWindowOcclusionStateVisible)) return NO;
     double from = NSMaxX(screen.auxiliaryTopLeftArea), to = NSMinX(screen.auxiliaryTopRightArea);
     if (to > from && NSMaxX(bar.frame) > from && NSMinX(bar.frame) < to) return NO;
     NSImage *picture;
-    *place = NSInsetRect(HeadroomItemIcon(&picture), -1, -1);
+    *place = NSInsetRect(SpringlineItemIcon(&picture), -1, -1);
     return NSWidth(*place) > 4;
 }
 
-void headroom_show_panel(void) {
+void springline_show_panel(void) {
     if (!g_item) return;
     g_open = g_by_itself = YES;
     watch_clicks();
-    HeadroomHappened(HEADROOM_CLICKED);
+    SpringlineHappened(SPRINGLINE_CLICKED);
 }
 
-int32_t headroom_item(const uint8_t *json, uint64_t len) {
+int32_t springline_item(const uint8_t *json, uint64_t len) {
     if (!NSThread.isMainThread || !NSApp) return 0;
     @autoreleasepool {
         prepare();
@@ -469,7 +469,7 @@ int32_t headroom_item(const uint8_t *json, uint64_t len) {
             g_item.button.imagePosition = NSImageLeading;
             g_item.button.imageHugsTitle = YES;
             if (@available(macOS 27.0, *)) {
-                g_session = [HeadroomSession new];
+                g_session = [SpringlineSession new];
                 g_item.expandedInterfaceDelegate = g_session;
             }
         }
@@ -477,14 +477,14 @@ int32_t headroom_item(const uint8_t *json, uint64_t len) {
         g_shown = item;
         show_icon();
         g_item.button.attributedTitle = item_title(item);
-        g_item.button.toolTip = said.length ? said : @"Headroom";
-        NSString *label = said.length ? [@"Headroom, " stringByAppendingString:said] : @"Headroom";
+        g_item.button.toolTip = said.length ? said : @"Springline";
+        NSString *label = said.length ? [@"Springline, " stringByAppendingString:said] : @"Springline";
         g_item.button.accessibilityLabel = label;
     }
     return 1;
 }
 
-void HeadroomLightItem(BOOL on) {
+void SpringlineLightItem(BOOL on) {
     if (!on) {
         g_open = g_by_itself = NO;
         stop_watching();
@@ -497,14 +497,14 @@ void HeadroomLightItem(BOOL on) {
     dispatch_async(dispatch_get_main_queue(), ^{ [g_item.button highlight:on]; });
 }
 
-uint32_t headroom_events(float *x, float *y, float *left, float *right) {
+uint32_t springline_events(float *x, float *y, float *left, float *right) {
     *x = *y = *left = *right = 0;
     @autoreleasepool {
         take_quit();
-        if (NSApp) [HeadroomMenus.shared fill];
+        if (NSApp) [SpringlineMenus.shared fill];
         uint32_t events = atomic_exchange(&g_events, 0u);
         NSWindow *bar = g_item.button.window;
-        if (!(events & (HEADROOM_CLICKED | HEADROOM_BEGAN)) || !bar) return events;
+        if (!(events & (SPRINGLINE_CLICKED | SPRINGLINE_BEGAN)) || !bar) return events;
         NSRect frame = bar.frame;
         double middle = NSMidX(frame);
         NSScreen *screen = screen_of(frame);
@@ -524,16 +524,16 @@ uint32_t headroom_events(float *x, float *y, float *left, float *right) {
     }
 }
 
-void headroom_dock(uint32_t shown) {
+void springline_dock(uint32_t shown) {
     if (!NSThread.isMainThread || !NSApp) return;
     @autoreleasepool {
         if (shown) {
-            HeadroomShowInDock(YES);
+            SpringlineShowInDock(YES);
             [NSApp activateIgnoringOtherApps:YES];
         } else {
             // This hands the keyboard back.
             [NSApp hide:nil];
-            HeadroomShowInDock(NO);
+            SpringlineShowInDock(NO);
         }
     }
 }

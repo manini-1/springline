@@ -1,5 +1,5 @@
 /// Air's panel: a small sky with each plan's limit to worry about first.
-namespace headroom.app
+namespace springline.app
 
 /// How wide a column is. With more than four plans they stand closer.
 priv const AIR_COLUMN: f32 = 113.0
@@ -33,7 +33,7 @@ priv fn air_place(columns: AirColumns) -> Place {
     Place { x: columns.w / 2.0, ground: AIR_GROUND, full: AIR_FULL, tile: AIR_TILE, pt: 16.0 }
 }
 
-priv fn air_panel_icon(view: Overview, agent: headroom.Agent) -> Option<ui.Rect> {
+priv fn air_panel_icon(view: Overview, agent: springline.Agent) -> Option<ui.Rect> {
     let columns = air_columns(view)
     let p = air_place(columns)
     let x = columns.left

@@ -1,5 +1,5 @@
 /// Small helpers for drawing that more than one look uses.
-namespace headroom.app
+namespace springline.app
 
 /// `part` of the way from one value to another.
 priv fn between(from: f32, to: f32, part: f32) -> f32 { from + (to - from) * part }

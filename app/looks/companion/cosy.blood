@@ -1,5 +1,5 @@
 /// Companion's colours: warm paper, and for every agent a pebble with dark words on it.
-namespace headroom.app
+namespace springline.app
 
 @derive(Copy)
 pub struct Cosy {
@@ -28,7 +28,7 @@ pub fn Cosy.make(dark: bool, strong: bool) -> Cosy {
 pub fn State.cosy(s: State) -> Cosy { Cosy.make(s.system.dark, s.system.contrast) }
 
 /// A pebble's colour, a paler one of the agent's own, and the ink on it.
-priv fn pebble_colours(agent: headroom.Agent, strong: bool) -> (ui.Color, ui.Color) {
+priv fn pebble_colours(agent: springline.Agent, strong: bool) -> (ui.Color, ui.Color) {
     let (pale, deep): (u32, u32) = match agent {
         .Claude => (0xf79573, 0x431404)
         .Codex => (0x7fb1ff, 0x061f4d)
@@ -41,12 +41,12 @@ priv fn pebble_colours(agent: headroom.Agent, strong: bool) -> (ui.Color, ui.Col
 }
 
 /// The beads that go with a pebble. Pale ones on light paper are hard to see for someone who asked for more contrast.
-priv fn bead_ink(agent: headroom.Agent, c: Cosy, pal: Palette) -> ui.Color {
+priv fn bead_ink(agent: springline.Agent, c: Cosy, pal: Palette) -> ui.Color {
     if c.strong && !c.dark { pal.agent_tint(agent) } else { pebble_colours(agent, c.strong).0 }
 }
 
 /// A pebble nobody has a figure for is only half there, and its words are the paper's.
-priv fn faint_colours(agent: headroom.Agent, c: Cosy) -> (ui.Color, ui.Color) {
+priv fn faint_colours(agent: springline.Agent, c: Cosy) -> (ui.Color, ui.Color) {
     let (pale, _) = pebble_colours(agent, c.strong)
     (ui.Color.mix_srgb(pale, c.paper, if c.dark { 0.68 } else { 0.55 }), c.ink)
 }

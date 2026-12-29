@@ -1,6 +1,6 @@
 /// What the main loop does with the Mac each time round: takes in what the system wants and what someone
 /// did in its menus, and sends out the menu bar's text and the errands.
-namespace headroom.app
+namespace springline.app
 
 /// Takes over what the system wants: its appearance, accent colour, accessibility settings, and how
 /// far the settings have slid in. Says whether anything changed. Under its veil a window can't be seen either, and
@@ -26,18 +26,18 @@ priv fn obey(mut s: State, is_veiled: bool) -> bool needs { Mac } {
 }
 
 /// The Mac's clock, with how someone set macOS to write times and to begin a week.
-priv fn zone_here(at: i64) -> headroom.Zone needs { Mac, std.sys.Clock } {
+priv fn zone_here(at: i64) -> springline.Zone needs { Mac, std.sys.Clock } {
     let habits = Mac.habits()
     let mark = ""
     if habits >> 8 != 0 && std.text.Char.check(habits >> 8) is .Some(c) { std.text.push_char(mut mark, c) }
     let from: i64 = if habits & 16 != 0 { 10_000 } else { 1_000 }
-    headroom.client.local_zone(at).with_habits(habits & 8 != 0, (habits & 7).to_i64(), mark, from)
+    springline.client.local_zone(at).with_habits(habits & 8 != 0, (habits & 7).to_i64(), mark, from)
 }
 
 /// Where each agent's app is, for those that are on this Mac.
-priv fn find_apps() -> Map<headroom.Agent, str> needs { Mac } {
-    let apps: Map<headroom.Agent, str> = Map.new()
-    for agent in headroom.Agent.values() {
+priv fn find_apps() -> Map<springline.Agent, str> needs { Mac } {
+    let apps: Map<springline.Agent, str> = Map.new()
+    for agent in springline.Agent.values() {
         let path: [u8; 1024] = [0; 1024]
         let length = Mac.app(agent.facts().app, mut path)
         if length > 0 { apps.insert(agent, std.text.from_utf8_lossy(path[0..length])) }
@@ -47,11 +47,11 @@ priv fn find_apps() -> Map<headroom.Agent, str> needs { Mac } {
 
 /// Gives a window the agents' icons. Says whether it has them now: there may be no window yet.
 priv fn hand_icons(
-    mut runner: ui.app.Runner<Win, Msg>, win: Win, apps: Map<headroom.Agent, str>
-    mut icons: Map<headroom.Agent, Vec<ui.ImageId>>
+    mut runner: ui.app.Runner<Win, Msg>, win: Win, apps: Map<springline.Agent, str>
+    mut icons: Map<springline.Agent, Vec<ui.ImageId>>
 ) -> bool needs { ui.WindowHost, Mac } {
     runner.with_window(win, { mut w =>
-        for agent in headroom.Agent.values() {
+        for agent in springline.Agent.values() {
             let path = apps.lookup(agent) ?? continue
             let sizes: Vec<ui.ImageId> = []
             for wanted in ICON_SIDES {
@@ -127,7 +127,7 @@ priv fn key_from_clipboard(mut runner: ui.app.Runner<Win, Msg>) -> Option<str> n
     let text: Option<str> = .None
     let _ = runner.with_window(.Main, { mut w => text = w.clipboard_read() })
     let key = (text ?? "").trim()
-    if headroom.can_be_key(key) { .Some(key.clone()) } else { .None }
+    if springline.can_be_key(key) { .Some(key.clone()) } else { .None }
 }
 
 /// Carries out what only the Mac can do. Says whether that changed what is on screen.

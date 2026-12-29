@@ -1,5 +1,5 @@
 /// When the Tokens page asks the server, and for what.
-namespace headroom.app
+namespace springline.app
 
 pub fn State.shows_tokens(s: State) -> bool { s.shown && s.screen is .Tokens && !s.on_agent }
 
@@ -54,7 +54,7 @@ pub fn State.on_tokens(mut s: State, move what: TokenMsg) {
     if what is .Source { page } { s.errands.push(.OpenPage { page: page.clone() }); return }
     // An agent's own page has it too, for its own figure.
     if s.on_agent && (what is .Prices || what is .AllPrices) {
-        if s.tokens.prices.is_none() { s.tokens.prices = .Some(headroom.PriceList.known()) }
+        if s.tokens.prices.is_none() { s.tokens.prices = .Some(springline.PriceList.known()) }
         let note = s.agent_page.counts.note
         if what is .Prices { note = note.turned() } else { note.all = !note.all }
         s.agent_page.counts.note = note

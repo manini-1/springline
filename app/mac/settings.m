@@ -9,7 +9,7 @@ static const CGFloat PAGE = 520;
 static const CGFloat TOOLBAR = 52;
 static const CFTimeInterval SLIDE = 0.4;
 
-NSColor *HeadroomEither(uint32_t light, uint32_t dark) {
+NSColor *SpringlineEither(uint32_t light, uint32_t dark) {
     return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *look) {
         BOOL is_dark = [[look bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]]
             isEqual:NSAppearanceNameDarkAqua];
@@ -37,12 +37,12 @@ static NSColor *deep_accent(void) {
 }
 
 // The flat box that System Settings puts its rows in.
-@interface HeadroomGroup : NSView
+@interface SpringlineGroup : NSView
 @end
-@implementation HeadroomGroup
+@implementation SpringlineGroup
 - (BOOL)isFlipped { return YES; }
 - (void)drawRect:(NSRect)dirty {
-    [HeadroomEither(0xffffff, 0x363638) setFill];
+    [SpringlineEither(0xffffff, 0x363638) setFill];
     NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:12 yRadius:12];
     [p fill];
     if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast) {
@@ -53,16 +53,16 @@ static NSColor *deep_accent(void) {
 @end
 
 // Starts at its upper edge when it is too long for the window.
-@interface HeadroomPage : NSStackView
+@interface SpringlinePage : NSStackView
 @end
-@implementation HeadroomPage
+@implementation SpringlinePage
 - (BOOL)isFlipped { return YES; }
 @end
 
-@interface HeadroomSettings : NSView
-@property HeadroomPage *page;
+@interface SpringlineSettings : NSView
+@property SpringlinePage *page;
 @property NSScrollView *scroll;
-@property HeadroomAgents *agents;
+@property SpringlineAgents *agents;
 @property NSArray<NSView *> *agentsSection;
 @property NSSwitch *login, *icon, *dry, *near, *back, *count;
 @property NSSlider *level;
@@ -72,7 +72,7 @@ static NSColor *deep_accent(void) {
 @property NSPopUpButton *checks;
 @property NSTextField *checkNote;
 @property NSString *checkWords;
-@property NSArray<HeadroomLookTile *> *looks;
+@property NSArray<SpringlineLookTile *> *looks;
 @property NSButton *restart;
 // The row that says that macOS holds the alerts back. Hidden while it doesn't.
 @property NSView *muted;
@@ -82,16 +82,16 @@ static NSColor *deep_accent(void) {
 @end
 
 // In the order of the segments.
-static const HeadroomCommand APPEARANCES[] = {HeadroomAutoLook, HeadroomLightLook, HeadroomDarkLook};
-static const HeadroomCommand AMOUNTS[] = {HeadroomAutoAmounts, HeadroomUsedAmounts, HeadroomLeftAmounts};
+static const SpringlineCommand APPEARANCES[] = {SpringlineAutoLook, SpringlineLightLook, SpringlineDarkLook};
+static const SpringlineCommand AMOUNTS[] = {SpringlineAutoAmounts, SpringlineUsedAmounts, SpringlineLeftAmounts};
 
-NSTextField *HeadroomLabel(NSString *text) {
+NSTextField *SpringlineLabel(NSString *text) {
     NSTextField *l = [NSTextField labelWithString:text];
     l.font = [NSFont systemFontOfSize:NSFont.systemFontSize];
     return l;
 }
 
-NSTextField *HeadroomParagraph(NSString *text, CGFloat size, CGFloat width) {
+NSTextField *SpringlineParagraph(NSString *text, CGFloat size, CGFloat width) {
     NSTextField *l = [NSTextField wrappingLabelWithString:text];
     l.font = [NSFont systemFontOfSize:size];
     l.selectable = NO;
@@ -99,7 +99,7 @@ NSTextField *HeadroomParagraph(NSString *text, CGFloat size, CGFloat width) {
     return l;
 }
 
-NSStackView *HeadroomColumn(NSArray<NSView *> *views, CGFloat spacing) {
+NSStackView *SpringlineColumn(NSArray<NSView *> *views, CGFloat spacing) {
     NSStackView *s = [NSStackView stackViewWithViews:views];
     s.orientation = NSUserInterfaceLayoutOrientationVertical;
     s.alignment = NSLayoutAttributeLeading;
@@ -107,7 +107,7 @@ NSStackView *HeadroomColumn(NSArray<NSView *> *views, CGFloat spacing) {
     return s;
 }
 
-void HeadroomAdd(NSView *to, NSArray<NSView *> *views) {
+void SpringlineAdd(NSView *to, NSArray<NSView *> *views) {
     for (NSView *v in views) {
         v.translatesAutoresizingMaskIntoConstraints = NO;
         [to addSubview:v];
@@ -122,19 +122,19 @@ static void name(NSView *control, NSString *text) {
 // One line of a group, with a thin line above unless it's the first.
 static NSView *framed(NSView *content, BOOL first) {
     NSView *row = [NSView new];
-    HeadroomAdd(row, @[content]);
+    SpringlineAdd(row, @[content]);
     [NSLayoutConstraint activateConstraints:@[
         [row.heightAnchor constraintGreaterThanOrEqualToConstant:40],
         [content.topAnchor constraintGreaterThanOrEqualToAnchor:row.topAnchor constant:9],
         [content.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
         [content.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:INSET],
-        [content.widthAnchor constraintEqualToConstant:HEADROOM_ROW],
-        [row.widthAnchor constraintEqualToConstant:HEADROOM_ROW + 2 * INSET],
+        [content.widthAnchor constraintEqualToConstant:SPRINGLINE_ROW],
+        [row.widthAnchor constraintEqualToConstant:SPRINGLINE_ROW + 2 * INSET],
     ]];
     if (first) return row;
     NSBox *line = [NSBox new];
     line.boxType = NSBoxSeparator;
-    HeadroomAdd(row, @[line]);
+    SpringlineAdd(row, @[line]);
     [NSLayoutConstraint activateConstraints:@[
         [line.leadingAnchor constraintEqualToAnchor:content.leadingAnchor],
         [line.trailingAnchor constraintEqualToAnchor:content.trailingAnchor],
@@ -147,13 +147,13 @@ static NSView *framed(NSView *content, BOOL first) {
 // Words at the left, which break where they must, and a control at the right. The note is smaller and goes below both.
 static NSView *row_over(NSTextField *small, NSString *text, NSView *control, BOOL first) {
     name(control, text);
-    CGFloat left = HEADROOM_ROW - ceil(control.fittingSize.width) - INSET;
-    NSTextField *words = HeadroomParagraph(text, NSFont.systemFontSize, left);
+    CGFloat left = SPRINGLINE_ROW - ceil(control.fittingSize.width) - INSET;
+    NSTextField *words = SpringlineParagraph(text, NSFont.systemFontSize, left);
     [words setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationVertical];
     NSView *both = [NSView new];
-    HeadroomAdd(both, @[words, control]);
+    SpringlineAdd(both, @[words, control]);
     [NSLayoutConstraint activateConstraints:@[
-        [both.widthAnchor constraintEqualToConstant:HEADROOM_ROW],
+        [both.widthAnchor constraintEqualToConstant:SPRINGLINE_ROW],
         [both.heightAnchor constraintGreaterThanOrEqualToAnchor:control.heightAnchor],
         [both.heightAnchor constraintGreaterThanOrEqualToAnchor:words.heightAnchor],
         [words.leadingAnchor constraintEqualToAnchor:both.leadingAnchor],
@@ -164,12 +164,12 @@ static NSView *row_over(NSTextField *small, NSString *text, NSView *control, BOO
     ]];
     if (!small) return framed(both, first);
     small.textColor = NSColor.secondaryLabelColor;
-    return framed(HeadroomColumn(@[both, small], 4), first);
+    return framed(SpringlineColumn(@[both, small], 4), first);
 }
 
 static NSView *noted_row(NSString *text, NSString *note, NSView *control, BOOL first) {
     control.accessibilityHelp = note;
-    return row_over(HeadroomParagraph(note, NSFont.smallSystemFontSize, HEADROOM_ROW), text, control, first);
+    return row_over(SpringlineParagraph(note, NSFont.smallSystemFontSize, SPRINGLINE_ROW), text, control, first);
 }
 
 static NSView *row(NSString *text, NSView *control, BOOL first) { return row_over(nil, text, control, first); }
@@ -177,15 +177,15 @@ static NSView *row(NSString *text, NSView *control, BOOL first) { return row_ove
 // For a control that needs the whole width: it goes under its words.
 static NSView *tall_row(NSString *text, NSView *control, BOOL first) {
     name(control, text);
-    [control.widthAnchor constraintLessThanOrEqualToConstant:HEADROOM_ROW].active = YES;
-    NSTextField *words = HeadroomParagraph(text, NSFont.systemFontSize, HEADROOM_ROW);
-    return framed(HeadroomColumn(@[words, control], 6), first);
+    [control.widthAnchor constraintLessThanOrEqualToConstant:SPRINGLINE_ROW].active = YES;
+    NSTextField *words = SpringlineParagraph(text, NSFont.systemFontSize, SPRINGLINE_ROW);
+    return framed(SpringlineColumn(@[words, control], 6), first);
 }
 
 static NSView *group(NSArray<NSView *> *rows) {
-    HeadroomGroup *g = [HeadroomGroup new];
-    NSStackView *s = HeadroomColumn(rows, 0);
-    HeadroomAdd(g, @[s]);
+    SpringlineGroup *g = [SpringlineGroup new];
+    NSStackView *s = SpringlineColumn(rows, 0);
+    SpringlineAdd(g, @[s]);
     [NSLayoutConstraint activateConstraints:@[
         [s.leadingAnchor constraintEqualToAnchor:g.leadingAnchor],
         [s.trailingAnchor constraintEqualToAnchor:g.trailingAnchor],
@@ -197,7 +197,7 @@ static NSView *group(NSArray<NSView *> *rows) {
 
 // A value that can be selected and copied.
 static NSTextField *value(void) {
-    NSTextField *f = HeadroomLabel(@"");
+    NSTextField *f = SpringlineLabel(@"");
     f.textColor = NSColor.secondaryLabelColor;
     f.alignment = NSTextAlignmentRight;
     f.selectable = YES;
@@ -206,34 +206,34 @@ static NSTextField *value(void) {
     return f;
 }
 
-static NSString *const COUNT_NOTE = @"Looks for them every 10 seconds. When this is off, Headroom counts when it "
+static NSString *const COUNT_NOTE = @"Looks for them every 10 seconds. When this is off, Springline counts when it "
                                      "starts and when you press Refresh on the Tokens page.";
 
-static NSString *const ICON_NOTE = @"Headroom then opens without its window. To see it, click the icon and choose "
-                                    "Open Headroom.";
+static NSString *const ICON_NOTE = @"Springline then opens without its window. To see it, click the icon and choose "
+                                    "Open Springline.";
 
 static NSString *const LOGIN_NOTE = @"Only the icon in the menu bar, without a window.";
 static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu bar shows what is left.";
 
-@implementation HeadroomSettings
-- (void)start:(NSSwitch *)s { HeadroomStartWithIcon(s.state == NSControlStateValueOn); }
+@implementation SpringlineSettings
+- (void)start:(NSSwitch *)s { SpringlineStartWithIcon(s.state == NSControlStateValueOn); }
 - (void)logIn:(NSSwitch *)s {
-    uint32_t now = headroom_open_at_login(s.state == NSControlStateValueOn);
-    if (now == HEADROOM_LOGIN_WAITS) headroom_login_settings();
-    if (now == HEADROOM_LOGIN_FAILED) NSBeep();
-    [self set:self.login to:@(now == HEADROOM_LOGIN_ON)];
-    [self set:self.icon to:@(HeadroomStartsWithIcon())];
+    uint32_t now = springline_open_at_login(s.state == NSControlStateValueOn);
+    if (now == SPRINGLINE_LOGIN_WAITS) springline_login_settings();
+    if (now == SPRINGLINE_LOGIN_FAILED) NSBeep();
+    [self set:self.login to:@(now == SPRINGLINE_LOGIN_ON)];
+    [self set:self.icon to:@(SpringlineStartsWithIcon())];
 }
-- (void)press:(NSButton *)b { HeadroomDo(b.tag); }
-- (void)changed:(NSControl *)c { HeadroomDoWith(c.tag, @(c.integerValue).stringValue); }
-- (void)pick:(NSPopUpButton *)p { HeadroomDoWith(HeadroomTray, p.selectedItem.representedObject ?: @""); }
-- (void)check:(NSPopUpButton *)p { HeadroomDoWith(HeadroomCheckEvery, p.selectedItem.representedObject ?: @""); }
-- (void)appear:(NSSegmentedControl *)s { HeadroomDo(APPEARANCES[s.selectedSegment]); }
-- (void)count:(NSSegmentedControl *)s { HeadroomDo(AMOUNTS[s.selectedSegment]); }
-- (void)look:(HeadroomLookTile *)tile { HeadroomDoWith(HeadroomLook, tile.name); }
+- (void)press:(NSButton *)b { SpringlineDo(b.tag); }
+- (void)changed:(NSControl *)c { SpringlineDoWith(c.tag, @(c.integerValue).stringValue); }
+- (void)pick:(NSPopUpButton *)p { SpringlineDoWith(SpringlineTray, p.selectedItem.representedObject ?: @""); }
+- (void)check:(NSPopUpButton *)p { SpringlineDoWith(SpringlineCheckEvery, p.selectedItem.representedObject ?: @""); }
+- (void)appear:(NSSegmentedControl *)s { SpringlineDo(APPEARANCES[s.selectedSegment]); }
+- (void)count:(NSSegmentedControl *)s { SpringlineDo(AMOUNTS[s.selectedSegment]); }
+- (void)look:(SpringlineLookTile *)tile { SpringlineDoWith(SpringlineLook, tile.name); }
 
 // A switch whose command comes with 1 or 0.
-- (NSSwitch *)toggle:(HeadroomCommand)command {
+- (NSSwitch *)toggle:(SpringlineCommand)command {
     NSSwitch *s = [NSSwitch new];
     s.controlSize = NSControlSizeMini;
     s.target = self;
@@ -242,7 +242,7 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
     return s;
 }
 
-- (NSButton *)button:(NSString *)title does:(HeadroomCommand)command {
+- (NSButton *)button:(NSString *)title does:(SpringlineCommand)command {
     NSButton *b = [NSButton buttonWithTitle:title target:self action:@selector(press:)];
     b.tag = command;
     return b;
@@ -253,23 +253,23 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
     self.checks = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
     self.checks.target = self;
     self.checks.action = @selector(check:);
-    for (NSArray<NSString *> *choice in HeadroomValue(@"checks")) {
+    for (NSArray<NSString *> *choice in SpringlineValue(@"checks")) {
         [self.checks addItemWithTitle:choice[1]];
         self.checks.lastItem.representedObject = choice[0];
     }
-    self.checkNote = HeadroomParagraph(@"\n", NSFont.smallSystemFontSize, HEADROOM_ROW);
+    self.checkNote = SpringlineParagraph(@"\n", NSFont.smallSystemFontSize, SPRINGLINE_ROW);
     self.checkNote.wantsLayer = YES;
     [self.checkNote.heightAnchor constraintGreaterThanOrEqualToConstant:ceil(self.checkNote.fittingSize.height)].active = YES;
     return row_over(self.checkNote, @"Check limits", self.checks, NO);
 }
 
 - (void)updateChecks {
-    NSString *every = [HeadroomValue(@"settings")[@"check_every"] stringValue];
+    NSString *every = [SpringlineValue(@"settings")[@"check_every"] stringValue];
     for (NSMenuItem *i in self.checks.itemArray) {
         if ([i.representedObject isEqual:every] && self.checks.selectedItem != i) [self.checks selectItem:i];
     }
-    BOOL careful = HeadroomYes(@"is_careful");
-    NSString *rests = HeadroomText(@"break_note"), *note = HeadroomText(@"check_note");
+    BOOL careful = SpringlineYes(@"is_careful");
+    NSString *rests = SpringlineText(@"break_note"), *note = SpringlineText(@"check_note");
     NSString *words = rests.length ? [NSString stringWithFormat:@"%@\n%@", note, rests] : note;
     if ([self.checkWords isEqual:words]) return;
     BOOL isNew = self.checkWords != nil;
@@ -282,7 +282,7 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
         NSTextAttachment *sign = [NSTextAttachment new];
         NSImageSymbolConfiguration *orange = [NSImageSymbolConfiguration configurationWithPaletteColors:@[NSColor.systemOrangeColor]];
         NSImageSymbolConfiguration *small = [NSImageSymbolConfiguration configurationWithPointSize:NSFont.smallSystemFontSize weight:NSFontWeightRegular];
-        sign.image = [HeadroomSymbol(@"exclamationmark.triangle", nil) imageWithSymbolConfiguration:[small configurationByApplyingConfiguration:orange]];
+        sign.image = [SpringlineSymbol(@"exclamationmark.triangle", nil) imageWithSymbolConfiguration:[small configurationByApplyingConfiguration:orange]];
         [all insertAttributedString:[[NSAttributedString alloc] initWithString:@" " attributes:how] atIndex:0];
         [all insertAttributedString:[NSAttributedString attributedStringWithAttachment:sign] atIndex:0];
     }
@@ -292,7 +292,7 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
     CATransition *fade = [CATransition animation];
     fade.duration = 0.25;
     [self.checkNote.layer addAnimation:fade forKey:@"words"];
-    if (careful) HeadroomSay(words);
+    if (careful) SpringlineSay(words);
 }
 
 - (NSView *)generalGroup {
@@ -304,11 +304,11 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
     self.login.controlSize = NSControlSizeMini;
     self.login.target = self;
     self.login.action = @selector(logIn:);
-    self.count = [self toggle:HeadroomCount];
+    self.count = [self toggle:SpringlineCount];
     self.status = value();
     self.address = value();
     self.file = value();
-    self.restart = [self button:@"Restart" does:HeadroomRestart];
+    self.restart = [self button:@"Restart" does:SpringlineRestart];
     return group(@[
         noted_row(@"Open when I log in", LOGIN_NOTE, self.login, YES),
         noted_row(@"Start with only the menu bar icon", ICON_NOTE, self.icon, NO),
@@ -319,17 +319,17 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
 }
 
 - (NSView *)alertsGroup {
-    NSButton *open = [self button:@"Open System Settings…" does:HeadroomAlertSettings];
-    self.muted = tall_row(@"macOS isn’t letting Headroom show alerts yet.", open, YES);
-    self.dry = [self toggle:HeadroomAlertDry];
-    self.near = [self toggle:HeadroomAlertNear];
-    self.back = [self toggle:HeadroomAlertBack];
+    NSButton *open = [self button:@"Open System Settings…" does:SpringlineAlertSettings];
+    self.muted = tall_row(@"macOS isn’t letting Springline show alerts yet.", open, YES);
+    self.dry = [self toggle:SpringlineAlertDry];
+    self.near = [self toggle:SpringlineAlertNear];
+    self.back = [self toggle:SpringlineAlertBack];
     self.level = [NSSlider sliderWithValue:80 minValue:50 maxValue:95 target:self action:@selector(changed:)];
-    self.level.tag = HeadroomLevel;
+    self.level.tag = SpringlineLevel;
     self.level.numberOfTickMarks = 10;
     self.level.allowsTickMarkValuesOnly = YES;
     self.level.accessibilityLabel = self.level.cell.accessibilityLabel = @"Level";
-    self.percent = HeadroomLabel(@"80% used");
+    self.percent = SpringlineLabel(@"80% used");
     self.percent.font = [NSFont monospacedDigitSystemFontOfSize:NSFont.systemFontSize weight:NSFontWeightRegular];
     self.percent.alignment = NSTextAlignmentRight;
     [self.level.widthAnchor constraintEqualToConstant:160].active = YES;
@@ -362,9 +362,9 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
 
 // The looks, two in a row. They are radio buttons, so the arrow keys and VoiceOver know what to do.
 - (NSView *)pictures {
-    NSMutableArray<HeadroomLookTile *> *tiles = [NSMutableArray new];
-    for (NSString *name in HeadroomValue(@"looks")) {
-        HeadroomLookTile *tile = [[HeadroomLookTile alloc] initWithName:name];
+    NSMutableArray<SpringlineLookTile *> *tiles = [NSMutableArray new];
+    for (NSString *name in SpringlineValue(@"looks")) {
+        SpringlineLookTile *tile = [[SpringlineLookTile alloc] initWithName:name];
         tile.target = self;
         tile.action = @selector(look:);
         [tiles addObject:tile];
@@ -373,10 +373,10 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
     NSMutableArray<NSView *> *pairs = [NSMutableArray new];
     for (NSUInteger i = 0; i < tiles.count; i += 2) {
         NSStackView *pair = [NSStackView stackViewWithViews:[tiles subarrayWithRange:NSMakeRange(i, MIN(2, tiles.count - i))]];
-        pair.spacing = HEADROOM_ROW - 2 * tiles[0].intrinsicContentSize.width;
+        pair.spacing = SPRINGLINE_ROW - 2 * tiles[0].intrinsicContentSize.width;
         [pairs addObject:pair];
     }
-    NSStackView *all = HeadroomColumn(pairs, 8);
+    NSStackView *all = SpringlineColumn(pairs, 8);
     all.accessibilityElement = YES;
     all.accessibilityRole = NSAccessibilityRadioGroupRole;
     all.accessibilityLabel = @"Look";
@@ -385,7 +385,7 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
 
 // A title and its group. Answers both, so that they can be hidden.
 - (NSArray<NSView *> *)section:(NSString *)title with:(NSView *)group {
-    NSTextField *h = HeadroomLabel(title);
+    NSTextField *h = SpringlineLabel(title);
     h.font = [NSFont systemFontOfSize:NSFont.systemFontSize weight:NSFontWeightBold];
     NSStackView *indent = [NSStackView stackViewWithViews:@[h]];
     indent.edgeInsets = NSEdgeInsetsMake(0, INSET, 0, 0);
@@ -400,27 +400,27 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
     back.boxType = NSBoxCustom;
     back.borderWidth = 0;
     back.cornerRadius = 0;
-    back.fillColor = HeadroomEither(0xf3f3f5, 0x29292b);
+    back.fillColor = SpringlineEither(0xf3f3f5, 0x29292b);
     NSBox *edge = [NSBox new];
     edge.boxType = NSBoxSeparator;
-    NSTextField *title = HeadroomLabel(@"Settings");
+    NSTextField *title = SpringlineLabel(@"Settings");
     title.font = [NSFont systemFontOfSize:17 weight:NSFontWeightSemibold];
-    NSButton *done = [self button:@"Done" does:HeadroomCloseSettings];
+    NSButton *done = [self button:@"Done" does:SpringlineCloseSettings];
     done.bezelColor = deep_accent();
 
-    self.page = [HeadroomPage new];
+    self.page = [SpringlinePage new];
     self.page.orientation = NSUserInterfaceLayoutOrientationVertical;
     self.page.alignment = NSLayoutAttributeLeading;
     self.page.edgeInsets = NSEdgeInsetsMake(6, MARGIN, 20, MARGIN);
     self.page.spacing = 8;
     self.page.translatesAutoresizingMaskIntoConstraints = NO;
     [self section:@"Display" with:self.displayGroup];
-    self.agents = [HeadroomAgents new];
+    self.agents = [SpringlineAgents new];
     self.agentsSection = [self section:@"Agents" with:group(@[self.agents, self.checkRow])];
     [self section:@"Alerts" with:self.alertsGroup];
     [self section:@"General" with:self.generalGroup];
-    self.muted.hidden = !HeadroomYes(@"muted");
-    [self set:self.login to:@(headroom_at_login() == HEADROOM_LOGIN_ON)];
+    self.muted.hidden = !SpringlineYes(@"muted");
+    [self set:self.login to:@(springline_at_login() == SPRINGLINE_LOGIN_ON)];
 
     self.scroll = [NSScrollView new];
     self.scroll.drawsBackground = NO;
@@ -428,7 +428,7 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
     self.scroll.scrollerStyle = NSScrollerStyleOverlay;
     self.scroll.automaticallyAdjustsContentInsets = NO;
     self.scroll.documentView = self.page;
-    HeadroomAdd(self, @[back, self.scroll, title, done, edge]);
+    SpringlineAdd(self, @[back, self.scroll, title, done, edge]);
     [NSLayoutConstraint activateConstraints:@[
         [back.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
         [back.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
@@ -462,8 +462,8 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
 }
 
 - (void)update {
-    NSDictionary *settings = HeadroomValue(@"settings");
-    [self set:self.icon to:@(HeadroomStartsWithIcon())];
+    NSDictionary *settings = SpringlineValue(@"settings");
+    [self set:self.icon to:@(SpringlineStartsWithIcon())];
     [self set:self.dry to:settings[@"alert_dry"]];
     [self set:self.near to:settings[@"alert_near"]];
     [self set:self.back to:settings[@"alert_back"]];
@@ -474,7 +474,7 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
     self.level.enabled = [settings[@"alert_near"] boolValue];
     // Always of use, whatever "Limits show" says: it is about when to worry.
     self.percent.stringValue = [NSString stringWithFormat:@"%ld%% used", (long)level];
-    if (!self.tray.numberOfItems) for (NSArray<NSString *> *choice in HeadroomValue(@"trays")) {
+    if (!self.tray.numberOfItems) for (NSArray<NSString *> *choice in SpringlineValue(@"trays")) {
         [self.tray addItemWithTitle:choice[1]];
         self.tray.lastItem.representedObject = choice[0];
     }
@@ -482,27 +482,27 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
         if ([i.representedObject isEqual:settings[@"tray"]] && self.tray.selectedItem != i) [self.tray selectItem:i];
     }
     for (NSInteger i = 0; i < 3; i++) {
-        if (HeadroomHolds(APPEARANCES[i])) self.colours.selectedSegment = i;
-        if (HeadroomHolds(AMOUNTS[i])) self.amounts.selectedSegment = i;
+        if (SpringlineHolds(APPEARANCES[i])) self.colours.selectedSegment = i;
+        if (SpringlineHolds(AMOUNTS[i])) self.amounts.selectedSegment = i;
     }
-    for (HeadroomLookTile *tile in self.looks) {
-        tile.state = HeadroomIs(@"look", tile.name) ? NSControlStateValueOn : NSControlStateValueOff;
+    for (SpringlineLookTile *tile in self.looks) {
+        tile.state = SpringlineIs(@"look", tile.name) ? NSControlStateValueOn : NSControlStateValueOff;
         tile.needsDisplay = YES;
     }
-    self.status.stringValue = HeadroomText(@"server");
-    self.address.stringValue = HeadroomText(@"address");
-    self.file.stringValue = HeadroomText(@"file");
-    self.restart.title = HeadroomYes(@"up") ? @"Restart" : @"Start";
-    self.muted.hidden = !HeadroomYes(@"muted");
+    self.status.stringValue = SpringlineText(@"server");
+    self.address.stringValue = SpringlineText(@"address");
+    self.file.stringValue = SpringlineText(@"file");
+    self.restart.title = SpringlineYes(@"up") ? @"Restart" : @"Start";
+    self.muted.hidden = !SpringlineYes(@"muted");
     // The first start's own page asks the same.
-    for (NSView *v in self.agentsSection) v.hidden = HeadroomYes(@"first");
+    for (NSView *v in self.agentsSection) v.hidden = SpringlineYes(@"first");
     [self.agents update];
 }
 
 // Escape reaches this from any control in it that has no use for it.
 - (BOOL)acceptsFirstResponder { return YES; }
 - (void)keyDown:(NSEvent *)e {
-    if (e.keyCode == 53) HeadroomDo(HeadroomCloseSettings);
+    if (e.keyCode == 53) SpringlineDo(SpringlineCloseSettings);
     else [super keyDown:e];
 }
 // A click beside the controls isn't one on the page under them.
@@ -515,25 +515,25 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
     self.frame = NSMakeRect(NSMaxX(all) - round(WIDE * self.part), 0, WIDE, NSHeight(all));
     self.layer.shadowOpacity = self.liesOver ? 0.25 : 0;
 }
-- (void)resizeWithOldSuperviewSize:(NSSize)old { [self place]; HeadroomFitToolbar(); }
+- (void)resizeWithOldSuperviewSize:(NSSize)old { [self place]; SpringlineFitToolbar(); }
 @end
 
-static HeadroomSettings *g_settings;
+static SpringlineSettings *g_settings;
 static CADisplayLink *g_link;
 
-void HeadroomDropSettings(void) {
+void SpringlineDropSettings(void) {
     [g_link invalidate];
     g_link = nil;
     [g_settings removeFromSuperview];
     g_settings = nil;
 }
 
-// Slides the panel. The page goes by its edge, see `headroom_wishes`, and needs a turn of the app for each step.
-@interface HeadroomSlide : NSObject
+// Slides the panel. The page goes by its edge, see `springline_wishes`, and needs a turn of the app for each step.
+@interface SpringlineSlide : NSObject
 @property double from;
 @property CFTimeInterval began;
 @end
-@implementation HeadroomSlide
+@implementation SpringlineSlide
 - (void)step:(CADisplayLink *)link {
     if (!self.began) self.began = link.timestamp;
     double to = g_settings.open ? 1 : 0;
@@ -546,8 +546,8 @@ void HeadroomDropSettings(void) {
     }
     [g_settings place];
     // Kept, they would hold some MB although they are seldom open.
-    if (t >= 1 && !to) HeadroomDropSettings();
-    headroom_wake();
+    if (t >= 1 && !to) SpringlineDropSettings();
+    springline_wake();
 }
 @end
 
@@ -557,30 +557,30 @@ static void slide(NSWindow *w) {
     if (!w.visible || w.alphaValue < 1 || NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
         g_settings.part = g_settings.open ? 1 : 0;
         [g_settings place];
-        if (!g_settings.open) HeadroomDropSettings();
-        headroom_wake();
+        if (!g_settings.open) SpringlineDropSettings();
+        springline_wake();
         return;
     }
-    HeadroomSlide *way = [HeadroomSlide new];
+    SpringlineSlide *way = [SpringlineSlide new];
     way.from = g_settings.part;
     g_link = [g_settings displayLinkWithTarget:way selector:@selector(step:)];
     [g_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
 }
 
-BOOL HeadroomSettingsCover(NSWindow *w) {
-    return HeadroomYes(@"settings_open") && NSWidth(w.contentView.bounds) - WIDE < PAGE;
+BOOL SpringlineSettingsCover(NSWindow *w) {
+    return SpringlineYes(@"settings_open") && NSWidth(w.contentView.bounds) - WIDE < PAGE;
 }
 
-CGFloat HeadroomSettingsWide(void) { return WIDE; }
+CGFloat SpringlineSettingsWide(void) { return WIDE; }
 
-CGFloat HeadroomSettingsSide(void) { return !g_settings || g_settings.liesOver ? 0 : round(WIDE * g_settings.part); }
+CGFloat SpringlineSettingsSide(void) { return !g_settings || g_settings.liesOver ? 0 : round(WIDE * g_settings.part); }
 
-void HeadroomUpdateSettings(NSWindow *w) {
-    BOOL open = HeadroomYes(@"settings_open");
-    NSView *drawing = HeadroomDrawing(w);
+void SpringlineUpdateSettings(NSWindow *w) {
+    BOOL open = SpringlineYes(@"settings_open");
+    NSView *drawing = SpringlineDrawing(w);
     if ((!g_settings && !open) || !drawing) return;
     if (!g_settings) {
-        g_settings = [HeadroomSettings new];
+        g_settings = [SpringlineSettings new];
         g_settings.wantsLayer = YES;
         g_settings.shadow = [NSShadow new];
         g_settings.layer.shadowRadius = 20;
@@ -601,7 +601,7 @@ void HeadroomUpdateSettings(NSWindow *w) {
     slide(w);
 }
 
-void headroom_show_agents(void) {
+void springline_show_agents(void) {
     @autoreleasepool {
         if (!g_settings) return;
         [g_settings layoutSubtreeIfNeeded];

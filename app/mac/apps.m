@@ -1,9 +1,9 @@
-// Finds the apps of the agents on this Mac. Their icons are macOS's to give, so Headroom holds none.
+// Finds the apps of the agents on this Mac. Their icons are macOS's to give, so Springline holds none.
 #import "shared.h"
 
-uint64_t headroom_app(const uint8_t *id, uint64_t len, uint8_t *out, uint64_t cap) {
+uint64_t springline_app(const uint8_t *id, uint64_t len, uint8_t *out, uint64_t cap) {
     @autoreleasepool {
-        NSString *bundle = HeadroomString(id, len);
+        NSString *bundle = SpringlineString(id, len);
         NSURL *app = [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:bundle];
         NSData *path = [app.path dataUsingEncoding:NSUTF8StringEncoding];
         if (!path || path.length > cap) return 0;
@@ -12,11 +12,11 @@ uint64_t headroom_app(const uint8_t *id, uint64_t len, uint8_t *out, uint64_t ca
     }
 }
 
-int32_t headroom_icon(const uint8_t *path, uint64_t len, uint32_t wanted, uint8_t *out, uint64_t cap) {
+int32_t springline_icon(const uint8_t *path, uint64_t len, uint32_t wanted, uint8_t *out, uint64_t cap) {
     const NSInteger side = wanted, row = side * 4;
     if (!side || side > 1024 || cap < (uint64_t)(row * side)) return 0;
     @autoreleasepool {
-        NSImage *icon = [NSWorkspace.sharedWorkspace iconForFile:HeadroomString(path, len)];
+        NSImage *icon = [NSWorkspace.sharedWorkspace iconForFile:SpringlineString(path, len)];
         NSMutableData *drawn = [NSMutableData dataWithLength:(NSUInteger)(row * side)];
         CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
         CGContextRef into = CGBitmapContextCreate(drawn.mutableBytes, side, side, 8, row, space,

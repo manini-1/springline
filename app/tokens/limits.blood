@@ -1,12 +1,12 @@
 /// What fills the limits that are running now: each limit's bar in the colours of the projects. The makers
 /// don't say how much each kind of token counts, so these are shares of the new tokens.
-namespace headroom.app
+namespace springline.app
 
 /// How many projects have a part of their own.
 priv const PARTS: u64 = 5
 
 /// A limit with what is known about it, and the projects in it.
-priv struct Filled { plan: u64, limit: u64, shares: headroom.LimitShares }
+priv struct Filled { plan: u64, limit: u64, shares: springline.LimitShares }
 
 /// The limits that anyone used something of. Only the tightest of each agent, unless all are asked for.
 priv fn State.filled(s: State, view: Overview) -> Vec<Filled> {
@@ -40,12 +40,12 @@ priv fn State.filled(s: State, view: Overview) -> Vec<Filled> {
 }
 
 /// How many of a limit's projects show by name. A single one more takes no more room than "1 more".
-priv fn named_parts(shares: headroom.LimitShares) -> u64 {
+priv fn named_parts(shares: springline.LimitShares) -> u64 {
     if shares.projects.len() <= PARTS + 1 { shares.projects.len() } else { PARTS }
 }
 
 /// The largest projects of a limit and the rest as one, each with its sum.
-priv fn parts_of(shares: headroom.LimitShares) -> Vec<(Option<str>, i64)> {
+priv fn parts_of(shares: springline.LimitShares) -> Vec<(Option<str>, i64)> {
     let out: Vec<(Option<str>, i64)> = []
     let rest: i64 = 0
     for i in 0..shares.projects.len() {
@@ -56,7 +56,7 @@ priv fn parts_of(shares: headroom.LimitShares) -> Vec<(Option<str>, i64)> {
     out
 }
 
-priv fn sum_of(shares: headroom.LimitShares) -> i64 {
+priv fn sum_of(shares: springline.LimitShares) -> i64 {
     let sum: i64 = 0
     for one in shares.projects { sum += one.sum }
     std.num.max(sum, 1)
@@ -99,7 +99,7 @@ priv fn limit_shares(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
 }
 
 priv fn filled_row(
-    mut v: ui.View<Msg>, s: State, pal: Palette, limit: LimitView, plan: headroom.NowPlan, one: Filled, w: f32
+    mut v: ui.View<Msg>, s: State, pal: Palette, limit: LimitView, plan: springline.NowPlan, one: Filled, w: f32
 ) {
     let on = s.tokens.limit == .Some(limit.id.clone())
     let is_small = w < 700.0
@@ -155,7 +155,7 @@ priv fn filled_row(
 
 /// A limit's bar, filled as far as it is used, in the colours of the projects that used it.
 priv fn share_bar(
-    mut v: ui.View<Msg>, s: State, pal: Palette, limit: LimitView, shares: headroom.LimitShares, w: f32
+    mut v: ui.View<Msg>, s: State, pal: Palette, limit: LimitView, shares: springline.LimitShares, w: f32
 ) {
     let mid: f32 = 12.0
     fill_rect(mut v, ui.Rect.new(0.0, mid - 4.0, w, 8.0), pal.soft, 4.0)
@@ -185,9 +185,9 @@ priv fn share_bar(
 priv const STEPS_H: f32 = 44.0
 
 /// When each project used it, under the curve and on the same line of time.
-priv fn step_bars(mut v: ui.View<Msg>, s: State, pal: Palette, shares: headroom.LimitShares, w: f32) {
+priv fn step_bars(mut v: ui.View<Msg>, s: State, pal: Palette, shares: springline.LimitShares, w: f32) {
     let (left, far): (f32, f32) = (40.0, w - 10.0)
-    let steps = headroom.STEPS.to_u64()
+    let steps = springline.STEPS.to_u64()
     let most: i64 = 1
     for i in 0..steps {
         let sum: i64 = 0
@@ -215,18 +215,18 @@ priv fn step_bars(mut v: ui.View<Msg>, s: State, pal: Palette, shares: headroom.
 }
 
 /// Which project took the most, and which session was the biggest.
-priv fn limit_story(s: State, plan: headroom.NowPlan, shares: headroom.LimitShares) -> str {
+priv fn limit_story(s: State, plan: springline.NowPlan, shares: springline.LimitShares) -> str {
     let first = shares.projects[0]
     let share = share_text(first.sum, sum_of(shares))
     let words = "${facet_name(.Project, first.project)} took $share of the new tokens that ${plan.id.name()} used here."
     let big = shares.largest ?? return words
-    let when = headroom.on_text(s.zone, big.from, s.at)
-    let sum = headroom.num_text(big.tokens.new_total())
+    let when = springline.on_text(s.zone, big.from, s.at)
+    let sum = springline.num_text(big.tokens.new_total())
     "$words The biggest session was ${facet_name(.Project, big.project)} $when, with $sum new tokens."
 }
 
 /// Each project with its share of the new tokens.
-priv fn share_names(mut v: ui.View<Msg>, s: State, pal: Palette, shares: headroom.LimitShares, w: f32) {
+priv fn share_names(mut v: ui.View<Msg>, s: State, pal: Palette, shares: springline.LimitShares, w: f32) {
     let used: f32 = 0.0
     v.row("names", ui.Box { gap: 18.0 }) { mut v =>
         let parts = parts_of(shares)

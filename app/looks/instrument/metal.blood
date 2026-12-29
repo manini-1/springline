@@ -1,5 +1,5 @@
 /// What Instrument is made of: brushed metal, a light or a dark face, and ink on it.
-namespace headroom.app
+namespace springline.app
 
 @derive(Copy)
 pub struct Metal {

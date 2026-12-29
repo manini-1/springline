@@ -1,6 +1,6 @@
 /// The order of the agents in the panel and on the pages: whoever has limits before whoever has none. There is one for
 /// all of them, kept in `State.now`, so that they can never differ. It never changes under someone's eyes.
-namespace headroom.app
+namespace springline.app
 
 /// Who looks at the order now.
 @derive(Copy, Eq) pub enum Eyes { Nobody, Welcome, Page, Panel }
@@ -14,8 +14,8 @@ priv fn State.eyes(s: State) -> Eyes {
 
 /// Otherwise they lie as the server tells them, which is `told`. Old figures count as limits, so one missed answer
 /// moves nobody.
-priv fn limits_first(plans: Vec<headroom.NowPlan>, told: Vec<headroom.Agent>) -> Vec<headroom.Agent> {
-    let (out, without): (Vec<headroom.Agent>, Vec<headroom.Agent>) = ([], [])
+priv fn limits_first(plans: Vec<springline.NowPlan>, told: Vec<springline.Agent>) -> Vec<springline.Agent> {
+    let (out, without): (Vec<springline.Agent>, Vec<springline.Agent>) = ([], [])
     for agent in told {
         for plan in plans {
             if plan.id != agent { continue }
@@ -27,15 +27,15 @@ priv fn limits_first(plans: Vec<headroom.NowPlan>, told: Vec<headroom.Agent>) ->
 }
 
 /// Whoever is new, such as an agent that was just switched on, comes last until the next time.
-priv fn arrange(mut now: headroom.Now, order: Vec<headroom.Agent>) {
-    let plans: Vec<headroom.NowPlan> = []
+priv fn arrange(mut now: springline.Now, order: Vec<springline.Agent>) {
+    let plans: Vec<springline.NowPlan> = []
     for agent in order { for plan in now.plans { if plan.id == agent { plans.push(plan.clone()) } } }
     for plan in now.plans { if !order.contains(plan.id) { plans.push(plan.clone()) } }
     now.plans = plans
 }
 
 /// Puts an answer of the server into the order that is there.
-pub fn State.keep_order(mut s: State, mut now: headroom.Now) {
+pub fn State.keep_order(mut s: State, mut now: springline.Now) {
     s.told_order = [plan.id for plan in now.plans]
     arrange(mut now, s.plan_order)
 }

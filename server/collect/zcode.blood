@@ -1,5 +1,5 @@
 /// ZCode: its tokens from its own database, the limits of a GLM Coding Plan from Z.ai.
-namespace headroom.server
+namespace springline.server
 
 priv fn zcode_db(p: Places) -> str { Places.read_for(p, .ZCode)[0].clone() }
 
@@ -12,25 +12,25 @@ priv fn glm_usage(site: str) -> Option<str> {
     }
 }
 
-priv fn ask_zai(places: Places, saved: headroom.SavedKey, now: i64) -> headroom.Status
+priv fn ask_zai(places: Places, saved: springline.SavedKey, now: i64) -> springline.Status
     needs { std.sys.Fs, std.sys.Process } fails { Silent } {
-    let url = glm_usage(saved.site) ?? fail Silent { text: "${saved.site} isn't a site that Headroom knows" }
+    let url = glm_usage(saved.site) ?? fail Silent { text: "${saved.site} isn't a site that Springline knows" }
     ask_glm(places, url, saved, now)?
 }
 
-priv fn ask_glm(places: Places, url: str, saved: headroom.SavedKey, now: i64, proto: str = "=https") -> headroom.Status
+priv fn ask_glm(places: Places, url: str, saved: springline.SavedKey, now: i64, proto: str = "=https") -> springline.Status
     needs { std.sys.Fs, std.sys.Process } fails { Silent } {
-    if !headroom.can_be_key(saved.key) { fail Silent { text: "That doesn't look like a GLM key" } }
+    if !springline.can_be_key(saved.key) { fail Silent { text: "That doesn't look like a GLM key" } }
     let site = saved.site
     // The key goes alone, without `Bearer`, as in Z.ai's own plugin.
     let (code, body) = ask_with_key(places, url, saved.key, site, proto)?
-    if code == "401" || (code == "200" && headroom.zai_refuses(body)) {
+    if code == "401" || (code == "200" && springline.zai_refuses(body)) {
         fail Silent { text: "$site refused the key. If it comes from the other site, remove it and save it for that one" }
     }
     if code == "429" { fail Silent { text: "$site was asked too often", too_often: true } }
     if code != "200" { fail Silent { text: "$site couldn't be reached" } }
-    let told = try { headroom.parse_zai_limits(body, now)? } catch { _ => headroom.Status {} }
-    if told.is_empty() { fail Silent { text: "$site told its limits in a form that Headroom doesn't know yet" } }
+    let told = try { springline.parse_zai_limits(body, now)? } catch { _ => springline.Status {} }
+    if told.is_empty() { fail Silent { text: "$site told its limits in a form that Springline doesn't know yet" } }
     told
 }
 
@@ -106,7 +106,7 @@ priv fn read_older_zcode(path: str, older: str, mut cursors: Map<str, CursorRow>
     let start = CursorRow { path: older.clone() }
     let (row, gaps): (i64, i64) = (-1, 0)
     while !out.is_closed() {
-        let rows: Vec<headroom.TokenRow> = match move ask_database<headroom.TokenRow>(path, older_zcode_query(row), "ZCode") {
+        let rows: Vec<springline.TokenRow> = match move ask_database<springline.TokenRow>(path, older_zcode_query(row), "ZCode") {
             .Ok(rows) => move rows
             // Without that table there is nothing to read. Anything else may pass.
             .Err(text) => if text == another_form("ZCode") { [] } else { return text }

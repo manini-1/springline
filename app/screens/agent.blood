@@ -1,5 +1,5 @@
 /// The page of one agent: how it is, its limits, its tokens, and where those numbers come from.
-namespace headroom.app
+namespace springline.app
 
 /// The picture beside the sentence at the top.
 priv const AGENT_ICON: f32 = 44.0
@@ -20,22 +20,22 @@ pub fn State.agent_words(s: State) -> (str, str) {
 }
 
 /// How often it is asked, for whoever points at the age of its figures.
-priv fn State.agent_rhythm(s: State, id: headroom.Agent) -> str {
+priv fn State.agent_rhythm(s: State, id: springline.Agent) -> str {
     if s.now is .Some(now) { for plan in now.plans { if plan.id == id { return rhythm(s, plan) } } }
     ""
 }
 
 /// The words in its headline that say how soon its limit runs out.
-priv fn State.agent_soon(s: State, id: headroom.Agent) -> str {
+priv fn State.agent_soon(s: State, id: springline.Agent) -> str {
     let now = s.now ?? return ""
-    headroom.Now { at: now.at, plans: [plan.clone() for plan in now.plans if plan.id == id] }.soon(s.zone)
+    springline.Now { at: now.at, plans: [plan.clone() for plan in now.plans if plan.id == id] }.soon(s.zone)
 }
 
-priv fn State.agent_as_known(s: State, id: headroom.Agent) -> (str, str) {
+priv fn State.agent_as_known(s: State, id: springline.Agent) -> (str, str) {
     let .Some(source) = s.source(id) else { return ("Reading ${id.name()}.", "") }
     if !source.enabled {
         if !source.found { return ("${id.name()} isn't on this Mac.", "") }
-        return ("${id.name()} is off.", "Turn it on below, and Headroom reads it again.")
+        return ("${id.name()} is off.", "Turn it on below, and Springline reads it again.")
     }
     if !id.has_limits() { return ("${id.name()} shares no limits, only tokens.", "") }
     let now = s.now ?? return ("Reading your limits.", "They appear here as soon as the server has them.")
@@ -87,7 +87,7 @@ priv fn draw_agent(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     if !is_source_first { agent_source(mut v, s, pal, id) }
 }
 
-priv fn agent_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, id: headroom.Agent, room: Room) {
+priv fn agent_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, id: springline.Agent, room: Room) {
     let source = s.source(id) ?? return
     // Without a single reply there is nothing to count.
     if source.first is .None { return }
@@ -105,7 +105,7 @@ priv fn agent_tokens(mut v: ui.View<Msg>, s: State, pal: Palette, id: headroom.A
     v.spacer("s-tokens", .Fill, .Fixed(28.0))
 }
 
-priv fn agent_source(mut v: ui.View<Msg>, s: State, pal: Palette, id: headroom.Agent) {
+priv fn agent_source(mut v: ui.View<Msg>, s: State, pal: Palette, id: springline.Agent) {
     let source = s.source(id) ?? return
     section_name(mut v, pal, "from-name", "Where these numbers come from")
     agent_origin(mut v, s, pal, source)
@@ -133,7 +133,7 @@ priv fn agent_limits(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
 }
 
 /// Whether a number is the agent's own or counted from files. `can_be` is whether there could be any.
-priv fn basis_tag(mut v: ui.View<Msg>, pal: Palette, key: str, head: str, basis: headroom.Basis, can_be: bool) {
+priv fn basis_tag(mut v: ui.View<Msg>, pal: Palette, key: str, head: str, basis: springline.Basis, can_be: bool) {
     let (word, bg) = match basis {
         .Official => ("Official", pal.mint)
         .Local => ("Local files", pal.pale)
@@ -146,7 +146,7 @@ priv fn basis_tag(mut v: ui.View<Msg>, pal: Palette, key: str, head: str, basis:
 }
 
 /// Whether it is read, what is wrong with it, how it is read, and its key.
-priv fn agent_origin(mut v: ui.View<Msg>, s: State, pal: Palette, source: headroom.SourceInfo) {
+priv fn agent_origin(mut v: ui.View<Msg>, s: State, pal: Palette, source: springline.SourceInfo) {
     let id = source.id
     let box = card(mut v, pal, "origin", ui.Insets.xy(12.0, 0.0))
     v.row("on", ui.Box { h: .Fixed(52.0), gap: 12.0, align: .Center }) { mut v =>
@@ -182,7 +182,7 @@ priv fn agent_origin(mut v: ui.View<Msg>, s: State, pal: Palette, source: headro
 }
 
 /// Lines that someone can add to one of the agent's own files.
-priv fn setup_lines(mut v: ui.View<Msg>, s: State, pal: Palette, lines: headroom.Lines) {
+priv fn setup_lines(mut v: ui.View<Msg>, s: State, pal: Palette, lines: springline.Lines) {
     v.row("where", ui.Box { gap: 5.0, align: .Center }) { mut v =>
         label(mut v, "a", "Add this to", BODY, SANS, pal.mute)
         badge(mut v, "b", lines.file, 12.0, MONO, pal.ink, pal.soft, ui.Insets.xy(5.0, 1.0))
@@ -204,7 +204,7 @@ priv fn setup_lines(mut v: ui.View<Msg>, s: State, pal: Palette, lines: headroom
 }
 
 /// What is known about its key, or a button for each site that one can come from.
-priv fn key_row(mut v: ui.View<Msg>, pal: Palette, source: headroom.SourceInfo) {
+priv fn key_row(mut v: ui.View<Msg>, pal: Palette, source: springline.SourceInfo) {
     let id = source.id
     if key_state(source) is .Some(state) {
         v.row("key", ui.Box { gap: 12.0, align: .Center }) { mut v =>

@@ -1,12 +1,12 @@
 /// The commands that ask the running server and print its answer.
-namespace headroom.server
+namespace springline.server
 
 fn ask(
-    site: headroom.client.Site, token: str, method: http.Method, path: str, body: Option<str>, ms: u64
+    site: springline.client.Site, token: str, method: http.Method, path: str, body: Option<str>, ms: u64
 ) -> str
     needs { http.Client } fails { Stop } {
-    headroom.client.call(site, token, method, path, body, ms) catch {
-        headroom.client.Failed { text, .. } => fail Stop { text }
+    springline.client.call(site, token, method, path, body, ms) catch {
+        springline.client.Failed { text, .. } => fail Stop { text }
     }
 }
 
@@ -25,53 +25,53 @@ fn pad(s: str, n: u64) -> str {
     out
 }
 
-priv fn show_now(site: headroom.client.Site, json: bool) -> str
+priv fn show_now(site: springline.client.Site, json: bool) -> str
     needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Clock } fails { Stop } {
     let text = ask(site, tokens(site)?.client, .Get, "/v1/now", .None, 3_000)?
     if json { return "$text\n" }
-    let now = std.json.decode<headroom.Now>(text) catch {
+    let now = std.json.decode<springline.Now>(text) catch {
         _ => fail Stop { text: "the server's answer wasn't understood" }
     }
-    let zone = headroom.client.local_zone(now.at)
+    let zone = springline.client.local_zone(now.at)
     let (a, b) = now.say(zone)
     let out = "$a\n$b\n"
     for plan in now.plans {
         out.push("\n${plan.name}${if plan.plan == "" { "" } else { "  ${plan.plan}" }}")
         if plan.read_at is .Some(at) {
             out.push(
-                "  (${if plan.was_asked() { "asked" } else { "from its last reply" }} ${headroom.ago_text(now.at - at)})"
+                "  (${if plan.was_asked() { "asked" } else { "from its last reply" }} ${springline.ago_text(now.at - at)})"
             )
         }
         out.push("\n")
         if plan.error != "" { out.push("  ${plan.error}\n") }
         if plan.limits.is_empty() && plan.error == "" { out.push("  No limits read yet\n") }
         for limit in plan.limits {
-            let pool = headroom.pool_text(limit.pool)
+            let pool = springline.pool_text(limit.pool)
             let name = if pool == "" {
-                headroom.kind_text(limit.kind)
+                springline.kind_text(limit.kind)
             } else {
-                "$pool ${headroom.kind_text(limit.kind).lower()}"
+                "$pool ${springline.kind_text(limit.kind).lower()}"
             }
             out.push(
-                "  ${pad(name, 24)}${bar(limit.used)} ${pad(headroom.percent_text(limit.used), 5)} ${limit.when(zone, now.at)}\n"
+                "  ${pad(name, 24)}${bar(limit.used)} ${pad(springline.percent_text(limit.used), 5)} ${limit.when(zone, now.at)}\n"
             )
         }
     }
     out
 }
 
-priv fn show_usage(site: headroom.client.Site, days: i64, by: str) -> str
+priv fn show_usage(site: springline.client.Site, days: i64, by: str) -> str
     needs { http.Client, std.sys.Fs, std.sys.Random, std.sys.Clock } fails { Stop } {
-    let now = headroom.client.seconds_now()
-    let zone = headroom.client.local_zone(now)
+    let now = springline.client.seconds_now()
+    let zone = springline.client.local_zone(now)
     let from = if days == 0 { 0 } else { zone.day_start(zone.day(now) - days + 1) }
     let text = ask(
         site, tokens(site)?.client, .Get, "/v1/usage?from=$from&to=${now + 1}&by=$by&bucket=auto", .None, 10_000
     )?
-    let usage = std.json.decode<headroom.UsageReply>(text) catch {
+    let usage = std.json.decode<springline.UsageReply>(text) catch {
         _ => fail Stop { text: "the server's answer wasn't understood" }
     }
-    let since = headroom.full_date_text(zone, usage.from)
+    let since = springline.full_date_text(zone, usage.from)
     let top = usage.top(12, false)
     let out = if days == 0 { "Since $since\n" } else { "" }
     out.push("${pad("", 34)}${pad("fresh", 9)}${pad("written", 9)}${pad("output", 9)}cache reads\n")
@@ -79,16 +79,16 @@ priv fn show_usage(site: headroom.client.Site, days: i64, by: str) -> str
         let name = if group.key == "" { "unknown" } else { group.key.clone() }
         out.push(pad(name, 34))
         for count in [group.sum.fresh, group.sum.cache_write, group.sum.output] {
-            out.push(pad(headroom.num_text(count), 9))
+            out.push(pad(springline.num_text(count), 9))
         }
-        out.push("${headroom.num_text(group.sum.cache_read)}\n")
+        out.push("${springline.num_text(group.sum.cache_read)}\n")
     }
     out
 }
 
-priv fn show_sources(site: headroom.client.Site) -> str
+priv fn show_sources(site: springline.client.Site) -> str
     needs { http.Client, std.sys.Fs, std.sys.Random } fails { Stop } {
-    let list = std.json.decode<Vec<headroom.SourceInfo>>(
+    let list = std.json.decode<Vec<springline.SourceInfo>>(
         ask(site, tokens(site)?.client, .Get, "/v1/sources", .None, 3_000)?
     ) catch {
         _ => fail Stop { text: "the server's answer wasn't understood" }
@@ -103,7 +103,7 @@ priv fn show_sources(site: headroom.client.Site) -> str
 
 /// The status line command: hands the agent's numbers over, then prints what your own status line
 /// would have printed. It must never slow the agent down or show an error in it.
-fn statusline(site: headroom.client.Site, args: Vec<str>)
+fn statusline(site: springline.client.Site, args: Vec<str>)
     needs { http.Client, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stop } {
     let from = "claude"
     let own: Vec<str> = []
@@ -111,7 +111,7 @@ fn statusline(site: headroom.client.Site, args: Vec<str>)
     for i in 0..args.len() {
         if rest { own.push(args[i].clone()) }
         else if args[i] == "--" { rest = true }
-        else if headroom.Agent.from_status_line(args[i]) is .Some(_) { from = args[i].clone() }
+        else if springline.Agent.from_status_line(args[i]) is .Some(_) { from = args[i].clone() }
         else if args[i] != "--from" {
             fail Stop { text: "statusline doesn't know ${args[i]}" }
         }

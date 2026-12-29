@@ -1,7 +1,7 @@
 /// How the figures arrive when the panel or the window opens: one part after another, each a little after the
 /// one above it. For every look: a bar fills up, an icon rises, and the figure beside it is right from the start.
 /// `waits` is `State.panel_waits` or `State.page_waits`: what should arrive hasn't been seen yet.
-namespace headroom.app
+namespace springline.app
 
 /// How a value fills up: with a little weight, a slow finish, and no swing past its end. A new value while it
 /// is on screen goes the same way from where it is.

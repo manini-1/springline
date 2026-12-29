@@ -1,6 +1,6 @@
 # Adding an agent
 
-Headroom reads two things about an agent: how much of its limits is used, and how many tokens its replies took.
+Springline reads two things about an agent: how much of its limits is used, and how many tokens its replies took.
 Each agent has them in a form of its own, so each gets a plain reader of its own. All the rest follows from one
 entry, and the compiler or a test tells you what is still missing.
 

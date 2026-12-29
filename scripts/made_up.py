@@ -233,7 +233,7 @@ class Server:
     def __init__(self, home, port):
         self.home, self.port = home, port
         self.env = {
-            "HOME": str(home), "PATH": f"{home}/bin:/usr/bin:/bin", "HEADROOM_PORT": str(port), "TZ": "UTC",
+            "HOME": str(home), "PATH": f"{home}/bin:/usr/bin:/bin", "SPRINGLINE_PORT": str(port), "TZ": "UTC",
             "USER": "ada", "TMPDIR": str(home), "LEAK": "leaked",
             "MallocSpaceEfficient": "1",  # as the app starts it
         }
@@ -242,8 +242,8 @@ class Server:
     def start(self):
         self.proc = subprocess.Popen([BINARY, "serve"], env=self.env, stderr=subprocess.PIPE)
         self.proc.stderr.readline()
-        self.client = (self.home / ".headroom/client-token").read_text()
-        self.ingest = (self.home / ".headroom/ingest-token").read_text()
+        self.client = (self.home / ".springline/client-token").read_text()
+        self.ingest = (self.home / ".springline/ingest-token").read_text()
 
     def stop(self):
         self.proc.send_signal(signal.SIGTERM)

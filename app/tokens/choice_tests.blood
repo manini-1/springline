@@ -1,5 +1,5 @@
 /// Choosing days on the Tokens page: by period, by the arrows, by the pointer and by the keyboard.
-namespace headroom.app
+namespace springline.app
 
 /// A page with one session on each of the days so long ago.
 priv fn page_of(ago: Vec<i64>) -> TokenPage {
@@ -9,7 +9,7 @@ priv fn page_of(ago: Vec<i64>) -> TokenPage {
     p
 }
 
-priv fn TokenPage.does(mut p: TokenPage, msg: TokenMsg) { p.on(msg, WEDNESDAY, headroom.Zone.fixed(0)) }
+priv fn TokenPage.does(mut p: TokenPage, msg: TokenMsg) { p.on(msg, WEDNESDAY, springline.Zone.fixed(0)) }
 
 /// The chosen days as how long ago they are.
 priv fn TokenPage.ago(p: TokenPage) -> (i64, i64) { (WEDNESDAY - p.days.from, WEDNESDAY - p.days.to) }
@@ -82,7 +82,7 @@ test "a click chooses a day, dragging chooses days either way, and the list wait
 
 test "a part of the chart is looked at while it is dragged over, and chosen when someone lets go" {
     let p = page_of([60, 0])
-    let zone = headroom.Zone.fixed(0)
+    let zone = springline.Zone.fixed(0)
     p.does(.PressColumn { column: 5 })
     p.does(.DragColumn { column: 2 })
     assert p.ago() == (6, 0) && p.looked_at(zone) == (Days { from: WEDNESDAY - 4, to: WEDNESDAY - 1 })
@@ -226,8 +226,8 @@ test "a project in a limit's bar keeps its colour from being lent" {
         }
     ])
     s.tokens.projects = ["shop", "a", "b", "c", "d", "e"]
-    let projects = [headroom.ProjectShare { project: name.clone(), sum: 1 } for name in ["e", "d"]]
-    s.tokens.shares = [headroom.LimitShares { id: "codex..weekly", from: 0, projects }]
+    let projects = [springline.ProjectShare { project: name.clone(), sum: 1 } for name in ["e", "d"]]
+    s.tokens.shares = [springline.LimitShares { id: "codex..weekly", from: 0, projects }]
     told(mut s, .Tokens { what: .Facet { facet: .Project } })
     assert s.tokens.lent == .Some((Facet.Project, "docs", 3)) && named_in(s) == ["shop", "docs"]
 }

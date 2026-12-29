@@ -1,5 +1,5 @@
 /// What a plan costs, whatever the calendar does, and what people type for it.
-namespace headroom
+namespace springline
 
 priv fn pays(cents: i64, from: str = "", yearly: bool = false) -> PlanPrice {
     PlanPrice { agent: "claude", cents, yearly, from: if from == "" { 0 } else { on(from) } }

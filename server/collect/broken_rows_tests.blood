@@ -1,4 +1,4 @@
-namespace headroom.server
+namespace springline.server
 
 /// What several looks through a made-up database gave.
 priv struct Gathered { ids: Vec<str>, models: Set<str>, projects: Set<str>, cursors: Vec<CursorRow>, missing: str
@@ -8,13 +8,13 @@ priv struct Gathered { ids: Vec<str>, models: Set<str>, projects: Set<str>, curs
 
 /// Makes a database with these statements where an agent keeps its own, and reads it to its end. `known` is where
 /// an earlier reading got.
-priv fn gathered(agent: headroom.Agent, statements: str, known: Vec<CursorRow> = []) -> Gathered needs { std.sys.Host }
+priv fn gathered(agent: springline.Agent, statements: str, known: Vec<CursorRow> = []) -> Gathered needs { std.sys.Host }
     fails { std.sys.IoError } {
     let dir = std.test.TempDir.new()?
     defer std.test.TempDir.close_quiet(move dir)
     let places = Places { home: dir.path().clone(), path: "/usr/bin", dir: dir.path().clone() }
     let path = match agent { .Devin => devin_db(places), .ZCode => zcode_db(places), _ => opencode_db(places) }
-    std.sys.Fs.make_dir_all(path[0..path.len() - headroom.folder_name(path).len()])?
+    std.sys.Fs.make_dir_all(path[0..path.len() - springline.folder_name(path).len()])?
     let cmd = std.sys.command("/usr/bin/sqlite3")
     cmd.args = [path.clone(), statements.clone()]
     let made = std.sys.Process.run_status(cmd)?
@@ -84,7 +84,7 @@ test "a broken row of ZCode's costs that row, and nothing before or after it" {
 
 test "thousands of requests that ended in the same moment are all read" {
     provide { std.sys.Host } {
-        let now = headroom.client.seconds_now()
+        let now = springline.client.seconds_now()
         for at in [T - 90_000, now - 60] {
             let g = gathered(.ZCode, """
                 $ZCODE_TABLES WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2500)

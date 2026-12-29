@@ -1,5 +1,5 @@
 /// What someone chose on the Tokens page: which days, whose tokens, and how to see them.
-namespace headroom.app
+namespace springline.app
 
 /// Days that follow each other, both ends included. They are counted from 1970, as in the ledger.
 @derive(Copy, Eq, Show) pub struct Days { pub from: i64, pub to: i64 }
@@ -38,7 +38,7 @@ pub fn Measure.new(reads: bool) -> Measure { Measure { reads, part: if reads { 1
 /// Where the numbers stop when nothing moves any more. What has a motion of its own goes there by itself.
 pub fn Measure.end(m: Measure) -> Measure { Measure.new(m.reads) }
 
-pub fn Measure.of(m: Measure, t: headroom.Tokens) -> i64 { t.new_total() + m.of_reads(t.cache_read) }
+pub fn Measure.of(m: Measure, t: springline.Tokens) -> i64 { t.new_total() + m.of_reads(t.cache_read) }
 pub fn Measure.of_reads(m: Measure, n: i64) -> i64 {
     if m.part >= 1.0 { n } else if m.part <= 0.0 { 0 } else { (n.to_f64() * m.part.to_f64()).to_i64() }
 }
@@ -102,7 +102,7 @@ pub fn Unit.columns(unit: Unit, m: Measure, is_tight: bool) -> [str; 8] {
 priv fn Unit.column(unit: Unit) -> u64 { match unit { .Tokens => 6, .Cost => 7, .Sessions => 1, .Replies => 2 } }
 
 pub struct TokenPage {
-    pub ledger: headroom.Ledger = headroom.Ledger {}
+    pub ledger: springline.Ledger = springline.Ledger {}
     /// How many answers it has taken in, and when the last one was asked for.
     pub taken: u64 = 0, pub asked_at: i64 = 0
     /// When the server had last counted, and how many files it still had to read, when that was asked for.
@@ -112,7 +112,7 @@ pub struct TokenPage {
     pub length: Length = .Week
     /// How many times 52 weeks before today the year ends that is drawn.
     pub years_back: i64 = 0
-    pub only: headroom.Only = headroom.Only {}
+    pub only: springline.Only = springline.Only {}
     pub unit: Unit = .Tokens
     pub facet: Facet = .Agent
     pub listing: Listing = .Bars
@@ -136,15 +136,15 @@ pub struct TokenPage {
     /// The days that are here by the minute, and those that are asked for.
     pub minutes: Vec<DayMinutes> = [], pub minutes_asked: Vec<i64> = []
     /// The hours of the week and whose they are, and the running limits.
-    pub week: headroom.WeekReply = headroom.WeekReply {}, pub week_of: Option<headroom.Only> = .None
-    pub shares: Vec<headroom.LimitShares> = []
+    pub week: springline.WeekReply = springline.WeekReply {}, pub week_of: Option<springline.Only> = .None
+    pub shares: Vec<springline.LimitShares> = []
     /// The parts whose last answer didn't come.
     pub failed: Vec<Part> = []
     /// "How this is calculated" is open, with the prices that it tells of, and with all of them.
     /// A colour that one has only for now, by its place: see `lend`.
     pub lent: Option<(Facet, str, u64)> = .None
     pub note: PriceNote = PriceNote {}
-    pub prices: Option<headroom.PriceList> = .None
+    pub prices: Option<springline.PriceList> = .None
     /// The projects and models that have a colour, each at its colour's place.
     pub projects: Vec<str> = [], pub models: Vec<str> = []
 }
@@ -226,7 +226,7 @@ pub fn TokenPage.shows_hours(p: TokenPage) -> bool { !(p.day_way is .Sessions) &
 pub fn TokenPage.is_empty(p: TokenPage) -> bool { p.ledger.today == 0 }
 
 /// The key that a filter has for a facet.
-pub fn followed(only: headroom.Only, facet: Facet) -> Option<str> {
+pub fn followed(only: springline.Only, facet: Facet) -> Option<str> {
     match facet {
         .Agent => match only.agent { .Some(agent) => .Some(agent.id()), .None => .None }
         .Project => only.project.clone()
@@ -236,9 +236,9 @@ pub fn followed(only: headroom.Only, facet: Facet) -> Option<str> {
 }
 
 /// Sets or takes away what is followed for one facet.
-priv fn follow(mut only: headroom.Only, facet: Facet, key: Option<str>) {
+priv fn follow(mut only: springline.Only, facet: Facet, key: Option<str>) {
     match facet {
-        .Agent => only.agent = match key { .Some(id) => headroom.Agent.from_id(id), .None => .None }
+        .Agent => only.agent = match key { .Some(id) => springline.Agent.from_id(id), .None => .None }
         .Project => only.project = key.clone()
         .Model => only.model = key.clone()
         .Kind => {}
@@ -270,7 +270,7 @@ pub fn TokenPage.year(p: TokenPage, today: i64) -> Days {
 }
 
 /// The days that the figures are for. While someone drags over the chart they are a part of the chosen ones.
-pub fn TokenPage.looked_at(p: TokenPage, zone: headroom.Zone) -> Days {
+pub fn TokenPage.looked_at(p: TokenPage, zone: springline.Zone) -> Days {
     if p.drag is .Some(.Chart { from, to }) {
         let columns = columns_of(p.days, zone)
         if columns.is_empty() { return p.days }
@@ -325,7 +325,7 @@ pub fn TokenPage.turn_day(mut p: TokenPage, was: i64, today: i64) {
 }
 
 /// Carries out what someone did. `today` is the day it is.
-pub fn TokenPage.on(mut p: TokenPage, msg: TokenMsg, today: i64, zone: headroom.Zone) {
+pub fn TokenPage.on(mut p: TokenPage, msg: TokenMsg, today: i64, zone: springline.Zone) {
     let was = (p.days.len(), p.day_way)
     p.carry_out(msg, today, zone)
     p.lend()
@@ -333,7 +333,7 @@ pub fn TokenPage.on(mut p: TokenPage, msg: TokenMsg, today: i64, zone: headroom.
     if (p.days.len(), p.day_way) != was && !(p.drag is .Some(.Year { .. })) { p.draws_in = true }
 }
 
-priv fn TokenPage.carry_out(mut p: TokenPage, msg: TokenMsg, today: i64, zone: headroom.Zone) {
+priv fn TokenPage.carry_out(mut p: TokenPage, msg: TokenMsg, today: i64, zone: springline.Zone) {
     match msg {
         .Period { length } => {
             p.length = length
@@ -429,7 +429,7 @@ priv fn TokenPage.carry_out(mut p: TokenPage, msg: TokenMsg, today: i64, zone: h
         .UnitMenu { .. } | .PeriodMenu { .. } | .Again { .. } | .Source { .. } => {}
         .Prices => {
             p.note = p.note.turned()
-            if p.prices.is_none() { p.prices = .Some(headroom.PriceList.known()) }
+            if p.prices.is_none() { p.prices = .Some(springline.PriceList.known()) }
         }
         .AllPrices => p.note.all = !p.note.all
         .Listing { listing } => p.listing = listing
@@ -492,7 +492,7 @@ priv fn coloured(held: Vec<str>, sums: Map<str, i64>) -> Vec<str> {
 }
 
 /// Takes in the ledger's answer.
-pub fn TokenPage.take(mut p: TokenPage, reply: headroom.LedgerReply) {
+pub fn TokenPage.take(mut p: TokenPage, reply: springline.LedgerReply) {
     p.ledger.take(reply)
     p.taken += 1
     for i in 0..p.minutes.len() { if p.minutes[i].day >= reply.from { p.minutes[i].is_old = true } }
@@ -500,7 +500,7 @@ pub fn TokenPage.take(mut p: TokenPage, reply: headroom.LedgerReply) {
     let (projects, models): (Map<str, i64>, Map<str, i64>) = (Map.new(), Map.new())
     for e in p.ledger.entries {
         let weight: i64 = if e.day > p.ledger.today - 30 { 6 } else { 1 }
-        let sum = std.num.min(e.tokens.new_total(), headroom.MOST_TOKENS) * weight
+        let sum = std.num.min(e.tokens.new_total(), springline.MOST_TOKENS) * weight
         let project = p.ledger.sessions[e.session].project
         projects.insert(project.clone(), (projects.lookup(project) ?? 0) + sum)
         let model = p.ledger.models[e.model]
@@ -550,7 +550,7 @@ pub fn TokenPage.lend(mut p: TokenPage) {
 /// The colour that stands for one, whatever else shows. The rest is grey.
 pub fn TokenPage.tint(p: TokenPage, pal: Palette, facet: Facet, key: str) -> ui.Color {
     match facet {
-        .Agent => return match headroom.Agent.from_id(key) {
+        .Agent => return match springline.Agent.from_id(key) {
             .Some(agent) => pal.agent_tint(agent), .None => pal.gone
         }
         .Kind => return match key {

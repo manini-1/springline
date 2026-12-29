@@ -1,5 +1,5 @@
 /// What the window's asks are as HTTP questions, and what the answers mean. Nothing here waits or sends.
-namespace headroom.app
+namespace springline.app
 
 /// A question to the server, as it goes over the wire.
 priv struct Question {
@@ -7,7 +7,7 @@ priv struct Question {
 }
 
 /// What to send for an ask. Nothing for those that start or end the server itself.
-pub fn Ask.question(ask: Ask, now: i64, zone: headroom.Zone) -> Option<Question> {
+pub fn Ask.question(ask: Ask, now: i64, zone: springline.Zone) -> Option<Question> {
     match ask {
         .Now => .Some(Question { path: "/v1/now" })
         .Sources => .Some(Question { path: "/v1/sources" })
@@ -16,7 +16,7 @@ pub fn Ask.question(ask: Ask, now: i64, zone: headroom.Zone) -> Option<Question>
         .Refresh => .Some(Question { method: .Post, path: "/v1/refresh" })
         .RefreshTokens => .Some(Question { method: .Post, path: "/v1/refresh/tokens" })
         .Watch { open } => .Some(Question {
-            method: .Post, path: "/v1/watch", body: .Some(std.json.encode(headroom.Watch { open }))
+            method: .Post, path: "/v1/watch", body: .Some(std.json.encode(springline.Watch { open }))
         })
         .Save { settings } => .Some(Question {
             method: .Put, path: "/v1/settings", body: .Some(std.json.encode(settings))
@@ -25,11 +25,11 @@ pub fn Ask.question(ask: Ask, now: i64, zone: headroom.Zone) -> Option<Question>
             method: .Post, path: "/v1/begin", body: .Some(std.json.encode(begin))
         })
         .Switch { id, on } => {
-            let body = std.json.encode(headroom.SourcePatch { enabled: .Some(on) })
+            let body = std.json.encode(springline.SourcePatch { enabled: .Some(on) })
             .Some(Question { method: .Patch, path: "/v1/sources/$id", body: .Some(body) })
         }
         .Key { id, key, site } => {
-            let body = std.json.encode(headroom.SourcePatch { key: .Some(key.clone()), site: site.clone() })
+            let body = std.json.encode(springline.SourcePatch { key: .Some(key.clone()), site: site.clone() })
             // Keychain can take its time.
             .Some(Question { method: .Patch, path: "/v1/sources/$id", body: .Some(body), ms: 15_000 })
         }
@@ -60,7 +60,7 @@ pub fn Ask.question(ask: Ask, now: i64, zone: headroom.Zone) -> Option<Question>
 }
 
 /// Whose tokens to look at, as a part of the question. A project can have any name.
-pub fn filter_text(only: headroom.Only) -> str {
+pub fn filter_text(only: springline.Only) -> str {
     let agent = match only.agent { .Some(id) => "&agent=$id", .None => "" }
     let project = match only.project { .Some(name) => "&project=${escaped(name)}", .None => "" }
     let model = match only.model { .Some(name) => "&model=${escaped(name)}", .None => "" }
@@ -85,19 +85,19 @@ priv fn escaped(name: str) -> str {
 /// What the server's answer to an ask means for the window.
 pub fn Ask.answered(ask: Ask, body: str) -> Option<News> fails { std.json.Bad } {
     match ask {
-        .Now => .Some(.Now { now: std.json.decode<headroom.Now>(body)? })
+        .Now => .Some(.Now { now: std.json.decode<springline.Now>(body)? })
         .Usage { range, by, only } => .Some(.Usage {
-            range, by, only, usage: std.json.decode<headroom.UsageReply>(body)?
+            range, by, only, usage: std.json.decode<springline.UsageReply>(body)?
         })
-        .Ledger { .. } => .Some(.Ledger { reply: std.json.decode<headroom.LedgerReply>(body)? })
+        .Ledger { .. } => .Some(.Ledger { reply: std.json.decode<springline.LedgerReply>(body)? })
         .Minutes { days } => .Some(.Minutes {
-            days: days.clone(), reply: std.json.decode<headroom.LedgerReply>(body)?
+            days: days.clone(), reply: std.json.decode<springline.LedgerReply>(body)?
         })
-        .Week { only } => .Some(.Week { only: only.clone(), week: std.json.decode<headroom.WeekReply>(body)? })
-        .Shares => .Some(.Shares { shares: std.json.decode<Vec<headroom.LimitShares>>(body)? })
-        .Sources => .Some(.Sources { sources: std.json.decode<Vec<headroom.SourceInfo>>(body)? })
-        .Settings | .Begin { .. } => .Some(.Settings { settings: std.json.decode<headroom.Settings>(body)? })
-        .Connect { .. } => .Some(.Lines { lines: std.json.decode<headroom.Lines>(body)? })
+        .Week { only } => .Some(.Week { only: only.clone(), week: std.json.decode<springline.WeekReply>(body)? })
+        .Shares => .Some(.Shares { shares: std.json.decode<Vec<springline.LimitShares>>(body)? })
+        .Sources => .Some(.Sources { sources: std.json.decode<Vec<springline.SourceInfo>>(body)? })
+        .Settings | .Begin { .. } => .Some(.Settings { settings: std.json.decode<springline.Settings>(body)? })
+        .Connect { .. } => .Some(.Lines { lines: std.json.decode<springline.Lines>(body)? })
         .Save { settings } => .Some(.Settings { settings: settings.clone() })
         .Switch { .. } => .Some(.Changed)
         .Key { key, .. } => .Some(.Said { text: if key == "" { "Key removed" } else { "Key saved in Keychain" } })
@@ -135,7 +135,7 @@ priv fn news_in(event: str) -> Option<News> {
     }
     if kind == "changed" { return .Some(.Changed) }
     if kind != "alert" { return .None }
-    match try std.json.decode<headroom.Alert>(data) {
+    match try std.json.decode<springline.Alert>(data) {
         .Ok(alert) => .Some(.Alert { alert })
         .Err(_) => .None
     }

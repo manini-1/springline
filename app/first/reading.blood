@@ -1,6 +1,6 @@
 /// The first reading of the history, and the look back at its end. Both have the year in the same place, which is
 /// where the Tokens page has it.
-namespace headroom.app
+namespace springline.app
 
 pub fn draw_first(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     server_banner(mut v, s, pal)
@@ -43,18 +43,18 @@ priv fn growing_year(
     let field = ui.Box { w: .Fixed(plan.unit * plan.columns.to_f32()), h: .Fixed(plan.unit * 7.0) }
     v.row("months", ui.Box { h: .Fixed(MONTHS_H) }) { mut v =>
         let last: f32 = -100.0
-        let day = headroom.first_day(plan.days.from, .Month)
+        let day = springline.first_day(plan.days.from, .Month)
         while day <= plan.days.to {
             let x = DAY_NAMES + std.num.max((day - plan.start + 6) / 7, 0).to_f32() * plan.unit
             // The rest of a month at the left can be too narrow for its name.
             if x - last > 26.0 && day >= plan.days.from {
                 let at = ui.Rect.new(x, 0.0, 40.0, 16.0)
-                let _ = v.paint_text(headroom.month_short(day), ui.PaintText {
+                let _ = v.paint_text(springline.month_short(day), ui.PaintText {
                     at, color: pal.mute, font: ui.Font.sized(SMALL, SANS)
                 })
                 last = x
             }
-            day = headroom.next_day(day, .Month)
+            day = springline.next_day(day, .Month)
         }
     }
     v.decorative()
@@ -69,14 +69,14 @@ priv fn growing_year(
         let active = by_day.filter({ d => d.sum > 0 }).len()
         v.describe(0, "Your last 12 months, $active active ${if active == 1 { "day" } else { "days" }} so far")
     }
-    let there: Set<headroom.Agent> = Set.new()
+    let there: Set<springline.Agent> = Set.new()
     for session in s.tokens.ledger.sessions { let _ = there.insert(session.agent) }
     v.row("key", ui.Box {
         h: .Fixed(30.0), align: .Center, gap: 14.0, pad: ui.Insets { left: DAY_NAMES, top: 6.0, right: 0.0, bottom: 0.0 }
     }) { mut v =>
         label(mut v, "size", "Size: new tokens", SMALL, SANS, pal.mute)
         v.space()
-        for agent in headroom.Agent.values() {
+        for agent in springline.Agent.values() {
             if !there.contains(agent) { continue }
             v.row(agent.id(), ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
                 colour_dot(mut v, pal.agent_tint(agent))
@@ -124,7 +124,7 @@ priv fn first_limits(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
 }
 
 /// An agent that is asked for its limits by itself.
-priv fn State.is_asked(s: State, id: headroom.Agent) -> bool {
+priv fn State.is_asked(s: State, id: springline.Agent) -> bool {
     let facts = id.facts()
     let has_key = match s.source(id) { .Some(source) => source.has_key, .None => false }
     id.has_limits() && (facts.key.is_none() || has_key)
@@ -146,7 +146,7 @@ priv fn first_limit(
         v.row("k", ui.Box { w: .Fixed(kind_w) }) { mut v => label(mut v, "t", kind, BODY, SANS, pal.mute) }
         let fill = v.spring("fill", match limit { .Some(l) => l.fill, .None => 0.0 }, FILLING)
         // As on the Limits page.
-        let state = match limit { .Some(l) => l.state, .None => headroom.State.Fine }
+        let state = match limit { .Some(l) => l.state, .None => springline.State.Fine }
         let (bar, ink) = match state { .Out => (pal.red, pal.bad), .Low => (pal.a3, pal.warn), _ => (pal.a1, pal.ink) }
         let long = std.num.max(w - 20.0 - name_w - kind_w - amount_w - when_w - 50.0, 20.0)
         v.col("bar", ui.Box { w: .Fixed(long), h: .Fixed(8.0) }) { mut v =>
@@ -164,7 +164,7 @@ priv fn first_limit(
     }
 }
 
-/// What Headroom should do by itself.
+/// What Springline should do by itself.
 priv fn habit_list(mut v: ui.View<Msg>, s: State, pal: Palette) {
     label(mut v, "name", "What should it do by itself?", 14.0, SEMIBOLD, pal.ink)
     v.spacer("s-habits", .Fill, .Fixed(9.0))
@@ -181,7 +181,7 @@ priv fn habit_list(mut v: ui.View<Msg>, s: State, pal: Palette) {
                     label(mut v, "a", name, 14.0, SEMIBOLD, pal.ink)
                     if habit is .Warn && s.first.is_refused {
                         paragraph(
-                            mut v, "no", "macOS holds them back. Allow notifications for Headroom in System Settings, then switch this on.",
+                            mut v, "no", "macOS holds them back. Allow notifications for Springline in System Settings, then switch this on.",
                             BODY, SANS, pal.warn
                         )
                     } else if habit is .Login && s.first.login_trouble != "" {

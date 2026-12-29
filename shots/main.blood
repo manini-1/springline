@@ -1,18 +1,18 @@
 /// Draws the window off screen into PNG files, for comparing with the design.
 ///
-///     headroom-shots STATE.json OUT.png WIDTH HEIGHT          the panel has a size of its own
-///     headroom-shots STATE.json OUT.png WIDTH HEIGHT PRESS
+///     springline-shots STATE.json OUT.png WIDTH HEIGHT          the panel has a size of its own
+///     springline-shots STATE.json OUT.png WIDTH HEIGHT PRESS
 ///
 /// With PRESS, a limit's id, it presses that row and draws every third frame of what
 /// follows into OUT-00.png, OUT-01.png and so on. It says how tall the page is in each frame.
-namespace headroom.shots
+namespace springline.shots
 
 @derive(std.Json)
 struct Pose {
-    now: Option<headroom.Now> = .None
-    usage: Option<headroom.UsageReply> = .None
-    sources: Vec<headroom.SourceInfo> = []
-    settings: headroom.Settings = headroom.Settings { setup: true }
+    now: Option<springline.Now> = .None
+    usage: Option<springline.UsageReply> = .None
+    sources: Vec<springline.SourceInfo> = []
+    settings: springline.Settings = springline.Settings { setup: true }
     at: i64 = 0
     offset: i64 = 0
     screen: str = "limits"
@@ -20,7 +20,7 @@ struct Pose {
     last: bool = false
     open: str = "auto"
     days: i64 = 7
-    by: headroom.GroupBy = .Agent
+    by: springline.GroupBy = .Agent
     cache: bool = false
     table: bool = false
     down: bool = false
@@ -42,10 +42,10 @@ struct Pose {
 /// The answers for the Tokens page, and what someone did there. Days are counted back from today.
 @derive(std.Json)
 struct Tokens {
-    ledger: Option<headroom.LedgerReply> = .None
-    minutes: Option<headroom.LedgerReply> = .None
-    week: headroom.WeekReply = headroom.WeekReply {}
-    shares: Vec<headroom.LimitShares> = []
+    ledger: Option<springline.LedgerReply> = .None
+    minutes: Option<springline.LedgerReply> = .None
+    week: springline.WeekReply = springline.WeekReply {}
+    shares: Vec<springline.LimitShares> = []
     /// The first and the last day, when they aren't the ones of `days`.
     pick: Vec<i64> = []
     /// Someone drags over the days from one column to another.
@@ -71,18 +71,18 @@ struct Tokens {
     prices: bool = false
 }
 
-priv fn facet_named(name: str) -> headroom.app.Facet {
+priv fn facet_named(name: str) -> springline.app.Facet {
     match name { "project" => .Project, "model" => .Model, "kind" => .Kind, _ => .Agent }
 }
 
 /// Brings the page to where someone would by hand.
-priv fn pose_tokens(mut s: headroom.app.State, p: Tokens, days: i64) {
+priv fn pose_tokens(mut s: springline.app.State, p: Tokens, days: i64) {
     let today = s.zone.day(s.at)
     s.tokens.turn_day(0, today)
     if p.ledger is .Some(reply) { s.tokens.take(reply) }
     s.tokens.week = p.week.clone()
     s.tokens.shares = p.shares.clone()
-    let did: Vec<headroom.app.TokenMsg> = [
+    let did: Vec<springline.app.TokenMsg> = [
         .Period { length: match days { 1 => .Day, 30 => .Month, 0 => .Year, _ => .Week } }
         .Unit {
             unit: match p.unit { "cost" => .Cost, "sessions" => .Sessions, "replies" => .Replies, _ => .Tokens }
@@ -92,7 +92,7 @@ priv fn pose_tokens(mut s: headroom.app.State, p: Tokens, days: i64) {
         .Find { text: p.find.clone() }
     ]
     if p.pick.len() == 2 {
-        did.push(.Pick { days: headroom.app.Days { from: today - p.pick[0], to: today - p.pick[1] } })
+        did.push(.Pick { days: springline.app.Days { from: today - p.pick[0], to: today - p.pick[1] } })
     }
     for name in p.only {
         let parts = name.split("=")
@@ -117,7 +117,7 @@ priv fn pose_tokens(mut s: headroom.app.State, p: Tokens, days: i64) {
 }
 
 /// Brings the first minute to where it would be by then, with nothing on its way any more.
-priv fn pose_first(mut s: headroom.app.State, moment: str) {
+priv fn pose_first(mut s: springline.app.State, moment: str) {
     s.first.shows_folders = moment == "folders"
     s.settings.reads_history = moment != "unread"
     if moment != "reading" && moment != "ready" { return }
@@ -134,12 +134,12 @@ priv fn pose_first(mut s: headroom.app.State, moment: str) {
     s.system.still = false
 }
 
-priv fn pose(p: Pose) -> headroom.app.State {
-    let range: headroom.app.Range = match p.days { 1 => .Today, 30 => .Last30, 0 => .All, _ => .Last7 }
-    let s = headroom.app.State {
-        at: p.at, zone: headroom.Zone.fixed(p.offset)
-        system: headroom.app.System { dark: p.dark, contrast: p.contrast, side: p.side }
-        settings: headroom.Settings {
+priv fn pose(p: Pose) -> springline.app.State {
+    let range: springline.app.Range = match p.days { 1 => .Today, 30 => .Last30, 0 => .All, _ => .Last7 }
+    let s = springline.app.State {
+        at: p.at, zone: springline.Zone.fixed(p.offset)
+        system: springline.app.System { dark: p.dark, contrast: p.contrast, side: p.side }
+        settings: springline.Settings {
             look: p.look.clone(), cache_reads: p.cache, ..p.settings.clone()
         }, sources: p.sources.clone(), now: p.now.clone()
         shows_time: p.last, table: p.table
@@ -147,34 +147,34 @@ priv fn pose(p: Pose) -> headroom.app.State {
         toast: if p.toast == "" {
             .None
         } else {
-            .Some(headroom.app.Toast { text: p.toast.clone(), until: p.at + 3 })
+            .Some(springline.app.Toast { text: p.toast.clone(), until: p.at + 3 })
         }
         screen: match p.screen { "tokens" => .Tokens, _ => .Limits }
         panel_has_icon: true
-        check: headroom.app.Check {
+        check: springline.app.Check {
             ended_at: if p.check == "" { .None } else { .Some(p.at) }
             failed: if p.check == "done" { [] } else { [p.check.clone()] }
         }
         server: if p.down { .Down { since: p.at - 1_680, why: .None } } else { .Up }
     }
-    for id in headroom.Agent.values() {
-        let file = headroom.settings_file(id) ?? continue
-        s.lines.push(headroom.Lines {
+    for id in springline.Agent.values() {
+        let file = springline.settings_file(id) ?? continue
+        s.lines.push(springline.Lines {
             id, file
-            text: headroom.connect_text(
-                id, headroom.status_command("headroom", id, ""), "INGEST_TOKEN", 4777
+            text: springline.connect_text(
+                id, springline.status_command("springline", id, ""), "INGEST_TOKEN", 4777
             ) ?? ""
         })
     }
-    let only = headroom.Agent.from_id(p.agent)
+    let only = springline.Agent.from_id(p.agent)
     if only is .Some(id) {
         s.on_agent = true
-        s.agent_page = headroom.app.AgentPage {
-            id, counts: headroom.app.Counts { range, by: p.by, only_models: id == .Devin }
+        s.agent_page = springline.app.AgentPage {
+            id, counts: springline.app.Counts { range, by: p.by, only_models: id == .Devin }
             is_source_first: s.wants_source_first(id)
         }
         if p.tokens.prices {
-            s.agent_page.counts.note = headroom.app.PriceNote { open: true }
+            s.agent_page.counts.note = springline.app.PriceNote { open: true }
         }
     }
     if p.usage is .Some(usage) && only is .Some(id) {
@@ -191,30 +191,30 @@ priv fn pose(p: Pose) -> headroom.app.State {
 }
 
 priv fn fonts(mut w: ui.Window) needs { ui.WindowHost } {
-    for (slot, font, weight) in headroom.app.FONT_FILES { let _ = w.font(slot, font, weight) }
+    for (slot, font, weight) in springline.app.FONT_FILES { let _ = w.font(slot, font, weight) }
 }
 
 fn shoot(p: Pose, out: str, width: f32, height: f32) -> bool needs { ui.WindowHost } {
     let s = pose(p)
     let (width, height) = if p.pop {
-        let size = headroom.app.panel_size(s, s.overview())
+        let size = springline.app.panel_size(s, s.overview())
         (size.w, size.h)
     } else {
         (width, height)
     }
     let win = ui.Window.open(
-        width, height, "Headroom", if s.system.dark { .Dark } else { .Light }, .Headless {}
+        width, height, "Springline", if s.system.dark { .Dark } else { .Light }, .Headless {}
     )
     if !win.is_open() { return false }
     defer win.close()
-    headroom.shots.fonts(mut win)
-    let scene = ui.Scene.open<headroom.app.Msg>(1024, width, height)
+    springline.shots.fonts(mut win)
+    let scene = ui.Scene.open<springline.app.Msg>(1024, width, height)
     scene.prefer(.Instant)
     for _ in 0..3u64 {
         let kind = if p.pop {
-            scene.step_host_with(s, mut win, { s, mut v => headroom.app.draw_panel(mut v, s) })
+            scene.step_host_with(s, mut win, { s, mut v => springline.app.draw_panel(mut v, s) })
         } else {
-            scene.step_host_with(s, mut win, { s, mut v => headroom.app.draw_window(mut v, s) })
+            scene.step_host_with(s, mut win, { s, mut v => springline.app.draw_window(mut v, s) })
         }
         let _ = win.present_offscreen(mut scene, kind, false)
     }
@@ -223,12 +223,12 @@ fn shoot(p: Pose, out: str, width: f32, height: f32) -> bool needs { ui.WindowHo
 
 priv const FRAME: u64 = 16_000_000
 
-priv fn draw(s: headroom.app.State, mut v: ui.View<headroom.app.Msg>) { headroom.app.draw_window(mut v, s) }
+priv fn draw(s: springline.app.State, mut v: ui.View<springline.app.Msg>) { springline.app.draw_window(mut v, s) }
 
 priv fn step(
-    mut s: headroom.app.State, move msg: headroom.app.Msg, move cmds: ui.Cmds<headroom.app.Msg>
-) -> ui.Cmds<headroom.app.Msg> {
-    headroom.app.State.on(mut s, move msg, mut cmds)
+    mut s: springline.app.State, move msg: springline.app.Msg, move cmds: ui.Cmds<springline.app.Msg>
+) -> ui.Cmds<springline.app.Msg> {
+    springline.app.State.on(mut s, move msg, mut cmds)
     move cmds
 }
 
@@ -237,12 +237,12 @@ priv fn step(
 fn film(p: Pose, out: str, width: f32, height: f32, press: str) -> bool needs { std.sys.Host, ui.WindowHost } {
     let s = pose(p)
     let win = ui.Window.open(
-        width, height, "Headroom", if s.system.dark { .Dark } else { .Light }, .Headless {}
+        width, height, "Springline", if s.system.dark { .Dark } else { .Light }, .Headless {}
     )
     if !win.is_open() { return false }
     defer win.close()
-    headroom.shots.fonts(mut win)
-    let scene = ui.Scene.open<headroom.app.Msg>(1024, width, height)
+    springline.shots.fonts(mut win)
+    let scene = ui.Scene.open<springline.app.Msg>(1024, width, height)
     let whole = ui.key("root").child("page-0").child("limits").child("all").child("view")
     let now: u64 = 1
     for frame in 0..60u64 {
@@ -250,7 +250,7 @@ fn film(p: Pose, out: str, width: f32, height: f32, press: str) -> bool needs { 
             match press {
                 "lines-in" => s.tokens_wait = true
                 "lines-over" => {
-                    let what: headroom.app.TokenMsg = .Facet { facet: .Project }
+                    let what: springline.app.TokenMsg = .Facet { facet: .Project }
                     ui.dispatch_with(mut scene, mut s, .Tokens { what }, draw, step)
                 }
                 _ => ui.dispatch_with(mut scene, mut s, .Open { id: press.clone() }, draw, step)
@@ -275,13 +275,13 @@ fn film(p: Pose, out: str, width: f32, height: f32, press: str) -> bool needs { 
 pub fn main() -> u8 needs { std.sys.Host } {
     let args = std.os.args()
     if args.len() < 4 {
-        std.sys.Stdio.eprintln("headroom-shots STATE.json OUT.png WIDTH HEIGHT [PRESS]")
+        std.sys.Stdio.eprintln("springline-shots STATE.json OUT.png WIDTH HEIGHT [PRESS]")
         return 2
     }
     let p = try { std.json.decode<Pose>(std.sys.Fs.read_text(args[0])?)? } catch {
         _ => { std.sys.Stdio.eprintln("the state file can't be read"); return 1 }
     }
-    for agent in headroom.Agent.values() {
+    for agent in springline.Agent.values() {
         if p.sources.any({ s => s.id == agent }) { continue }
         std.sys.Stdio.eprintln("The made-up day in scripts/sample_day.py has no ${agent.name()}.")
         return 1
@@ -291,9 +291,9 @@ pub fn main() -> u8 needs { std.sys.Host } {
     let (w, h) = (w.to_f32(), h.to_f32())
     provide { ui.WindowHost } {
         let drawn = if args.len() > 4 {
-            headroom.shots.film(p, args[1], w, h, args[4])
+            springline.shots.film(p, args[1], w, h, args[4])
         } else {
-            headroom.shots.shoot(p, args[1], w, h)
+            springline.shots.shoot(p, args[1], w, h)
         }
         if drawn { 0 } else { 1 }
     }

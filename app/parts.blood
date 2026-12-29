@@ -1,5 +1,5 @@
 /// The pieces the screens are made of.
-namespace headroom.app
+namespace springline.app
 
 priv fn label(mut v: ui.View<Msg>, key: str, s: str, size: f32, face: u8, color: ui.Color) {
     let st = v.style(font(size, face, color))
@@ -165,7 +165,7 @@ priv const LINK_MARK: f32 = 12.0
 
 /// An agent's name, which opens its page. The mark after it says so, where `room` is wide enough for both.
 priv fn agent_link(
-    mut v: ui.View<Msg>, pal: Palette, id: headroom.Agent, name: str, size: f32, face: u8, ink: ui.Color, room: f32
+    mut v: ui.View<Msg>, pal: Palette, id: springline.Agent, name: str, size: f32, face: u8, ink: ui.Color, room: f32
 ) {
     let is_marked = v.measure_text(name, ui.Font.sized(size, face)) + LINK_MARK <= room
     agent_link_as(mut v, pal, id, name, size, face, ink, room, is_marked)
@@ -173,7 +173,7 @@ priv fn agent_link(
 
 /// The same where the names stand side by side, and either all of them have the mark or none.
 priv fn agent_link_as(
-    mut v: ui.View<Msg>, pal: Palette, id: headroom.Agent, name: str, size: f32, face: u8, ink: ui.Color, room: f32,
+    mut v: ui.View<Msg>, pal: Palette, id: springline.Agent, name: str, size: f32, face: u8, ink: ui.Color, room: f32,
     is_marked: bool
 ) {
     let st = v.style(pal.ringed(ui.Style {

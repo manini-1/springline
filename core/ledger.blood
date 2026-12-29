@@ -1,7 +1,7 @@
 /// The tokens of up to three years in one piece, small enough to keep in memory: what each session used on each day
 /// with each model. The Tokens page adds up everything about days from it, so that nothing has to be asked for while
 /// someone drags over them.
-namespace headroom
+namespace springline
 
 /// How far back it goes, today included.
 pub const LEDGER_DAYS: i64 = 3 * 366

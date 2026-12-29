@@ -1,11 +1,11 @@
 /// Claude Code: its limits from its own program, its tokens from its session files.
-namespace headroom.server
+namespace springline.server
 
 /// Starts Claude Code, asks it for the plan's limits and lets it end. No prompt is sent, so it
 /// costs nothing, and Claude Code uses its own login. The flags keep it from loading settings,
 /// hooks and MCP servers and from saving a session. It tidies its folder of plugins on each start,
 /// so it gets an empty one: with the real one it would mark versions that are in use as unused.
-priv fn ask_claude(places: Places, now: i64) -> headroom.Status
+priv fn ask_claude(places: Places, now: i64) -> springline.Status
     needs { std.sys.Fs, std.sys.Process } fails { Silent } {
     let program = find_program(places, "claude") ?? fail Silent {
         text: "Claude Code's command, claude, isn't on this Mac"
@@ -33,7 +33,7 @@ priv fn ask_claude(places: Places, now: i64) -> headroom.Status
     told
 }
 
-priv fn hear_claude(mut child: std.sys.IoChild, now: i64) -> headroom.Status fails { Silent } {
+priv fn hear_claude(mut child: std.sys.IoChild, now: i64) -> springline.Status fails { Silent } {
     let printed = Printed { bytes: std.bytes.Bytes.new() }
     loop {
         let line = next_line(mut child, mut printed, "Claude Code")?
@@ -46,7 +46,7 @@ priv fn hear_claude(mut child: std.sys.IoChild, now: i64) -> headroom.Status fai
 }
 
 /// The limits, when a line is the answer to the question about them.
-priv fn claude_answer(line: [u8], now: i64) -> Option<headroom.Status> fails { std.json.Bad, Silent } {
+priv fn claude_answer(line: [u8], now: i64) -> Option<springline.Status> fails { std.json.Bad, Silent } {
     if !has(line, "control_response") { return .None }
     let r = std.json.Cursor.new(line).opt_field("response")? ?? return .None
     if r.str_or("request_id", "")? != "2" { return .None }
@@ -56,10 +56,10 @@ priv fn claude_answer(line: [u8], now: i64) -> Option<headroom.Status> fails { s
         if is_text && is_too_often(r.str_or("error", "")?) {
             fail Silent { text: "Claude Code was asked too often", too_often: true }
         }
-        return .Some(headroom.Status {})
+        return .Some(springline.Status {})
     }
-    let answer = r.opt_field("response")? ?? return .Some(headroom.Status {})
-    .Some(headroom.parse_claude_usage(answer, now)?)
+    let answer = r.opt_field("response")? ?? return .Some(springline.Status {})
+    .Some(springline.parse_claude_usage(answer, now)?)
 }
 
 priv fn claude_dirs(places: Places) -> Vec<str> { Places.read_for(places, .Claude) }
@@ -67,7 +67,7 @@ priv fn claude_dirs(places: Places) -> Vec<str> { Places.read_for(places, .Claud
 /// The word search first: parsing every tool result in gigabytes of history would take minutes.
 priv fn claude_line(line: [u8]) -> Line {
     if !line.starts_with("{") || !has(line, "\"assistant\"") { return .Other }
-    match move (headroom.parse_claude_line(line) catch { _ => return .Strange }) {
+    match move (springline.parse_claude_line(line) catch { _ => return .Strange }) {
         .Some(usage) => .Reply { usage }
         .None => .Other
     }

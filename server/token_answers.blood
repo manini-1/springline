@@ -1,5 +1,5 @@
 /// The answers that the Tokens page is made from.
-namespace headroom.server
+namespace springline.server
 
 /// What a question has under `key`, where a name can hold any sign.
 priv fn query_name(req: http.Request, key: str) -> Option<str> {
@@ -9,21 +9,21 @@ priv fn query_name(req: http.Request, key: str) -> Option<str> {
     .Some(out)
 }
 
-priv fn only_in(req: http.Request) -> headroom.Only fails { Refused } {
-    let agent: Option<headroom.Agent> = match query_text(req, "agent") {
-        .Some(id) => .Some(headroom.Agent.from_id(id) ?? fail Refused { why: "there is no agent named $id" })
+priv fn only_in(req: http.Request) -> springline.Only fails { Refused } {
+    let agent: Option<springline.Agent> = match query_text(req, "agent") {
+        .Some(id) => .Some(springline.Agent.from_id(id) ?? fail Refused { why: "there is no agent named $id" })
         .None => .None
     }
-    headroom.Only { agent, project: query_name(req, "project"), model: query_name(req, "model") }
+    springline.Only { agent, project: query_name(req, "project"), model: query_name(req, "model") }
 }
 
 /// Everything from the earliest day on that has changed after the change `since`. Without it, all there is.
 priv fn ledger_answer(req: http.Request, now: i64) -> http.Response
     needs { sql.Db, std.sys.Clock } fails { sql.Error, Refused } {
-    let zone = headroom.client.local_zone(now)
+    let zone = springline.client.local_zone(now)
     let today = zone.day(now)
     let first: Option<i64> = match Store.first_reply()? { .Some(at) => .Some(zone.day(at)), .None => .None }
-    let earliest = std.num.max(std.num.min(first ?? today, today), today - headroom.LEDGER_DAYS + 1)
+    let earliest = std.num.max(std.num.min(first ?? today, today), today - springline.LEDGER_DAYS + 1)
     let since = query_number(req, "since", 0)?
     // A number that this file hasn't reached is from another one.
     if since <= 0 || since > Store.last_change()? {
@@ -40,12 +40,12 @@ priv const MOST_DAYS: u64 = 12
 /// The minutes of some days, such as `?days=20810,20803`.
 priv fn minutes_answer(req: http.Request, now: i64) -> http.Response
     needs { sql.Db, std.sys.Clock } fails { sql.Error, Refused } {
-    let zone = headroom.client.local_zone(now)
+    let zone = springline.client.local_zone(now)
     let today = zone.day(now)
     let days: Vec<i64> = []
     for word in (query_text(req, "days") ?? "$today").split(",") {
         let day = std.num.parse_i64(word) ?? fail Refused { why: "days is a list of numbers" }
-        if day <= today && day > today - headroom.LEDGER_DAYS && !days.contains(day) { days.push(day) }
+        if day <= today && day > today - springline.LEDGER_DAYS && !days.contains(day) { days.push(day) }
     }
     if days.is_empty() || days.len() > MOST_DAYS { fail Refused { why: "days is a list of 1 to $MOST_DAYS known days" } }
     http.Response.json(200, Store.minutes(days, zone, now)?)
@@ -53,5 +53,5 @@ priv fn minutes_answer(req: http.Request, now: i64) -> http.Response
 
 priv fn week_answer(req: http.Request, now: i64) -> http.Response
     needs { sql.Db, std.sys.Clock } fails { sql.Error, Refused } {
-    http.Response.json(200, Store.week(only_in(req)?, headroom.client.local_zone(now), now)?)
+    http.Response.json(200, Store.week(only_in(req)?, springline.client.local_zone(now), now)?)
 }

@@ -1,5 +1,5 @@
 /// Settings, the alerts that were sent, and clearing out what nothing needs.
-namespace headroom.server
+namespace springline.server
 
 priv fn setting(key: str) -> Option<str> needs { sql.Db } fails { sql.Error } {
     sql"SELECT value FROM setting WHERE key = $key".scalar_opt<str>()?
@@ -7,19 +7,19 @@ priv fn setting(key: str) -> Option<str> needs { sql.Db } fails { sql.Error } {
 
 /// The settings. Ones that can't be read are put aside, never thrown away, and the defaults hold
 /// until something is changed. `setup` is on then, because the first start is long past.
-pub fn Store.settings() -> headroom.Settings needs { sql.Db } fails { sql.Error } {
-    let text = setting("settings")? ?? return headroom.Settings { setup: Store.settings_damaged()? || Store.has_data()? }
-    let kept = std.json.decode<headroom.Settings>(text) catch { _ => {
+pub fn Store.settings() -> springline.Settings needs { sql.Db } fails { sql.Error } {
+    let text = setting("settings")? ?? return springline.Settings { setup: Store.settings_damaged()? || Store.has_data()? }
+    let kept = std.json.decode<springline.Settings>(text) catch { _ => {
         let _ = sql"""
             INSERT INTO setting (key, value) SELECT 'damaged settings ' || (count(*) + 1), $text
             FROM setting WHERE key LIKE 'damaged settings %'
             """.exec()?
         let _ = sql"DELETE FROM setting WHERE key = 'settings'".exec()?
-        headroom.Settings { setup: true }
+        springline.Settings { setup: true }
     } }
     // An agent that only a newer version knows. Kept, it would have every later change refused.
-    if !headroom.is_tray(kept.tray) { kept.tray = headroom.TIGHTEST.clone() }
-    if !headroom.is_check(kept.check_every) { kept.check_every = headroom.Settings {}.check_every }
+    if !springline.is_tray(kept.tray) { kept.tray = springline.TIGHTEST.clone() }
+    if !springline.is_check(kept.check_every) { kept.check_every = springline.Settings {}.check_every }
     kept
 }
 
@@ -40,7 +40,7 @@ pub fn Store.settings_damaged() -> bool needs { sql.Db } fails { sql.Error } {
 
 priv const DAMAGED: str = "Your settings couldn't be read, so the standard ones hold until you change one. The old text is kept in the data file."
 
-pub fn Store.put_settings(s: headroom.Settings) needs { sql.Db } fails { sql.Error } {
+pub fn Store.put_settings(s: springline.Settings) needs { sql.Db } fails { sql.Error } {
     let _ = sql"INSERT OR REPLACE INTO setting (key, value) VALUES ('settings', ${std.json.encode(s)})".exec()?
 }
 
@@ -64,7 +64,7 @@ pub fn Store.forget_alert(window: str, resets_at: i64, rule: str) needs { sql.Db
 }
 
 /// A little longer than a month, the longest window that a plan has today.
-priv const KEPT: i64 = 40 * headroom.DAY
+priv const KEPT: i64 = 40 * springline.DAY
 
 /// Curves need the current window only, so older readings than 40 days go. Replies stay for good:
 /// the agents' files they came from can be gone by now.

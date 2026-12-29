@@ -1,14 +1,14 @@
 /// The tokens that an agent's page shows, and how someone wants to see them there.
-namespace headroom.app
+namespace springline.app
 
 pub struct Counts {
     pub range: Range = .Last7
-    pub by: headroom.GroupBy = .Project
+    pub by: springline.GroupBy = .Project
     /// The one group that someone picked out in the chart.
     pub picked: Option<str> = .None
     /// The column under the pointer, or the one that the arrow keys are on.
     pub hover: Option<u64> = .None
-    pub usage: Option<headroom.UsageReply> = .None
+    pub usage: Option<springline.UsageReply> = .None
     /// The period that those figures are for. Another one may be asked for already.
     pub usage_range: Range = .Last7
     /// The tokens don't say which project they were for, so there are only models to group them by.
@@ -19,7 +19,7 @@ pub struct Counts {
 }
 
 /// How the figures on screen are grouped, which can still be another way than the one just picked.
-pub fn Counts.grouped_by(c: Counts) -> headroom.GroupBy {
+pub fn Counts.grouped_by(c: Counts) -> springline.GroupBy {
     match c.usage { .Some(usage) => usage.by, .None => c.by }
 }
 
@@ -34,7 +34,7 @@ pub fn Counts.tint(c: Counts, pal: Palette, key: str) -> ui.Color {
 }
 
 /// Gives each group a colour. Those that have one already keep it.
-priv fn Counts.paint(mut c: Counts, usage: headroom.UsageReply) {
+priv fn Counts.paint(mut c: Counts, usage: springline.UsageReply) {
     let next: Vec<str> = ["" for _ in 0..CHART_COLOURS]
     for g in usage.groups {
         for i in 0..CHART_COLOURS {
@@ -49,7 +49,7 @@ priv fn Counts.paint(mut c: Counts, usage: headroom.UsageReply) {
 }
 
 /// Takes the server's answer, unless something else has been asked for by now.
-pub fn Counts.take(mut c: Counts, range: Range, by: headroom.GroupBy, cache: bool, move usage: headroom.UsageReply) {
+pub fn Counts.take(mut c: Counts, range: Range, by: springline.GroupBy, cache: bool, move usage: springline.UsageReply) {
     if range != c.range || by != c.by { return }
     let top = (move usage).top(CHART_COLOURS, cache)
     c.paint(top)
@@ -60,13 +60,13 @@ pub fn Counts.take(mut c: Counts, range: Range, by: headroom.GroupBy, cache: boo
 }
 
 /// Whether every reply came without its project.
-pub fn is_without_projects(usage: headroom.UsageReply) -> bool {
+pub fn is_without_projects(usage: springline.UsageReply) -> bool {
     usage.by == .Project && !usage.groups.is_empty() && usage.groups.all({ g => g.key == "" })
 }
 
 /// Goes back to what the figures on screen are, after a refusal. Says whether that was still asked for: someone may
 /// have picked something else by now, and that is on its way.
-pub fn Counts.give_up(mut c: Counts, range: Range, by: headroom.GroupBy) -> bool {
+pub fn Counts.give_up(mut c: Counts, range: Range, by: springline.GroupBy) -> bool {
     if range != c.range || by != c.by { return false }
     if c.usage is .Some(usage) { c.range = c.usage_range; c.by = usage.by }
     true

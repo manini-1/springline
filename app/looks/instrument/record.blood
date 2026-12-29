@@ -1,6 +1,6 @@
 /// The strip of paper under the large gauge, on which its needle has written: from the left,
 /// through now, to where today's pace leads. It sinks from full to nothing left, or rises with what is used.
-namespace headroom.app
+namespace springline.app
 
 priv const PAPER_H: f32 = 76.0
 /// Room inside the paper's edges.
@@ -22,7 +22,7 @@ pub fn Paper.pt(p: Paper, at: i64, used: f64) -> ui.canvas.Pt {
 
 /// Draws a limit's strip, or nothing on it while its window isn't known.
 priv fn record(
-    mut v: ui.View<Msg>, s: State, pal: Palette, m: Metal, agent: headroom.Agent, told: headroom.NowLimit, w: f32
+    mut v: ui.View<Msg>, s: State, pal: Palette, m: Metal, agent: springline.Agent, told: springline.NowLimit, w: f32
 ) {
     let st = v.style(ui.Style { radius: 9.0, border_w: 0.75, border: .Some(m.rim_b), ..sheen(m.face_a, m.face_b) })
     v.stack("record", ui.Box { w: .Fixed(w), h: .Fixed(RECORD_H) }) { mut v =>
@@ -56,12 +56,12 @@ priv fn record(
 }
 
 /// Each time under its own place on the paper. One that has no room beside those that matter more is left out.
-priv fn record_times(mut v: ui.View<Msg>, s: State, m: Metal, p: Paper, told: headroom.NowLimit, now: i64) {
+priv fn record_times(mut v: ui.View<Msg>, s: State, m: Metal, p: Paper, told: springline.NowLimit, now: i64) {
     let taken: Vec<(f32, f32)> = []
     let words = [
-        ("end", "Resets ${headroom.day_text(s.zone, p.end, s.at)}", p.x(p.end), 1.0f32, m.mute)
+        ("end", "Resets ${springline.day_text(s.zone, p.end, s.at)}", p.x(p.end), 1.0f32, m.mute)
         ("now", "Now", p.x(now), 0.5, m.ink)
-        ("start", headroom.when_text(s.zone, p.start, s.at), p.x(p.start), 0.0, m.mute)
+        ("start", springline.when_text(s.zone, p.start, s.at), p.x(p.start), 0.0, m.mute)
     ]
     v.stack("times", ui.Box { w: .Fixed(p.w), h: .Fixed(RECORD_H) }) { mut v =>
         for (_, text, x, lean, ink) in words {

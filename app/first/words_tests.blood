@@ -1,4 +1,4 @@
-namespace headroom.app
+namespace springline.app
 
 /// Friday, 26 June 2026.
 priv const A_FRIDAY: i64 = 20_630
@@ -8,7 +8,7 @@ priv fn a_year(sums: Vec<i64>, agents: u64 = 1) -> (Vec<DaySum>, Days) {
     let days = Days { from: A_FRIDAY - sums.len().to_i64() + 1, to: A_FRIDAY }
     let out: Vec<DaySum> = []
     for i in 0..sums.len() {
-        let by: Vec<i64> = [0 for _ in headroom.Agent.values()]
+        let by: Vec<i64> = [0 for _ in springline.Agent.values()]
         by[i % agents] = sums[i]
         out.push(DaySum { sum: sums[i], agents: by })
     }
@@ -22,7 +22,7 @@ priv fn back(sums: Vec<i64>, agents: u64 = 1) -> (str, str) {
 
 test "the look back has words for a year, for one agent, for few days and for none" {
     // Each week the same: most on Mondays, nothing on Sundays.
-    let year: Vec<i64> = [match headroom.weekday_name(A_FRIDAY - 27 + i) { "Monday" => 90, "Sunday" => 0, _ => 10 } for i in 0..28i64]
+    let year: Vec<i64> = [match springline.weekday_name(A_FRIDAY - 27 + i) { "Monday" => 90, "Sunday" => 0, _ => 10 } for i in 0..28i64]
     let (head, under) = back(year)
     assert head == "You were active on 24 days, most of all on Mondays."
     assert under == "Your longest streak is 6 days."
@@ -37,19 +37,19 @@ test "the look back has words for a year, for one agent, for few days and for no
     assert back([0, 0]).0 == "There is nothing to count yet."
 }
 
-priv const THEN: i64 = A_FRIDAY * headroom.DAY + 50_000
+priv const THEN: i64 = A_FRIDAY * springline.DAY + 50_000
 
-priv fn words(from: Option<i64>) -> (str, str) { reading_words(1_240_000_000, from, headroom.Zone.fixed(0), THEN) }
+priv fn words(from: Option<i64>) -> (str, str) { reading_words(1_240_000_000, from, springline.Zone.fixed(0), THEN) }
 
 test "while it reads, this week is only called complete when it is" {
-    assert words(.Some((A_FRIDAY - 100) * headroom.DAY)) == (
+    assert words(.Some((A_FRIDAY - 100) * springline.DAY)) == (
         "1.24B new tokens so far, back to March.",
         "It reads the newest first, so this week is already complete. Look around if you like."
     )
-    assert words(.Some((A_FRIDAY - 3) * headroom.DAY)).1 == "It reads the newest first. Look around if you like."
-    assert words(.Some((A_FRIDAY - 300) * headroom.DAY)).0 == "1.24B new tokens so far, back to August 2025."
+    assert words(.Some((A_FRIDAY - 3) * springline.DAY)).1 == "It reads the newest first. Look around if you like."
+    assert words(.Some((A_FRIDAY - 300) * springline.DAY)).0 == "1.24B new tokens so far, back to August 2025."
     // One agent hasn't come to an end of its own yet, or nobody has been looked at.
     assert words(.Some(THEN)).0 == "1.24B new tokens so far."
     assert words(.None) == ("1.24B new tokens so far.", "It reads the newest first. Look around if you like.")
-    assert reading_words(0, .None, headroom.Zone.fixed(0), THEN).0 == "Reading your history."
+    assert reading_words(0, .None, springline.Zone.fixed(0), THEN).0 == "Reading your history."
 }

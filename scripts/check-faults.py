@@ -2,7 +2,7 @@
 """Checks what the built server does when things go wrong: a locked data file, a full disk, a stop
 in the middle, files it can't read and figures that can't be right.
 
-    scripts/check-faults.py path/to/headroom
+    scripts/check-faults.py path/to/springline
 
 Each case has a made-up home folder and a server of its own, so they run side by side. The full disk
 is a small disk image, which is made and removed again.
@@ -38,7 +38,7 @@ class Case:
         return self.srv.totals(every=True).get(i, (0,))[0]
 
     def data(self):
-        return sqlite3.connect(self.home / ".headroom/headroom.db", isolation_level=None, timeout=5)
+        return sqlite3.connect(self.home / ".springline/springline.db", isolation_level=None, timeout=5)
 
     def add(self, *lines):
         with (self.claude / "s.jsonl").open("a") as f:
@@ -92,24 +92,24 @@ def locked(c):
 
 def small_disk(home):
     """Mounts an 8 MB disk where the data goes."""
-    image, folder = home / "disk.dmg", home / ".headroom"
+    image, folder = home / "disk.dmg", home / ".springline"
     folder.mkdir()
     subprocess.run(
-        ["hdiutil", "create", "-quiet", "-size", "8m", "-fs", "HFS+", "-volname", "headroom-fault", image],
+        ["hdiutil", "create", "-quiet", "-size", "8m", "-fs", "HFS+", "-volname", "springline-fault", image],
         check=True,
     )
     subprocess.run(["hdiutil", "attach", "-quiet", "-nobrowse", "-mountpoint", folder, image], check=True)
 
 
 def eject(home):
-    subprocess.run(["hdiutil", "detach", "-quiet", "-force", home / ".headroom"])
+    subprocess.run(["hdiutil", "detach", "-quiet", "-force", home / ".springline"])
 
 
 def full_disk(c):
     c.add(claude_line("r1", NOW - 500))
     c.on("claude")
     until(lambda: c.fresh() == 10)
-    filler = c.home / ".headroom/filler"
+    filler = c.home / ".springline/filler"
     with filler.open("wb", buffering=0) as f:
         for size in (1 << 20, 1 << 12, 512):
             try:
@@ -219,7 +219,7 @@ def impossible(c):
     yield "telemetry with huge counts is refused, not added", (
         code, answer["partialSuccess"]["rejectedLogRecords"], c.fresh("codex"),
     ), (200, "2", 100)
-    # What a Headroom without these checks may have stored.
+    # What a Springline without these checks may have stored.
     c.srv.stop()
     db = c.data()
     db.executemany(
@@ -294,17 +294,17 @@ def damaged_settings(c):
 def no_start(c):
     """A server that can't start says what is really in the way."""
     said = lambda port, home=c.home: subprocess.run(
-        [BINARY, "serve"], env={**c.srv.env, "HEADROOM_PORT": str(port), "HOME": str(home)},
+        [BINARY, "serve"], env={**c.srv.env, "SPRINGLINE_PORT": str(port), "HOME": str(home)},
         capture_output=True, timeout=15,
     ).stderr.decode().strip()
-    yield "a taken port", said(c.srv.port), f"headroom: port {c.srv.port} is taken. Is Headroom already running?"
-    yield "a port that only the system may use", said(80), "headroom: macOS doesn't let Headroom use port 80"
+    yield "a taken port", said(c.srv.port), f"springline: port {c.srv.port} is taken. Is Springline already running?"
+    yield "a port that only the system may use", said(80), "springline: macOS doesn't let Springline use port 80"
     for name, spoil in (("folder", lambda f: f.mkdir()), ("text", lambda f: f.write_text("not a database" * 99))):
         home = c.home / name
-        (home / ".headroom").mkdir(parents=True)
-        spoil(home / ".headroom/headroom.db")
+        (home / ".springline").mkdir(parents=True)
+        spoil(home / ".springline/springline.db")
         words = said(free_port(), home)
-        yield f"a data file that is a {name}", ("headroom.db" in words, "readable?" in words, words.count("\n")), (True, False, 0)
+        yield f"a data file that is a {name}", ("springline.db" in words, "readable?" in words, words.count("\n")), (True, False, 0)
 
 
 CASES = [
@@ -315,7 +315,7 @@ CASES = [
 
 
 def run(case, prepare, tidy):
-    with tempfile.TemporaryDirectory(prefix="headroom-fault-") as d:
+    with tempfile.TemporaryDirectory(prefix="springline-fault-") as d:
         home = pathlib.Path(d)
         c = None
         try:

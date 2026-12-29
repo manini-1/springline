@@ -1,6 +1,6 @@
 /// Everything there is to say about the limits, worked out in one place. Nothing here knows how any of it
 /// looks: the screens only draw it.
-namespace headroom.app
+namespace springline.app
 
 /// A limit, in words and as parts of a whole from 0 to 1.
 pub struct LimitView {
@@ -15,7 +15,7 @@ pub struct LimitView {
     pub label: str
     /// `Gemini models`, for the first of a plan's limits that share one. Most plans have no such parts.
     pub part: str = ""
-    pub state: headroom.State
+    pub state: springline.State
     pub used: f32
     /// How much of its time has passed, if there is a reading that still counts.
     pub passed: Option<f32> = .None
@@ -55,7 +55,7 @@ pub fn LimitView.even(limit: LimitView) -> Option<f32> {
 
 /// An agent's plan with its limits.
 pub struct PlanView {
-    pub id: headroom.Agent
+    pub id: springline.Agent
     pub name: str, pub plan: str
     /// How its figures arrived and how old they are, and whether that is too old.
     pub read: str, pub is_old: bool
@@ -104,7 +104,7 @@ pub struct Overview {
     pub warm: str = ""
     /// A friendly word after it. Empty when there is nothing good to say.
     pub cheer: str = ""
-    /// Something about Headroom's own data that a person should know.
+    /// Something about Springline's own data that a person should know.
     pub notice: str = ""
     /// Some agent is being asked.
     pub is_asking: bool = false
@@ -121,7 +121,7 @@ priv const STOPPED: str = "The server isn't running. These are the last numbers 
 /// For someone whose agents only have tokens.
 priv const NO_LIMITS: (str, str) = ("No limits to show.", "What's turned on in Settings only has tokens to count.")
 
-priv fn only_tokens(s: State, now: headroom.Now) -> bool {
+priv fn only_tokens(s: State, now: springline.Now) -> bool {
     now.plans.is_empty() && s.sources.any({ source => source.enabled })
 }
 
@@ -129,7 +129,7 @@ priv fn only_tokens(s: State, now: headroom.Now) -> bool {
 pub fn State.overview(s: State) -> Overview {
     let .Some(now) = s.now else {
         let head = if s.is_up() { "Reading your limits." } else { "Nothing has been read yet." }
-        let (glance, glance_brief) = glances(s, headroom.Now { at: s.at })
+        let (glance, glance_brief) = glances(s, springline.Now { at: s.at })
         return Overview {
             head, under: "They appear here as soon as the server has them.", glance, glance_brief
         }
@@ -145,13 +145,13 @@ pub fn State.overview(s: State) -> Overview {
 }
 
 /// The same choice as in the headline. While nothing at all is known it is simply the first.
-priv fn hero(now: headroom.Now) -> Option<u64> {
+priv fn hero(now: springline.Now) -> Option<u64> {
     if now.tightest() is .Some(spot) { return .Some(spot.plan) }
     for p in 0..now.plans.len() { if !now.plans[p].limits.is_empty() { return .Some(p) } }
     .None
 }
 
-priv fn glances(s: State, now: headroom.Now) -> (str, str) {
+priv fn glances(s: State, now: springline.Now) -> (str, str) {
     if s.is_first_start() { return ("Nothing is being read yet.", "Nothing is being read yet.") }
     if s.first.points_up { return ("Your headroom is always up here.", "It is always up here.") }
     if !s.is_up() { return (STOPPED.clone(), STOPPED.clone()) }
@@ -173,7 +173,7 @@ pub fn State.opened_in(s: State, view: Overview) -> Option<(u64, u64)> {
 priv const PLENTY_USED: f64 = 75.0
 
 /// How the other plans are, next to the one that the headline is about.
-priv fn cheer(s: State, now: headroom.Now) -> str {
+priv fn cheer(s: State, now: springline.Now) -> str {
     if s.is_first_start() || !s.is_up() { return "" }
     if s.first.points_up { return "Click the icon whenever you want to know." }
     let spot = now.tightest() ?? return ""
@@ -206,7 +206,7 @@ priv fn cheer(s: State, now: headroom.Now) -> str {
 }
 
 /// How the agent that the headline is about is doing.
-priv fn warm(s: State, now: headroom.Now) -> str {
+priv fn warm(s: State, now: springline.Now) -> str {
     if s.is_first_start() || !s.is_up() || s.first.points_up { return "" }
     let spot = now.tightest() ?? return ""
     let name = now.plans[spot.plan].name
@@ -219,7 +219,7 @@ priv fn warm(s: State, now: headroom.Now) -> str {
     }
 }
 
-priv fn plan_view(s: State, now: headroom.Now, plan: headroom.NowPlan) -> PlanView {
+priv fn plan_view(s: State, now: springline.Now, plan: springline.NowPlan) -> PlanView {
     let limits = [limit_view(s, plan, i) for i in 0..plan.limits.len()]
     PlanView {
         id: plan.id, name: plan.name.clone(), plan: plan.plan.clone(), read: read_when(s, plan)
@@ -235,18 +235,18 @@ priv fn plan_view(s: State, now: headroom.Now, plan: headroom.NowPlan) -> PlanVi
     }
 }
 
-priv fn limit_view(s: State, plan: headroom.NowPlan, i: u64) -> LimitView {
+priv fn limit_view(s: State, plan: springline.NowPlan, i: u64) -> LimitView {
     let limit = plan.limits[i]
     let unread = limit.state is .Unknown
-    let kind = headroom.kind_text(limit.kind)
-    let pool = headroom.pool_short(limit.pool)
+    let kind = springline.kind_text(limit.kind)
+    let pool = springline.pool_short(limit.pool)
     let counts_left = s.counts_left()
     let when = limit.away(s.at, false)
     let exactly = limit.when(s.zone, s.at)
     let both = limit.exactly(s.zone, s.at)
     let name = "${plan.name}, ${limit.title()}"
-    let figure = if unread { "unknown" } else { headroom.figure_text(limit.used, counts_left) }
-    let word = headroom.amount_word(counts_left)
+    let figure = if unread { "unknown" } else { springline.figure_text(limit.used, counts_left) }
+    let word = springline.amount_word(counts_left)
     let amount = if unread { figure.clone() } else { "$figure $word" }
     let used = (std.num.clamp(limit.used, 0.0, 100.0) / 100.0).to_f32()
     let left = (1.0 - std.num.clamp(limit.used, 0.0, 100.0) / 100.0).to_f32()
@@ -262,7 +262,7 @@ priv fn limit_view(s: State, plan: headroom.NowPlan, i: u64) -> LimitView {
         room_tip: tip_of(s, limit, limit.headroom(counts_left))
         aloud_all: "$name: $amount. ${if both == "" { exactly } else { both }}"
         part: if limit.pool != "" && (i == 0 || plan.limits[i - 1].pool != limit.pool) {
-            if limit.pool == "tools" { pool.clone() } else { "${headroom.pool_text(limit.pool)} models" }
+            if limit.pool == "tools" { pool.clone() } else { "${springline.pool_text(limit.pool)} models" }
         } else {
             ""
         }
@@ -277,13 +277,13 @@ priv fn limit_view(s: State, plan: headroom.NowPlan, i: u64) -> LimitView {
 }
 
 /// How fast a limit is used, and under it the exact times.
-priv fn tip_of(s: State, limit: headroom.NowLimit, pace: str) -> str {
+priv fn tip_of(s: State, limit: springline.NowLimit, pace: str) -> str {
     let times = limit.exactly(s.zone, s.at)
     if pace == "" || times == "" { "$pace$times" } else { "$pace\n$times" }
 }
 
 /// How much of a limit's time will have passed when it runs out.
-priv fn dry_part(limit: headroom.NowLimit, passed: f32) -> f32 {
+priv fn dry_part(limit: springline.NowLimit, passed: f32) -> f32 {
     match (limit.starts_at, limit.resets_at, limit.dry_at) {
         (.Some(start), .Some(end), .Some(dry_at)) => if end > start {
             ((dry_at - start).to_f64() / (end - start).to_f64()).to_f32()
@@ -295,7 +295,7 @@ priv fn dry_part(limit: headroom.NowLimit, passed: f32) -> f32 {
 }
 
 /// Why a plan has no limits yet, and what brings them. `place` is where its key can be saved.
-priv fn why_no_limits(s: State, id: headroom.Agent, place: str) -> str {
+priv fn why_no_limits(s: State, id: springline.Agent, place: str) -> str {
     let tokens = if s.settings.reads_history { "Tokens are counted. " } else { "" }
     let has_key = match s.source(id) { .Some(source) => source.has_key, .None => false }
     if s.settings.check_every == 0 && id.has_limits() && (id.facts().key.is_none() || has_key) {

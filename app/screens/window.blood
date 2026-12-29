@@ -1,6 +1,6 @@
 /// The window's page. What stands over it and beside it, the toolbar and the settings, is the system's own, from
 /// `mac/window.m`.
-namespace headroom.app
+namespace springline.app
 
 /// The toolbar's height. The page scrolls away under it.
 priv const TOP_BAR: f32 = 52.0

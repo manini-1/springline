@@ -3,7 +3,7 @@
 /// While it shows what is used, a slim line fills that gap, and what is past the mark is amber. While it shows
 /// what is left, the mark lies on the bar, and what is missing up to it is hatched. Without a warning nothing is
 /// amber.
-namespace headroom.app
+namespace springline.app
 
 /// How thick the bar is, and how high the row that its mark stands in.
 priv const BAR_H: f32 = 8.0

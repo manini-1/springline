@@ -1,12 +1,12 @@
 /// Finding the agents' programs on this Mac, and starting them.
-namespace headroom.server
+namespace springline.server
 
 priv struct Places { pub home: str, pub path: str, pub dir: str = "", pub user: str = "", pub temp: str = "" }
 
 priv const SECOND: u64 = 1_000_000_000
 
 /// What is read for an agent's tokens on this Mac.
-pub fn Places.read_for(p: Places, agent: headroom.Agent) -> Vec<str> {
+pub fn Places.read_for(p: Places, agent: springline.Agent) -> Vec<str> {
     ["${p.home}/$place" for place in agent.facts().reads]
 }
 
@@ -31,7 +31,7 @@ priv fn find_program(places: Places, name: str) -> Option<str> needs { std.sys.F
 }
 
 /// Whether an agent is on this Mac at all.
-priv fn is_installed(places: Places, source: headroom.Agent) -> bool needs { std.sys.Fs } {
+priv fn is_installed(places: Places, source: springline.Agent) -> bool needs { std.sys.Fs } {
     match source {
         .Claude => (std.sys.Fs.exists("${places.home}/.claude") ?? false)
         .Codex => find_program(places, "codex").is_some()
@@ -103,12 +103,12 @@ priv fn run_to_end(cmd: std.sys.Command, input: str, late: str) -> std.sys.Outpu
     out
 }
 
-/// A bare environment, with a folder of Headroom's own to work in. What an agent was started with
+/// A bare environment, with a folder of Springline's own to work in. What an agent was started with
 /// must not reach another one through this server.
 priv fn bare_command(places: Places, more: Vec<str>) -> std.sys.Command needs { std.sys.Fs } {
     let here = "${places.dir}/agents"
     if !(std.sys.Fs.exists(here) ?? false) {
-        let _ = try std.sys.Fs.create_dir_mode(here, headroom.client.OWN_FOLDER)
+        let _ = try std.sys.Fs.create_dir_mode(here, springline.client.OWN_FOLDER)
     }
     let cmd = std.sys.command("/usr/bin/env")
     cmd.args = [

@@ -8,13 +8,13 @@
 static NSString *const DRAWING = @"UiMetal", *const PANEL = @"Ui";
 
 // The view that Blood draws a whole window in. Nil when there is none under the known name.
-NSView *HeadroomDrawing(NSWindow *window) {
+NSView *SpringlineDrawing(NSWindow *window) {
     for (NSView *v in window.contentView.subviews) if ([NSStringFromClass(v.class) hasPrefix:DRAWING]) return v;
     static BOOL said;
     // A new window can still be empty.
     if (!said && window.contentView.subviews.count) {
         said = YES;
-        NSLog(@"headroom: no view named %@… in the window \"%@\". Has Blood changed?", DRAWING, window.title);
+        NSLog(@"springline: no view named %@… in the window \"%@\". Has Blood changed?", DRAWING, window.title);
     }
     return nil;
 }
@@ -22,9 +22,9 @@ NSView *HeadroomDrawing(NSWindow *window) {
 // Blood lets the system keep three pictures as large as the window, so that motion never waits for a free one.
 // Here that's 12 MB each, and while nothing moves only the one on screen is of use. The system lets go of the
 // others when their size changes, if only for a moment, and makes new ones for the next motion in 2 ms.
-// It rarely lets go of all of them at once, so call this a few times: see `headroom_settle`.
-void HeadroomDropSpares(NSWindow *window) {
-    CALayer *layer = HeadroomDrawing(window).layer;
+// It rarely lets go of all of them at once, so call this a few times: see `springline_settle`.
+void SpringlineDropSpares(NSWindow *window) {
+    CALayer *layer = SpringlineDrawing(window).layer;
     if (![layer isKindOfClass:CAMetalLayer.class]) return;
     CAMetalLayer *pictures = (CAMetalLayer *)layer;
     CGSize size = pictures.drawableSize;
@@ -33,11 +33,11 @@ void HeadroomDropSpares(NSWindow *window) {
 }
 
 // Calls `ready` with each of Blood's panels right before it first comes up, when nobody can see it yet.
-void HeadroomBeforePanel(void (^ready)(NSWindow *)) {
+void SpringlineBeforePanel(void (^ready)(NSWindow *)) {
     Class panel = NSClassFromString(@"UiPanel");
     SEL show = @selector(orderFrontRegardless);
     void (*real)(id, SEL) = (void *)class_getMethodImplementation(panel ?: NSPanel.class, show);
-    if (!panel) { NSLog(@"headroom: no class UiPanel. Has Blood changed?"); return; }
+    if (!panel) { NSLog(@"springline: no class UiPanel. Has Blood changed?"); return; }
     static char seen;
     class_replaceMethod(panel, show, imp_implementationWithBlock(^(NSWindow *w) {
         if (!objc_getAssociatedObject(w, &seen)) {

@@ -1,5 +1,5 @@
 /// Companion's panel: a warm word, the plain sentence, and the pile of pebbles.
-namespace headroom.app
+namespace springline.app
 
 priv const COSY_W: f32 = 340.0
 priv const COSY_HEAD: f32 = 80.0
@@ -21,8 +21,8 @@ priv fn companion_panel_size(view: Overview) -> ui.app.Size {
     ui.app.Size { w: COSY_W, h: if n == 0 { 118.0 } else { COSY_HEAD + pile_h(n) + COSY_FOOT } }
 }
 
-priv fn companion_panel_icon(view: Overview, agent: headroom.Agent) -> Option<ui.Rect> {
-    let agents: Vec<headroom.Agent> = []
+priv fn companion_panel_icon(view: Overview, agent: springline.Agent) -> Option<ui.Rect> {
+    let agents: Vec<springline.Agent> = []
     let sizes: Vec<f32> = []
     for plan in view.plans {
         sizes.push(pebble_r(plan.limits[plan.first ?? continue].fill))

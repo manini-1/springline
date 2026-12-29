@@ -1,4 +1,4 @@
-namespace headroom.server
+namespace springline.server
 
 /// A stand-in for macOS's tool. It only ever adds a line to its log, `SERVICE KEY`, or `SERVICE` alone once the key
 /// is gone, and the last line about a service counts. A file called `stuck` makes it refuse every change.
@@ -34,8 +34,8 @@ priv fn with_stand_in(work: |Keychain, str| -> ()) needs { std.sys.Host } {
     std.test.TempDir.close_quiet(move dir)
 }
 
-priv fn saved(key: str, site: str) -> Option<headroom.SavedKey> {
-    .Some(headroom.SavedKey { key: key.clone(), site: site.clone() })
+priv fn saved(key: str, site: str) -> Option<springline.SavedKey> {
+    .Some(springline.SavedKey { key: key.clone(), site: site.clone() })
 }
 
 test "a key is kept with the site it came from, and an agent has one at a time" {

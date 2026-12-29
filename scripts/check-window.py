@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks the packaged app itself: its window, menus, menu bar item and what it asks the server.
 
-    python3 scripts/check-window.py [build/next/Headroom.app [PART...]]
+    python3 scripts/check-window.py [build/next/Springline.app [PART...]]
 
 The parts are named in PART below. All of them run unless some are named, two at a time.
 
@@ -14,10 +14,10 @@ import concurrent.futures, json, os, pathlib, platform, re, shutil, socket, subp
 from footprint import megabytes
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-APP = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "build/next/Headroom.app").resolve()
+APP = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "build/next/Springline.app").resolve()
 ONLY = sys.argv[2:]
 # What belongs to the copy of the app that this process has open.
-PARTS = ROOT / os.environ.get("HEADROOM_PARTS", "build/parts")
+PARTS = ROOT / os.environ.get("SPRINGLINE_PARTS", "build/parts")
 failures = 0
 port = 0  # where the made-up server listens
 
@@ -66,7 +66,7 @@ def glass():
     text = (pathlib.Path(__file__).parent.parent / "app/palette.blood").read_text()
     pairs = re.search(r"PANEL_BACKS.*?= \[(.*)\]", text)[1]
     ends = [int(x[:2], 16) for x in re.findall(r"0x(\w+)", pairs)]
-    with tempfile.TemporaryDirectory(prefix="headroom-glass-") as d:
+    with tempfile.TemporaryDirectory(prefix="springline-glass-") as d:
         for mode, low, high in (("light", *ends[:2]), ("dark", *ends[2:])):
             for over in ("white", "black"):
                 shot = pathlib.Path(d) / f"{mode}-{over}.png"
@@ -79,7 +79,7 @@ def glass():
                     if shot.exists():
                         break
                     print("      the panel closed before its picture was taken, so once more")
-                    if '"Headroom limits" visible 1' in drive("windows"):
+                    if '"Springline limits" visible 1' in drive("windows"):
                         drive("tray", "wait 0.4")
                 seen = back_of(shot) if shot.exists() else -1
                 check(f"the {mode} panel can be read over {over}", low - 3 <= seen <= high + 3, (low, seen, high))
@@ -94,9 +94,9 @@ def used_ago():
 
 def motion(is_open, look):
     """The panel grows out of the item, comes to rest and leaves nothing behind. Leaves it open."""
-    parts = ("Headroom icon", "Headroom limits", "Headroom shadow")
+    parts = ("Springline icon", "Springline limits", "Springline shadow")
     left = lambda: [w for w in parts if f'"{w}" visible 1' in drive("windows")]
-    with tempfile.TemporaryDirectory(prefix="headroom-film-") as d:
+    with tempfile.TemporaryDirectory(prefix="springline-film-") as d:
         drive(f"film {d} 3600", "tray")
         check("the menu bar item opens its panel", until(is_open), drive("windows"))
         check("the item's icon is in the panel", drive("icon").strip() == "panel", drive("icon"))
@@ -199,7 +199,7 @@ def memory(log):
 
 def panel():
     """Opens and closes the menu bar item's panel in every way there is. Leaves it open."""
-    is_open = lambda: '"Headroom limits" visible 1' in drive("windows")
+    is_open = lambda: '"Springline limits" visible 1' in drive("windows")
     is_lit = lambda: drive("lit").strip() == "lit"
     new = int(platform.mac_ver()[0].split(".")[0]) >= 27
     motion(is_open, "Classic")
@@ -208,7 +208,7 @@ def panel():
         check("the item stays lit while the panel is open", is_lit(), drive("lit"))
     for how, does in {
         "the item": "tray", "Escape": "key esc 53 pop", "a click on the window": "click 700 60",
-        "another app": "other-app", "another Space": "other-space", "Open Headroom": "click 75 596 pop",
+        "another app": "other-app", "another Space": "other-space", "Open Springline": "click 75 596 pop",
     }.items():
         drive(does)
         check(f"{how} closes the panel", until(lambda: not is_open()), drive("windows"))
@@ -265,7 +265,7 @@ def walk(log):
     check("the menu bar shows the tightest limit", drive("title").startswith("+18%"), drive("title"))
     check(
         "its tooltip and VoiceOver have the words",
-        re.search(rf'tooltip "({said}, as of [^"]+)", read out as "Headroom, \1"', drive("item")), drive("item"),
+        re.search(rf'tooltip "({said}, as of [^"]+)", read out as "Springline, \1"', drive("item")), drive("item"),
     )
 
     # An animation that times something draws the window 120 times a second for as long as it lasts.
@@ -324,7 +324,7 @@ def walk(log):
     drive("menu Settings…")
     check(
         "Settings opens and the panel closes",
-        until(lambda: is_beside() and '"Headroom limits" visible 1' not in drive("windows")), drive("windows", "beside"),
+        until(lambda: is_beside() and '"Springline limits" visible 1' not in drive("windows")), drive("windows", "beside"),
     )
 
     drive("use Dark")
@@ -353,7 +353,7 @@ def all_of_panel(log):
 
 def filmed(ms, *commands):
     """What `watch` in drive.m saw of the window: the time, and how much was drawn in the headline and below it."""
-    with tempfile.TemporaryDirectory(prefix="headroom-watch-") as d:
+    with tempfile.TemporaryDirectory(prefix="springline-watch-") as d:
         drive(f"watch {d} {ms}", "wait 0.2", *commands)
         time.sleep(ms / 1000 + 0.3)
         lines = (pathlib.Path(d) / "ink.txt").read_text().splitlines()
@@ -435,7 +435,7 @@ def left_of_window():
 
 def arrow_shows():
     """The arrow of Refresh stands out from the button around it, wherever its colour comes from."""
-    with tempfile.TemporaryDirectory(prefix="headroom-shot-") as d:
+    with tempfile.TemporaryDirectory(prefix="springline-shot-") as d:
         # In a window that nobody is in it's pale.
         tree = drive("key-window", "wait 0.3", f"shot {d}/a.png", "tree all")
         subprocess.run(["sips", "-s", "format", "bmp", f"{d}/a.png", "--out", f"{d}/a.bmp"], capture_output=True)
@@ -465,7 +465,7 @@ def settings_beside():
     ):
         drive(opens)
         check(f"'{opens}' opens the settings", until(is_beside), beside())
-        check("which take the keyboard", beside()[3] == "HeadroomSettings", beside())
+        check("which take the keyboard", beside()[3] == "SpringlineSettings", beside())
         # Beside them it is 716 wide with 20 at each side.
         check("and the page makes room", until(lambda: page() == 676), (whole, page()))
         drive("key-window", closes)
@@ -565,7 +565,7 @@ def page_controls():
     check("Export asks where the file goes", "NSSavePanel" in drive("windows"), drive("windows"))
     with tempfile.TemporaryDirectory() as folder:
         drive(f"save {folder}", "wait 1")
-        files = list(pathlib.Path(folder).glob("Headroom *.csv"))
+        files = list(pathlib.Path(folder).glob("Springline *.csv"))
         first = files and files[0].read_text().splitlines()[0]
         check("and writes the hours of that day", first == ("Date,Hour,Agent,New tokens,US dollars at API prices,"
               "Tokens without a price"), (files, first))
@@ -699,7 +699,7 @@ def settings(log):
 
 def picture():
     """The window's pixels below the toolbar."""
-    with tempfile.TemporaryDirectory(prefix="headroom-shot-") as d:
+    with tempfile.TemporaryDirectory(prefix="springline-shot-") as d:
         file, plain = f"{d}/a.png", f"{d}/a.bmp"
         drive(f"shot {file}")
         subprocess.run(["sips", "-s", "format", "bmp", file, "--out", plain], capture_output=True)
@@ -793,7 +793,7 @@ def fresh(log):
     check("the server hears that someone looks", sent('POST /v1/watch {"open":true}'), log.read_text()[-400:])
 
     note = lambda: drive("tree settings")
-    check("the settings say how agents are asked", "Headroom asks all your agents at the same time." in note(), note())
+    check("the settings say how agents are asked", "Springline asks all your agents at the same time." in note(), note())
     drive("menu Every 2 minutes")
     check("the menu has the same choice", sent('"check_every":2,'), log.read_text()[-400:])
     check("so short a time comes with a warning", until(lambda: "make an agent stop answering for a while" in note()), note())
@@ -823,7 +823,7 @@ def fresh(log):
     order = lambda tree: sorted(names, key=lambda name: (at := re.search(rf"[\"=]{name}\b", tree)) and at.start() or 1 << 30)
     check("whoever has no limits comes last on the page", order(drive("tree")) == list(names), drive("tree"))
     drive("tray", "wait 1.4")
-    size = re.search(r'"Headroom limits" visible 1 (\d+)x(\d+)', drive("windows"))
+    size = re.search(r'"Springline limits" visible 1 (\d+)x(\d+)', drive("windows"))
     check("the panel opens", bool(size), drive("windows"))
     if size:
         pop = lambda: drive("tree pop")
@@ -863,7 +863,7 @@ def in_look(look):
             button = re.search(rf'AXButton "({limit}[^"]*)"', drive("tree"))
             drive(f"press {button[1]}" if button else "tree", "wait 1")
             check(name, until(lambda: told in drive("tree")), drive("tree"))
-            is_open = lambda: '"Headroom limits" visible 1' in drive("windows")
+            is_open = lambda: '"Springline limits" visible 1' in drive("windows")
             motion(is_open, look)
             drive("tray")
             until(lambda: not is_open())
@@ -902,7 +902,7 @@ def quits_while_starting(env):
     for wait, icon_only in ((60, False), (150, False), (60, True), (150, True)):
         port = free_port()
         start_with(icon_only)
-        with tempfile.TemporaryDirectory(prefix="headroom-quit-") as d:
+        with tempfile.TemporaryDirectory(prefix="springline-quit-") as d:
             subprocess.run(["scripts/drive.sh", "open", d, str(port)], cwd=ROOT, env=env, capture_output=True)
             pid = int((PARTS / "app.pid").read_text())
             (PARTS / "drive").write_text(f"quit {wait}\n")
@@ -927,7 +927,7 @@ def visible(*titles):
 def icon_only(log):
     """The app started with only the menu bar icon, and nothing else has been opened yet."""
     held = lambda: megabytes(int((PARTS / "app.pid").read_text()))
-    ours = lambda: visible("Headroom", "Headroom limits", "Limits")
+    ours = lambda: visible("Springline", "Springline limits", "Limits")
     in_dock = lambda: "policy 0" in drive("windows")
 
     check("the icon shows the tightest limit", until(lambda: drive("title").startswith("+18%")), drive("title"))
@@ -945,7 +945,7 @@ def icon_only(log):
     check("and an alert comes", until(lambda: int(drive("alerts")) > before), drive("alerts"))
 
     drive("tray", "wait 1")
-    check("the first click opens the panel", ours() == ["Headroom limits"], drive("windows"))
+    check("the first click opens the panel", ours() == ["Springline limits"], drive("windows"))
     check("which has the newest figure", "5-hour: 70% used" in (tree := drive("tree pop")), tree)
     drive("tray", "wait 1")
     check("the second closes it, still without a Dock icon", (ours(), in_dock()) == ([], False), drive("windows"))
@@ -955,7 +955,7 @@ def icon_only(log):
     check("opening the app again opens its window", until(lambda: ours() == ["Limits"]), drive("windows"))
     check("and puts it in the Dock", in_dock(), drive("windows"))
     menu = drive("app-menu")
-    check("its menu has the app's name", "Quit Headroom\n" in menu and "Hide Headroom\n" in menu, menu)
+    check("its menu has the app's name", "Quit Springline\n" in menu and "Hide Springline\n" in menu, menu)
     drive("close", "wait 1")
     check("closing it takes it out again", (ours(), in_dock()) == ([], False), drive("windows"))
     check("and the app holds less than 40 MB", until(lambda: held() < 40, 15), held())
@@ -966,13 +966,13 @@ def icon_only_settings(log):
     check("Settings opens the window from the icon's own menu", until(lambda: visible("Limits")), drive("windows"))
     check("with the settings in it", until(is_beside), beside())
     drive("active", "wait 1")
-    check("and a menu for its keys", "Quit Headroom\n" in drive("app-menu"), drive("app-menu"))
-    drive("close", "wait 1", "item-menu Open Headroom")
-    check("Open Headroom opens the window", until(lambda: visible("Limits")), drive("windows"))
+    check("and a menu for its keys", "Quit Springline\n" in drive("app-menu"), drive("app-menu"))
+    drive("close", "wait 1", "item-menu Open Springline")
+    check("Open Springline opens the window", until(lambda: visible("Limits")), drive("windows"))
     check("without them", beside()[0] == 0, beside())
 
 
-ICON_QUIT = "item-menu Quit Headroom"
+ICON_QUIT = "item-menu Quit Springline"
 # How to quit, after what, and whether the app started with only the icon.
 QUITS = [
     (ICON_QUIT, [], True),
@@ -1016,18 +1016,18 @@ def quits_in_time(how, steps, icon_only):
 
 def set_up_first(log):
     seen = until(lambda: '"Welcome" visible 1' in drive("windows"))
-    check("whoever hasn't set Headroom up gets the window all the same", seen, drive("windows"))
+    check("whoever hasn't set Springline up gets the window all the same", seen, drive("windows"))
 
 
 def first_minute():
     """From the first page to the menu bar, with a server and made-up agents of its own."""
     global port
     port = free_port()
-    with tempfile.TemporaryDirectory(prefix="headroom-first-") as d:
+    with tempfile.TemporaryDirectory(prefix="springline-first-") as d:
         home, data = pathlib.Path(d) / "home", pathlib.Path(d) / "data"
         home.mkdir()
         data.mkdir()
-        small = {**os.environ, "HEADROOM_PADDING": "2000", "HEADROOM_TIMES": "8"}
+        small = {**os.environ, "SPRINGLINE_PADDING": "2000", "SPRINGLINE_TIMES": "8"}
         subprocess.run([sys.executable, "scripts/first_minute.py", "--home", str(home)], cwd=ROOT, env=small, check=True)
         env = {**os.environ, "APP": str(APP), "HOME": str(home), "USER": "ada", "PATH": f"{home}/bin:/usr/bin:/bin:/usr/sbin:/sbin"}
         start_with(False)
@@ -1043,10 +1043,10 @@ def first_minute():
 
 
 def from_the_choice_to_the_menu_bar():
-    ours = lambda: visible("Headroom limits")
+    ours = lambda: visible("Springline limits")
     says = lambda words, where="tree": words in drive(where)
     frames = lambda: int(drive("frames"))
-    check("the first page counts the agents", until(lambda: says("Headroom found four agents on this Mac.")), drive("tree"))
+    check("the first page counts the agents", until(lambda: says("Springline found four agents on this Mac.")), drive("tree"))
     time.sleep(1.5)
     before = frames()
     time.sleep(1.5)
@@ -1070,14 +1070,14 @@ def from_the_choice_to_the_menu_bar():
     switches = re.findall(r'AXCheckBox ".*?" =(\d)', drive("tree"))
     check("with all three switches off", switches == ["0", "0", "0"], switches)
     drive("press Done")
-    check("the arch leaves and the panel opens under the item", until(lambda: "Headroom limits" in ours(), 6), drive("windows"))
+    check("the arch leaves and the panel opens under the item", until(lambda: "Springline limits" in ours(), 6), drive("windows"))
     check("and says once where it is", until(lambda: says("Your headroom is always up here.", "tree pop")), drive("tree pop"))
     check("while the window shows the Tokens page", says("You used "), drive("tree"))
     drive("tray")
-    until(lambda: "Headroom limits" not in ours())
+    until(lambda: "Springline limits" not in ours())
     time.sleep(0.5)
     drive("tray")
-    until(lambda: "Headroom limits" in ours())
+    until(lambda: "Springline limits" in ours())
     check("the next time it says how the limits are", not says("Your headroom is always up here.", "tree pop"))
 
 
@@ -1093,7 +1093,7 @@ def listens(port):
 
 def start_with(icon_only):
     """Sets the test copy's own switch for it."""
-    switch = ["defaults", "write", f"local.headroom.test{PARTS.name.removeprefix('parts').replace('-', '.')}", "StartsWithIconOnly", "-bool", str(icon_only)]
+    switch = ["defaults", "write", f"local.springline.test{PARTS.name.removeprefix('parts').replace('-', '.')}", "StartsWithIconOnly", "-bool", str(icon_only)]
     subprocess.run(switch, capture_output=True)
 
 
@@ -1147,7 +1147,7 @@ def on_a_test_copy(work, icon_only=False, pose={}):
     """Opens the app on a made-up day, does `work` with the log of what the app asks its server, and quits."""
     global port
     port = free_port()
-    with tempfile.TemporaryDirectory(prefix="headroom-window-") as d:
+    with tempfile.TemporaryDirectory(prefix="springline-window-") as d:
         log = pathlib.Path(d) / "asked.log"
         with log.open("w") as out:
             server = subprocess.Popen(
@@ -1214,7 +1214,7 @@ ASIDE = ("settings", "agent", "plans", "starts", "quits")
 def all_parts(names):
     """Each part in a process and with a copy of the app of its own, two at a time."""
     def run(name):
-        env = {**os.environ, "HEADROOM_PARTS": f"build/parts-{name}"}
+        env = {**os.environ, "SPRINGLINE_PARTS": f"build/parts-{name}"}
         return subprocess.run([sys.executable, __file__, str(APP), name], env=env, capture_output=True, text=True)
 
     wrong = []

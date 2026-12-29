@@ -1,49 +1,49 @@
 /// What the first minute says.
-namespace headroom.app
+namespace springline.app
 
 priv const NUMBERS: [str; 9] = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
 
 priv fn number_word(n: u64) -> str { if n >= 1 && n <= NUMBERS.len() { NUMBERS[n - 1].clone() } else { "$n" } }
 
-pub fn State.agents_found(s: State) -> Vec<headroom.Agent> {
+pub fn State.agents_found(s: State) -> Vec<springline.Agent> {
     // In the order of the list that everything goes by.
-    [agent for agent in headroom.Agent.values() if (match s.source(agent) { .Some(source) => source.found, .None => false })]
+    [agent for agent in springline.Agent.values() if (match s.source(agent) { .Some(source) => source.found, .None => false })]
 }
 
 /// The sentence on the first page, and the one under it.
 pub fn State.found_words(s: State) -> (str, str) {
     // Until the server has looked, there is nothing to say about this Mac.
-    if s.sources.is_empty() { return ("Welcome to Headroom.", "It is looking for your agents.") }
+    if s.sources.is_empty() { return ("Welcome to Springline.", "It is looking for your agents.") }
     let n = s.agents_found().len()
     if n == 0 {
-        let all = number_word(headroom.Agent.values().len())
+        let all = number_word(springline.Agent.values().len())
         return (
             "There is no agent on this Mac yet.",
-            "These are the $all that Headroom knows. Install one, then press Look Again."
+            "These are the $all that Springline knows. Install one, then press Look Again."
         )
     }
     let what = if n == 1 { "one agent" } else { "${number_word(n)} agents" }
     let choice = if n == 1 { "Nothing has been read yet." } else {
         "Nothing has been read yet. Switch off any you want to leave out."
     }
-    ("Headroom found $what on this Mac.", choice)
+    ("Springline found $what on this Mac.", choice)
 }
 
 /// Where an agent's files are, as in Terminal.
-pub fn folder_text(agent: headroom.Agent) -> str {
+pub fn folder_text(agent: springline.Agent) -> str {
     std.text.join(["~/$place" for place in agent.facts().reads], ", ")
 }
 
 /// What else belongs to the promise, for whoever wants to know exactly: all that the data file holds beside it, and
 /// everyone who is asked over the network. A new agent is in it by its own entry.
 pub fn more_kept() -> str {
-    let agents = [agent for agent in headroom.Agent.values() if agent.has_limits()]
+    let agents = [agent for agent in springline.Agent.values() if agent.has_limits()]
     let asked = named([agent.name() for agent in agents if agent.facts().key.is_none()])
     let sites: Vec<str> = []
     for agent in agents { if agent.facts().key is .Some(key) { for site in key.sites { sites.push(site.id.clone()) } } }
     let kept = "It also keeps the ids of sessions and replies, and which files it has read and how far."
     let theirs = "For their limits $asked are asked through their own programs, which go online."
-    "$kept $theirs Headroom itself only asks ${named(sites)}, and only with a key you saved."
+    "$kept $theirs Springline itself only asks ${named(sites)}, and only with a key you saved."
 }
 
 /// `a, b and c`
@@ -54,7 +54,7 @@ priv fn named(names: Vec<str>) -> str {
 }
 
 /// While the history is read. `whole_from` is the moment from which on every reply is there.
-pub fn reading_words(total: i64, whole_from: Option<i64>, zone: headroom.Zone, at: i64) -> (str, str) {
+pub fn reading_words(total: i64, whole_from: Option<i64>, zone: springline.Zone, at: i64) -> (str, str) {
     let today = zone.day(at)
     let from: Option<i64> = match whole_from { .Some(moment) if moment > 0 && moment < at => .Some(zone.day(moment)), _ => .None }
     let back = match from {
@@ -62,7 +62,7 @@ pub fn reading_words(total: i64, whole_from: Option<i64>, zone: headroom.Zone, a
         .Some(day) if today - day > 1 => ", back to ${month_text(day, today)}"
         _ => ""
     }
-    let head = if total <= 0 { "Reading your history." } else { "${headroom.num_text(total)} new tokens so far$back." }
+    let head = if total <= 0 { "Reading your history." } else { "${springline.num_text(total)} new tokens so far$back." }
     let is_week_there = match whole_from { .Some(moment) => moment <= zone.day_start(today - 6), .None => false }
     let order = if is_week_there {
         "It reads the newest first, so this week is already complete."
@@ -74,8 +74,8 @@ pub fn reading_words(total: i64, whole_from: Option<i64>, zone: headroom.Zone, a
 
 /// `March`, or `March 2025` where that could be taken for this year's.
 priv fn month_text(day: i64, today: i64) -> str {
-    let name = headroom.month_name(day)
-    if headroom.year_of(day) == headroom.year_of(today) { name } else { "$name ${headroom.year_of(day)}" }
+    let name = springline.month_name(day)
+    if springline.year_of(day) == springline.year_of(today) { name } else { "$name ${springline.year_of(day)}" }
 }
 
 /// With fewer days than this the strongest day of the week says nothing.
@@ -89,11 +89,11 @@ pub fn look_back(sums: Vec<DaySum>, days: Days, today: i64) -> (str, str) {
     }
     if active.len() == 1 {
         let day = days.from + active[0].to_i64()
-        let when = if day == today { "today" } else { "on ${headroom.date_near(day, today)}" }
+        let when = if day == today { "today" } else { "on ${springline.date_near(day, today)}" }
         return ("You were active on one day so far, $when.", "The rest of your year fills in from here.")
     }
     let by_weekday: Vec<i64> = [0 for _ in 0..7u64]
-    let by_agent: Vec<i64> = [0 for _ in headroom.Agent.values()]
+    let by_agent: Vec<i64> = [0 for _ in springline.Agent.values()]
     for i in active {
         let day = days.from + i.to_i64()
         by_weekday[(day % 7).to_u64()] += sums[i].sum
@@ -101,7 +101,7 @@ pub fn look_back(sums: Vec<DaySum>, days: Days, today: i64) -> (str, str) {
     }
     let habit = ""
     if active.len() >= DAYS_FOR_A_HABIT {
-        if only_largest(by_weekday) is .Some(k) { habit = ", most of all on ${headroom.weekday_name(k.to_i64())}s" }
+        if only_largest(by_weekday) is .Some(k) { habit = ", most of all on ${springline.weekday_name(k.to_i64())}s" }
     }
     let (longest, _) = runs([d.sum for d in sums], days, today)
     let streak = if longest.days > 1 { "our longest streak is ${longest.days} days" } else { "" }
@@ -109,7 +109,7 @@ pub fn look_back(sums: Vec<DaySum>, days: Days, today: i64) -> (str, str) {
     let most: Option<u64> = if is_shared { only_largest(by_agent) } else { .None }
     let under = match most {
         .Some(k) => {
-            let who = "${headroom.Agent.values()[k].name()} did the most work"
+            let who = "${springline.Agent.values()[k].name()} did the most work"
             if streak == "" { "$who." } else { "$who, and y$streak." }
         }
         .None => if streak == "" { "The rest of your year fills in from here." } else { "Y$streak." }
@@ -146,7 +146,7 @@ pub fn Habit.words(habit: Habit) -> (str, str) {
             "Count new tokens as you work", "Looks for new replies every 10 seconds. Without it, you press Refresh."
         )
         .Warn => (
-            "Warn me before a limit runs out", "macOS asks you once if Headroom may send notifications."
+            "Warn me before a limit runs out", "macOS asks you once if Springline may send notifications."
         )
         .Login => ("Open when I log in", "Only the icon in the menu bar, without a window.")
     }

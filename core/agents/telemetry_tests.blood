@@ -1,4 +1,4 @@
-namespace headroom
+namespace springline
 
 test "Codex's cached tokens leave the fresh count" {
     let l = parse_logs(

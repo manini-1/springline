@@ -1,9 +1,9 @@
 /// What the ledger adds up to for the chosen days and whoever is followed. Nothing here is kept: a few thousand
 /// entries are added up faster than the window is drawn.
-namespace headroom.app
+namespace springline.app
 
 /// The columns of the chart: days, or weeks from three months on.
-priv fn columns_of(days: Days, zone: headroom.Zone) -> Vec<Days> {
+priv fn columns_of(days: Days, zone: springline.Zone) -> Vec<Days> {
     if days.len() <= 62 { return [Days { from: day, to: day } for day in days.from..=days.to] }
     let out: Vec<Days> = []
     let from = days.from
@@ -18,9 +18,9 @@ priv fn columns_of(days: Days, zone: headroom.Zone) -> Vec<Days> {
 pub struct Sums {
     pub days: Days
     /// Everything of whoever is followed, whatever the day.
-    pub all: Vec<headroom.Entry>
+    pub all: Vec<springline.Entry>
     /// What is in the days, and in as many days before them.
-    pub now: Vec<headroom.Entry>, pub before: Vec<headroom.Entry>
+    pub now: Vec<springline.Entry>, pub before: Vec<springline.Entry>
     /// The days before are all there, so the two can be compared.
     pub compares: bool
     /// The moment today up to which the days before are counted too, when today is in it. It is a whole minute.
@@ -29,13 +29,13 @@ pub struct Sums {
 }
 
 /// Adds up `days`. Those before them end at the same time on the clock, when that is today.
-pub fn TokenPage.sums(p: TokenPage, days: Days, zone: headroom.Zone, at: i64, measure: Measure) -> Sums {
+pub fn TokenPage.sums(p: TokenPage, days: Days, zone: springline.Zone, at: i64, measure: Measure) -> Sums {
     let today = zone.day(at)
     let all = p.ledger.held(p.only)
     let earlier = days.moved(-days.len())
     let first = p.ledger.first ?? today
     let compares = earlier.from >= std.num.max(first, p.ledger.from)
-    let before: Vec<headroom.Entry> = []
+    let before: Vec<springline.Entry> = []
     let until: Option<i64> = if compares && days.to == today { .Some(at / 60 * 60) } else { .None }
     if compares {
         for e in all { if earlier.has(e.day) && (until.is_none() || e.day != earlier.to) { before.push(e) } }
@@ -60,17 +60,17 @@ pub fn TokenPage.sums(p: TokenPage, days: Days, zone: headroom.Zone, at: i64, me
 }
 
 /// What an entry had used up by a moment, as if it had used its tokens evenly.
-priv fn part_until(e: headroom.Entry, until: i64) -> Option<headroom.Entry> {
+priv fn part_until(e: springline.Entry, until: i64) -> Option<springline.Entry> {
     if e.from > until { return .None }
     if e.to <= until { return .Some(e) }
     let (gone, whole) = (until - e.from, e.to - e.from)
     let part = gone.to_f64() / whole.to_f64()
-    .Some(headroom.Entry {
-        to: until, replies: share_of(e.replies, part), tokens: headroom.Tokens {
+    .Some(springline.Entry {
+        to: until, replies: share_of(e.replies, part), tokens: springline.Tokens {
             fresh: share_of(e.tokens.fresh, part), cache_write: share_of(e.tokens.cache_write, part)
             output: share_of(e.tokens.output, part), cache_read: share_of(e.tokens.cache_read, part)
         }
-        cost: headroom.Cost {
+        cost: springline.Cost {
             fresh: share_of(e.cost.fresh, part), cache_write: share_of(e.cost.cache_write, part)
             output: share_of(e.cost.output, part), cache_read: share_of(e.cost.cache_read, part)
             unpriced: share_of(e.cost.unpriced, part)
@@ -80,48 +80,48 @@ priv fn part_until(e: headroom.Entry, until: i64) -> Option<headroom.Entry> {
 
 priv fn share_of(n: i64, part: f64) -> i64 { (n.to_f64() * part).to_i64() }
 
-pub fn total_of(entries: Vec<headroom.Entry>) -> headroom.Tokens {
-    let sum = headroom.Tokens {}
+pub fn total_of(entries: Vec<springline.Entry>) -> springline.Tokens {
+    let sum = springline.Tokens {}
     for e in entries { sum.add(e.tokens) }
     sum
 }
 
-pub fn cost_of(entries: Vec<headroom.Entry>) -> headroom.Cost {
-    let sum = headroom.Cost {}
+pub fn cost_of(entries: Vec<springline.Entry>) -> springline.Cost {
+    let sum = springline.Cost {}
     for e in entries { sum.add(e.cost) }
     sum
 }
 
 /// How many sessions there are, and on how many days. Replies that name no session are in none.
-pub fn sessions_in(entries: Vec<headroom.Entry>) -> i64 {
+pub fn sessions_in(entries: Vec<springline.Entry>) -> i64 {
     let seen: Set<u64> = Set.new()
     for e in entries { if e.is_known { let _ = seen.insert(e.session) } }
     seen.len().to_i64()
 }
-pub fn days_in(entries: Vec<headroom.Entry>) -> i64 {
+pub fn days_in(entries: Vec<springline.Entry>) -> i64 {
     let seen: Set<i64> = Set.new()
     for e in entries { let _ = seen.insert(e.day) }
     seen.len().to_i64()
 }
 
 /// How much of the input came from the cache, in whole percent.
-pub fn cached_share(t: headroom.Tokens) -> i64 {
+pub fn cached_share(t: springline.Tokens) -> i64 {
     let input = t.fresh + t.cache_write + t.cache_read
     if input <= 0 { 0 } else { (t.cache_read * 100 + input / 2) / input }
 }
 
 /// What a unit counts of an entry. Sessions are counted otherwise, since one has many entries.
-pub fn Unit.of(unit: Unit, e: headroom.Entry, m: Measure) -> i64 {
+pub fn Unit.of(unit: Unit, e: springline.Entry, m: Measure) -> i64 {
     match unit { .Tokens | .Sessions => m.of(e.tokens), .Cost => e.cost.total(), .Replies => e.replies }
 }
 
 /// The four kinds of tokens, in the order they are listed.
 priv const KINDS: [str; 4] = ["Output", "Fresh input", "Cache writes", "Cache reads"]
-pub fn kind_of(t: headroom.Tokens, i: u64) -> i64 {
+pub fn kind_of(t: springline.Tokens, i: u64) -> i64 {
     match i { 0 => t.output, 1 => t.fresh, 2 => t.cache_write, _ => t.cache_read }
 }
 
-pub fn cost_kind(c: headroom.Cost, i: u64) -> i64 {
+pub fn cost_kind(c: springline.Cost, i: u64) -> i64 {
     match i { 0 => c.output, 1 => c.fresh, 2 => c.cache_write, _ => c.cache_read }
 }
 
@@ -129,14 +129,14 @@ pub fn cost_kind(c: headroom.Cost, i: u64) -> i64 {
 priv fn Unit.kinds(unit: Unit, m: Measure) -> u64 { if m.reads || unit is .Cost { 4 } else { 3 } }
 
 /// What an entry has of a kind, in tokens or in money.
-priv fn Unit.of_kind(unit: Unit, e: headroom.Entry, i: u64) -> i64 {
+priv fn Unit.of_kind(unit: Unit, e: springline.Entry, i: u64) -> i64 {
     if unit is .Cost { cost_kind(e.cost, i) } else { kind_of(e.tokens, i) }
 }
 
 /// Puts the ledger's entries into groups: each agent, project or model.
 pub struct Groups { pub keys: Vec<str>, priv facet: Facet, priv places: Vec<u64> }
 
-pub fn Groups.of(ledger: headroom.Ledger, facet: Facet) -> Groups {
+pub fn Groups.of(ledger: springline.Ledger, facet: Facet) -> Groups {
     match facet {
         .Model => Groups { facet, keys: ledger.models.clone(), places: [i for i in 0..ledger.models.len()] }
         .Kind => Groups { facet, keys: [kind.clone() for kind in KINDS], places: [] }
@@ -157,13 +157,13 @@ pub fn Groups.of(ledger: headroom.Ledger, facet: Facet) -> Groups {
 }
 
 /// The group that an entry is in. Its kinds are in all of theirs.
-pub fn Groups.place(groups: Groups, e: headroom.Entry) -> u64 { groups.place_of(e.session, e.model) }
+pub fn Groups.place(groups: Groups, e: springline.Entry) -> u64 { groups.place_of(e.session, e.model) }
 priv fn Groups.place_of(groups: Groups, session: u64, model: u64) -> u64 {
     match groups.facet { .Model => model, .Kind => 0, .Agent | .Project => groups.places[session] }
 }
 
 /// What each group has. A session counts once, for the model that it used the most.
-pub fn Groups.values(groups: Groups, entries: Vec<headroom.Entry>, unit: Unit, m: Measure) -> Vec<i64> {
+pub fn Groups.values(groups: Groups, entries: Vec<springline.Entry>, unit: Unit, m: Measure) -> Vec<i64> {
     let out: Vec<i64> = [0 for _ in groups.keys]
     if groups.facet is .Kind {
         for e in entries { for i in 0..unit.kinds(m) { out[i] += unit.of_kind(e, i) } }
@@ -178,7 +178,7 @@ pub fn Groups.values(groups: Groups, entries: Vec<headroom.Entry>, unit: Unit, m
 }
 
 /// How many sessions used each model beside another one that they used more.
-priv fn Groups.beside(groups: Groups, entries: Vec<headroom.Entry>) -> Vec<i64> {
+priv fn Groups.beside(groups: Groups, entries: Vec<springline.Entry>) -> Vec<i64> {
     let out: Vec<i64> = [0 for _ in groups.keys]
     if !(groups.facet is .Model) { return out }
     let main = main_models(entries)
@@ -191,7 +191,7 @@ priv fn Groups.beside(groups: Groups, entries: Vec<headroom.Entry>) -> Vec<i64> 
 }
 
 /// The model that each session used the most.
-priv fn main_models(entries: Vec<headroom.Entry>) -> Map<u64, u64> {
+priv fn main_models(entries: Vec<springline.Entry>) -> Map<u64, u64> {
     let out: Map<u64, u64> = Map.new()
     for one in session_sums(entries) { out.insert(one.at, one.model) }
     out
@@ -199,9 +199,9 @@ priv fn main_models(entries: Vec<headroom.Entry>) -> Map<u64, u64> {
 
 /// One agent, project, model or kind, with what it had before.
 pub struct GroupSum {
-    pub key: str, pub value: i64, pub was: i64, pub tokens: headroom.Tokens
+    pub key: str, pub value: i64, pub was: i64, pub tokens: springline.Tokens
     /// What it cost. A kind's is only known while that is what counts.
-    pub cost: headroom.Cost = headroom.Cost {}
+    pub cost: springline.Cost = springline.Cost {}
     /// In how many sessions more a model was used beside the main one.
     pub beside: i64 = 0
     /// How many sessions and replies it had, while those are counted.
@@ -213,12 +213,12 @@ pub struct GroupSum {
 @derive(Copy) pub struct SessionShare { pub tokens: i64 = 0, pub replies: i64 = 0 }
 
 /// Every group that has something now, largest first, as it is when nothing moves any more.
-pub fn Sums.groups(sums: Sums, ledger: headroom.Ledger, facet: Facet, unit: Unit) -> Vec<GroupSum> {
+pub fn Sums.groups(sums: Sums, ledger: springline.Ledger, facet: Facet, unit: Unit) -> Vec<GroupSum> {
     let groups = Groups.of(ledger, facet)
     let m = sums.measure.end()
     let (now, was) = (groups.values(sums.now, unit, m), groups.values(sums.before, unit, m))
-    let tokens: Vec<headroom.Tokens> = [headroom.Tokens {} for _ in groups.keys]
-    let cost: Vec<headroom.Cost> = [headroom.Cost {} for _ in groups.keys]
+    let tokens: Vec<springline.Tokens> = [springline.Tokens {} for _ in groups.keys]
+    let cost: Vec<springline.Cost> = [springline.Cost {} for _ in groups.keys]
     if !(facet is .Kind) {
         for e in sums.now { let at = groups.place(e); tokens[at].add(e.tokens); cost[at].add(e.cost) }
     }
@@ -261,7 +261,7 @@ pub struct Chart {
 }
 
 /// The hour on the clock in which a minute began.
-priv fn hour_of(zone: headroom.Zone, e: headroom.Entry) -> u64 { (clock_at(zone, e.from) / headroom.HOUR).to_u64() }
+priv fn hour_of(zone: springline.Zone, e: springline.Entry) -> u64 { (clock_at(zone, e.from) / springline.HOUR).to_u64() }
 
 pub fn Chart.total(c: Chart, column: u64) -> i64 {
     let sum: i64 = 0
@@ -270,7 +270,7 @@ pub fn Chart.total(c: Chart, column: u64) -> i64 {
 }
 
 /// `is_hours` is for the sums that `hour_sums` gives.
-pub fn TokenPage.chart(p: TokenPage, sums: Sums, zone: headroom.Zone, is_hours: bool = false) -> Chart {
+pub fn TokenPage.chart(p: TokenPage, sums: Sums, zone: springline.Zone, is_hours: bool = false) -> Chart {
     let m = sums.measure.end()
     let columns = if is_hours { [sums.days for _ in 0..24u64] } else { columns_of(sums.days, zone) }
     // Which column each of the days is in.
@@ -339,8 +339,8 @@ pub fn TokenPage.chart(p: TokenPage, sums: Sums, zone: headroom.Zone, is_hours: 
 pub struct SessionSum {
     /// Its place in the ledger.
     pub at: u64
-    pub from: i64, pub to: i64, pub tokens: headroom.Tokens, pub replies: i64 = 0
-    pub cost: headroom.Cost = headroom.Cost {}
+    pub from: i64, pub to: i64, pub tokens: springline.Tokens, pub replies: i64 = 0
+    pub cost: springline.Cost = springline.Cost {}
     /// The model that used the most, and how many others there were.
     pub model: u64, pub others: u64
     /// On how many days it was used, and how long it was from the first to the last reply on each, taken
@@ -349,7 +349,7 @@ pub struct SessionSum {
 }
 
 /// Each session, in the order of its first day. Replies that name none are left out.
-pub fn session_sums(entries: Vec<headroom.Entry>) -> Vec<SessionSum> {
+pub fn session_sums(entries: Vec<springline.Entry>) -> Vec<SessionSum> {
     let out: Vec<SessionSum> = []
     let places: Map<u64, u64> = Map.new()
     // What each of its models wrote and read, beside it.
@@ -364,7 +364,7 @@ pub fn session_sums(entries: Vec<headroom.Entry>) -> Vec<SessionSum> {
             places.insert(e.session, next)
             out.push(
                 SessionSum {
-                    at: e.session, from: e.from, to: e.to, tokens: headroom.Tokens {}, model: e.model, others: 0
+                    at: e.session, from: e.from, to: e.to, tokens: springline.Tokens {}, model: e.model, others: 0
                 }
             )
             models.push([])
@@ -400,7 +400,7 @@ pub fn session_sums(entries: Vec<headroom.Entry>) -> Vec<SessionSum> {
 }
 
 /// The sessions that `find` names, in their order.
-pub fn TokenPage.sessions(p: TokenPage, entries: Vec<headroom.Entry>, m: Measure) -> Vec<SessionSum> {
+pub fn TokenPage.sessions(p: TokenPage, entries: Vec<springline.Entry>, m: Measure) -> Vec<SessionSum> {
     let words = p.find.trim().lower()
     let models: Map<u64, str> = Map.new()
     if words != "" {
@@ -433,8 +433,8 @@ priv fn TokenPage.has_words(p: TokenPage, s: SessionSum, models: str, words: str
 /// What each day of the drawn year has: in all, and for each agent in the order of `Agent.values()`.
 pub struct DaySum { pub sum: i64 = 0, pub agents: Vec<i64> = [] }
 
-pub fn TokenPage.day_sums(p: TokenPage, entries: Vec<headroom.Entry>, days: Days, m: Measure) -> Vec<DaySum> {
-    let agents = headroom.Agent.values()
+pub fn TokenPage.day_sums(p: TokenPage, entries: Vec<springline.Entry>, days: Days, m: Measure) -> Vec<DaySum> {
+    let agents = springline.Agent.values()
     let out = [DaySum { agents: [0 for _ in agents] } for _ in days.from..=days.to]
     let places = [place_of(agents, s.agent) for s in p.ledger.sessions]
     for e in entries {
@@ -446,16 +446,16 @@ pub fn TokenPage.day_sums(p: TokenPage, entries: Vec<headroom.Entry>, days: Days
     out
 }
 
-priv fn place_of(agents: [headroom.Agent], agent: headroom.Agent) -> u64 {
+priv fn place_of(agents: [springline.Agent], agent: springline.Agent) -> u64 {
     for i in 0..agents.len() { if agents[i] == agent { return i } }
     0
 }
 
 /// The agent that used the most on a day.
-pub fn DaySum.leader(d: DaySum) -> Option<headroom.Agent> {
+pub fn DaySum.leader(d: DaySum) -> Option<springline.Agent> {
     let (best, most): (Option<u64>, i64) = (.None, 0)
     for i in 0..d.agents.len() { if d.agents[i] > most { most = d.agents[i]; best = .Some(i) } }
-    match best { .Some(i) => .Some(headroom.Agent.values()[i]), .None => .None }
+    match best { .Some(i) => .Some(springline.Agent.values()[i]), .None => .None }
 }
 
 /// A row of days with tokens on every one.

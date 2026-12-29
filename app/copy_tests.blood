@@ -1,5 +1,5 @@
 /// What Copy puts on the clipboard.
-namespace headroom.app
+namespace springline.app
 
 priv fn two_days() -> State {
     on_wednesday([
@@ -61,9 +61,9 @@ test "with the hours of a day, Copy takes them, also up to the same time yesterd
     told(mut s, .Tokens { what: .Period { length: .Day } })
     told(mut s, .Tokens { what: .DayAs { way: .Bars } })
     assert !s.as_text().contains("9 AM to 10 AM")
-    let nine = WEDNESDAY * headroom.DAY + 9 * headroom.HOUR
-    let day = headroom.LedgerReply {
-        from: 0, today: WEDNESDAY, models: ["opus"], sessions: [headroom.Session { id: 2, agent: .Codex, project: "docs" }]
+    let nine = WEDNESDAY * springline.DAY + 9 * springline.HOUR
+    let day = springline.LedgerReply {
+        from: 0, today: WEDNESDAY, models: ["opus"], sessions: [springline.Session { id: 2, agent: .Codex, project: "docs" }]
         entries: [
             [0, 0, WEDNESDAY, nine, nine, 20, 0, 0, 0, 1, 0, 0, 0, 0, 0]
             [0, 0, WEDNESDAY, nine + 3_600, nine + 3_600, 40, 0, 0, 0, 2, 0, 0, 0, 0, 0]
@@ -84,15 +84,15 @@ test "Copy takes only whoever is followed" {
 }
 
 test "a figure from before a reset isn't copied as if it still held" {
-    let limit = headroom.NowLimit {
+    let limit = springline.NowLimit {
         id: "a", kind: "weekly", used: 80.0, state: .Unknown, read_at: 1_000, resets_at: .Some(2_000)
     }
     let s = State { at: 3_000 }
-    for state in [headroom.State.Unknown, .Fine] {
+    for state in [springline.State.Unknown, .Fine] {
         limit.state = state
         s.now = .Some(
-            headroom.Now {
-                at: 3_000, plans: [headroom.NowPlan { id: .Claude, name: "Claude", limits: [limit.clone()] }]
+            springline.Now {
+                at: 3_000, plans: [springline.NowPlan { id: .Claude, name: "Claude", limits: [limit.clone()] }]
             }
         )
         assert s.as_text().starts_with("Claude\tWeekly\tunknown\t")

@@ -1,20 +1,20 @@
 /// Small ledgers for the tests of the Tokens page.
-namespace headroom.app
+namespace springline.app
 
 /// Wednesday 23 December 2026, counted from 1970, and 2 PM on it.
 priv const WEDNESDAY: i64 = 20_810
-priv const AT: i64 = WEDNESDAY * headroom.DAY + 14 * headroom.HOUR
+priv const AT: i64 = WEDNESDAY * springline.DAY + 14 * springline.HOUR
 
 /// What one session used on one day, in fresh input. It lasts an hour from `hour` on.
 @derive(Copy)
 priv struct Used {
-    ago: i64, session: i64, agent: headroom.Agent, fresh: i64, hour: i64 = 9, is_second: bool = false
+    ago: i64, session: i64, agent: springline.Agent, fresh: i64, hour: i64 = 9, is_second: bool = false
     is_mini: bool = false, replies: i64 = 1
 }
 
 /// Sessions of the project shop, or of docs, with the models opus and mini.
-priv fn a_ledger(used: Vec<Used>, from_ago: i64 = 400) -> headroom.LedgerReply {
-    let sessions: Vec<headroom.Session> = []
+priv fn a_ledger(used: Vec<Used>, from_ago: i64 = 400) -> springline.LedgerReply {
+    let sessions: Vec<springline.Session> = []
     let entries: Vec<Vec<i64>> = []
     let first = WEDNESDAY
     let in_order = used.clone()
@@ -24,24 +24,24 @@ priv fn a_ledger(used: Vec<Used>, from_ago: i64 = 400) -> headroom.LedgerReply {
         for i in 0..sessions.len() { if sessions[i].id == u.session { at = i } }
         if at == sessions.len() {
             sessions.push(
-                headroom.Session {
+                springline.Session {
                     id: u.session, agent: u.agent, project: if u.is_second { "docs" } else { "shop" }
                 }
             )
         }
         let day = WEDNESDAY - u.ago
         first = std.num.min(first, day)
-        let from = day * headroom.DAY + u.hour * headroom.HOUR
+        let from = day * springline.DAY + u.hour * springline.HOUR
         let model: i64 = if u.is_mini { 1 } else { 0 }
         // A cent for each token of opus, and a tenth of that for one from the cache. Nobody knows what mini costs.
-        let cost = headroom.Cost { fresh: u.fresh * 10_000_000, cache_read: u.fresh * 3_000_000 }
-        entries.push(headroom.Entry {
-            session: at, model: model.to_u64(), day, from, to: from + headroom.HOUR, replies: u.replies
-            tokens: headroom.Tokens { fresh: u.fresh, cache_read: u.fresh * 3 }
-            cost: if u.is_mini { headroom.Cost { unpriced: u.fresh * 4 } } else { cost }
+        let cost = springline.Cost { fresh: u.fresh * 10_000_000, cache_read: u.fresh * 3_000_000 }
+        entries.push(springline.Entry {
+            session: at, model: model.to_u64(), day, from, to: from + springline.HOUR, replies: u.replies
+            tokens: springline.Tokens { fresh: u.fresh, cache_read: u.fresh * 3 }
+            cost: if u.is_mini { springline.Cost { unpriced: u.fresh * 4 } } else { cost }
         }.numbers())
     }
-    headroom.LedgerReply {
+    springline.LedgerReply {
         from: WEDNESDAY - from_ago, today: WEDNESDAY, first: .Some(first), sessions, models: ["opus", "mini"], entries
     }
 }
@@ -53,7 +53,7 @@ priv fn sums_of(s: State) -> Sums { s.tokens.sums(s.tokens.days, s.zone, s.at, s
 priv fn on_wednesday(used: Vec<Used>) -> State {
     let s = still_state()
     s.at = AT
-    s.zone = headroom.Zone.fixed(0)
+    s.zone = springline.Zone.fixed(0)
     s.screen = .Tokens
     s.hear(.Ledger { reply: a_ledger(used) })
     s.tokens.turn_day(0, WEDNESDAY)

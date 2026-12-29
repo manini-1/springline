@@ -1,26 +1,26 @@
 /// Decides what is worth interrupting for. The Mac app shows it, since only a packaged app may.
-namespace headroom.server
+namespace springline.server
 
 /// What stands for the reset of a limit that tells none. It is far away, so that nothing clears it out as old.
-priv const NO_RESET: i64 = headroom.LATEST
+priv const NO_RESET: i64 = springline.LATEST
 
 /// Alerts that are due now, each recorded so that it comes once per window.
-priv fn due_alerts(now: headroom.Now, settings: headroom.Settings, zone: headroom.Zone) -> Vec<headroom.Alert>
+priv fn due_alerts(now: springline.Now, settings: springline.Settings, zone: springline.Zone) -> Vec<springline.Alert>
     needs { sql.Db } fails { sql.Error } {
-    let out: Vec<headroom.Alert> = []
+    let out: Vec<springline.Alert> = []
     for plan in 0..now.plans.len() {
         for index in 0..now.plans[plan].limits.len() {
             let limit = now.plans[plan].limits[index]
             // Without a reset time the record of an alert goes once the limit isn't near any more.
             let end = limit.resets_at ?? NO_RESET
-            let kind = headroom.kind_text(limit.kind).lower()
-            let name = "${now.name(headroom.Spot { plan, limit: index })} $kind"
+            let kind = springline.kind_text(limit.kind).lower()
+            let name = "${now.name(springline.Spot { plan, limit: index })} $kind"
             if limit.used >= 100.0 && end <= now.at {
-                let is_news = now.at - end < 6 * headroom.HOUR
+                let is_news = now.at - end < 6 * springline.HOUR
                 if settings.alert_back && is_news && Store.first_alert(limit.id, end, "back")? {
-                    out.push(headroom.Alert {
+                    out.push(springline.Alert {
                         title: "$name limit is open again"
-                        body: "It reset ${headroom.on_text(zone, end, now.at)}."
+                        body: "It reset ${springline.on_text(zone, end, now.at)}."
                     })
                 }
                 continue
@@ -32,20 +32,20 @@ priv fn due_alerts(now: headroom.Now, settings: headroom.Settings, zone: headroo
                 if settings.alert_dry && Store.first_alert(limit.id, end, "dry")? {
                     // Says more than the level would, so that one isn't sent as well.
                     if is_near { let _ = Store.first_alert(limit.id, end, "near")? }
-                    out.push(headroom.Alert {
-                        title: "$name limit runs out ${headroom.around_text(zone, dry_at, now.at)}"
-                        body: "That's ${headroom.gap_text(end - dry_at)} before it resets, at today's pace."
+                    out.push(springline.Alert {
+                        title: "$name limit runs out ${springline.around_text(zone, dry_at, now.at)}"
+                        body: "That's ${springline.gap_text(end - dry_at)} before it resets, at today's pace."
                     })
                     continue
                 }
             }
             if settings.alert_near && is_near && Store.first_alert(limit.id, end, "near")? {
-                out.push(headroom.Alert {
+                out.push(springline.Alert {
                     title: "$name limit ${near_text(limit.used, settings)}"
                     body: if end == NO_RESET {
                         "It tells no reset time."
                     } else {
-                        "It resets ${headroom.when_text(zone, end, now.at)}."
+                        "It resets ${springline.when_text(zone, end, now.at)}."
                     }
                 })
             }
@@ -55,7 +55,7 @@ priv fn due_alerts(now: headroom.Now, settings: headroom.Settings, zone: headroo
 }
 
 /// `is 82% used`, or `has 18% left` for someone who looks at what is left.
-priv fn near_text(used: f64, settings: headroom.Settings) -> str {
+priv fn near_text(used: f64, settings: springline.Settings) -> str {
     let of_left = settings.amounts is .Left
-    "${if of_left { "has" } else { "is" }} ${headroom.amount_text(used, of_left)}"
+    "${if of_left { "has" } else { "is" }} ${springline.amount_text(used, of_left)}"
 }

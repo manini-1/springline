@@ -1,5 +1,5 @@
 /// The running server: its two threads, its port and what it does twice a second.
-namespace headroom.server
+namespace springline.server
 
 priv const TICK_MS: u64 = 500
 
@@ -16,7 +16,7 @@ priv const SAVE_HISTORY_FOR: u64 = 330_000_000
 
 /// In seconds: how often alerts are looked for, and old readings cleared.
 priv const ALERTS_EVERY: i64 = 25
-priv const PRUNE_EVERY: i64 = headroom.DAY
+priv const PRUNE_EVERY: i64 = springline.DAY
 
 /// Takes in what the collector found, then looks for alerts about twice a minute.
 priv layer Ticks(
@@ -27,7 +27,7 @@ priv layer Ticks(
     let alerted_at: std.cell.Cell<Option<i64>> = std.cell.Cell.new(Option<i64>.None)
     let pruned_at: std.cell.Cell<Option<i64>> = std.cell.Cell.new(Option<i64>.None)
     fn on_tick(_now_ms: u64) -> http.TickAction {
-        let now = headroom.client.seconds_now()
+        let now = springline.client.seconds_now()
         if has_passed(RING_EVERY, rung_at.get(), now) { rung_at.set(.Some(now)); Bells.ring(bells) }
         // Saving can't happen inside the lock, so what waits is taken out and put back.
         let waiting = Waiting {}
@@ -45,12 +45,12 @@ priv layer Ticks(
         if news || turned { tell_windows() }
         if has_passed(ALERTS_EVERY, alerted_at.get(), now) {
             alerted_at.set(.Some(now))
-            alert_now(now) catch { e => std.sys.Stdio.eprintln("headroom: alerts weren't checked: $e") }
+            alert_now(now) catch { e => std.sys.Stdio.eprintln("springline: alerts weren't checked: $e") }
         }
         if has_passed(PRUNE_EVERY, pruned_at.get(), now) {
             pruned_at.set(.Some(now))
             Store.prune(now) catch {
-                e => std.sys.Stdio.eprintln("headroom: old readings weren't cleared: $e")
+                e => std.sys.Stdio.eprintln("springline: old readings weren't cleared: $e")
             }
         }
         if is_stopping(wanted) { .Stop } else { .Continue }
@@ -60,12 +60,12 @@ priv layer Ticks(
 priv fn alert_now(now: i64) needs { sql.Db, http.SseHub, std.sys.Clock } fails { sql.Error } {
     if http.SseHub.subscriber_count("live") == 0 { return }
     let n = Store.now(now, false)?
-    for a in due_alerts(n, Store.settings()?, headroom.client.local_zone(now))? {
+    for a in due_alerts(n, Store.settings()?, springline.client.local_zone(now))? {
         let _ = http.SseHub.publish("live", http.SseFrame { event: "alert", data: std.json.encode(a) })
     }
 }
 
-priv fn places_of(site: headroom.client.Site) -> Places {
+priv fn places_of(site: springline.client.Site) -> Places {
     Places {
         home: site.home.clone(), path: site.path.clone(), dir: site.dir.clone(), user: site.user.clone()
         temp: site.temp.clone()
@@ -77,7 +77,7 @@ priv extern service Environment {
     fn forget(name: std.ffi.CStr) -> i32 = "unsetenv"
 }
 
-fn serve(site: headroom.client.Site) needs { std.sys.Host, std.tasks.Tasks, Environment } fails { Stop } {
+fn serve(site: springline.client.Site) needs { std.sys.Host, std.tasks.Tasks, Environment } fails { Stop } {
     // macOS has read it by now. It is meant for this server, not for the agents and tools that it starts.
     let _ = Environment.forget(c"MallocSpaceEfficient")
     let tokens = tokens(site)?
@@ -87,7 +87,7 @@ fn serve(site: headroom.client.Site) needs { std.sys.Host, std.tasks.Tasks, Envi
     }
     defer std.sys.Net.close_quiet(move listener)
     let wanted = std.sync.Shared.new_mutex<Wanted>(Wanted {
-        keys_unread: [agent for agent in headroom.Agent.values() if agent.facts().key.is_some()]
+        keys_unread: [agent for agent in springline.Agent.values() if agent.facts().key.is_some()]
     })
     defer std.sync.Shared.release_mutex(move wanted)
     let found = std.sync.Channel.new<Found>(64)
@@ -96,7 +96,7 @@ fn serve(site: headroom.client.Site) needs { std.sys.Host, std.tasks.Tasks, Envi
     defer std.sync.Shared.release_mutex(move held)
     try {
         provide {
-            sql.sqlite.Open("${site.dir}/headroom.db", busy_ms: LOCK_WAIT_MS)
+            sql.sqlite.Open("${site.dir}/springline.db", busy_ms: LOCK_WAIT_MS)
             http.SseHub.Memory(http.SseHubConfig {})
         } {
             answer_until_stopped(listener, tokens, places, wanted, found, held)?
@@ -104,11 +104,11 @@ fn serve(site: headroom.client.Site) needs { std.sys.Host, std.tasks.Tasks, Envi
     } catch {
         Stop { text } => fail Stop { text }
         std.sys.IoError { kind, .. } => fail Stop { text: "the server couldn't start: $kind" }
-        e => fail Stop { text: "the data file ${site.dir}/headroom.db couldn't be opened: $e" }
+        e => fail Stop { text: "the data file ${site.dir}/springline.db couldn't be opened: $e" }
     }
 }
 
-/// Looks for the keys in Keychain, once someone has said that Headroom may begin. A key that was saved or removed
+/// Looks for the keys in Keychain, once someone has said that Springline may begin. A key that was saved or removed
 /// meanwhile is the newer one and stays.
 priv fn read_keys(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, bells: Bells, out: std.sync.Channel<Found>)
     needs { std.sys.Process, std.sys.Clock } {
@@ -116,7 +116,7 @@ priv fn read_keys(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, bells: Bells,
         if is_stopping(wanted) || out.is_closed() { return }
         std.sys.Clock.sleep(std.time.millis(500))
     }
-    for agent in headroom.Agent.values() {
+    for agent in springline.Agent.values() {
         if agent.facts().key.is_none() || is_stopping(wanted) { continue }
         let saved = Keychain.key(Keychain {}, agent)
         std.sync.Shared.with_mutex(wanted, { mut w =>
@@ -136,7 +136,7 @@ priv fn answer_until_stopped(
     let known = prepare(wanted)?
     let bells = Bells.new()
     defer Bells.release(move bells)
-    std.sys.Stdio.eprintln("headroom: listening on 127.0.0.1:${tokens.port}")
+    std.sys.Stdio.eprintln("springline: listening on 127.0.0.1:${tokens.port}")
     scope {
         let keys = fork { read_keys(wanted, bells, found) }
         let limits = fork { watch_limits(places, wanted, bells, found) }
@@ -165,8 +165,8 @@ priv const ADDRESS_IN_USE: i32 = 48
 
 priv fn listen_failed(port: u16, why: std.sys.IoKind) -> str {
     match why {
-        .Other { code: ADDRESS_IN_USE } => "port $port is taken. Is Headroom already running?"
-        .Denied => "macOS doesn't let Headroom use port $port"
+        .Other { code: ADDRESS_IN_USE } => "port $port is taken. Is Springline already running?"
+        .Denied => "macOS doesn't let Springline use port $port"
         _ => "port $port couldn't be opened: $why"
     }
 }

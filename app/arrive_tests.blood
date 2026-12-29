@@ -1,5 +1,5 @@
 /// The figures arrive when the panel or the window opens. That got lost once, so it is pinned down here.
-namespace headroom.app
+namespace springline.app
 
 /// How full Classic's bars are, from the top, in the picture that was just shown. A bar lies on the left end
 /// of its grey track and is as high. The tracks are all as wide, and nothing that high is wider.
@@ -28,7 +28,7 @@ priv fn three_plans(used: [f64; 3]) -> State {
     let s = still_state()
     let plans = [a_plan(.Claude), a_plan(.Codex), a_plan(.OpenCode)]
     for p in 0..3u64 { for i in 0..plans[p].limits.len() { plans[p].limits[i].used = used[p] } }
-    s.now = .Some(headroom.Now { at: 9_000, plans: [plans[0].clone(), plans[1].clone(), plans[2].clone()] })
+    s.now = .Some(springline.Now { at: 9_000, plans: [plans[0].clone(), plans[1].clone(), plans[2].clone()] })
     s
 }
 
@@ -37,7 +37,7 @@ priv fn three_bars(used: [f64; 3]) -> State {
     let s = three_plans(used)
     let plans = [a_plan(.Claude), a_plan(.Codex), a_plan(.OpenCode)]
     for p in 0..3u64 { plans[p].limits = [plans[p].limits[0].clone()]; plans[p].limits[0].used = used[p] }
-    s.now = .Some(headroom.Now { at: 9_000, plans: [plans[0].clone(), plans[1].clone(), plans[2].clone()] })
+    s.now = .Some(springline.Now { at: 9_000, plans: [plans[0].clone(), plans[1].clone(), plans[2].clone()] })
     s
 }
 
@@ -151,7 +151,7 @@ test "a new time in the same words is no reason to fade" {
 }
 
 test "a changed figure is glided to in every look, and then nothing moves" {
-    for (_, look) in headroom.LOOKS {
+    for (_, look) in springline.LOOKS {
         let s = three_bars([40.0, 82.0, 20.0])
         s.settings.look = look.clone()
         s.page_waits = false
@@ -166,7 +166,7 @@ test "a changed figure is glided to in every look, and then nothing moves" {
 }
 
 test "answers in which only the time has moved on hardly make anything glide, in every look" {
-    for (_, look) in headroom.LOOKS {
+    for (_, look) in springline.LOOKS {
         for open in [Opened.Nothing, Opened.Limit { id: "codex..five_hour" }] {
             let s = three_bars([40.0, 82.0, 20.0])
             s.settings.look = look.clone()

@@ -1,4 +1,4 @@
-namespace headroom
+namespace springline
 
 test "Codex on the free plan has one 30-day window" {
     let l = parse_codex_limits(

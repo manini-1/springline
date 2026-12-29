@@ -2,14 +2,14 @@
 // command as its tag, and a tick while the app says that it holds.
 #import "shared.h"
 
-@interface HeadroomMenus ()
+@interface SpringlineMenus ()
 @property NSMenuItem *modesEnd; // the line after the two ways to show the limits
 @end
 
-@implementation HeadroomMenus
-+ (HeadroomMenus *)shared {
-    static HeadroomMenus *one;
-    if (!one) one = [HeadroomMenus new];
+@implementation SpringlineMenus
++ (SpringlineMenus *)shared {
+    static SpringlineMenus *one;
+    if (!one) one = [SpringlineMenus new];
     return one;
 }
 
@@ -19,56 +19,56 @@
     return i;
 }
 
-- (NSMenuItem *)choice:(NSString *)title does:(HeadroomCommand)command {
+- (NSMenuItem *)choice:(NSString *)title does:(SpringlineCommand)command {
     NSMenuItem *i = [self item:title action:@selector(choose:) key:@""];
     i.tag = command;
     return i;
 }
 
-- (NSMenuItem *)page:(NSString *)title key:(NSString *)key does:(HeadroomCommand)command {
+- (NSMenuItem *)page:(NSString *)title key:(NSString *)key does:(SpringlineCommand)command {
     NSMenuItem *i = [self choice:title does:command];
     i.keyEquivalent = key;
     return i;
 }
 
 - (NSArray<NSMenuItem *> *)modes {
-    return @[[self choice:HeadroomAmountsMode() does:HeadroomModeUsed], [self choice:@"Will It Last" does:HeadroomModeLast]];
+    return @[[self choice:SpringlineAmountsMode() does:SpringlineModeUsed], [self choice:@"Will It Last" does:SpringlineModeLast]];
 }
 
 - (NSArray<NSMenuItem *> *)views {
-    return @[[self choice:@"As Lines" does:HeadroomViewLines], [self choice:@"As Bars" does:HeadroomViewBars],
-             [self choice:@"As Table" does:HeadroomViewTable], [self choice:@"Count Cache Reads" does:HeadroomCache]];
+    return @[[self choice:@"As Lines" does:SpringlineViewLines], [self choice:@"As Bars" does:SpringlineViewBars],
+             [self choice:@"As Table" does:SpringlineViewTable], [self choice:@"Count Cache Reads" does:SpringlineCache]];
 }
 
 // On an agent's own page there is only one agent.
-- (NSMenu *)groups { return [self groupsOf:HeadroomIs(@"agent", @"")]; }
+- (NSMenu *)groups { return [self groupsOf:SpringlineIs(@"agent", @"")]; }
 - (NSMenu *)groupsOf:(BOOL)agents {
     NSMenu *m = [NSMenu new];
-    if (agents) [m addItem:[self choice:@"By Agent" does:HeadroomByAgent]];
-    [m addItem:[self choice:@"By Model" does:HeadroomByModel]];
-    [m addItem:[self choice:@"By Project" does:HeadroomByProject]];
+    if (agents) [m addItem:[self choice:@"By Agent" does:SpringlineByAgent]];
+    [m addItem:[self choice:@"By Model" does:SpringlineByModel]];
+    [m addItem:[self choice:@"By Project" does:SpringlineByProject]];
     // The Tokens page can tell what the tokens were too.
-    if (agents) [m addItem:[self choice:@"By Kind" does:HeadroomByKind]];
+    if (agents) [m addItem:[self choice:@"By Kind" does:SpringlineByKind]];
     return m;
 }
 
 // What the Tokens page counts.
 - (NSMenu *)units {
     NSMenu *m = [NSMenu new];
-    [m addItem:[self choice:@"Tokens" does:HeadroomUnitTokens]];
-    [m addItem:[self choice:@"Cost" does:HeadroomUnitCost]];
-    [m addItem:[self choice:@"Sessions" does:HeadroomUnitSessions]];
-    [m addItem:[self choice:@"Replies" does:HeadroomUnitReplies]];
+    [m addItem:[self choice:@"Tokens" does:SpringlineUnitTokens]];
+    [m addItem:[self choice:@"Cost" does:SpringlineUnitCost]];
+    [m addItem:[self choice:@"Sessions" does:SpringlineUnitSessions]];
+    [m addItem:[self choice:@"Replies" does:SpringlineUnitReplies]];
     return m;
 }
 
 // How many days it shows.
 - (NSMenu *)periods {
     NSMenu *m = [NSMenu new];
-    [m addItem:[self choice:@"Day" does:HeadroomDay]];
-    [m addItem:[self choice:@"7 Days" does:HeadroomWeek]];
-    [m addItem:[self choice:@"30 Days" does:HeadroomMonth]];
-    [m addItem:[self choice:@"Year" does:HeadroomYear]];
+    [m addItem:[self choice:@"Day" does:SpringlineDay]];
+    [m addItem:[self choice:@"7 Days" does:SpringlineWeek]];
+    [m addItem:[self choice:@"30 Days" does:SpringlineMonth]];
+    [m addItem:[self choice:@"Year" does:SpringlineYear]];
     return m;
 }
 
@@ -82,19 +82,19 @@
 // The menus are there before the app has told what there is to choose from.
 - (void)menuNeedsUpdate:(NSMenu *)menu {
     if (menu.numberOfItems) return;
-    for (NSArray<NSString *> *choice in HeadroomValue(@"checks")) {
+    for (NSArray<NSString *> *choice in SpringlineValue(@"checks")) {
         NSMenuItem *i = [self item:choice[1] action:@selector(check:) key:@""];
         i.representedObject = choice[0];
         [menu addItem:i];
     }
 }
 
-- (void)check:(NSMenuItem *)item { HeadroomDoWith(HeadroomCheckEvery, item.representedObject ?: @""); }
-- (void)choose:(NSMenuItem *)item { HeadroomDo(item.tag); }
-- (void)refresh:(id)sender { HeadroomDo(HeadroomRefreshHere()); }
+- (void)check:(NSMenuItem *)item { SpringlineDoWith(SpringlineCheckEvery, item.representedObject ?: @""); }
+- (void)choose:(NSMenuItem *)item { SpringlineDo(item.tag); }
+- (void)refresh:(id)sender { SpringlineDo(SpringlineRefreshHere()); }
 - (void)settings:(id)sender {
-    BOOL seen = HeadroomYes(@"settings_open") && HeadroomWindow().keyWindow;
-    HeadroomDo(seen ? HeadroomCloseSettings : HeadroomOpenSettings);
+    BOOL seen = SpringlineYes(@"settings_open") && SpringlineWindow().keyWindow;
+    SpringlineDo(seen ? SpringlineCloseSettings : SpringlineOpenSettings);
 }
 
 - (void)about:(id)sender {
@@ -112,9 +112,9 @@
 }
 
 static NSString *refresh_words(void) {
-    switch (HeadroomRefreshHere()) {
-        case HeadroomRefreshTokens: return @"Refresh Tokens";
-        case HeadroomRefreshBoth: return @"Refresh Limits and Tokens";
+    switch (SpringlineRefreshHere()) {
+        case SpringlineRefreshTokens: return @"Refresh Tokens";
+        case SpringlineRefreshBoth: return @"Refresh Limits and Tokens";
         default: return @"Refresh Limits";
     }
 }
@@ -122,37 +122,37 @@ static NSString *refresh_words(void) {
 - (BOOL)validateMenuItem:(NSMenuItem *)i {
     if (i.action == @selector(choose:)) {
         // A look that shows its limits in one way only has no use for these two and the line after them.
-        if (i.tag == HeadroomModeUsed || i.tag == HeadroomModeLast) i.hidden = HeadroomIs(@"mode", @"");
-        if (i.tag == HeadroomModeUsed) i.title = HeadroomAmountsMode();
-        if (i.tag == HeadroomModeLast) self.modesEnd.hidden = i.hidden;
+        if (i.tag == SpringlineModeUsed || i.tag == SpringlineModeLast) i.hidden = SpringlineIs(@"mode", @"");
+        if (i.tag == SpringlineModeUsed) i.title = SpringlineAmountsMode();
+        if (i.tag == SpringlineModeLast) self.modesEnd.hidden = i.hidden;
         // Agents is a place in the settings, not a page that shows instead of another.
-        i.state = i.tag != HeadroomOpenAgents && HeadroomHolds(i.tag) ? NSControlStateValueOn : NSControlStateValueOff;
+        i.state = i.tag != SpringlineOpenAgents && SpringlineHolds(i.tag) ? NSControlStateValueOn : NSControlStateValueOff;
         // The Tokens page, as it is in the window.
-        if (i.tag == HeadroomExport) {
-            BOOL shows = HeadroomIs(@"screen", @"tokens") && HeadroomIs(@"agent", @"");
-            return HeadroomWindow() && shows && !HeadroomYes(@"first");
+        if (i.tag == SpringlineExport) {
+            BOOL shows = SpringlineIs(@"screen", @"tokens") && SpringlineIs(@"agent", @"");
+            return SpringlineWindow() && shows && !SpringlineYes(@"first");
         }
-        if (i.tag == HeadroomBack) return !HeadroomIs(@"agent", @"");
+        if (i.tag == SpringlineBack) return !SpringlineIs(@"agent", @"");
         // Sessions and replies are of no kind.
-        if (i.tag == HeadroomByKind && (HeadroomIs(@"unit", @"sessions") || HeadroomIs(@"unit", @"replies"))) return NO;
-        if (i.tag == HeadroomByAgent || i.tag == HeadroomByKind) return HeadroomIs(@"agent", @"");
-        if (i.tag == HeadroomByProject && HeadroomYes(@"only_models")) return NO;
+        if (i.tag == SpringlineByKind && (SpringlineIs(@"unit", @"sessions") || SpringlineIs(@"unit", @"replies"))) return NO;
+        if (i.tag == SpringlineByAgent || i.tag == SpringlineByKind) return SpringlineIs(@"agent", @"");
+        if (i.tag == SpringlineByProject && SpringlineYes(@"only_models")) return NO;
         // What tokens cost always has the cache reads in it.
-        if (i.tag == HeadroomCache && HeadroomIs(@"agent", @"") && HeadroomIs(@"screen", @"tokens") &&
-            HeadroomIs(@"unit", @"cost")) return NO;
+        if (i.tag == SpringlineCache && SpringlineIs(@"agent", @"") && SpringlineIs(@"screen", @"tokens") &&
+            SpringlineIs(@"unit", @"cost")) return NO;
         // An agent's own page has bars and the table, and a single day has no table.
-        if (i.tag == HeadroomViewLines) return HeadroomIs(@"agent", @"") && !HeadroomYes(@"first");
-        if (i.tag == HeadroomViewTable && HeadroomYes(@"one_day")) return NO;
-        return !HeadroomYes(@"first");
+        if (i.tag == SpringlineViewLines) return SpringlineIs(@"agent", @"") && !SpringlineYes(@"first");
+        if (i.tag == SpringlineViewTable && SpringlineYes(@"one_day")) return NO;
+        return !SpringlineYes(@"first");
     }
     if (i.action == @selector(check:)) {
-        BOOL holds = [[HeadroomValue(@"settings")[@"check_every"] stringValue] isEqual:i.representedObject];
+        BOOL holds = [[SpringlineValue(@"settings")[@"check_every"] stringValue] isEqual:i.representedObject];
         i.state = holds ? NSControlStateValueOn : NSControlStateValueOff;
-        return HeadroomYes(@"up") && !HeadroomYes(@"first");
+        return SpringlineYes(@"up") && !SpringlineYes(@"first");
     }
     if (i.action == @selector(refresh:)) {
         i.title = refresh_words();
-        return HeadroomCanRefresh(HeadroomRefreshHere());
+        return SpringlineCanRefresh(SpringlineRefreshHere());
     }
     return YES;
 }
@@ -171,14 +171,14 @@ static void put(NSMenu *menu, NSArray<NSMenuItem *> *items) {
 
     // Blood names the app after its first window, which can be the panel.
     for (NSMenuItem *i in app.itemArray) {
-        if (i.action == @selector(hide:)) i.title = @"Hide Headroom";
-        if ([i.keyEquivalent isEqual:@"q"]) i.title = @"Quit Headroom";
+        if (i.action == @selector(hide:)) i.title = @"Hide Springline";
+        if ([i.keyEquivalent isEqual:@"q"]) i.title = @"Quit Springline";
     }
     NSMenuItem *services = [[NSMenuItem alloc] initWithTitle:@"Services" action:nil keyEquivalent:@""];
     services.submenu = [[NSMenu alloc] initWithTitle:@"Services"];
     NSApp.servicesMenu = services.submenu;
     put(app, @[
-        [self item:@"About Headroom" action:@selector(about:) key:@""], NSMenuItem.separatorItem,
+        [self item:@"About Springline" action:@selector(about:) key:@""], NSMenuItem.separatorItem,
         [self item:@"Settings…" action:@selector(settings:) key:@","], NSMenuItem.separatorItem,
         services, NSMenuItem.separatorItem,
     ]);
@@ -189,14 +189,14 @@ static void put(NSMenu *menu, NSArray<NSMenuItem *> *items) {
     for (NSMenuItem *i in window.itemArray.copy) if ([i.keyEquivalent isEqual:@"w"]) [window removeItem:i];
     [file.submenu addItemWithTitle:@"Close Window" action:@selector(performClose:) keyEquivalent:@"w"];
     [file.submenu addItem:NSMenuItem.separatorItem];
-    [file.submenu addItem:[self choice:@"Export as CSV…" does:HeadroomExport]];
+    [file.submenu addItem:[self choice:@"Export as CSV…" does:SpringlineExport]];
     [main insertItem:file atIndex:1];
 
     NSMutableArray<NSMenuItem *> *items = [NSMutableArray new];
-    [items addObject:[self page:@"Limits" key:@"1" does:HeadroomGoLimits]];
-    [items addObject:[self page:@"Tokens" key:@"2" does:HeadroomGoTokens]];
-    [items addObject:[self page:@"Agents" key:@"3" does:HeadroomOpenAgents]];
-    [items addObject:[self page:@"Back" key:@"[" does:HeadroomBack]];
+    [items addObject:[self page:@"Limits" key:@"1" does:SpringlineGoLimits]];
+    [items addObject:[self page:@"Tokens" key:@"2" does:SpringlineGoTokens]];
+    [items addObject:[self page:@"Agents" key:@"3" does:SpringlineOpenAgents]];
+    [items addObject:[self page:@"Back" key:@"[" does:SpringlineBack]];
     [items addObject:NSMenuItem.separatorItem];
     [items addObjectsFromArray:self.modes];
     self.modesEnd = NSMenuItem.separatorItem;
@@ -213,13 +213,13 @@ static void put(NSMenu *menu, NSArray<NSMenuItem *> *items) {
 
 - (NSMenu *)context {
     NSMenu *m = [NSMenu new];
-    if (HeadroomYes(@"first")) return m;
+    if (SpringlineYes(@"first")) return m;
     // An agent's own page has both.
-    BOOL agent = !HeadroomIs(@"agent", @""), limits = agent || HeadroomIs(@"screen", @"limits");
-    BOOL tokens = agent || HeadroomIs(@"screen", @"tokens");
+    BOOL agent = !SpringlineIs(@"agent", @""), limits = agent || SpringlineIs(@"screen", @"limits");
+    BOOL tokens = agent || SpringlineIs(@"screen", @"tokens");
     [m addItem:[self item:refresh_words() action:@selector(refresh:) key:@""]];
     [m addItem:NSMenuItem.separatorItem];
-    if (limits && !HeadroomIs(@"mode", @"")) {
+    if (limits && !SpringlineIs(@"mode", @"")) {
         for (NSMenuItem *i in self.modes) [m addItem:i];
         [m addItem:NSMenuItem.separatorItem];
     }
@@ -229,15 +229,15 @@ static void put(NSMenu *menu, NSArray<NSMenuItem *> *items) {
         for (NSMenuItem *i in self.views) [m addItem:i];
         [m addItem:NSMenuItem.separatorItem];
     }
-    [m addItem:[self choice:agent ? @"Copy Limits and Tokens" : limits ? @"Copy Limits" : @"Copy Tokens" does:HeadroomCopy]];
+    [m addItem:[self choice:agent ? @"Copy Limits and Tokens" : limits ? @"Copy Limits" : @"Copy Tokens" does:SpringlineCopy]];
     return m;
 }
 @end
 
 static void open_menu(NSMenu *m, float x, float y) {
     @autoreleasepool {
-        NSWindow *w = HeadroomWindow();
-        NSView *drawing = w ? HeadroomDrawing(w) : nil;
+        NSWindow *w = SpringlineWindow();
+        NSView *drawing = w ? SpringlineDrawing(w) : nil;
         if (!drawing) return;
         // Without a place it was VoiceOver, whose cursor the pointer usually follows.
         NSPoint at = [w convertPointFromScreen:NSEvent.mouseLocation];
@@ -251,6 +251,6 @@ static void open_menu(NSMenu *m, float x, float y) {
     }
 }
 
-void headroom_group_menu(float x, float y) { open_menu(HeadroomMenus.shared.groups, x, y); }
-void headroom_unit_menu(float x, float y) { open_menu(HeadroomMenus.shared.units, x, y); }
-void headroom_period_menu(float x, float y) { open_menu(HeadroomMenus.shared.periods, x, y); }
+void springline_group_menu(float x, float y) { open_menu(SpringlineMenus.shared.groups, x, y); }
+void springline_unit_menu(float x, float y) { open_menu(SpringlineMenus.shared.units, x, y); }
+void springline_period_menu(float x, float y) { open_menu(SpringlineMenus.shared.periods, x, y); }

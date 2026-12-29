@@ -1,4 +1,4 @@
-namespace headroom.app
+namespace springline.app
 
 priv fn told(mut s: State, move msg: Msg) {
     let cmds = ui.Cmds.new<Msg>()
@@ -16,24 +16,24 @@ test "the server coming up asks for everything" {
     assert s.asks[3] is .Ledger { .. } && s.asks[4] is .Week { .. } && s.asks[5] is .Shares
 }
 
-test "with only the menu bar icon, the window comes up by itself only until Headroom is set up" {
+test "with only the menu bar icon, the window comes up by itself only until Springline is set up" {
     let s = State { shown: false, starts_small: true }
-    s.hear(.Settings { settings: headroom.Settings { setup: false } })
+    s.hear(.Settings { settings: springline.Settings { setup: false } })
     assert s.shown
     let ready = State { shown: false, starts_small: true }
-    ready.hear(.Settings { settings: headroom.Settings { setup: true } })
+    ready.hear(.Settings { settings: springline.Settings { setup: true } })
     assert !ready.shown
     // Only the first answer decides.
-    ready.hear(.Settings { settings: headroom.Settings { setup: false } })
+    ready.hear(.Settings { settings: springline.Settings { setup: false } })
     assert !ready.shown
 }
 
 test "a setting that wasn't saved goes back, and says why" {
     let s = State {}
-    s.hear(.Settings { settings: headroom.Settings { level: 80, setup: true } })
+    s.hear(.Settings { settings: springline.Settings { level: 80, setup: true } })
     told(mut s, .Level { level: 60 })
     // An answer that was on its way already doesn't undo what someone just chose.
-    s.hear(.Settings { settings: headroom.Settings { level: 80, setup: true } })
+    s.hear(.Settings { settings: springline.Settings { level: 80, setup: true } })
     assert s.settings.level == 60
     s.hear(.Refused { ask: .Save { settings: s.settings.clone() }, why: "the disk is full" })
     assert s.settings.level == 80
@@ -41,14 +41,14 @@ test "a setting that wasn't saved goes back, and says why" {
     told(mut s, .Level { level: 65 })
     s.hear(.Settings { settings: s.settings.clone() })
     // Saved, so another window's change shows here from now on.
-    s.hear(.Settings { settings: headroom.Settings { level: 90, setup: true } })
+    s.hear(.Settings { settings: springline.Settings { level: 90, setup: true } })
     assert s.settings.level == 90
 }
 
 test "a source that wasn't switched shows its true state again" {
     let s = State {
         sources: [
-            headroom.SourceInfo { id: .Codex, name: "Codex", enabled: true, limits: .None, tokens: .None }
+            springline.SourceInfo { id: .Codex, name: "Codex", enabled: true, limits: .None, tokens: .None }
         ]
     }
     told(mut s, .Switch { id: .Codex, on: false })
@@ -60,7 +60,7 @@ test "a source that wasn't switched shows its true state again" {
 
 test "a Refresh that failed can be pressed again" {
     let s = State {}
-    s.hear(.Now { now: headroom.Now { at: 1 } })
+    s.hear(.Now { now: springline.Now { at: 1 } })
     told(mut s, .Refresh)
     s.hear(.Refused { ask: .Refresh, why: "no" })
     told(mut s, .Refresh)
@@ -90,7 +90,7 @@ test "an answer to an older question is dropped" {
     told(mut s, .Days { range: .Last30 })
     s.hear(.Usage {
         range: .Last7, by: .Project, only: .Claude
-        usage: headroom.UsageReply {
+        usage: springline.UsageReply {
             from: 0, to: 1, by: .Project, bucket: .Day, buckets: [], groups: [], cells: []
         }
     })
@@ -100,10 +100,10 @@ test "an answer to an older question is dropped" {
 test "an agent that isn't on this Mac isn't picked" {
     // Until the settings arrive the window takes setup for done, so that its page never flashes by.
     let s = State {}
-    s.hear(.Settings { settings: headroom.Settings {} })
+    s.hear(.Settings { settings: springline.Settings {} })
     s.hear(.Sources {
         sources: [
-            headroom.SourceInfo {
+            springline.SourceInfo {
                 id: .Antigravity, name: "Antigravity", enabled: false, found: false, limits: .Official
                 tokens: .None
             }
@@ -153,10 +153,10 @@ test "the chart has six colours, and the rest is Other" {
     let names = ["a", "b", "c", "d", "e", "f", "g", "h"]
     s.hear(.Usage {
         range: .Last7, by: .Project, only: .Claude
-        usage: headroom.UsageReply {
+        usage: springline.UsageReply {
             from: 0, to: 1, by: .Project, bucket: .Day, buckets: [0]
-            groups: [headroom.UsageGroup { key: name.clone(), sum: headroom.Tokens { output: 5 } } for name in names]
-            cells: [[headroom.Tokens { output: 5 }] for _ in names]
+            groups: [springline.UsageGroup { key: name.clone(), sum: springline.Tokens { output: 5 } } for name in names]
+            cells: [[springline.Tokens { output: 5 }] for _ in names]
         }
     })
     let usage = s.agent_page.counts.usage ?? { assert false; return }
@@ -169,12 +169,12 @@ test "Refresh asks once until the server says it's done" {
     let s = State {}
     told(mut s, .Refresh)
     assert s.asks.is_empty()
-    s.hear(.Now { now: headroom.Now { at: 1 } })
+    s.hear(.Now { now: springline.Now { at: 1 } })
     told(mut s, .Refresh)
     told(mut s, .Refresh)
     assert s.asks.len() == 1
     assert s.asks[0] is .Refresh
-    s.hear(.Now { now: headroom.Now { at: 2 } })
+    s.hear(.Now { now: springline.Now { at: 2 } })
     told(mut s, .Refresh)
     assert s.asks.len() == 2
 }
@@ -187,21 +187,21 @@ test "All asks for everything, and an answer for some days is dropped" {
     assert s.asks.len() == 1
     assert s.asks[0] is .Usage { range: .All, .. }
     s.hear(.Usage {
-        range: .Last30, by: .Project, only: .Codex, usage: headroom.UsageReply { from: 0, to: 1, by: .Project, bucket: .Day }
+        range: .Last30, by: .Project, only: .Codex, usage: springline.UsageReply { from: 0, to: 1, by: .Project, bucket: .Day }
     })
     assert s.agent_page.counts.usage is .None
     s.hear(.Usage {
-        range: .All, by: .Project, only: .Codex, usage: headroom.UsageReply { from: 0, to: 1, by: .Project, bucket: .Week }
+        range: .All, by: .Project, only: .Codex, usage: springline.UsageReply { from: 0, to: 1, by: .Project, bucket: .Week }
     })
     assert s.agent_page.counts.usage is .Some(_)
 }
 
 test "after a refused question the choice goes back to the figures that are on screen" {
-    let s = State { server: .Up, now: .Some(headroom.Now { at: 1 }) }
+    let s = State { server: .Up, now: .Some(springline.Now { at: 1 }) }
     told(mut s, .OpenAgent { id: .Codex })
-    let usage = headroom.UsageReply {
-        from: 0, to: 1, by: .Project, bucket: .Day, buckets: [0], groups: [headroom.UsageGroup { key: "shop", sum: headroom.Tokens { fresh: 7 } }]
-        cells: [[headroom.Tokens { fresh: 7 }]]
+    let usage = springline.UsageReply {
+        from: 0, to: 1, by: .Project, bucket: .Day, buckets: [0], groups: [springline.UsageGroup { key: "shop", sum: springline.Tokens { fresh: 7 } }]
+        cells: [[springline.Tokens { fresh: 7 }]]
     }
     s.hear(.Usage { range: .Last7, by: .Project, only: .Codex, usage })
     told(mut s, .By { by: .Model })
@@ -291,7 +291,7 @@ test "the arrow keys start at the newest column and stop at both ends" {
     told(mut s, .OpenAgent { id: .Codex })
     told(mut s, .Step { back: true })
     assert s.agent_page.counts.hover is .None
-    s.agent_page.counts.usage = .Some(headroom.UsageReply { from: 0, to: 3, by: .Project, bucket: .Day, buckets: [0, 1, 2] })
+    s.agent_page.counts.usage = .Some(springline.UsageReply { from: 0, to: 3, by: .Project, bucket: .Day, buckets: [0, 1, 2] })
     told(mut s, .Step { back: true })
     assert s.agent_page.counts.hover == .Some(2)
     for _ in 0..5u64 { told(mut s, .Step { back: true }) }
@@ -302,10 +302,10 @@ test "the arrow keys start at the newest column and stop at both ends" {
 
 test "what the Mac should do waits in one list, in order" {
     let s = State {}
-    s.hear(.Lines { lines: headroom.Lines { id: .Claude, file: "f", text: "the lines" } })
+    s.hear(.Lines { lines: springline.Lines { id: .Claude, file: "f", text: "the lines" } })
     told(mut s, .Copy { id: .Claude })
     told(mut s, .PasteKey { id: .OpenCode, site: "opencode.ai" })
-    s.hear(.Alert { alert: headroom.Alert { title: "a", body: "b" } })
+    s.hear(.Alert { alert: springline.Alert { title: "a", body: "b" } })
     assert s.errands.len() == 3
     assert s.errands[0] == .Copy { text: "the lines" }
     assert s.errands[1] is .PasteKey { id: .OpenCode, site: "opencode.ai" }
@@ -325,7 +325,7 @@ test "the toolbar and the menus are told what the window shows" {
     let s = State { at: 1_000, server: .Up }
     s.settings.setup = true
     s.sources = [
-        headroom.SourceInfo { id: .Codex, name: "Codex", enabled: true, limits: .None, tokens: .None }
+        springline.SourceInfo { id: .Codex, name: "Codex", enabled: true, limits: .None, tokens: .None }
     ]
     let c = s.chrome()
     assert !c.first
@@ -372,7 +372,7 @@ test "a tooltip waits anew on each row, and not at all beside them" {
 }
 
 test "a new day or another time zone moves the days on screen" {
-    let utc = headroom.Zone.fixed(0)
+    let utc = springline.Zone.fixed(0)
     let s = State { at: 86_000, zone: utc.clone(), screen: .Tokens }
     s.move_to(86_390, utc.clone())
     assert s.asks.is_empty()
@@ -380,7 +380,7 @@ test "a new day or another time zone moves the days on screen" {
     assert s.asks.len() == 3 && s.asks[0] is .Ledger { .. }
     assert s.tokens.days == (Days { from: -5, to: 1 })
     s.asks = []
-    s.move_to(86_420, headroom.Zone.fixed(3_600))
+    s.move_to(86_420, springline.Zone.fixed(3_600))
     assert s.asks.len() == 3
     // The other screens show no days. Tokens asks anyway when someone goes there.
     s.screen = .Limits
@@ -389,9 +389,9 @@ test "a new day or another time zone moves the days on screen" {
 }
 
 test "a group that was picked out is let go when the new period doesn't have it" {
-    let usage = headroom.UsageReply {
-        from: 0, to: 1, by: .Project, bucket: .Day, buckets: [0], groups: [headroom.UsageGroup { key: "shop" }]
-        cells: [[headroom.Tokens {}]]
+    let usage = springline.UsageReply {
+        from: 0, to: 1, by: .Project, bucket: .Day, buckets: [0], groups: [springline.UsageGroup { key: "shop" }]
+        cells: [[springline.Tokens {}]]
     }
     let s = State {}
     told(mut s, .OpenAgent { id: .Codex })
@@ -444,7 +444,7 @@ test "the tokens are asked for once at the start, and then only while they are o
     assert s.asks.len() == 3 && !s.asks.any({ a => a is .Ledger { .. } })
     s.screen = .Tokens
     s.settings.counts_by_itself = true
-    s.hear(.Now { now: headroom.Now { at: AT, change: 3 } })
+    s.hear(.Now { now: springline.Now { at: AT, change: 3 } })
     assert s.asks.any({ a => a is .Ledger { since: .Some(0) } })
 }
 
@@ -453,16 +453,16 @@ test "replies of an earlier day are asked for as soon as the server has them, an
     s.settings.counts_by_itself = true
     s.tokens.ledger.change = 7
     s.asks = []
-    s.hear(.Now { now: headroom.Now { at: AT, change: 7 } })
+    s.hear(.Now { now: springline.Now { at: AT, change: 7 } })
     assert s.asks.is_empty()
-    s.hear(.Now { now: headroom.Now { at: AT, change: 8 } })
+    s.hear(.Now { now: springline.Now { at: AT, change: 8 } })
     assert s.asks.len() == 1 && s.asks[0] is .Ledger { since: .Some(7) }
     // Without counting by itself it waits for the end of a refresh, and then asks for the same.
     s.settings.counts_by_itself = false
     s.asks = []
-    s.hear(.Now { now: headroom.Now { at: AT, change: 9 } })
+    s.hear(.Now { now: springline.Now { at: AT, change: 9 } })
     assert s.asks.is_empty()
-    s.hear(.Now { now: headroom.Now { at: AT, change: 9, counted_at: .Some(AT) } })
+    s.hear(.Now { now: springline.Now { at: AT, change: 9, counted_at: .Some(AT) } })
     assert s.asks.len() == 1 && s.asks[0] is .Ledger { since: .Some(7) }
 }
 
@@ -481,7 +481,7 @@ test "a window is worth drawing while someone can see it" {
 }
 
 test "the figures wait to arrive until someone can see the window" {
-    let s = State { at: 1_000, shown: true, page_waits: true, covered_at: .Some(900), now: .Some(headroom.Now { at: 1_000 }) }
+    let s = State { at: 1_000, shown: true, page_waits: true, covered_at: .Some(900), now: .Some(springline.Now { at: 1_000 }) }
     assert !s.follow_page() && s.page_waits
     s.covered_at = .None
     assert s.follow_page() && s.page_waits
@@ -490,14 +490,14 @@ test "the figures wait to arrive until someone can see the window" {
 
 test "refreshing the tokens asks once until the server says it's done, and never for the limits" {
     let s = State { server: .Up, screen: .Tokens, at: 20_000 }
-    s.hear(.Now { now: headroom.Now { at: 1, counted_at: .Some(20_000 - 3 * headroom.HOUR) } })
+    s.hear(.Now { now: springline.Now { at: 1, counted_at: .Some(20_000 - 3 * springline.HOUR) } })
     assert s.status()[0] == "Counted 3 hr ago"
     s.asks = []
     told(mut s, .RefreshTokens)
     told(mut s, .RefreshTokens)
     assert s.asks.len() == 1 && s.asks[0] is .RefreshTokens
     assert s.status()[0] == "Counted 3 hr ago, counting…"
-    s.hear(.Now { now: headroom.Now { at: 20_002, counted_at: .Some(20_000) } })
+    s.hear(.Now { now: springline.Now { at: 20_002, counted_at: .Some(20_000) } })
     assert s.status()[0] == "Counted just now"
     told(mut s, .RefreshTokens)
     s.hear(.Refused { ask: .RefreshTokens, why: "the server isn't running" })
@@ -513,10 +513,10 @@ test "refreshing the tokens asks once until the server says it's done, and never
 
 test "a part of the Tokens page that couldn't be loaded says so until it is there, and the rest stays" {
     let s = on_wednesday([Used { ago: 0, session: 1, agent: .Claude, fresh: 5 }])
-    let all = headroom.Only {}
-    s.hear(.Week { only: all.clone(), week: headroom.WeekReply { hours: [1 for _ in 0..168u64] } })
+    let all = springline.Only {}
+    s.hear(.Week { only: all.clone(), week: springline.WeekReply { hours: [1 for _ in 0..168u64] } })
     told(mut s, .Tokens { what: .Follow { facet: .Agent, key: "claude" } })
-    let claude = headroom.Only { agent: .Some(.Claude) }
+    let claude = springline.Only { agent: .Some(.Claude) }
     // An answer that nobody waits for any more changes nothing.
     s.hear(.Refused { ask: .Week { only: all.clone() }, why: "busy" })
     assert s.tokens.failed.is_empty()

@@ -1,13 +1,13 @@
-namespace headroom.server
+namespace springline.server
 
 test "an agent that can't tell its limits is never asked" {
-    let wishes = Wanted { on: headroom.Agent.values() }
-    for agent in headroom.Agent.values() { wishes.keys.insert(agent, headroom.SavedKey { key: "k", site: "s" }) }
-    for agent in headroom.Agent.values() { assert can_ask(wishes, agent) == (agent != .Devin) }
+    let wishes = Wanted { on: springline.Agent.values() }
+    for agent in springline.Agent.values() { wishes.keys.insert(agent, springline.SavedKey { key: "k", site: "s" }) }
+    for agent in springline.Agent.values() { assert can_ask(wishes, agent) == (agent != .Devin) }
 }
 
 test "until Keychain has answered, no key is called missing and nobody is asked without one" {
-    let wishes = Wanted { on: headroom.Agent.values(), keys_unread: [.OpenCode] }
+    let wishes = Wanted { on: springline.Agent.values(), keys_unread: [.OpenCode] }
     assert !needs_key(wishes, .OpenCode) && !can_ask(wishes, .OpenCode)
     assert needs_key(wishes, .ZCode)
     Wanted.key_is_known(mut wishes, .OpenCode)
@@ -19,27 +19,27 @@ test "OpenCode is only asked with a key" {
     assert can_ask(wishes, .Codex)
     assert !can_ask(wishes, .Claude)
     assert !can_ask(wishes, .OpenCode)
-    wishes.keys.insert(.OpenCode, headroom.SavedKey { key: "k", site: "s" })
+    wishes.keys.insert(.OpenCode, springline.SavedKey { key: "k", site: "s" })
     assert can_ask(wishes, .OpenCode)
 }
 
-priv fn row(at: i64) -> headroom.OpenCodeRow { headroom.OpenCodeRow { id: "m$at", session: "s", at } }
+priv fn row(at: i64) -> springline.OpenCodeRow { springline.OpenCodeRow { id: "m$at", session: "s", at } }
 
 test "OpenCode's last two hours are read again, and a time that can't be right moves nothing" {
-    let before = CursorRow { path: NEW_TABLE.clone(), offset: T - 10 * headroom.HOUR, strange: 2 }
-    let after = next_position(before, [row(T - 5 * headroom.HOUR), row(T), row(T * 1_000)], [])
-    assert after.offset == T - 2 * headroom.HOUR
+    let before = CursorRow { path: NEW_TABLE.clone(), offset: T - 10 * springline.HOUR, strange: 2 }
+    let after = next_position(before, [row(T - 5 * springline.HOUR), row(T), row(T * 1_000)], [])
+    assert after.offset == T - 2 * springline.HOUR
     assert next_position(before, [], []).offset == before.offset
 }
 
 test "an OpenCode reply that can't be read counts for good once it isn't read again" {
-    let before = CursorRow { path: NEW_TABLE.clone(), offset: T - 10 * headroom.HOUR, strange: 2 }
-    let old = T - 5 * headroom.HOUR
+    let before = CursorRow { path: NEW_TABLE.clone(), offset: T - 10 * springline.HOUR, strange: 2 }
+    let old = T - 5 * springline.HOUR
     assert next_position(before, [row(old), row(T)], [old, T]).strange == 3
 }
 
-test "the files are only looked at when that was wished, unless Headroom counts by itself" {
-    for later in [0i64, 10, 3_600, 90 * headroom.DAY, -headroom.DAY] {
+test "the files are only looked at when that was wished, unless Springline counts by itself" {
+    for later in [0i64, 10, 3_600, 90 * springline.DAY, -springline.DAY] {
         assert !is_time_to_look(.Some(T), false, T + later)
         assert is_time_to_look(.None, false, T + later)
         assert is_time_to_look(.Some(T), true, T + later) == (later != 0)

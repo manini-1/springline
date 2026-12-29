@@ -1,8 +1,8 @@
 /// Antigravity: its limits from its command line tool, its tokens from its conversation files.
-namespace headroom.server
+namespace springline.server
 
 /// Runs Antigravity's own command for its limits, as a person would in a terminal. No prompt is sent.
-priv fn ask_agy(places: Places, now: i64) -> headroom.Status
+priv fn ask_agy(places: Places, now: i64) -> springline.Status
     needs { std.sys.Fs, std.sys.Process } fails { Silent } {
     let program = find_program(places, "agy") ?? fail Silent {
         text: "Antigravity's limits come from its command line tool, agy, which isn't on this Mac"
@@ -11,13 +11,13 @@ priv fn ask_agy(places: Places, now: i64) -> headroom.Status
     first.timeout_ns = 10 * SECOND
     let version = run_to_end(first, "", "Antigravity's command line tool didn't start")?
     // An older one would take the word for a prompt.
-    if !headroom.agy_can_tell(version.stdout) {
+    if !springline.agy_can_tell(version.stdout) {
         fail Silent { text: "This version of Antigravity's command line tool can't tell its limits. Update agy to 1.5.22 or newer" }
     }
     // Otherwise each question leaves a log file of its own in agy's folder.
     let out = ask_for_usage(places, [program.clone(), "--log-file", "/dev/null"])?
     if out.stderr.contains("log-file") { out = ask_for_usage(places, [program])? }
-    let told = try { headroom.parse_agy_usage(out.stdout, now)? } catch { _ => headroom.Status {} }
+    let told = try { springline.parse_agy_usage(out.stdout, now)? } catch { _ => springline.Status {} }
     if !told.is_empty() { return told }
     let said = "${out.stdout} ${out.stderr}".lower()
     if said.contains("sign in") || said.contains("not signed in") {
@@ -139,8 +139,8 @@ priv fn read_conversations(
             .InUse => {}
             .Broken => notes.strange.insert(path, now_mark)
             .Read(rows) => {
-                let session = headroom.folder_name(path).replace(".db", "")
-                let file = headroom.parse_agy_rows(session, rows, changed, mut notes.models)
+                let session = springline.folder_name(path).replace(".db", "")
+                let file = springline.parse_agy_rows(session, rows, changed, mut notes.models)
                 // What could be read counts. The rest is told, and tried again when the file changes.
                 let cursor = CursorRow {
                     path: path.clone(), offset: changed

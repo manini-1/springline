@@ -1,18 +1,18 @@
 /// Rows that open and shut, frame by frame as Blood lays them out.
-namespace headroom.app
+namespace springline.app
 
 const FRAME: u64 = 16
 const PAGE_W: f32 = 1_060.0
 
-priv fn a_limit(id: str, kind: str, resets_at: i64) -> headroom.NowLimit {
-    headroom.NowLimit {
+priv fn a_limit(id: str, kind: str, resets_at: i64) -> springline.NowLimit {
+    springline.NowLimit {
         id: id.clone(), kind: kind.clone(), used: 38.0, state: .Fine, read_at: 9_000
         starts_at: .Some(0), resets_at: .Some(resets_at), elapsed: .Some(9_000.0 / resets_at.to_f64())
     }
 }
 
-priv fn a_plan(id: headroom.Agent) -> headroom.NowPlan {
-    headroom.NowPlan {
+priv fn a_plan(id: springline.Agent) -> springline.NowPlan {
+    springline.NowPlan {
         id, name: id.name()
         limits: [
             a_limit("${id.id()}..five_hour", "five_hour", 18_000)
@@ -21,16 +21,16 @@ priv fn a_plan(id: headroom.Agent) -> headroom.NowPlan {
     }
 }
 
-priv fn a_source(id: headroom.Agent) -> headroom.SourceInfo {
-    headroom.SourceInfo { id, name: id.name(), enabled: true, limits: .None, tokens: .Local }
+priv fn a_source(id: springline.Agent) -> springline.SourceInfo {
+    springline.SourceInfo { id, name: id.name(), enabled: true, limits: .None, tokens: .Local }
 }
 
 /// Two plans of two limits each, and all the agents.
 priv fn still_state() -> State {
     State {
-        at: 9_000, open: .Nothing, server: .Up, settings: headroom.Settings { setup: true }
-        now: .Some(headroom.Now { at: 9_000, plans: [a_plan(.Claude), a_plan(.Codex)] })
-        sources: [a_source(id) for id in headroom.Agent.values()]
+        at: 9_000, open: .Nothing, server: .Up, settings: springline.Settings { setup: true }
+        now: .Some(springline.Now { at: 9_000, plans: [a_plan(.Claude), a_plan(.Codex)] })
+        sources: [a_source(id) for id in springline.Agent.values()]
     }
 }
 

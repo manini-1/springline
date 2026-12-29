@@ -1,16 +1,16 @@
-namespace headroom.server
+namespace springline.server
 
 const T: i64 = 1_798_024_800
 
-priv fn reading(used: f64, at: i64) -> headroom.Reading {
-    headroom.Reading {
+priv fn reading(used: f64, at: i64) -> springline.Reading {
+    springline.Reading {
         source: .Codex, kind: "five_hour", minutes: .Some(300), used, resets_at: .Some(T + 9_600), at
         origin: .Asked
     }
 }
 
-priv fn reply(id: str, at: i64, project: str = "") -> headroom.Usage {
-    headroom.Usage {
+priv fn reply(id: str, at: i64, project: str = "") -> springline.Usage {
+    springline.Usage {
         id: id.clone(), source: .Claude, at, session: "s1", model: "opus", project: project.clone()
         fresh: 10, cache_write: 20, output: 5, cache_read: 100
     }
@@ -43,7 +43,7 @@ test "one reply seen twice is counted once and gains its project" {
     } {
         Store.put_reply(reply("claude:req_1", T))?
         Store.put_reply(reply("claude:req_1", T, "storefront"))?
-        let u = Store.usage(T - 86_400, T + 1, .Project, .Day, headroom.Zone.fixed(0))?
+        let u = Store.usage(T - 86_400, T + 1, .Project, .Day, springline.Zone.fixed(0))?
         assert u.groups.len() == 1
         assert u.groups[0].key == "storefront"
         assert u.groups[0].sum.new_total() == 35
@@ -59,9 +59,9 @@ test "one agent's tokens and its first reply can be asked for alone" {
     } {
         Store.put_reply(reply("claude:req_1", T - 100, "storefront"))?
         Store.touch_tokens(.Claude, T - 100, T - 100)?
-        Store.put_reply(headroom.Usage { source: .Codex, session: "s2", ..reply("codex:1", T, "billing-api") })?
+        Store.put_reply(springline.Usage { source: .Codex, session: "s2", ..reply("codex:1", T, "billing-api") })?
         Store.touch_tokens(.Codex, T, T)?
-        let zone = headroom.Zone.fixed(0)
+        let zone = springline.Zone.fixed(0)
         assert Store.usage(T - 86_400, T + 1, .Project, .Day, zone)?.groups.len() == 2
         let u = Store.usage(T - 86_400, T + 1, .Project, .Day, zone, .Some(.Codex))?
         assert u.groups.len() == 1 && u.groups[0].key == "billing-api"
@@ -92,7 +92,7 @@ test "usage falls in the reader's own day" {
         // 23:30 UTC on 23 December is already 24 December at UTC+3.
         let late = T - T % 86_400 + 84_600
         Store.put_reply(reply("a", late))?
-        let there = Store.usage(late - 86_400, late + 86_400, .Agent, .Day, headroom.Zone.fixed(10_800))?
+        let there = Store.usage(late - 86_400, late + 86_400, .Agent, .Day, springline.Zone.fixed(10_800))?
         let day: u64 = 0
         for b in 0..there.buckets.len() {
             if there.cells[0][b].output == 5 { assert there.buckets[b] == late + 1_800 - 10_800; day += 1 }
@@ -131,22 +131,22 @@ test "a limit that will run out and is past the level interrupts once" {
             migrations: Store.migrations()
         })
     } {
-        let weekly = headroom.NowLimit {
+        let weekly = springline.NowLimit {
             id: "claude/weekly", kind: "weekly", used: 87.0, read_at: T, resets_at: .Some(T + 90_000)
             dry_at: .Some(T + 20_000), state: .Low
         }
-        let n = headroom.Now {
-            at: T, setup: true, plans: [headroom.NowPlan { id: .Claude, name: "Claude", limits: [weekly] }]
+        let n = springline.Now {
+            at: T, setup: true, plans: [springline.NowPlan { id: .Claude, name: "Claude", limits: [weekly] }]
         }
-        let s = headroom.Settings { level: 80 }
-        assert due_alerts(n, s, headroom.Zone.fixed(0))?.len() == 1
-        assert due_alerts(n, s, headroom.Zone.fixed(0))?.is_empty()
+        let s = springline.Settings { level: 80 }
+        assert due_alerts(n, s, springline.Zone.fixed(0))?.len() == 1
+        assert due_alerts(n, s, springline.Zone.fixed(0))?.is_empty()
     }
 }
 
 test "an alert says how much is used, or how much is left to someone who looks at that" {
     for (amounts, title) in [
-        (headroom.Amounts.Auto, "Claude weekly limit is 87% used"), (.Used, "Claude weekly limit is 87% used")
+        (springline.Amounts.Auto, "Claude weekly limit is 87% used"), (.Used, "Claude weekly limit is 87% used")
         (.Left, "Claude weekly limit has 13% left")
     ] {
         provide {
@@ -154,13 +154,13 @@ test "an alert says how much is used, or how much is left to someone who looks a
                 migrations: Store.migrations()
             })
         } {
-            let weekly = headroom.NowLimit {
+            let weekly = springline.NowLimit {
                 id: "claude/weekly", kind: "weekly", used: 87.0, read_at: T, resets_at: .Some(T + 90_000), state: .Fine
             }
-            let n = headroom.Now {
-                at: T, setup: true, plans: [headroom.NowPlan { id: .Claude, name: "Claude", limits: [weekly] }]
+            let n = springline.Now {
+                at: T, setup: true, plans: [springline.NowPlan { id: .Claude, name: "Claude", limits: [weekly] }]
             }
-            let alerts = due_alerts(n, headroom.Settings { amounts, ..headroom.Settings {} }, headroom.Zone.fixed(0))?
+            let alerts = due_alerts(n, springline.Settings { amounts, ..springline.Settings {} }, springline.Zone.fixed(0))?
             assert alerts.len() == 1 && alerts[0].title == title
         }
     }
@@ -250,8 +250,8 @@ test "a long history adds up in weeks and in months" {
         })
     } {
         for i in 0..40i64 { Store.put_reply(reply("r$i", T - i * 9 * 86_400))? }
-        for bucket in [headroom.Period.Week, .Month] {
-            let u = Store.usage(T - 400 * 86_400, T + 1, .Agent, bucket, headroom.Zone.fixed(7_200))?
+        for bucket in [springline.Period.Week, .Month] {
+            let u = Store.usage(T - 400 * 86_400, T + 1, .Agent, bucket, springline.Zone.fixed(7_200))?
             let n: i64 = 0
             for c in u.cells[0] { n += c.output }
             assert n == 200
@@ -272,13 +272,13 @@ test "figures stored before they were checked neither stop the server nor count"
         let huge = reply("huge", T)
         huge.cache_read = std.i64.MAX
         Store.put_reply(huge)?
-        Store.put_reply(headroom.Usage { id: "another", ..huge })?
+        Store.put_reply(springline.Usage { id: "another", ..huge })?
         // The time in milliseconds, for a limit that has to be shown and may bring an alert.
-        let _ = Store.put_reading(headroom.Reading {
+        let _ = Store.put_reading(springline.Reading {
             resets_at: .Some((T + 9_600) * 1_000), ..reading(90.0, T)
         })?
         Store.set_aside()?
-        let u = Store.usage(T - 86_400, T + 1, .Agent, .Day, headroom.Zone.fixed(0))?
+        let u = Store.usage(T - 86_400, T + 1, .Agent, .Day, springline.Zone.fixed(0))?
         assert u.groups[0].sum.output == 5
         assert u.groups[0].sum.cache_read == 100
         assert Store.sources()?[0].odd == 2
@@ -286,8 +286,8 @@ test "figures stored before they were checked neither stop the server nor count"
         let limit = n.plans[0].limits[0]
         assert limit.used == 90.0
         assert limit.resets_at is .None
-        assert due_alerts(n, headroom.Settings {}, headroom.Zone.fixed(0))?.len() == 1
-        let _ = n.say(headroom.Zone.fixed(0))
+        assert due_alerts(n, springline.Settings {}, springline.Zone.fixed(0))?.len() == 1
+        let _ = n.say(springline.Zone.fixed(0))
         // A second start finds nothing more to do.
         Store.set_aside()?
         assert Store.sources()?[0].odd == 2
@@ -301,12 +301,12 @@ test "a wrong reset time is told, and the next good answer settles it" {
         })
     } {
         Store.set_enabled(.Codex, true)?
-        let told = headroom.Status {}
-        told.add(headroom.Reading { resets_at: .Some((T + 9_600) * 1_000), ..reading(90.0, T) })
+        let told = springline.Status {}
+        told.add(springline.Reading { resets_at: .Some((T + 9_600) * 1_000), ..reading(90.0, T) })
         let _ = save(.Limits { source: .Codex, at: T, told })?
         assert Store.sources()?[1].error.contains("can't be right")
         assert Store.now(T)?.plans[0].limits[0].resets_at is .None
-        let good = headroom.Status {}
+        let good = springline.Status {}
         good.add(reading(91.0, T + 60))
         let _ = save(.Limits { source: .Codex, at: T, told: good })?
         assert Store.sources()?[1].error == ""
@@ -322,14 +322,14 @@ test "it is kept when an agent was last asked, whether or not it answered, and i
     } {
         Store.set_enabled(.Codex, true)?
         assert Store.now(T)?.plans[0].asked_at is .None
-        let told = headroom.Status {}
+        let told = springline.Status {}
         told.add(reading(40.0, T))
         let _ = save(.Limits { source: .Codex, at: T, told })?
         let _ = save(.Trouble { source: .Codex, at: T + 180, text: "no answer" })?
         let plan = Store.now(T + 200)?.plans[0].clone()
         assert plan.asked_at == .Some(T + 180) && plan.read_at == .Some(T) && plan.error == "no answer"
         assert plan.limits.len() == 1
-        let better = headroom.Status {}
+        let better = springline.Status {}
         better.add(reading(41.0, T + 300))
         let _ = save(.Limits { source: .Codex, at: T + 300, told: better })?
         let plan = Store.now(T + 300)?.plans[0].clone()
@@ -362,8 +362,8 @@ test "a question to an agent is only news while someone looks" {
 }
 
 /// What the app is told of Codex and the rounds.
-priv fn codex_told(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> headroom.Now {
-    let now = headroom.Now { at: T, plans: [headroom.NowPlan { id: .Codex, name: "Codex" }] }
+priv fn codex_told(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> springline.Now {
+    let now = springline.Now { at: T, plans: [springline.NowPlan { id: .Codex, name: "Codex" }] }
     Wanted.tell_rounds(current_wishes(wanted), mut now)
     now
 }
@@ -440,9 +440,9 @@ test "a menu bar choice from a newer version is the tightest limit, and the othe
         std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
     } {
         for (tray, read) in [("agy", "agy"), ("tight", "tight"), ("grok", "tight")] {
-            Store.put_settings(headroom.Settings { tray: tray.clone(), level: 65, look: "air", setup: true })?
+            Store.put_settings(springline.Settings { tray: tray.clone(), level: 65, look: "air", setup: true })?
             let s = Store.settings()?
-            assert s == headroom.Settings { tray: read.clone(), level: 65, look: "air", setup: true }
+            assert s == springline.Settings { tray: read.clone(), level: 65, look: "air", setup: true }
             assert s.problem() is .None
         }
     }
@@ -457,10 +457,10 @@ test "damaged settings are kept aside and told, and the first start doesn't come
         assert !Store.settings()?.setup
         assert Store.now(T)?.notice == ""
         let _ = sql"INSERT INTO setting (key, value) VALUES ('settings', '{\"level\":7')".exec()?
-        assert Store.settings()? == headroom.Settings { setup: true }
+        assert Store.settings()? == springline.Settings { setup: true }
         assert Store.now(T)?.notice.contains("couldn't be read")
         assert sql"SELECT value FROM setting WHERE key = 'damaged settings 1'".scalar<str>()? == "{\"level\":7"
-        Store.put_settings(headroom.Settings { level: 70, setup: true })?
+        Store.put_settings(springline.Settings { level: 70, setup: true })?
         assert Store.settings()?.level == 70
         assert Store.now(T)?.notice == ""
     }
@@ -473,7 +473,7 @@ test "telemetry is saved whole or not at all" {
         })
     } {
         Store.set_enabled(.Claude, true)?
-        let logs = headroom.Logs { usages: [reply("a", T), reply("b", T + 1)] }
+        let logs = springline.Logs { usages: [reply("a", T), reply("b", T + 1)] }
         // The second reply can't be stored.
         let _ = sql"CREATE TRIGGER no_b BEFORE INSERT ON usage_event WHEN NEW.id = 'b' BEGIN SELECT RAISE(ABORT, 'full'); END".exec()?
         let saved: Option<()> = try take_logs(logs)
@@ -499,12 +499,12 @@ test "Claude's files are read again for the writes that stay for an hour, and a 
             """.exec()?
         assert sql.migrate(Store.migrations())? == Store.migrations().len() - 10
         assert Store.cursors()?.len() == 2
-        let again = headroom.Usage {
+        let again = springline.Usage {
             id: "claude:here", source: .Claude, at: T, session: "s", model: "opus", project: "shop"
             fresh: 10, cache_read: 100, cache_write: 20, write_long: 15, output: 5, reasoning: 2
         }
         // Telemetry knows only the sum, and can come before or after.
-        for write_long in [15i64, 0] { Store.put_reply(headroom.Usage { write_long, ..again.clone() })? }
+        for write_long in [15i64, 0] { Store.put_reply(springline.Usage { write_long, ..again.clone() })? }
         let all = sql"SELECT group_concat(cache_write || ' ' || write_long, ', ') FROM (SELECT * FROM usage_event ORDER BY id)"
         assert all.scalar<str>()? == "20 0, 20 15"
         Store.set_aside()?
@@ -516,12 +516,12 @@ test "a reply of OpenCode's can get a smaller output, any other only a larger on
     provide {
         std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
     } {
-        for source in [headroom.Agent.OpenCode, .Claude] {
+        for source in [springline.Agent.OpenCode, .Claude] {
             for output in [13i64, 9] {
-                Store.put_reply(headroom.Usage { id: "${source.id()}:a", source, at: T, model: "m", output })?
+                Store.put_reply(springline.Usage { id: "${source.id()}:a", source, at: T, model: "m", output })?
             }
         }
-        let all = Store.usage(T - 1, T + 1, .Agent, .Day, headroom.Zone.fixed(0))?
+        let all = Store.usage(T - 1, T + 1, .Agent, .Day, springline.Zone.fixed(0))?
         assert [g.sum.output for g in all.groups if g.key == "go"] == [9]
         assert [g.sum.output for g in all.groups if g.key == "claude"] == [13]
     }
@@ -540,11 +540,11 @@ test "a data file from the first version keeps its replies and settings, and lea
               ('/Users/me/.codex/sessions/x.jsonl', 900), ('opencode', $T),
               ('/Users/me/.claude/projects/y.jsonl', 700)
             """.exec()?
-        Store.put_settings(headroom.Settings { level: 65, setup: true })?
+        Store.put_settings(springline.Settings { level: 65, setup: true })?
 
         assert sql.migrate(Store.migrations())? == Store.migrations().len() - 1
         Store.set_aside()?
-        let u = Store.usage(T - 86_400, T + 1, .Agent, .Day, headroom.Zone.fixed(0))?
+        let u = Store.usage(T - 86_400, T + 1, .Agent, .Day, springline.Zone.fixed(0))?
         assert u.groups.len() == 1
         assert u.groups[0].sum.new_total() == 38
         assert u.groups[0].sum.cache_read == 101
@@ -570,7 +570,7 @@ test "an agent that is new gets its row, and nobody else's row changes" {
         for _ in 0..2u64 {
             Store.add_agents()?
             let after = Store.sources()?
-            assert after.len() == headroom.Agent.values().len()
+            assert after.len() == springline.Agent.values().len()
             for i in 0..3u64 { assert after[i] == before[i] }
             assert after[3].id == "agy" && after[3].name == "Antigravity" && !after[3].enabled
         }
@@ -578,18 +578,18 @@ test "an agent that is new gets its row, and nobody else's row changes" {
         assert Store.enabled(.Antigravity)?
         // A row from a newer version is left alone and does no harm.
         let _ = sql"INSERT INTO source (id, name, position, enabled) VALUES ('grok', 'Grok', 9, 1)".exec()?
-        assert Store.sources()?.len() == headroom.Agent.values().len()
+        assert Store.sources()?.len() == springline.Agent.values().len()
         assert sql"SELECT count(*) FROM source WHERE id = 'grok'".scalar<i64>()? == 1
         let _ = Store.now(T)?
     }
 }
 
 /// One limit of one plan, as the forecast has judged it.
-priv fn judged(used: f64, end: i64, at: i64, state: headroom.State) -> headroom.Now {
-    let l = headroom.NowLimit {
+priv fn judged(used: f64, end: i64, at: i64, state: springline.State) -> springline.Now {
+    let l = springline.NowLimit {
         id: "claude/weekly", kind: "weekly", used, resets_at: .Some(end), read_at: at, state
     }
-    headroom.Now { at, plans: [headroom.NowPlan { id: .Claude, name: "Claude", limits: [l] }] }
+    springline.Now { at, plans: [springline.NowPlan { id: .Claude, name: "Claude", limits: [l] }] }
 }
 
 test "passing the level and opening again each interrupt once, and only when wanted" {
@@ -598,9 +598,9 @@ test "passing the level and opening again each interrupt once, and only when wan
             migrations: Store.migrations()
         })
     } {
-        let z = headroom.Zone.fixed(0)
-        let all = headroom.Settings { alert_dry: true, alert_near: true, alert_back: true, level: 80 }
-        let quiet = headroom.Settings { alert_dry: false, alert_near: false, alert_back: false, level: 80 }
+        let z = springline.Zone.fixed(0)
+        let all = springline.Settings { alert_dry: true, alert_near: true, alert_back: true, level: 80 }
+        let quiet = springline.Settings { alert_dry: false, alert_near: false, alert_back: false, level: 80 }
         let end = T + 50_000
         assert due_alerts(judged(79.9, end, T, .Fine), all, z)?.is_empty()
         assert due_alerts(judged(80.0, end, T, .Fine), quiet, z)?.is_empty()
@@ -624,9 +624,9 @@ test "a limit without a reset time interrupts too, and again once it has been lo
     provide {
         std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
     } {
-        let (z, all) = (headroom.Zone.fixed(0), headroom.Settings { level: 80 })
+        let (z, all) = (springline.Zone.fixed(0), springline.Settings { level: 80 })
         for (used, told) in [(70.0f64, false), (85.0, true), (96.0, false), (100.0, false), (3.0, false), (81.0, true)] {
-            let now = judged(used, 0, T, headroom.forecast(used, .None, .Some(300), T).state)
+            let now = judged(used, 0, T, springline.forecast(used, .None, .Some(300), T).state)
             now.plans[0].limits[0].resets_at = .None
             let alerts = due_alerts(now, all, z)?
             assert alerts.len() == (if told { 1 } else { 0 })
@@ -642,8 +642,8 @@ test "what a status line says is saved whole or not at all" {
             migrations: Store.migrations()
         })
     } {
-        Store.put_reply(headroom.Usage { source: .Codex, ..reply("a", T) })?
-        let status = headroom.Status { readings: [reading(20.0, T)], session: "s1", project: "shop" }
+        Store.put_reply(springline.Usage { source: .Codex, ..reply("a", T) })?
+        let status = springline.Status { readings: [reading(20.0, T)], session: "s1", project: "shop" }
         let _ = sql"CREATE TRIGGER no BEFORE UPDATE ON usage_event BEGIN SELECT RAISE(ABORT, 'full'); END".exec()?
         let saved: Option<()> = try take_status(.Codex, status)
         assert saved is .None
@@ -657,14 +657,14 @@ test "what a status line says is saved whole or not at all" {
 }
 
 /// A reply of a session, made in a folder.
-priv fn reply_in(id: str, session: str, at: i64, path: str) -> headroom.Usage {
-    let out = reply(id, at, headroom.project_name(path))
+priv fn reply_in(id: str, session: str, at: i64, path: str) -> springline.Usage {
+    let out = reply(id, at, springline.project_name(path))
     out.session = session.clone()
     out
 }
 
 priv fn projects() -> Vec<str> needs { sql.Db } fails { sql.Error } {
-    let u = Store.usage(T - 86_400, T + 86_400, .Project, .Day, headroom.Zone.fixed(0))?
+    let u = Store.usage(T - 86_400, T + 86_400, .Project, .Day, springline.Zone.fixed(0))?
     let names = [group.key.clone() for group in u.groups]
     names.sort()
     names
@@ -682,7 +682,7 @@ test "a session belongs to the project it began in, in whatever order its replie
         } {
             for i in order { Store.put_reply(read[i])? }
             assert projects()? == ["other", "shop"]
-            let u = Store.usage(T - 86_400, T + 86_400, .Project, .Day, headroom.Zone.fixed(0))?
+            let u = Store.usage(T - 86_400, T + 86_400, .Project, .Day, springline.Zone.fixed(0))?
             for group in u.groups { assert group.sum.new_total() == if group.key == "shop" { 105 } else { 35 } }
             // A status line comes from wherever the session is now.
             Store.put_session(.Claude, "s1", "elsewhere")?
@@ -694,7 +694,7 @@ test "a session belongs to the project it began in, in whatever order its replie
 test "reading everything again finds the projects, and leaves replies alone whose file is gone" {
     let before = Store.migrations()[0..5].to_vec()
     provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: before }) } {
-        // Stored as an earlier Headroom did: each with the folder of its own reply.
+        // Stored as an earlier Springline did: each with the folder of its own reply.
         let _ = sql"""
             INSERT INTO usage_event VALUES
               ('here1', 'claude', $T, 'here', 'opus', 'fix-cart', 10, 100, 20, 5, 2),
@@ -740,12 +740,12 @@ test "only what holds a reply without a model is read again, and that fills in n
         assert left.len() == 3 && !left.any({ path => path.contains("t1") || path.ends_with("older replies") })
         let _ = sql.migrate(Store.migrations())?
 
-        let again = headroom.Usage {
+        let again = springline.Usage {
             id: "codex:t1", source: .Codex, at: T, session: "t1", model: "gpt", project: "shop"
             fresh: 10, cache_read: 100, cache_write: 20, output: 5, reasoning: 2
         }
         Store.put_reply(again)?
-        let u = Store.usage(T - 86_400, T + 1, .Model, .Day, headroom.Zone.fixed(0))?
+        let u = Store.usage(T - 86_400, T + 1, .Model, .Day, springline.Zone.fixed(0))?
         assert u.groups.len() == 2
         for group in u.groups { assert group.sum.new_total() == if group.key == "gpt" { 70 } else { 35 } }
     }

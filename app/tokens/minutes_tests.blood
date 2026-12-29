@@ -1,14 +1,14 @@
 /// The days that the page knows by the minute.
-namespace headroom.app
+namespace springline.app
 
 
 /// Replies as (session, model, moment, fresh input), one minute each, as the server sends them for some days.
-priv fn minutes_in(zone: headroom.Zone, replies: Vec<(i64, i64, i64, i64)>) -> headroom.LedgerReply {
-    headroom.LedgerReply {
+priv fn minutes_in(zone: springline.Zone, replies: Vec<(i64, i64, i64, i64)>) -> springline.LedgerReply {
+    springline.LedgerReply {
         from: 0, today: WEDNESDAY, models: ["opus", "mini"], sessions: [
-            headroom.Session { id: 1, agent: .Claude, project: "shop" }
-            headroom.Session { id: 2, agent: .Codex, project: "docs" }
-            headroom.Session { id: -3, agent: .Claude, project: "shop" }
+            springline.Session { id: 1, agent: .Claude, project: "shop" }
+            springline.Session { id: 2, agent: .Codex, project: "docs" }
+            springline.Session { id: -3, agent: .Claude, project: "shop" }
         ]
         entries: [
             [session - 1, model, zone.day(at), at, at, fresh, 0, 0, 0, 1, fresh * 10_000_000, 0, 0, 0, 0]
@@ -37,42 +37,42 @@ test "today is compared with what was really used by this time, not with an even
         Used { ago: 0, session: 1, agent: .Claude, fresh: 700 }, Used { ago: 1, session: 1, agent: .Claude, fresh: 1_000 }
         Used { ago: 20, session: 2, agent: .Codex, fresh: 1 }
     ])
-    let yesterday = AT - headroom.DAY
+    let yesterday = AT - springline.DAY
     // The minute that has only just begun isn't over yet.
-    let reply = minutes_in(s.zone, [(1, 0, yesterday - 5 * headroom.HOUR, 900), (1, 0, yesterday, 40), (1, 0, yesterday + 60, 60)])
+    let reply = minutes_in(s.zone, [(1, 0, yesterday - 5 * springline.HOUR, 900), (1, 0, yesterday, 40), (1, 0, yesterday + 60, 60)])
     s.tokens.take_minutes([WEDNESDAY - 1], reply, WEDNESDAY, s.zone)
     assert before_at(mut s, AT + 30, 1) == 900
     assert before_at(mut s, AT + 60, 1) == 940
     assert sums_of(s).until == .Some(AT + 60)
     assert sums_of(s).before_name(s.zone, WEDNESDAY) == "Yesterday, until 2:01 PM"
     // Just after midnight nothing was used by this time, and just before it everything.
-    assert before_at(mut s, WEDNESDAY * headroom.DAY + 20, 1) == 0
-    assert before_at(mut s, (WEDNESDAY + 1) * headroom.DAY - 1, 1) == 1_000
+    assert before_at(mut s, WEDNESDAY * springline.DAY + 20, 1) == 0
+    assert before_at(mut s, (WEDNESDAY + 1) * springline.DAY - 1, 1) == 1_000
     // A filter goes for these too.
-    s.tokens.only = headroom.Only { agent: .Some(.Codex) }
+    s.tokens.only = springline.Only { agent: .Some(.Codex) }
     assert before_at(mut s, AT, 1) == 0
 }
 
 test "the same time is the one on the clock, also when the clocks change in between" {
     // At 2 AM on Wednesday the clocks go on an hour. It is 10 AM there, nine hours after midnight.
-    let change = WEDNESDAY * headroom.DAY + 2 * headroom.HOUR
-    let zone = headroom.Zone.scan(change + 9 * headroom.HOUR, { at => if at < change { 0 } else { 3_600 } })
+    let change = WEDNESDAY * springline.DAY + 2 * springline.HOUR
+    let zone = springline.Zone.scan(change + 9 * springline.HOUR, { at => if at < change { 0 } else { 3_600 } })
     let s = on_wednesday([
         Used { ago: 0, session: 1, agent: .Claude, fresh: 1 }, Used { ago: 1, session: 1, agent: .Claude, fresh: 1 }
         Used { ago: 9, session: 2, agent: .Codex, fresh: 1 }
     ])
     s.zone = zone.clone()
-    let nine = (WEDNESDAY - 1) * headroom.DAY + 9 * headroom.HOUR
+    let nine = (WEDNESDAY - 1) * springline.DAY + 9 * springline.HOUR
     s.tokens.take_minutes([WEDNESDAY - 1], minutes_in(zone, [(1, 0, nine, 5), (1, 0, nine + 1_800, 7), (1, 0, nine + 3_600, 11)]), WEDNESDAY, zone)
-    let now = WEDNESDAY * headroom.DAY + 9 * headroom.HOUR
-    assert clock_at(zone, now) == 10 * headroom.HOUR
+    let now = WEDNESDAY * springline.DAY + 9 * springline.HOUR
+    assert clock_at(zone, now) == 10 * springline.HOUR
     assert before_at(mut s, now, 1) == 12
 }
 
 test "a day falls into blocks at long pauses, and each has the model that used the most" {
     let s = on_wednesday([Used { ago: 0, session: 1, agent: .Claude, fresh: 1 }])
     s.tokens.days = Days { from: WEDNESDAY, to: WEDNESDAY }
-    let noon = AT - 2 * headroom.HOUR
+    let noon = AT - 2 * springline.HOUR
     // The last one of the first three comes a second later than a pause may be, and one names no session.
     let reply = minutes_in(s.zone, [
         (1, 0, noon, 10), (1, 1, noon + 1_800, 50), (1, 0, noon + 3_601, 10), (2, 0, noon + 60, 10), (3, 0, noon, 99)
@@ -83,7 +83,7 @@ test "a day falls into blocks at long pauses, and each has the model that used t
     assert blocks[0].to == noon + 1_800 && blocks[0].model == "mini" && blocks[0].others == 1
     assert blocks[0].tokens.new_total() == 60 && blocks[0].replies == 2 && blocks[2].to == blocks[2].from
     assert blocks[0].session == blocks[2].session && blocks[1].project == "docs"
-    s.tokens.only = headroom.Only { model: .Some("opus") }
+    s.tokens.only = springline.Only { model: .Some("opus") }
     assert day_blocks(s.tokens).len() == 3
 }
 
@@ -109,7 +109,7 @@ test "the page asks for a day by the minute once, again when it has changed, and
     // Something new today makes only today old.
     s.hear(.Minutes { days: [WEDNESDAY], reply: empty })
     s.asks = []
-    s.hear(.Ledger { reply: headroom.LedgerReply { from: WEDNESDAY, today: WEDNESDAY, first: .Some(WEDNESDAY - 40), change: 9 } })
+    s.hear(.Ledger { reply: springline.LedgerReply { from: WEDNESDAY, today: WEDNESDAY, first: .Some(WEDNESDAY - 40), change: 9 } })
     assert asked_for(s) == [[WEDNESDAY]]
 }
 
@@ -137,12 +137,12 @@ test "an opened session says which models it used, and in which blocks" {
     told(mut s, .Tokens { what: .Session { id: 1 } })
     assert asked_for(s) == [[WEDNESDAY]]
     assert s.tokens.session_blocks(mine).is_empty()
-    let noon = AT - 2 * headroom.HOUR
+    let noon = AT - 2 * springline.HOUR
     let reply = minutes_in(s.zone, [
-        (1, 0, noon - headroom.DAY, 30), (1, 1, noon, 60), (1, 0, noon + 60, 5), (1, 0, noon + 7_200, 5), (2, 0, noon, 5)
+        (1, 0, noon - springline.DAY, 30), (1, 1, noon, 60), (1, 0, noon + 60, 5), (1, 0, noon + 7_200, 5), (2, 0, noon, 5)
     ])
     s.hear(.Minutes { days: [WEDNESDAY - 1, WEDNESDAY], reply })
     let blocks = s.tokens.session_blocks(mine)
     assert [(b.from - noon, b.replies, b.tokens.new_total()) for b in blocks]
-        == [(7_200, 1, 5), (0, 2, 65), (-headroom.DAY, 1, 30)]
+        == [(7_200, 1, 5), (0, 2, 65), (-springline.DAY, 1, 30)]
 }

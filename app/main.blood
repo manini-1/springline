@@ -1,5 +1,5 @@
 /// The Mac app: a window, a menu bar item and its popover, on top of the server.
-namespace headroom.app
+namespace springline.app
 
 @derive(Copy, Eq) priv enum Win { Main, Panel }
 
@@ -29,13 +29,13 @@ priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>) {
         } else {
             .Full
         }
-        sh.window_with(.Main, "Headroom", ui.app.WindowSpec { kind, theme, motion })
+        sh.window_with(.Main, "Springline", ui.app.WindowSpec { kind, theme, motion })
         sh.on_close(.Hide)
     }
     // Only while it is open: a second window, even a hidden one, costs time on every turn.
     if !(s.panel is .Closed) {
         let size = panel_size(s, s.overview())
-        sh.window_with(.Panel, "Headroom limits", ui.app.WindowSpec {
+        sh.window_with(.Panel, "Springline limits", ui.app.WindowSpec {
             kind: .FloatingPanel { size, origin: .Some(s.panel_at) }, theme
             motion: if s.system.still { .Reduced } else { .Full }
         })
@@ -51,7 +51,7 @@ priv const BEAT: u64 = 100_000_000
 priv const GATHER: u64 = 50_000_000
 
 /// Runs until the app quits.
-fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.Channel<News>)
+fn run(site: springline.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.Channel<News>)
     needs { ui.WindowHost, Mac, std.sys.Clock } {
     // Before the first window, or that one would never be freed.
     Mac.sweep()
@@ -60,15 +60,15 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
     runner.set_quit_policy(.Explicit)
     runner.set_fonts(fonts())
     let is_small = Mac.start() == 1
-    let start = headroom.client.seconds_now()
+    let start = springline.client.seconds_now()
     let s = State {
         at: start, zone: zone_here(start), address: "127.0.0.1:${site.port}", page_waits: true
         shown: !is_small, starts_small: is_small
     }
-    s.data_file = if site.dir == "${site.home}/.headroom" {
-        "~/.headroom/headroom.db"
+    s.data_file = if site.dir == "${site.home}/.springline" {
+        "~/.springline/springline.db"
     } else {
-        "${site.dir}/headroom.db"
+        "${site.dir}/springline.db"
     }
     s.has_wheel = true
     s.apps = find_apps()
@@ -78,7 +78,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
     let told_chrome = ""
     let told_shown = s.shown
     let is_veiled = false
-    let told_apps: Map<headroom.Agent, str> = Map.new()
+    let told_apps: Map<springline.Agent, str> = Map.new()
     let (zone_read_at, asked_at) = (start, start)
     // The window's picture is older than what is known, because nobody could see it.
     let is_old = false
@@ -125,7 +125,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         let (was_shown, pointed) = (s.shown, s.first.points_up)
         let panel_changed = take_clicks(mut s, mut panel_closed_at, events, item)
 
-        let at = headroom.client.seconds_now()
+        let at = springline.client.seconds_now()
         let tick = at / 10 != s.at / 10
         if tick && (at / 60 != s.at / 60 || !s.goes_by_minutes()) { changed = true }
         if tick { panel_changed = true }
@@ -212,7 +212,7 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
 
 /// Starts the threads that talk to the server, then the window.
 fn start() needs { std.sys.Host, std.tasks.Tasks, http.Client, ui.WindowHost, Mac, Bell } {
-    let site = headroom.client.Site.find()
+    let site = springline.client.Site.find()
     let asks = std.sync.Channel.new<Ask>(256)
     defer std.sync.Channel.release(move asks)
     let news = std.sync.Channel.new<News>(256)

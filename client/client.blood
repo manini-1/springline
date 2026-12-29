@@ -1,13 +1,13 @@
-namespace headroom.client
+namespace springline.client
 
-/// Where the server listens unless `HEADROOM_PORT` says otherwise.
+/// Where the server listens unless `SPRINGLINE_PORT` says otherwise.
 pub const PORT: u16 = 4777
 
 /// File modes that let this user in and nobody else: 0700 for a folder, 0600 for a file.
 pub const OWN_FOLDER: u32 = 448
 pub const OWN_FILE: u32 = 384
 
-/// Where everything lives. `HEADROOM_HOME` moves it, and `HEADROOM_PORT` moves the address.
+/// Where everything lives. `SPRINGLINE_HOME` moves it, and `SPRINGLINE_PORT` moves the address.
 pub struct Site { pub home: str, pub dir: str, pub port: u16, pub path: str, pub user: str, pub temp: str }
 
 /// Why there is no answer. `down` is false when something did answer, but not with what was asked.
@@ -27,8 +27,8 @@ priv fn port_from(text: str) -> u16 {
 pub fn Site.find() -> Site needs { std.sys.Env } {
     let home = std.sys.Env.var("HOME") ?? "/"
     Site {
-        dir: std.sys.Env.var("HEADROOM_HOME") ?? "$home/.headroom"
-        port: port_from(std.sys.Env.var("HEADROOM_PORT") ?? ""), path: std.sys.Env.var("PATH") ?? "", home
+        dir: std.sys.Env.var("SPRINGLINE_HOME") ?? "$home/.springline"
+        port: port_from(std.sys.Env.var("SPRINGLINE_PORT") ?? ""), path: std.sys.Env.var("PATH") ?? "", home
         user: std.sys.Env.var("USER") ?? "", temp: std.sys.Env.var("TMPDIR") ?? "/tmp"
     }
 }
@@ -53,7 +53,7 @@ pub fn call(site: Site, token: str, method: http.Method, path: str, body: Option
     if body is .Some(json) { req = req.with_json_body(json) }
     let res = http.Client.execute(req) catch {
         _ => fail Failed {
-            text: "the server isn't running. Open the Headroom app, or run: headroom serve", down: true
+            text: "the server isn't running. Open the Springline app, or run: springline serve", down: true
         }
     }
     let text = std.text.from_utf8_lossy(res.body)

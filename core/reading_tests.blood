@@ -1,4 +1,4 @@
-namespace headroom
+namespace springline
 
 test "windows are named by their length" {
     assert kind_of_minutes(300) == "five_hour"

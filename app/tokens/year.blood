@@ -1,6 +1,6 @@
 /// The year as squares, one for each day: the more tokens the larger, in the colour of the agent that used the
 /// most. A click chooses a day, and dragging chooses days.
-namespace headroom.app
+namespace springline.app
 
 /// The room at the left for the days of the week, and above for the months.
 pub const DAY_NAMES: f32 = 34.0
@@ -10,7 +10,7 @@ pub const MONTHS_H: f32 = 18.0
 @derive(Copy)
 pub struct YearPlan { pub days: Days, pub start: i64, pub columns: i64, pub unit: f32 }
 
-pub fn YearPlan.of(days: Days, zone: headroom.Zone, width: f32) -> YearPlan {
+pub fn YearPlan.of(days: Days, zone: springline.Zone, width: f32) -> YearPlan {
     let start = zone.week_of(days.from)
     let columns = (days.to - start) / 7 + 1
     YearPlan { days, start, columns, unit: width / columns.to_f32() }
@@ -74,7 +74,7 @@ pub fn weekday_names(mut v: ui.View<Msg>, pal: Palette, plan: YearPlan) {
             let at = ui.Rect.new(0.0, plan.unit * (row.to_f32() + 0.5) - 9.0, DAY_NAMES, 18.0)
             let font = ui.Font.sized(SMALL, SANS)
             let _ = v.paint_text(
-                headroom.weekday_short(plan.start + row), ui.PaintText { at, color: pal.mute, font }
+                springline.weekday_short(plan.start + row), ui.PaintText { at, color: pal.mute, font }
             )
         }
     }
@@ -83,11 +83,11 @@ pub fn weekday_names(mut v: ui.View<Msg>, pal: Palette, plan: YearPlan) {
 /// The months over the columns that they begin in. A click chooses one.
 priv fn month_row(mut v: ui.View<Msg>, s: State, pal: Palette, plan: YearPlan, today: i64) {
     let marks: Vec<(i64, i64)> = []
-    let day = headroom.first_day(plan.days.from, .Month)
+    let day = springline.first_day(plan.days.from, .Month)
     while day <= plan.days.to {
         let column = std.num.max((day - plan.start + 6) / 7, 0)
         marks.push((day, if day < plan.days.from { 0 } else { column }))
-        day = headroom.next_day(day, .Month)
+        day = springline.next_day(day, .Month)
     }
     v.row(
         "months",
@@ -100,12 +100,12 @@ priv fn month_row(mut v: ui.View<Msg>, s: State, pal: Palette, plan: YearPlan, t
             let next = if i + 1 < marks.len() { marks[i + 1].1 } else { plan.columns }
             let wide = plan.unit * (next - column).to_f32()
             // The rest of a month at either end can be too narrow for its name.
-            let name = headroom.month_short(first)
+            let name = springline.month_short(first)
             let needs = v.measure_text(name, ui.Font.sized(SMALL, SEMIBOLD)) + 8.0
             if wide < needs && i + 1 < marks.len() { v.spacer("gap-$i", .Fixed(wide), .Fixed(1.0)); continue }
             let days = Days {
                 from: std.num.max(first, plan.days.from)
-                to: std.num.min(headroom.next_day(first, .Month) - 1, std.num.min(plan.days.to, today))
+                to: std.num.min(springline.next_day(first, .Month) - 1, std.num.min(plan.days.to, today))
             }
             let on = s.tokens.days == days
             v.row_ix(i, ui.Box { w: .Fixed(std.num.max(wide, needs)) }) { mut v =>
@@ -118,7 +118,7 @@ priv fn month_row(mut v: ui.View<Msg>, s: State, pal: Palette, plan: YearPlan, t
                     ui.Box { style: st, w: .Hug, h: .Fixed(16.0), pad: ui.Insets.xy(4.0, 0.0), align: .Center }
                 ) { mut v =>
                     v.on_click(tokens(.Pick { days }))
-                    v.describe(if on { ui.SELECTED } else { 0 }, "$name ${headroom.year_of(first)}")
+                    v.describe(if on { ui.SELECTED } else { 0 }, "$name ${springline.year_of(first)}")
                     label(
                         mut v, "t", name, SMALL, if on { SEMIBOLD } else { SANS },
                         if on { pal.ink } else { pal.mute }
@@ -145,7 +145,7 @@ priv fn year_field(
         // Nothing in it changes while someone points or drags, so then it isn't made anew.
         let looks = "${pal.dark} ${s.system.contrast} ${filter_text(p.only)} ${m.part}"
         let rev = std.hash.xxh64(std.bytes.of_str(
-            "${p.taken} ${s.at / headroom.DAY} ${plan.days.from} $wide $there $looks"
+            "${p.taken} ${s.at / springline.DAY} ${plan.days.from} $wide $there $looks"
         ), 0)
         v.col_rev("squares", rev, box) { mut v =>
             draw_squares(mut v, pal, plan, by_day) { day => part_of_column(there, plan.column(day), plan.columns) }
@@ -316,7 +316,7 @@ priv fn without_repeats(corners: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
 
 /// What a day had, beside its square.
 priv fn day_tip(
-    mut v: ui.View<Msg>, zone: headroom.Zone, pal: Palette, plan: YearPlan, day: i64, sum: DaySum, sessions: i64
+    mut v: ui.View<Msg>, zone: springline.Zone, pal: Palette, plan: YearPlan, day: i64, sum: DaySum, sessions: i64
     m: Measure, field: f32
 ) {
     let wide: f32 = 236.0
@@ -328,21 +328,21 @@ priv fn day_tip(
     }
     floating(mut v, pal, x, plan.row(day).to_f32() * plan.unit * 0.5 - 12.0, wide) { mut v =>
         label(
-            mut v, "day", "${headroom.weekday_name(day)}, ${headroom.short_date(day)}", SMALL, SEMIBOLD, pal.ink
+            mut v, "day", "${springline.weekday_name(day)}, ${springline.short_date(day)}", SMALL, SEMIBOLD, pal.ink
         )
         if sum.sum == 0 { label(mut v, "none", "No sessions", SMALL, SANS, pal.mute) } else {
             let used = counted(zone, sum.sum, if m.reads { "token" } else { "new token" }, m.noun())
             label(mut v, "used", used, SMALL, SANS, pal.ink)
             label(mut v, "sessions", counted(zone, sessions, "session", "sessions"), SMALL, SANS, pal.mute)
         }
-        let agents = headroom.Agent.values()
+        let agents = springline.Agent.values()
         let order = [i for i in 0..agents.len() if sum.agents[i] > 0]
         order.sort_by { a, b => sum.agents[b].cmp(sum.agents[a]) }
         for i in order {
             v.row_ix(i, ui.Box { gap: 7.0, align: .Center }) { mut v =>
                 colour_dot(mut v, pal.agent_tint(agents[i]))
                 paragraph(mut v, "n", agents[i].name(), SMALL, SANS, pal.ink)
-                label(mut v, "q", headroom.num_text(sum.agents[i]), SMALL, SEMIBOLD, pal.ink)
+                label(mut v, "q", springline.num_text(sum.agents[i]), SMALL, SEMIBOLD, pal.ink)
                 right_label(mut v, "share", share_text(sum.agents[i], sum.sum), 34.0, SMALL, SANS, pal.mute)
             }
         }
@@ -352,9 +352,9 @@ priv fn day_tip(
 /// What the sizes and the colours stand for. A click on an agent looks only at that one.
 priv fn year_key(mut v: ui.View<Msg>, s: State, pal: Palette, w: f32) {
     let p = s.tokens
-    let there: Set<headroom.Agent> = Set.new()
+    let there: Set<springline.Agent> = Set.new()
     for session in p.ledger.sessions { let _ = there.insert(session.agent) }
-    let agents = [agent for agent in headroom.Agent.values() if there.contains(agent)]
+    let agents = [agent for agent in springline.Agent.values() if there.contains(agent)]
     let long: f32 = 0.0
     for agent in agents { long += v.measure_text(agent.name(), ui.Font.sized(SMALL, SANS)) + 32.0 }
     let room = w - 24.0 - DAY_NAMES
@@ -387,8 +387,8 @@ priv fn key_sizes(mut v: ui.View<Msg>, pal: Palette) {
 }
 
 priv fn key_agent(
-    mut v: ui.View<Msg>, p: TokenPage, pal: Palette, agent: headroom.Agent, i: u64
-    followed: Option<headroom.Agent>
+    mut v: ui.View<Msg>, p: TokenPage, pal: Palette, agent: springline.Agent, i: u64
+    followed: Option<springline.Agent>
 ) {
     let on = followed == .Some(agent)
     let st = v.style(pal.ringed(ui.Style {

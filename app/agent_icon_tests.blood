@@ -1,9 +1,9 @@
-namespace headroom.app
+namespace springline.app
 
 test "the letter lies on the colour that the agent has in the chart" {
     let s = State {}
     let pal = s.palette()
-    for agent in headroom.Agent.values() { assert pal.agent_tint(agent) == s.tokens.tint(pal, .Agent, agent.id()) }
+    for agent in springline.Agent.values() { assert pal.agent_tint(agent) == s.tokens.tint(pal, .Agent, agent.id()) }
 }
 
 test "each agent keeps its own colour in the chart" {

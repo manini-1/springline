@@ -1,16 +1,16 @@
-namespace headroom.server
+namespace springline.server
 
 /// Midnight in UTC on Thursday, 24 December 2026.
 const DAY0: i64 = 1_798_070_400
 
-priv fn made(id: str, session: str, at: i64, tokens: i64 = 10, model: str = "opus") -> headroom.Usage {
-    headroom.Usage {
+priv fn made(id: str, session: str, at: i64, tokens: i64 = 10, model: str = "opus") -> springline.Usage {
+    springline.Usage {
         id: id.clone(), source: .Claude, at, session: session.clone(), model: model.clone(), project: "shop"
         fresh: tokens, cache_write: 1, output: 2, cache_read: 100
     }
 }
 
-priv fn sum_on(reply: headroom.LedgerReply, day: i64) -> i64 {
+priv fn sum_on(reply: springline.LedgerReply, day: i64) -> i64 {
     let out: i64 = 0
     for e in reply.entries { if e[2] == day { out += e[5] + e[6] + e[7] } }
     out
@@ -25,7 +25,7 @@ test "a session is told by day and model, in the Mac's own days" {
         Store.put_reply(made("b", "s1", DAY0 - 2 * 3_600))?
         Store.put_reply(made("c", "s1", DAY0 - 2 * 3_600 + 60, 10, "haiku"))?
         Store.put_reply(made("d", "", DAY0))?
-        let zone = headroom.Zone.fixed(10_800)
+        let zone = springline.Zone.fixed(10_800)
         let today = zone.day(DAY0)
         let l = Store.ledger(today - 5, .Some(today - 1), zone, DAY0)?
         assert l.sessions.len() == 2 && l.sessions[0].project == "shop" && l.sessions[1].project == "shop"
@@ -34,7 +34,7 @@ test "a session is told by day and model, in the Mac's own days" {
         // From today on.
         let part = Store.ledger(today, .Some(today - 1), zone, DAY0)?
         assert part.entries.len() == 3 && part.from == today
-        assert Store.ledger(today, .None, zone, DAY0 - 10 * headroom.DAY)?.entries.is_empty()
+        assert Store.ledger(today, .None, zone, DAY0 - 10 * springline.DAY)?.entries.is_empty()
     }
 }
 
@@ -44,7 +44,7 @@ test "the days around a clock change have all their replies once" {
     } {
         // The clocks go back an hour at 3 in the morning of the day that began at UTC+3: it has 25 hours.
         let change = DAY0
-        let zone = headroom.Zone.scan(DAY0 + 40 * 86_400, { at => if at < change { 10_800 } else { 7_200 } })
+        let zone = springline.Zone.scan(DAY0 + 40 * 86_400, { at => if at < change { 10_800 } else { 7_200 } })
         let day = zone.day(change)
         assert zone.day_start(day + 1) - zone.day_start(day) == 25 * 3_600
         let at = zone.day_start(day - 1)
@@ -54,7 +54,7 @@ test "the days around a clock change have all their replies once" {
         assert sum_on(l, day - 1) == 48 * 13 && sum_on(l, day) == 50 * 13 && sum_on(l, day + 1) == 48 * 13
         // A month's end is a day like another, and so is one without anything.
         assert sum_on(l, day + 2) == 0
-        let week = Store.week(headroom.Only {}, zone, zone.day_start(day + 2) - 1)?
+        let week = Store.week(springline.Only {}, zone, zone.day_start(day + 2) - 1)?
         let all: i64 = 0
         for sum in week.hours { all += sum }
         assert all == 146 * 13
@@ -68,13 +68,13 @@ test "single days come by the minute, and add up to the same" {
         std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
     } {
         // 5:45 ahead of UTC, so that no hour there begins with one here.
-        let zone = headroom.Zone.fixed(20_700)
+        let zone = springline.Zone.fixed(20_700)
         let day = zone.day(DAY0)
         let noon = zone.day_start(day) + 12 * 3_600
         for (id, at) in [("a", noon + 5), ("b", noon + 59), ("c", noon + 60), ("d", noon - 1), ("e", noon - 86_400)] {
             Store.put_reply(made(id, "s1", at))?
         }
-        Store.put_reply(headroom.Usage { source: .Codex, project: "docs", ..made("f", "s1", noon + 6) })?
+        Store.put_reply(springline.Usage { source: .Codex, project: "docs", ..made("f", "s1", noon + 6) })?
         let now = zone.day_start(day + 1) - 1
         let l = Store.minutes([day, day - 1], zone, now)?
         assert [(e[2] - day, e[3] - noon, e[4] - noon, e[9]) for e in l.entries if l.sessions[e[0].to_u64()].agent == .Claude]
@@ -84,7 +84,7 @@ test "single days come by the minute, and add up to the same" {
         // What is still to come today isn't there yet.
         assert sum_on(Store.minutes([day], zone, noon + 5)?, day) == 26
         // Thursday, 12 o'clock.
-        assert Store.week(headroom.Only { project: .Some("docs") }, zone, now)?.hours[3 * 24 + 12] == 13
+        assert Store.week(springline.Only { project: .Some("docs") }, zone, now)?.hours[3 * 24 + 12] == 13
     }
 }
 
@@ -95,7 +95,7 @@ test "a running limit is told by project, and one that has reset isn't" {
         Store.set_enabled(.Claude, true)?
         let now = DAY0
         for (kind, minutes, resets_at) in [("five_hour", 300i64, now + 3_600), ("weekly", 10_080, now - 60)] {
-            let _ = Store.put_reading(headroom.Reading {
+            let _ = Store.put_reading(springline.Reading {
                 source: .Claude, kind: kind.clone(), minutes: .Some(minutes), used: 40.0, resets_at: .Some(resets_at), at: now
                 origin: .Asked
             })?
@@ -103,18 +103,18 @@ test "a running limit is told by project, and one that has reset isn't" {
         Store.put_reply(made("before", "s0", now - 4 * 3_600 - 1, 500))?
         Store.put_reply(made("a", "s1", now - 4 * 3_600))?
         Store.put_reply(made("b", "s1", now, 30))?
-        Store.put_reply(headroom.Usage { project: "docs", ..made("c", "s2", now - 60) })?
+        Store.put_reply(springline.Usage { project: "docs", ..made("c", "s2", now - 60) })?
         let shares = Store.shares(now)?
         assert shares.len() == 1 && shares[0].from == now - 4 * 3_600
         assert [(p.project.clone(), p.sum) for p in shares[0].projects] == [("shop", 46), ("docs", 13)]
         assert shares[0].projects[0].steps[0] == 13 && shares[0].projects[0].steps[48] == 33
-        let largest = shares[0].largest ?? headroom.Block { session: 0, agent: .Codex, from: 0, to: 0, tokens: headroom.Tokens {} }
+        let largest = shares[0].largest ?? springline.Block { session: 0, agent: .Codex, from: 0, to: 0, tokens: springline.Tokens {} }
         assert largest.project == "shop" && largest.tokens.new_total() == 46
     }
 }
 
 /// What the app has after an answer.
-priv fn kept(l: headroom.Ledger) -> Vec<str> {
+priv fn kept(l: springline.Ledger) -> Vec<str> {
     let out = [
         "${l.sessions[e.session]} ${l.models[e.model]} ${e.day} ${e.from} ${e.to} ${e.tokens}"
         for e in l.entries
@@ -127,27 +127,27 @@ test "only the days since a change, one after the other, come to the same as eve
     provide {
         std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
     } {
-        let zone = headroom.Zone.fixed(-18_000)
+        let zone = springline.Zone.fixed(-18_000)
         let now = DAY0 + 50_000
         let (today, first) = (zone.day(now), zone.day(now) - 40)
-        let app = headroom.Ledger {}
+        let app = springline.Ledger {}
         app.take(Store.ledger(first, .Some(first), zone, now)?)
-        let day = headroom.DAY
-        let batches: Vec<Vec<headroom.Usage>> = [
+        let day = springline.DAY
+        let batches: Vec<Vec<springline.Usage>> = [
             [made("a", "s1", now), made("b", "s2", now - 5 * day, 40)]
             // An old file turns up, then a reply that grows, and one whose first copy was made later.
             [made("old", "s3", now - 30 * day)]
             [made("b", "s2", now - 5 * day, 90)]
             [made("a", "s1", now - 2 * day)]
             // The session began in another folder, on a day that nothing else is new on.
-            [headroom.Usage { project: "docs", ..made("c", "s2", now - 6 * day) }]
-            [made("d", "", now - 9 * day), headroom.Usage { project: "docs", ..made("e", "", now - 9 * day) }]
+            [springline.Usage { project: "docs", ..made("c", "s2", now - 6 * day) }]
+            [made("d", "", now - 9 * day), springline.Usage { project: "docs", ..made("e", "", now - 9 * day) }]
         ]
         for batch in batches {
             for usage in batch { Store.put_reply(usage)? }
             let from = zone.day(Store.changed_from(app.change)? ?? now)
             app.take(Store.ledger(from, .Some(first), zone, now, app.change)?)
-            let all = headroom.Ledger {}
+            let all = springline.Ledger {}
             all.take(Store.ledger(first, .Some(first), zone, now)?)
             assert kept(app) == kept(all) && app.change == all.change && app.today == today
         }
@@ -173,11 +173,11 @@ test "one session id at two agents is two sessions, each with its own project" {
         assert sql.migrate(Store.migrations())? == Store.migrations().len() - 7
         assert sql"SELECT count(*) FROM agent_session".scalar<i64>()? == 3
         // The next look at either file puts it right.
-        Store.put_reply(headroom.Usage {
+        Store.put_reply(springline.Usage {
             source: .Codex, project: "docs", ..made("codex:b", "same", DAY0 - 1)
         })?
         Store.put_session(.Codex, "same", "elsewhere")?
-        let l = Store.ledger(20_000, .None, headroom.Zone.fixed(0), DAY0 + 1)?
+        let l = Store.ledger(20_000, .None, springline.Zone.fixed(0), DAY0 + 1)?
         assert [(s.agent, s.project.clone()) for s in l.sessions] == [(.Codex, "docs"), (.Claude, "shop")]
     }
 }
@@ -188,7 +188,7 @@ test "each reply costs what its size and its local day say, and one entry holds 
     } {
         // GPT-5.6 Sol cost $4 and $20 until 20 November 2026, and $5 and $30 from the 21st on.
         let change = 1_795_219_200i64
-        let zone = headroom.Zone.fixed(10_800)
+        let zone = springline.Zone.fixed(10_800)
         let put = [
             // Half past ten in the evening in UTC, which is half past one on the 21st here.
             ("late", change - 5_400, 1_000i64, 0i64), ("early", change - 12_600, 1_000, 0)
@@ -196,29 +196,29 @@ test "each reply costs what its size and its local day say, and one entry holds 
             ("large", change + 100, 1, 272_000), ("larger", change + 200, 1_000, 300_000), ("exact", change + 300, 0, 272_000)
         ]
         for (id, at, fresh, cache_read) in put {
-            Store.put_reply(headroom.Usage {
+            Store.put_reply(springline.Usage {
                 id: "codex:$id", source: .Codex, at, session: "s", model: "gpt-5.6-sol", project: "shop"
                 fresh, cache_read, output: 100
             })?
         }
-        Store.put_reply(headroom.Usage {
+        Store.put_reply(springline.Usage {
             id: "claude:w", source: .Claude, at: change, session: "c", model: "claude-opus-5-6", project: "shop"
             cache_write: 1_000, write_long: 400
         })?
-        Store.put_reply(headroom.Usage {
+        Store.put_reply(springline.Usage {
             id: "codex:u", source: .Codex, at: change, session: "s", model: "codex-auto-review", project: "shop"
             fresh: 1, cache_write: 2, cache_read: 3, output: 4
         })?
         let reply = Store.ledger(0, .None, zone, change + 1_000)?
-        let ledger = headroom.Ledger {}
+        let ledger = springline.Ledger {}
         ledger.take(reply)
         assert ledger.entries.len() == 4
         let day = zone.day(change)
         let sol = [e for e in ledger.entries if ledger.models[e.model] == "gpt-5.6-sol"]
         assert sol.len() == 2 && sol[0].day == day - 1 && sol[1].day == day
-        assert sol[0].cost == (headroom.Cost { fresh: 4_000_000, output: 2_000_000 })
+        assert sol[0].cost == (springline.Cost { fresh: 4_000_000, output: 2_000_000 })
         assert sol[1].replies == 4 && sol[1].from == change - 5_400 && sol[1].to == change + 300
-        assert sol[1].cost == (headroom.Cost {
+        assert sol[1].cost == (springline.Cost {
             // 1,000 at $5, and 1,001 at $10.
             fresh: 5_000_000 + 10_010_000
             // 200 at $30, and 200 at $45.
@@ -227,42 +227,42 @@ test "each reply costs what its size and its local day say, and one entry holds 
             cache_read: 136_000_000 + 572_000_000
         })
         let of = [e.cost for e in ledger.entries if ledger.models[e.model] == "claude-opus-5-6"]
-        assert of == [headroom.Cost { cache_write: 600 * 5_000 + 400 * 8_000 }]
+        assert of == [springline.Cost { cache_write: 600 * 5_000 + 400 * 8_000 }]
         let unknown = [e.cost for e in ledger.entries if ledger.models[e.model] == "codex-auto-review"]
-        assert unknown == [headroom.Cost { unpriced: 10 }]
+        assert unknown == [springline.Cost { unpriced: 10 }]
         // By the minute it comes to the same.
-        let sum = headroom.Cost {}
-        let by_minute = headroom.Ledger {}
+        let sum = springline.Cost {}
+        let by_minute = springline.Ledger {}
         by_minute.take(Store.minutes([day - 1, day], zone, change + 1_000)?)
         for e in by_minute.entries { sum.add(e.cost) }
-        let all = headroom.Cost {}
+        let all = springline.Cost {}
         for e in ledger.entries { all.add(e.cost) }
         assert sum == all
         // And so do the agents' own pages, also over a change of price.
-        let pages = headroom.Cost {}
-        for agent in headroom.Agent.values() {
-            let page = Store.usage(change - 8 * headroom.HOUR, change + 1_000, .Model, .Hour, zone, .Some(agent))?
-            pages.add(page.cost() ?? headroom.Cost {})
+        let pages = springline.Cost {}
+        for agent in springline.Agent.values() {
+            let page = Store.usage(change - 8 * springline.HOUR, change + 1_000, .Model, .Hour, zone, .Some(agent))?
+            pages.add(page.cost() ?? springline.Cost {})
         }
         assert pages == all
         // The month that its last day is in, by the day, over a clock change too.
-        let month = headroom.Cost {}
-        let begin = headroom.first_day(day, .Month)
+        let month = springline.Cost {}
+        let begin = springline.first_day(day, .Month)
         let days: Vec<i64> = []
-        for agent in headroom.Agent.values() {
+        for agent in springline.Agent.values() {
             for one in Store.month_costs(change + 1_000, zone, agent)? {
                 month.add(one.cost)
                 days.push(one.day)
                 assert one.cost == ({
-                    let sum = headroom.Cost {}
+                    let sum = springline.Cost {}
                     for e in ledger.entries { if e.day == one.day && ledger.sessions[e.session].agent == agent { sum.add(e.cost) } }
                     sum
                 })
             }
         }
-        let since = headroom.Cost {}
+        let since = springline.Cost {}
         for e in ledger.entries { if e.day >= begin { since.add(e.cost) } }
         assert month == since && days.contains(day)
-        assert Store.usage(change - 8 * headroom.HOUR, change + 1_000, .Model, .Hour, zone)?.models.is_none()
+        assert Store.usage(change - 8 * springline.HOUR, change + 1_000, .Model, .Hour, zone)?.models.is_none()
     }
 }

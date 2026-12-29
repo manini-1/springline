@@ -1,18 +1,18 @@
 /// The Mac window and the menu bar item. It only asks the server questions: no agent's file is
 /// ever opened here.
 Package {
-    name: "headroom.app"
-    entry: "headroom.app.main"
+    name: "springline.app"
+    entry: "springline.app.main"
     deps: [
-        Dep { name: "headroom" }
-        Dep { name: "headroom.client", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "springline" }
+        Dep { name: "springline.client", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
         Dep { name: "ui.app", source: .Blood, allow_ffi: true }
         Dep { name: "ui.tokens", source: .Blood }
     ]
     ffi: Ffi {
-        symbols: ["headroom_*"]
+        symbols: ["springline_*"]
         common: Link { include_dirs: ["mac"] }
         macos: Link {
             c_sources: [

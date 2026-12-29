@@ -1,12 +1,12 @@
 /// An opened limit's way through Air's sky: from its start, through now, to where today's pace leads. The way
 /// sinks as the limit is used, and touches the ground when nothing is left. Or it rises with what is used.
-namespace headroom.app
+namespace springline.app
 
 /// The window of a limit, laid out from left to right under the sky.
 @derive(Copy) pub struct Course { start: i64, end: i64, left: f32, far: f32, p: Place, way: f32 }
 
 /// `way` is from `way_round`.
-pub fn Course.make(f: Field, told: headroom.NowLimit, way: f32) -> Option<Course> {
+pub fn Course.make(f: Field, told: springline.NowLimit, way: f32) -> Option<Course> {
     let (start, end) = window_of(told) ?? return .None
     .Some(Course { start, end, left: SCALE_W + f.tile * 0.3, far: f.whole - 12.0, p: f.place(0.0), way })
 }
@@ -47,7 +47,7 @@ priv fn on_way(course: Course, from: (i64, f64), to: (i64, f64), part: f64) -> u
 
 /// Where the present is on a limit's way. Without a known window there is no way to show. The icon walks there
 /// on a spring, so it goes on in steps: with every tick of the clock it would never come to rest.
-priv fn flight_now(s: State, f: Field, told: headroom.NowLimit) -> Option<f32> {
+priv fn flight_now(s: State, f: Field, told: springline.NowLimit) -> Option<f32> {
     let c = Course.make(f, told, 1.0) ?? return .None
     let x = std.f32.round(c.x(s.at) / 6.0) * 6.0
     .Some(std.num.clamp(x, c.left + f.tile / 2.0, c.far - f.tile / 2.0))
@@ -55,7 +55,7 @@ priv fn flight_now(s: State, f: Field, told: headroom.NowLimit) -> Option<f32> {
 
 priv fn draw_flight(
     mut v: ui.View<Msg>, s: State, pal: Palette, sky: Sky, f: Field, plan: PlanView, i: u64
-    told: headroom.NowLimit
+    told: springline.NowLimit
 ) {
     let course = Course.make(f, told, way_round(mut v, s.counts_left())) ?? return
     let limit = plan.limits[i]
@@ -91,16 +91,16 @@ priv fn draw_flight(
 
 /// The times under the horizon, and the name of the even line in the sky.
 priv fn flight_words(
-    mut v: ui.View<Msg>, s: State, pal: Palette, sky: Sky, c: Course, f: Field, told: headroom.NowLimit, now: i64
+    mut v: ui.View<Msg>, s: State, pal: Palette, sky: Sky, c: Course, f: Field, told: springline.NowLimit, now: i64
 ) {
     let taken: Vec<(f32, f32)> = []
-    let reset = "Resets ${headroom.when_text(s.zone, c.end, s.at)}"
+    let reset = "Resets ${springline.when_text(s.zone, c.end, s.at)}"
     ground_word(mut v, "end", reset, c.far, 1.0, f, pal.mute, mut taken)
     if told.dry_at is .Some(at) && told.state is .Low | .Fine {
-        ground_word(mut v, "dry", headroom.when_text(s.zone, at, s.at), c.x(at), 0.5, f, pal.warn, mut taken)
+        ground_word(mut v, "dry", springline.when_text(s.zone, at, s.at), c.x(at), 0.5, f, pal.warn, mut taken)
     }
     ground_word(mut v, "now", "Now", c.x(now), 0.5, f, pal.ink, mut taken)
-    ground_word(mut v, "start", headroom.when_text(s.zone, c.start, s.at), c.left, 0.0, f, pal.mute, mut taken)
+    ground_word(mut v, "start", springline.when_text(s.zone, c.start, s.at), c.left, 0.0, f, pal.mute, mut taken)
     // Near the line's end, and on the side of it where the way itself isn't.
     // It gives way to an icon that is there.
     let gone = (now - c.start).to_f64() / (c.end - c.start).to_f64()

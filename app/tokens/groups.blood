@@ -1,5 +1,5 @@
 /// Where the tokens went: each agent, project, model or kind in a row, with how it was before, or in numbers.
-namespace headroom.app
+namespace springline.app
 
 priv const GROUP_H: f32 = 34.0
 /// How many rows show before the rest is asked for.
@@ -78,8 +78,8 @@ priv fn group_list(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, ther
 priv fn key_number(key: str) -> u64 { std.hash.xxh64(std.bytes.of_str(key), 0) }
 
 /// The agent whose icon stands for one. Models and projects have none.
-pub fn icon_of(facet: Facet, key: str) -> Option<headroom.Agent> {
-    if facet is .Agent { headroom.Agent.from_id(key) } else { .None }
+pub fn icon_of(facet: Facet, key: str) -> Option<springline.Agent> {
+    if facet is .Agent { springline.Agent.from_id(key) } else { .None }
 }
 
 /// What stands for one beside its name.
@@ -170,7 +170,7 @@ pub fn share_text(n: i64, all: i64) -> str {
 }
 
 /// The way to an agent's own page, at the end of its row.
-priv fn to_agent(mut v: ui.View<Msg>, pal: Palette, agent: headroom.Agent) {
+priv fn to_agent(mut v: ui.View<Msg>, pal: Palette, agent: springline.Agent) {
     let st = v.style(pal.ringed(ui.Style {
         bg: .Some(ui.Color.clear()), hover_bg: .Some(pal.soft), pressed_bg: .Some(pal.press), radius: 6.0
     }))
@@ -243,15 +243,15 @@ pub fn Unit.is_money(unit: Unit, column: u64) -> bool { column == 7 || unit is .
 
 /// The same in words, exactly or short. An average of no sessions is a dash, and so is a price that nobody knows.
 pub fn GroupSum.number_text(
-    g: GroupSum, unit: Unit, m: Measure, column: u64, zone: headroom.Zone, is_exact: bool
+    g: GroupSum, unit: Unit, m: Measure, column: u64, zone: springline.Zone, is_exact: bool
 ) -> str {
     let n = g.number(unit, m, column)
     if !unit.has_kinds() && (column == 3 || column == 4) && g.sessions == 0 { return "–" }
     if unit.is_money(column) {
         if is_unpriced(g.tokens, g.cost) { return "–" }
-        return if is_exact { headroom.money_exact(n) } else { headroom.money_cell(zone, n) }
+        return if is_exact { springline.money_exact(n) } else { springline.money_cell(zone, n) }
     }
-    if column == 5 { "$n%" } else if is_exact { "$n" } else { headroom.num_text(n) }
+    if column == 5 { "$n%" } else if is_exact { "$n" } else { springline.num_text(n) }
 }
 
 pub fn TokenPage.sorted(p: TokenPage, groups: Vec<GroupSum>, m: Measure) -> Vec<u64> {

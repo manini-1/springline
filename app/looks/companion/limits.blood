@@ -1,6 +1,6 @@
 /// Companion's Limits page: the pile, the opened limit's story under it, and every limit of every plan in words.
 /// A click on one makes its agent's pebble as large as what that limit has left, and the others make room.
-namespace headroom.app
+namespace springline.app
 
 /// With less room than this the list goes under the pile.
 priv const BESIDE_W: f32 = 600.0
@@ -44,7 +44,7 @@ priv fn companion_limits(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room
 
 /// The pile, `pile_w` wide in the middle of `w`, and under it what there is to say about the opened limit.
 priv fn pile_and_story(
-    mut v: ui.View<Msg>, s: State, pal: Palette, c: Cosy, view: Overview, now: headroom.Now, w: f32, pile_w: f32
+    mut v: ui.View<Msg>, s: State, pal: Palette, c: Cosy, view: Overview, now: springline.Now, w: f32, pile_w: f32
 ) {
     let opened = s.hero_limit(view)
     let stones: Vec<Stone> = []

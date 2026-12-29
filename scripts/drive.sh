@@ -1,24 +1,24 @@
 #!/bin/bash
 # Checks the packaged app from inside its own process.
-#   scripts/drive.sh open HOME PORT    opens a copy of build/Headroom.app, or of $APP, on test data
+#   scripts/drive.sh open HOME PORT    opens a copy of build/Springline.app, or of $APP, on test data
 #   scripts/drive.sh do "COMMAND"...   sends commands (see scripts/drive.m) and prints the answers
-# HEADROOM_PARTS=FOLDER, build/parts without it, holds what belongs to one opened copy, so that several can be open.
+# SPRINGLINE_PARTS=FOLDER, build/parts without it, holds what belongs to one opened copy, so that several can be open.
 cd "$(dirname "$0")/.."
-parts=${HEADROOM_PARTS:-build/parts}
-id=local.headroom.test$(basename "$parts" | sed -n 's/^parts-/./p')
+parts=${SPRINGLINE_PARTS:-build/parts}
+id=local.springline.test$(basename "$parts" | sed -n 's/^parts-/./p')
 mkdir -p "$parts"
 fifo=$parts/drive
 if [ "$1" = open ]; then
     # The app that someone uses has this folder and this port. A test must never reach it.
-    if [ "$3" = 4777 ] || [ "$(cd "$2" 2>/dev/null && pwd -P)" = "$(cd ~/.headroom 2>/dev/null && pwd -P)" ]; then
+    if [ "$3" = 4777 ] || [ "$(cd "$2" 2>/dev/null && pwd -P)" = "$(cd ~/.springline 2>/dev/null && pwd -P)" ]; then
         echo "use a folder and a port of the test's own"; exit 1
     fi
     # A copy with an id and a name of its own, so that macOS never takes one app for the other.
-    copy="$parts/Headroom Test.app"
-    rm -rf "$copy"; cp -R "${APP:-build/Headroom.app}" "$copy" || exit 1
+    copy="$parts/Springline Test.app"
+    rm -rf "$copy"; cp -R "${APP:-build/Springline.app}" "$copy" || exit 1
     plutil -replace CFBundleIdentifier -string $id "$copy/Contents/Info.plist"
-    plutil -replace CFBundleName -string "Headroom Test" "$copy/Contents/Info.plist"
-    plutil -replace CFBundleDisplayName -string "Headroom Test" "$copy/Contents/Info.plist"
+    plutil -replace CFBundleName -string "Springline Test" "$copy/Contents/Info.plist"
+    plutil -replace CFBundleDisplayName -string "Springline Test" "$copy/Contents/Info.plist"
     codesign --force --sign - "$copy" 2>/dev/null || exit 1
     clang -dynamiclib -fobjc-arc -Wno-deprecated-declarations scripts/drive.m -o $parts/drive.dylib \
         -framework AppKit -framework QuartzCore -framework UserNotifications || exit 1
@@ -31,8 +31,8 @@ if [ "$1" = open ]; then
     fi
     # Not through nohup or env: macOS drops the DYLD setting on its way through them.
     trap '' HUP
-    HEADROOM_HOME=$2 HEADROOM_PORT=$3 HEADROOM_DRIVE=$PWD/$fifo DYLD_INSERT_LIBRARIES=$PWD/$parts/drive.dylib \
-        "$copy/Contents/MacOS/headroom-app" -ApplePersistenceIgnoreState YES >$parts/app.log 2>&1 &
+    SPRINGLINE_HOME=$2 SPRINGLINE_PORT=$3 SPRINGLINE_DRIVE=$PWD/$fifo DYLD_INSERT_LIBRARIES=$PWD/$parts/drive.dylib \
+        "$copy/Contents/MacOS/springline-app" -ApplePersistenceIgnoreState YES >$parts/app.log 2>&1 &
     echo $! >$parts/app.pid
     for _ in $(seq 40); do [ -e $fifo.out ] && exit; sleep 0.1; done
     echo "the driver didn't load"; exit 1

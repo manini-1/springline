@@ -1,50 +1,50 @@
-/// The Objective-C side: see `mac/headroom_mac.h`.
-namespace headroom.app
+/// The Objective-C side: see `mac/springline_mac.h`.
+namespace springline.app
 
 priv extern service Mac {
-    fn rest(ms: u32) = "headroom_rest"
-    fn item(json: [u8]) -> i32 = "headroom_item"
-    fn events(mut x: f32, mut y: f32, mut left: f32, mut right: f32) -> u32 = "headroom_events"
-    fn wishes(mut side: f32, mut accent: u32) -> u32 = "headroom_wishes"
-    fn start() -> u32 = "headroom_start"
-    fn sweep() = "headroom_sweep"
-    fn dress() -> u32 = "headroom_dress"
-    fn undress() = "headroom_undress"
-    fn settle() = "headroom_settle"
-    fn open_panel(at: [f32]) = "headroom_open_panel"
-    fn panel_is_drawn() = "headroom_panel_is_drawn"
-    fn close_panel(left: f32, top: f32, side: f32) = "headroom_close_panel"
-    fn show(json: [u8]) = "headroom_show"
-    fn action(mut out: [u8]) -> u64 = "headroom_action"
-    fn to_front() = "headroom_to_front"
-    fn show_agents() = "headroom_show_agents"
-    fn group_menu(x: f32, y: f32) = "headroom_group_menu"
-    fn unit_menu(x: f32, y: f32) = "headroom_unit_menu"
-    fn period_menu(x: f32, y: f32) = "headroom_period_menu"
-    fn habits() -> u32 = "headroom_habits"
-    fn dock(shown: u32) = "headroom_dock"
-    fn veil(on: u32) = "headroom_veil"
-    fn fly(x: f32, y: f32, side: f32) -> u32 = "headroom_fly"
-    fn show_panel() = "headroom_show_panel"
-    fn at_login() -> u32 = "headroom_at_login"
-    fn open_at_login(on: u32) -> u32 = "headroom_open_at_login"
-    fn login_settings() = "headroom_login_settings"
-    fn ask_for_notes() = "headroom_ask_for_notes"
-    fn notify(title: [u8], body: [u8]) -> i32 = "headroom_notify"
-    fn muted() -> u32 = "headroom_muted"
-    fn open_notes() = "headroom_open_notes"
-    fn open_page(page: [u8]) = "headroom_open_page"
-    fn export_file(name: [u8], text: [u8]) = "headroom_export"
-    fn app(id: [u8], mut out: [u8]) -> u64 = "headroom_app"
-    fn icon(path: [u8], side: u32, mut out: [u8]) -> i32 = "headroom_icon"
+    fn rest(ms: u32) = "springline_rest"
+    fn item(json: [u8]) -> i32 = "springline_item"
+    fn events(mut x: f32, mut y: f32, mut left: f32, mut right: f32) -> u32 = "springline_events"
+    fn wishes(mut side: f32, mut accent: u32) -> u32 = "springline_wishes"
+    fn start() -> u32 = "springline_start"
+    fn sweep() = "springline_sweep"
+    fn dress() -> u32 = "springline_dress"
+    fn undress() = "springline_undress"
+    fn settle() = "springline_settle"
+    fn open_panel(at: [f32]) = "springline_open_panel"
+    fn panel_is_drawn() = "springline_panel_is_drawn"
+    fn close_panel(left: f32, top: f32, side: f32) = "springline_close_panel"
+    fn show(json: [u8]) = "springline_show"
+    fn action(mut out: [u8]) -> u64 = "springline_action"
+    fn to_front() = "springline_to_front"
+    fn show_agents() = "springline_show_agents"
+    fn group_menu(x: f32, y: f32) = "springline_group_menu"
+    fn unit_menu(x: f32, y: f32) = "springline_unit_menu"
+    fn period_menu(x: f32, y: f32) = "springline_period_menu"
+    fn habits() -> u32 = "springline_habits"
+    fn dock(shown: u32) = "springline_dock"
+    fn veil(on: u32) = "springline_veil"
+    fn fly(x: f32, y: f32, side: f32) -> u32 = "springline_fly"
+    fn show_panel() = "springline_show_panel"
+    fn at_login() -> u32 = "springline_at_login"
+    fn open_at_login(on: u32) -> u32 = "springline_open_at_login"
+    fn login_settings() = "springline_login_settings"
+    fn ask_for_notes() = "springline_ask_for_notes"
+    fn notify(title: [u8], body: [u8]) -> i32 = "springline_notify"
+    fn muted() -> u32 = "springline_muted"
+    fn open_notes() = "springline_open_notes"
+    fn open_page(page: [u8]) = "springline_open_page"
+    fn export_file(name: [u8], text: [u8]) = "springline_export"
+    fn app(id: [u8], mut out: [u8]) -> u64 = "springline_app"
+    fn icon(path: [u8], side: u32, mut out: [u8]) -> i32 = "springline_icon"
 }
 
 /// The one call that any thread may make.
 priv shareable extern service Bell {
-    fn wake() = "headroom_wake"
+    fn wake() = "springline_wake"
 }
 
-// The bits of `events` and `wishes`. `mac/headroom_mac.h` has the same.
+// The bits of `events` and `wishes`. `mac/springline_mac.h` has the same.
 priv const CLICKED: u32 = 1
 priv const OUTSIDE: u32 = 2
 priv const OPENED: u32 = 4

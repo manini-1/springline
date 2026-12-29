@@ -1,4 +1,4 @@
-/// What the makers of the models charge for their API, in US dollars for a million tokens. Headroom never asks for
+/// What the makers of the models charge for their API, in US dollars for a million tokens. Springline never asks for
 /// prices. It works every cost out from this table, so a price put right here puts the whole history right.
 ///
 /// A line that starts with `=` names a maker, the page that the prices under it were read from, and the day they were.
@@ -18,7 +18,7 @@
 ///
 /// Only the makers' standard prices belong here, never those for batches or for faster answers. Where a page has
 /// changed since, the source is its archived copy.
-namespace headroom
+namespace springline
 
 pub const PRICE_TABLE: str = r#"
 = Anthropic | https://platform.claude.com/docs/en/about-claude/pricing.md | 2026-12-29

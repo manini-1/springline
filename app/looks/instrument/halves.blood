@@ -1,6 +1,6 @@
 /// A gauge for two limits of a plan: the 5-hour one fills the left half and a longer one the right half, both
 /// from the bottom to the top. The one to watch stands out. With one limit the whole scale is its own.
-namespace headroom.app
+namespace springline.app
 
 /// How far a half goes. At the top there is room between two full ones for both needles beside the figure.
 priv const HALF_SWEEP: f32 = 2.05
@@ -58,7 +58,7 @@ pub fn Half.turn(h: Half, left: f32) -> f32 { turn_of(left, h.is_right, h.sweep)
 
 /// Where everything on the dial is by now. Each side has springs of its own, so that only what changed moves.
 priv fn gauge_dial(
-    mut v: ui.View<Msg>, pal: Palette, m: Metal, agent: headroom.Agent, told: Halves, there: f32
+    mut v: ui.View<Msg>, pal: Palette, m: Metal, agent: springline.Agent, told: Halves, there: f32
 ) -> Dial {
     let split = v.spring("split", if told.right.is_some() { 1.0 } else { 0.0 }, TURNING)
     // The one to watch goes first.

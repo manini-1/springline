@@ -1,8 +1,8 @@
 /// The two tables on an agent's page: one row for each day, and one for each group.
-namespace headroom.app
+namespace springline.app
 
 /// Groups that have anything to show, largest first.
-priv fn largest_first(usage: headroom.UsageReply, cache: bool) -> Vec<u64> {
+priv fn largest_first(usage: springline.UsageReply, cache: bool) -> Vec<u64> {
     let ix: Vec<u64> = [i for i in 0..usage.groups.len() if usage.groups[i].sum.total(cache) > 0]
     ix.sort_by { a, b => usage.groups[b].sum.total(cache).cmp(usage.groups[a].sum.total(cache)) }
     ix
@@ -13,19 +13,19 @@ pub fn colour_dot(mut v: ui.View<Msg>, ink: ui.Color) {
     v.rect("dot", ui.Box { style: st, w: .Fixed(9.0), h: .Fixed(9.0) })
 }
 
-priv fn bucket_word(bucket: headroom.Period) -> str {
+priv fn bucket_word(bucket: springline.Period) -> str {
     match bucket { .Hour => "Hour", .Day => "Day", .Week => "Week", .Month => "Month" }
 }
 
-priv fn row_name(zone: headroom.Zone, usage: headroom.UsageReply, row: u64) -> str {
+priv fn row_name(zone: springline.Zone, usage: springline.UsageReply, row: u64) -> str {
     let from = usage.buckets[row]
     // The heading says already that it is a week.
-    if usage.bucket == .Week { return headroom.full_date_text(zone, from) }
-    headroom.span_text(zone, from, usage.bucket)
+    if usage.bucket == .Week { return springline.full_date_text(zone, from) }
+    springline.span_text(zone, from, usage.bucket)
 }
 
 /// Whether every word of the names over the columns fits, so that none is broken.
-priv fn heads_fit(mut v: ui.View<Msg>, s: State, usage: headroom.UsageReply, order: Vec<u64>, w: f32) -> bool {
+priv fn heads_fit(mut v: ui.View<Msg>, s: State, usage: springline.UsageReply, order: Vec<u64>, w: f32) -> bool {
     for group in order {
         for word in group_name(usage.by, usage.groups[group].key).split(" ") {
             if v.measure_text(word, ui.Font.sized(SMALL, MEDIUM)) > w { return false }
@@ -35,7 +35,7 @@ priv fn heads_fit(mut v: ui.View<Msg>, s: State, usage: headroom.UsageReply, ord
 }
 
 priv fn token_table(
-    mut v: ui.View<Msg>, s: State, c: Counts, pal: Palette, usage: headroom.UsageReply, order: Vec<u64>,
+    mut v: ui.View<Msg>, s: State, c: Counts, pal: Palette, usage: springline.UsageReply, order: Vec<u64>,
     width: f32
 ) {
     let cell_w = std.num.min((width - 110.0) / (order.len() + 1).to_f32(), 130.0)
@@ -70,11 +70,11 @@ priv fn token_table(
                 }
                 for group in order {
                     v.row_ix(group, ui.Box { w: .Fixed(cell_w) }) { mut v =>
-                        let tokens = headroom.num_text(usage.cells[group][row].total(s.settings.cache_reads))
+                        let tokens = springline.num_text(usage.cells[group][row].total(s.settings.cache_reads))
                         right_label(mut v, "t", tokens, cell_w - 10.0, BODY, FIGURES, pal.ink)
                     }
                 }
-                let total = headroom.num_text(bucket_total(usage, row, s.settings.cache_reads))
+                let total = springline.num_text(bucket_total(usage, row, s.settings.cache_reads))
                 right_label(mut v, "sum", total, cell_w - 10.0, BODY, FIGURES, pal.ink)
             }
         }
@@ -94,7 +94,7 @@ priv fn totals_width(cell: u64, width: f32) -> f32 {
 }
 
 priv fn totals_table(
-    mut v: ui.View<Msg>, s: State, c: Counts, pal: Palette, usage: headroom.UsageReply, order: Vec<u64>,
+    mut v: ui.View<Msg>, s: State, c: Counts, pal: Palette, usage: springline.UsageReply, order: Vec<u64>,
     all: i64, width: f32
 ) {
     let box = card(mut v, pal, "totals", ui.Insets { left: 2.0, top: 2.0, right: 2.0, bottom: 4.0 })
@@ -127,8 +127,8 @@ priv fn totals_table(
         let sum = group.sum
         let share = if all > 0 { (sum.total(s.settings.cache_reads) * 100 + all / 2) / all } else { 0 }
         let cells: [str; 6] = [
-            "", headroom.num_text(sum.fresh), headroom.num_text(sum.cache_write)
-            headroom.num_text(sum.output), headroom.num_text(sum.cache_read)
+            "", springline.num_text(sum.fresh), springline.num_text(sum.cache_write)
+            springline.num_text(sum.output), springline.num_text(sum.cache_read)
             if share == 0 { "<1%" } else { "$share%" }
         ]
         let dim = v.style(ui.Style { opacity: if c.is_faint(group.key) { 0.45 } else { 1.0 } })

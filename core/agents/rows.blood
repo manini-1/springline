@@ -1,4 +1,4 @@
-namespace headroom
+namespace springline
 
 /// One finished reply as the server asks an agent's SQLite database for it. Devin and ZCode both have such rows;
 /// what their counts mean differs, see `devin_usage` and `zcode_usage`. Message text is never selected.

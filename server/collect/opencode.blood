@@ -1,19 +1,19 @@
 /// OpenCode: the limits of its Go plan from its maker, its tokens from its own database.
-namespace headroom.server
+namespace springline.server
 
 priv fn opencode_db(p: Places) -> str { Places.read_for(p, .OpenCode)[0].clone() }
 
 priv const GO_USAGE: str = "https://opencode.ai/inference/go/v1/usage"
 
-priv fn ask_go(places: Places, key: str, now: i64) -> headroom.Status
+priv fn ask_go(places: Places, key: str, now: i64) -> springline.Status
     needs { std.sys.Fs, std.sys.Process } fails { Silent } {
-    if !headroom.can_be_key(key) { fail Silent { text: "That doesn't look like an OpenCode Go key" } }
+    if !springline.can_be_key(key) { fail Silent { text: "That doesn't look like an OpenCode Go key" } }
     let (code, body) = ask_with_key(places, GO_USAGE, "Bearer $key", "OpenCode")?
     if code == "401" { fail Silent { text: "OpenCode refused the key" } }
     if code == "403" { fail Silent { text: "That key isn't on an OpenCode Go plan" } }
     if code == "429" { fail Silent { text: "OpenCode was asked too often", too_often: true } }
     if code != "200" { fail Silent { text: "OpenCode couldn't be reached" } }
-    let told = try { headroom.parse_go_usage(body, now)? } catch { _ => headroom.Status {} }
+    let told = try { springline.parse_go_usage(body, now)? } catch { _ => springline.Status {} }
     if told.is_empty() { fail Silent { text: "OpenCode's answer wasn't understood" } }
     told
 }
@@ -44,9 +44,9 @@ priv const OPENCODE_TIME: str = "iif(typeof(m.time_created) = 'integer', m.time_
 priv const OPENCODE_FOLDER: str = "iif(s.directory LIKE '%/opencode/worktree/%', coalesce(p.worktree, s.directory), s.directory)"
 
 /// The finished replies from a time on.
-priv fn read_opencode(places: Places, after: i64) -> Result<Vec<headroom.OpenCodeRow>, str>
+priv fn read_opencode(places: Places, after: i64) -> Result<Vec<springline.OpenCodeRow>, str>
     needs { std.sys.Fs, std.sys.Process } {
-    ask_database<headroom.OpenCodeRow>(opencode_db(places), """
+    ask_database<springline.OpenCodeRow>(opencode_db(places), """
         SELECT ${words("m.id", "id")}, ${words("m.session_id", "session")}, $OPENCODE_TIME AS at,
           ${words("json_extract(m.data, '$$.model.id')", "model")}, ${words(OPENCODE_FOLDER, "dir")}, ${token_columns()}
         FROM (
@@ -60,9 +60,9 @@ priv fn read_opencode(places: Places, after: i64) -> Result<Vec<headroom.OpenCod
 
 /// What the table above doesn't have: the replies that OpenCode left behind here when it moved there, and of those with
 /// reasoning the total, which says whether it is in the output already. They are read after the others and correct them.
-priv fn read_older_opencode(places: Places) -> Result<Vec<headroom.OpenCodeRow>, str>
+priv fn read_older_opencode(places: Places) -> Result<Vec<springline.OpenCodeRow>, str>
     needs { std.sys.Fs, std.sys.Process } {
-    ask_database<headroom.OpenCodeRow>(opencode_db(places), """
+    ask_database<springline.OpenCodeRow>(opencode_db(places), """
         SELECT ${words("m.id", "id")}, ${words("m.session_id", "session")}, $OPENCODE_TIME AS at,
           ${words("json_extract(m.data, '$$.modelID')", "model")}, ${words("json_extract(m.data, '$$.path.cwd')", "dir")},
           ${token_columns()}, ${whole("json_extract(m.data, '$$.tokens.total')", "total")}
@@ -75,17 +75,17 @@ priv fn read_older_opencode(places: Places) -> Result<Vec<headroom.OpenCodeRow>,
 }
 
 /// The replies in some rows, with the times of those that can't be read.
-priv fn replies_in(rows: Vec<headroom.OpenCodeRow>) -> (Vec<headroom.Usage>, Vec<i64>) {
-    let out: Vec<headroom.Usage> = []
+priv fn replies_in(rows: Vec<springline.OpenCodeRow>) -> (Vec<springline.Usage>, Vec<i64>) {
+    let out: Vec<springline.Usage> = []
     let strange: Vec<i64> = []
-    for r in rows { out.push(r.usage() catch { headroom.Strange {} => { strange.push(r.at); continue } }) }
+    for r in rows { out.push(r.usage() catch { springline.Strange {} => { strange.push(r.at); continue } }) }
     (out, strange)
 }
 
 /// More rows than this are read in parts.
 priv const ROWS: u64 = 4000
 /// OpenCode saves a long reply when it starts, so replies are read again for this long.
-priv const STILL_CHANGING: i64 = 2 * headroom.HOUR
+priv const STILL_CHANGING: i64 = 2 * springline.HOUR
 
 /// Where the reading of OpenCode's two tables got is kept beside the positions of files.
 priv const NEW_TABLE: str = "opencode"
@@ -121,10 +121,10 @@ priv fn read_new_opencode(
 }
 
 /// How far the reading got with some rows, and how many of the ones before that can't be read.
-priv fn next_position(before: CursorRow, rows: Vec<headroom.OpenCodeRow>, strange: Vec<i64>) -> CursorRow {
+priv fn next_position(before: CursorRow, rows: Vec<springline.OpenCodeRow>, strange: Vec<i64>) -> CursorRow {
     let newest = before.offset
     // A time that can't be right must not move the position past everything.
-    for r in rows { if headroom.is_moment(r.at) { newest = std.num.max(newest, r.at) } }
+    for r in rows { if springline.is_moment(r.at) { newest = std.num.max(newest, r.at) } }
     let full = rows.len() == ROWS && newest > before.offset
     let offset = if full { newest } else { std.num.max(before.offset, newest - STILL_CHANGING) }
     // One without a time comes back with every look, and counts only once.
@@ -135,7 +135,7 @@ priv fn next_position(before: CursorRow, rows: Vec<headroom.OpenCodeRow>, strang
 /// The older table never changes, so it's read once.
 priv fn read_old_table(places: Places, mut cursors: Map<str, CursorRow>, out: std.sync.Channel<Found>)
     needs { std.sys.Fs, std.sys.Process } {
-    let rows: Vec<headroom.OpenCodeRow> = match move read_older_opencode(places) {
+    let rows: Vec<springline.OpenCodeRow> = match move read_older_opencode(places) {
         .Ok(rows) => move rows
         // Without that table there is nothing to read. Anything else may pass.
         .Err(text) => if text == another_form("OpenCode") { [] } else { return }

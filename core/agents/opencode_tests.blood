@@ -1,4 +1,4 @@
-namespace headroom
+namespace springline
 
 test "OpenCode's reasoning is added back to its output" {
     let u = OpenCodeRow {

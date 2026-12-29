@@ -1,12 +1,12 @@
 /// What the ledger adds up to, and what the page says about it.
-namespace headroom.app
+namespace springline.app
 
 priv fn State.says(s: State) -> (str, str) { s.token_words(sums_of(s)) }
 
 /// A day of 2026.
 priv fn date(month: i64, day: i64) -> i64 {
     let first = WEDNESDAY - 356
-    for _ in 1..month { first = headroom.next_day(first, .Month) }
+    for _ in 1..month { first = springline.next_day(first, .Month) }
     first + day - 1
 }
 
@@ -20,7 +20,7 @@ test "the days before are as many, and end at the same time of the day as today"
             ago: 1, session: 3, agent: .Claude, fresh: 1_000, hour: 20
         }, Used { ago: 9, session: 4, agent: .Claude, fresh: 1 }
     ])
-    s.at = AT - 30 * headroom.MINUTE
+    s.at = AT - 30 * springline.MINUTE
     s.tokens.days = Days { from: WEDNESDAY, to: WEDNESDAY }
     let sums = sums_of(s)
     assert sums.compares && total_of(sums.now).new_total() == 300
@@ -55,7 +55,7 @@ test "a session over midnight counts on both days with its own part, and once in
     let sessions = s.tokens.sessions(sums_of(s).now, s.measure())
     assert sessions.len() == 1 && sessions[0].days == 2
     // An hour on each day. The time between them doesn't count.
-    assert sessions[0].long == 2 * headroom.HOUR && sessions[0].tokens.new_total() == 100
+    assert sessions[0].long == 2 * springline.HOUR && sessions[0].tokens.new_total() == 100
 }
 
 test "a session with several models has the main one and how many others" {
@@ -75,7 +75,7 @@ test "a session with several models has the main one and how many others" {
 
 test "up to two months show as days, and more as weeks that begin as on this Mac" {
     let days = Days { from: date(1, 31), to: date(3, 1) }
-    let zone = headroom.Zone.fixed(0)
+    let zone = springline.Zone.fixed(0)
     assert columns_of(days, zone).len() == 30
     let long = Days { from: date(1, 1), to: date(3, 31) }
     let weeks = columns_of(long, zone)
@@ -92,10 +92,10 @@ test "up to two months show as days, and more as weeks that begin as on this Mac
 test "a day with a clock change is one day, and its hours lie where the clock shows them" {
     // Two hours ahead, and three from 1 AM UTC on Sunday 29 March 2026.
     let sunday = date(3, 29)
-    let change = sunday * headroom.DAY + headroom.HOUR
-    let zone = headroom.Zone.scan(change + headroom.DAY, { at => if at < change { 7_200 } else { 10_800 } })
+    let change = sunday * springline.DAY + springline.HOUR
+    let zone = springline.Zone.scan(change + springline.DAY, { at => if at < change { 7_200 } else { 10_800 } })
     assert zone.day(zone.day_start(sunday)) == sunday && zone.day(zone.day_start(sunday + 1) - 1) == sunday
-    assert zone.day_start(sunday + 1) - zone.day_start(sunday) == 23 * headroom.HOUR
+    assert zone.day_start(sunday + 1) - zone.day_start(sunday) == 23 * springline.HOUR
     for hour in [0i64, 2, 9, 23] { assert zone.local(hour_at(zone, sunday, hour)).time.hour.to_i64() == hour }
     let plan = DayPlan { from: zone.day_start(sunday), to: zone.day_start(sunday + 1), width: 230.0 }
     assert plan.x(hour_at(zone, sunday, 23)) == 220.0
@@ -167,7 +167,7 @@ test "the outline around days has a corner wherever it turns" {
 }
 
 test "every square says which day it is, also at the ends of the year" {
-    let zone = headroom.Zone.fixed(0)
+    let zone = springline.Zone.fixed(0)
     let plan = YearPlan.of(Days { from: WEDNESDAY - 364, to: WEDNESDAY }, zone, 530.0)
     assert plan.columns == 53
     for day in [WEDNESDAY - 364, WEDNESDAY - 100, WEDNESDAY] {
@@ -193,12 +193,12 @@ test "the parts of the flow are as thick at both ends, and names never touch" {
 }
 
 test "a large count has a mark between its thousands, as this Mac writes it" {
-    let zone = headroom.Zone.fixed(0)
-    assert headroom.count_text(zone, 999) == "999" && headroom.count_text(zone, 1_631) == "1,631"
-    assert headroom.count_text(zone, 1_000_050) == "1,000,050"
+    let zone = springline.Zone.fixed(0)
+    assert springline.count_text(zone, 999) == "999" && springline.count_text(zone, 1_631) == "1,631"
+    assert springline.count_text(zone, 1_000_050) == "1,000,050"
     let spain = zone.with_habits(true, 0, ".", 10_000)
-    assert headroom.count_text(spain, 1_631) == "1631" && headroom.count_text(spain, 16_310) == "16.310"
-    assert headroom.count_text(zone.with_habits(true, 0, ""), 1_631) == "1631"
+    assert springline.count_text(spain, 1_631) == "1631" && springline.count_text(spain, 16_310) == "16.310"
+    assert springline.count_text(zone.with_habits(true, 0, ""), 1_631) == "1631"
 }
 
 test "the Tokens page goes by minutes, also when something beside it tells seconds" {
@@ -434,7 +434,7 @@ priv fn State.costs_up(mut s: State) -> (Vec<i64>, Vec<i64>) {
     let (exported, left_out): (i64, i64) = (0, 0)
     for line in lines[1..lines.len()] {
         let fields = line.split(",")
-        exported += std.f64.round((std.num.parse_f64(fields[2]) ?? 0.0) * 1_000.0).to_i64() * (headroom.DOLLAR / 1_000)
+        exported += std.f64.round((std.num.parse_f64(fields[2]) ?? 0.0) * 1_000.0).to_i64() * (springline.DOLLAR / 1_000)
         left_out += std.num.parse_i64(fields[3]) ?? 0
     }
     out.push(exported)
@@ -452,7 +452,7 @@ test "with and without cache reads every part of the page adds up to the headlin
         })
     }
     for length in LENGTHS {
-        for agent in [Option<headroom.Agent>.None, .Some(.Claude)] {
+        for agent in [Option<springline.Agent>.None, .Some(.Claude)] {
             let sums: Vec<i64> = []
             for reads in [false, true] {
                 let s = on_wednesday(used.clone())
@@ -465,7 +465,7 @@ test "with and without cache reads every part of the page adds up to the headlin
                 assert all[0] > 0
                 for n in all { assert n == all[0] }
                 sums.push(all[0])
-                let said = headroom.num_text(all[0])
+                let said = springline.num_text(all[0])
                 let (head, under) = s.says()
                 assert head.contains(said) || under.contains(said)
                 assert "$head $under".lower().contains("cache reads included") == reads
@@ -483,7 +483,7 @@ test "with and without cache reads every part of the page adds up to the headlin
 }
 
 test "on the way from the one to the other the numbers lie between the two, and end exactly" {
-    let t = headroom.Tokens { fresh: 10, output: 5, cache_read: 1_000 }
+    let t = springline.Tokens { fresh: 10, output: 5, cache_read: 1_000 }
     assert Measure.new(false).of(t) == 15 && Measure.new(true).of(t) == 1_015
     assert Measure { reads: true, part: 0.5 }.of(t) == 515 && Measure { reads: true, part: 0.5 }.end().of(t) == 1_015
     assert Measure { reads: false, part: 0.5 }.end().of(t) == 15
@@ -532,7 +532,7 @@ test "how it is calculated names each price that counts in the days, and the mod
     s.tokens.ledger.models[0] = "claude-opus-5-6"
     told(mut s, .Tokens { what: .Prices })
     assert s.tokens.note.open
-    let sheet = price_sheet(s.tokens.prices ?? headroom.PriceList {}, s.tokens.models_used(sums_of(s)), WEDNESDAY)
+    let sheet = price_sheet(s.tokens.prices ?? springline.PriceList {}, s.tokens.models_used(sums_of(s)), WEDNESDAY)
     assert sheet.unknown == ["mini"] && sheet.lines.len() == 1
     let line = sheet.lines[0].clone()
     assert line.model == "claude-opus-5-6" && line.about == ""
@@ -542,7 +542,7 @@ test "how it is calculated names each price that counts in the days, and the mod
     s.tokens.ledger.models[0] = "gpt-5.6-sol"
     s.tokens.ledger.entries[0].day = WEDNESDAY - 40
     s.tokens.days = Days { from: WEDNESDAY - 60, to: WEDNESDAY - 30 }
-    let sheet = price_sheet(s.tokens.prices ?? headroom.PriceList {}, s.tokens.models_used(sums_of(s)), WEDNESDAY)
+    let sheet = price_sheet(s.tokens.prices ?? springline.PriceList {}, s.tokens.models_used(sums_of(s)), WEDNESDAY)
     assert sheet.lines.len() == 2 && sheet.lines[1].about == "from Aug 21, requests over 272K, lower for a while"
     assert site_of("https://web.archive.org/web/20260829/https://docs.z.ai/guides") == "docs.z.ai, archived"
     // A click on a source asks for its page, and nothing else does.

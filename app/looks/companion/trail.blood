@@ -1,6 +1,6 @@
 /// An opened limit's time as a trail of small pebbles: each as large as what was left, or used, by then. Those still to come
 /// are only drawn as lines, as large as they will be at today's pace.
-namespace headroom.app
+namespace springline.app
 
 priv const TRAIL_H: f32 = 34.0
 priv const TRAIL_BEADS: u64 = 15
@@ -8,7 +8,7 @@ priv const TRAIL_BEADS: u64 = 15
 priv fn bead_r(part: f32) -> f32 { 1.8 + 8.2 * std.f32.sqrt(std.num.clamp(part, 0.0, 1.0)) }
 
 /// What is left at each of the trail's moments, from full at its start, and whether that moment has come.
-priv fn trail_of(told: headroom.NowLimit, start: i64, end: i64, now: i64) -> Vec<(f32, bool)> {
+priv fn trail_of(told: springline.NowLimit, start: i64, end: i64, now: i64) -> Vec<(f32, bool)> {
     let past = used_so_far(told, start, now)
     let ahead = pace_end(told)
     let beads: Vec<(f32, bool)> = []
@@ -33,7 +33,7 @@ priv fn left_at(line: [(i64, f64)], at: i64) -> f32 {
     (1.0 - std.num.clamp(used, 0.0, 100.0) / 100.0).to_f32()
 }
 
-priv fn trail(mut v: ui.View<Msg>, s: State, c: Cosy, agent: headroom.Agent, told: headroom.NowLimit, w: f32) {
+priv fn trail(mut v: ui.View<Msg>, s: State, c: Cosy, agent: springline.Agent, told: springline.NowLimit, w: f32) {
     // What was used so far says nothing about a limit that has reset since.
     if told.state is .Unknown { return }
     let (start, end) = window_of(told) ?? return
@@ -56,8 +56,8 @@ priv fn trail(mut v: ui.View<Msg>, s: State, c: Cosy, agent: headroom.Agent, tol
                 }
             }
         }
-        let first = headroom.when_text(s.zone, start, s.at)
-        let last = "Resets ${headroom.when_text(s.zone, end, s.at)}"
+        let first = springline.when_text(s.zone, start, s.at)
+        let last = "Resets ${springline.when_text(s.zone, end, s.at)}"
         v.stack("times", ui.Box { w: .Fixed(w), h: .Fixed(TRAIL_H + 18.0) }) { mut v =>
             for (words, font) in [
                 (first, ui.Font.aligned(SMALL, ROUND, .Left)), (last, ui.Font.aligned(SMALL, ROUND, .Right))

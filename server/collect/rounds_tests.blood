@@ -1,19 +1,19 @@
 /// When a round of questions begins, who takes part, and what the app is told about it.
-namespace headroom.server
+namespace springline.server
 
 /// Rounds with this many minutes between them, the last of which began at `T` and is over.
 priv fn every(minutes: i64) -> Rounds {
-    Rounds { every: .Some(minutes * headroom.MINUTE), began_at: .Some(T), ended: .Some(T) }
+    Rounds { every: .Some(minutes * springline.MINUTE), began_at: .Some(T), ended: .Some(T) }
 }
 
 /// The turn of an agent that was asked at `T`, with five minutes between two rounds.
 priv fn after(outcome: Outcome) -> Turn { next_turn(Turn {}, outcome, .Time, 300, T) }
 
 /// Someone chooses how often the agents are asked.
-priv fn chosen(mut w: Wanted, minutes: i64) { Wanted.follow(mut w, headroom.Settings { check_every: minutes }) }
+priv fn chosen(mut w: Wanted, minutes: i64) { Wanted.follow(mut w, springline.Settings { check_every: minutes }) }
 
 test "each choice asks as often as it says, and the last one never by itself" {
-    for minutes in headroom.CHECKS {
+    for minutes in springline.CHECKS {
         let w = Wanted {}
         chosen(mut w, minutes)
         w.rounds.began_at = .Some(T)
@@ -21,7 +21,7 @@ test "each choice asks as often as it says, and the last one never by itself" {
             if minutes == 0 || later < minutes * 60 { assert !is_round_due(w.rounds, T + later) }
         }
         assert is_round_due(w.rounds, T + minutes * 60) == (minutes != 0)
-        assert is_round_due(w.rounds, T + 30 * headroom.DAY) == (minutes != 0)
+        assert is_round_due(w.rounds, T + 30 * springline.DAY) == (minutes != 0)
     }
 }
 
@@ -31,7 +31,7 @@ test "the first round begins at once, but not when only Refresh asks" {
 }
 
 test "a new choice holds at once, for a round that is under way too" {
-    let w = Wanted { on: headroom.Agent.values() }
+    let w = Wanted { on: springline.Agent.values() }
     chosen(mut w, 60)
     w.rounds.began_at = .Some(T)
     assert !is_round_due(w.rounds, T + 200)
@@ -44,7 +44,7 @@ test "a new choice holds at once, for a round that is under way too" {
 }
 
 test "after a night asleep there is one round, not one for each that was missed" {
-    let morning = T + 9 * headroom.HOUR
+    let morning = T + 9 * springline.HOUR
     let rounds = every(5)
     assert is_round_due(rounds, morning)
     rounds.began_at = .Some(morning)
@@ -54,7 +54,7 @@ test "after a night asleep there is one round, not one for each that was missed"
 }
 
 test "whoever answered takes part in the next round, and whoever didn't sits it out" {
-    for agent in headroom.Agent.values() {
+    for agent in springline.Agent.values() {
         assert takes_part(agent, after(.Told), .Time, T + 300)
         assert !takes_part(agent, after(.Silent), .Time, T + 300)
         assert takes_part(agent, after(.Silent), .Time, T + 600)
@@ -75,7 +75,7 @@ test "each time without an answer doubles the rest, up to an hour, and an answer
 
 test "a short choice never shortens a longer rest" {
     let turn = next_turn(after(.Silent), .Silent, .Time, 300, T)
-    for minutes in headroom.CHECKS {
+    for minutes in springline.CHECKS {
         let w = Wanted {}
         chosen(mut w, minutes)
         assert !takes_part(.Claude, turn, .Time, T + turn.rest - 1)
@@ -97,8 +97,8 @@ test "Refresh asks everyone at once, but Antigravity not twice within a minute" 
 }
 
 test "without a network nobody sits out the next round, and one that is silent alone does" {
-    let turns: Map<headroom.Agent, Turn> = Map.new()
-    let asked: Vec<headroom.Agent> = [.Claude, .Codex, .OpenCode]
+    let turns: Map<springline.Agent, Turn> = Map.new()
+    let asked: Vec<springline.Agent> = [.Claude, .Codex, .OpenCode]
     for agent in asked { turns.insert(agent, after(.Silent)) }
     forgive(mut turns, asked)
     for agent in asked { assert takes_part(agent, turns.lookup(agent) ?? Turn { rests_until: T * 2, asked_at: .Some(T) }, .Time, T + 300) }
@@ -113,14 +113,14 @@ test "without a network nobody sits out the next round, and one that is silent a
 }
 
 /// What the app is told of these agents, all of which can be asked.
-priv fn told_of(w: Wanted, agents: Vec<headroom.Agent>) -> headroom.Now {
-    let now = headroom.Now { at: T + 5, plans: [headroom.NowPlan { id: a, name: a.name() } for a in agents] }
+priv fn told_of(w: Wanted, agents: Vec<springline.Agent>) -> springline.Now {
+    let now = springline.Now { at: T + 5, plans: [springline.NowPlan { id: a, name: a.name() } for a in agents] }
     Wanted.tell_rounds(w, mut now)
     now
 }
 
 test "the next question is told as it will happen, also for one that sits out" {
-    let w = Wanted { on: headroom.Agent.values(), rounds: every(5) }
+    let w = Wanted { on: springline.Agent.values(), rounds: every(5) }
     w.turns.insert(.Codex, after(.Told))
     w.turns.insert(.Claude, next_turn(after(.TooOften), .TooOften, .Time, 300, T))
     w.turns.insert(.Antigravity, Turn { asking_since: .Some(T + 3), ..after(.Told) })

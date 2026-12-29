@@ -1,13 +1,13 @@
 /// What someone's plans give them: their price for some days beside what the same tokens would cost at API prices. Nobody
 /// would have bought all of those there, so nothing here says that anything was saved.
-namespace headroom.app
+namespace springline.app
 
 /// An agent's plan for the days that show.
 @derive(Eq, Show)
-pub struct PlanValue { pub agent: headroom.Agent, pub plan: i64, pub tokens: headroom.Cost }
+pub struct PlanValue { pub agent: springline.Agent, pub plan: i64, pub tokens: springline.Cost }
 
 /// The first day that an agent was used on.
-pub fn State.first_used(s: State, id: headroom.Agent) -> Option<i64> {
+pub fn State.first_used(s: State, id: springline.Agent) -> Option<i64> {
     let source = s.source(id) ?? return .None
     match source.first { .Some(at) => .Some(s.zone.day(at)), .None => .None }
 }
@@ -17,13 +17,13 @@ pub fn State.first_used(s: State, id: headroom.Agent) -> Option<i64> {
 pub fn State.plan_values(s: State, sums: Sums) -> Vec<PlanValue> {
     let only = s.tokens.only
     if s.settings.plan_prices.is_empty() || only.project.is_some() || only.model.is_some() { return [] }
-    let (out, spans): (Vec<PlanValue>, Vec<headroom.PlanDays>) = ([], [])
-    for agent in headroom.Agent.values() {
+    let (out, spans): (Vec<PlanValue>, Vec<springline.PlanDays>) = ([], [])
+    for agent in springline.Agent.values() {
         if only.agent.is_some() && only.agent != .Some(agent) { continue }
         let first = s.first_used(agent) ?? continue
-        let days = headroom.plan_days(s.prices_of(agent), sums.days.from, sums.days.to, first)
+        let days = springline.plan_days(s.prices_of(agent), sums.days.from, sums.days.to, first)
         if days.cost == 0 { continue }
-        out.push(PlanValue { agent, plan: days.cost, tokens: headroom.Cost {} })
+        out.push(PlanValue { agent, plan: days.cost, tokens: springline.Cost {} })
         spans.push(days)
     }
     for e in sums.now {
@@ -70,19 +70,19 @@ priv fn these_days(days: Days, today: i64) -> str {
 
 /// `Your plans cost $38 for these 30 days. At API prices their tokens would cost $410, 11 times as much.`
 pub fn State.plan_words(s: State, values: [PlanValue], days: Days) -> str {
-    let (plan, tokens) = (0i64, headroom.Cost {})
+    let (plan, tokens) = (0i64, springline.Cost {})
     for one in values { plan += one.plan; tokens.add(one.tokens) }
     let (whose, their) = if values.len() == 1 {
         ("Your ${values[0].agent.name()} plan costs", "its")
     } else {
         ("Your plans cost", "their")
     }
-    let head = "$whose ${headroom.money_text(s.zone, plan)} for ${these_days(days, s.zone.day(s.at))}."
+    let head = "$whose ${springline.money_text(s.zone, plan)} for ${these_days(days, s.zone.day(s.at))}."
     let least = if tokens.unpriced > 0 { "at least " } else { "" }
     if tokens.total() == 0 {
         return if tokens.unpriced > 0 { "$head Nobody names a price for $their tokens." } else { "$head Nothing was used." }
     }
-    "$head At API prices $their tokens would cost $least${headroom.money_text(s.zone, tokens.total())}, ${times_words(tokens.total(), plan)}."
+    "$head At API prices $their tokens would cost $least${springline.money_text(s.zone, tokens.total())}, ${times_words(tokens.total(), plan)}."
 }
 
 /// How many times the plan's price a bar has room for. The same for all of them, so the price is at one place in every
@@ -138,7 +138,7 @@ priv fn plan_part(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, there
     for one in values {
         v.col_at("plan", key_number(one.agent.id()), ui.Box {}) { mut v =>
             v.row("r", ui.Box { h: .Fixed(GROUP_H), align: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
-                let (plan, tokens) = (headroom.money_cell(s.zone, one.plan), headroom.money_cell(s.zone, one.tokens.total()))
+                let (plan, tokens) = (springline.money_cell(s.zone, one.plan), springline.money_cell(s.zone, one.tokens.total()))
                 let times = times_text(one.tokens.total(), one.plan)
                 let least = if one.tokens.unpriced > 0 { "at least " } else { "" }
                 v.describe(0, "${one.agent.name()}. The plan costs $plan, its tokens $least$tokens at API prices, $times")
@@ -179,13 +179,13 @@ priv fn listed(names: [str]) -> str {
 }
 
 /// The agents with tokens on these days whose price nobody has entered, the one with the largest cost first.
-priv fn State.unpriced_agents(s: State, sums: Sums) -> Vec<headroom.Agent> {
-    let costs: Map<headroom.Agent, i64> = Map.new()
+priv fn State.unpriced_agents(s: State, sums: Sums) -> Vec<springline.Agent> {
+    let costs: Map<springline.Agent, i64> = Map.new()
     for e in sums.now {
         let agent = s.tokens.ledger.sessions[e.session].agent
         costs.insert(agent, (costs.lookup(agent) ?? 0) + e.cost.total())
     }
-    let out = [agent for agent in headroom.Agent.values() if costs.lookup(agent).is_some() && s.prices_of(agent).is_empty()]
+    let out = [agent for agent in springline.Agent.values() if costs.lookup(agent).is_some() && s.prices_of(agent).is_empty()]
     out.sort_by { a, b => (costs.lookup(b) ?? 0).cmp(costs.lookup(a) ?? 0) }
     out
 }

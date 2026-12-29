@@ -1,4 +1,4 @@
-namespace headroom
+namespace springline
 
 /// One model reply. Fresh input, cache reads and cache writes never overlap.
 /// `reasoning` is detail that is already inside `output`.

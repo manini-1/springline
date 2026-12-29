@@ -1,5 +1,5 @@
 /// What someone pays for their agents' plans, as they entered it, and what a plan costs for some days.
-namespace headroom
+namespace springline
 
 /// What a plan costs from a day on. A plan's oldest price has 0 there and counts since the first reply.
 @derive(Eq, Show, std.Json)

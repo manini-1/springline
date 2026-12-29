@@ -1,4 +1,4 @@
-namespace headroom
+namespace springline
 
 test "times, counts and percentages have to be possible" {
     assert is_moment(T)

@@ -1,4 +1,4 @@
-// The end of the first minute: Headroom's arch leaves the window and lands on the menu bar item. macOS moves it by
+// The end of the first minute: Springline's arch leaves the window and lands on the menu bar item. macOS moves it by
 // itself, so neither window is drawn meanwhile.
 #import "shared.h"
 #import <QuartzCore/QuartzCore.h>
@@ -32,7 +32,7 @@ static CALayer *arch(double side, BOOL dark) {
     CGPathAddLineToPoint(path, &place, 744, 770);
     CALayer *whole = [CALayer layer];
     whole.bounds = CGRectMake(0, 0, side, side);
-    [whole addSublayer:line(path, 124 * k, HeadroomEither(0x5aa744, 0x7cc863))];
+    [whole addSublayer:line(path, 124 * k, SpringlineEither(0x5aa744, 0x7cc863))];
     CGPathRelease(path);
     CAShapeLayer *head = [CAShapeLayer layer];
     CGPathRef disc = CGPathCreateWithEllipseInRect(CGRectMake(512 - 90, 742 - 90, 180, 180), &place);
@@ -56,18 +56,18 @@ static void landed(void) {
     [g_sky orderOut:nil];
     g_sky = nil;
     after(STAYS, ^{
-        HeadroomDo(HeadroomArchLanded);
-        after(WAITS, ^{ HeadroomDo(HeadroomShowOnce); });
+        SpringlineDo(SpringlineArchLanded);
+        after(WAITS, ^{ SpringlineDo(SpringlineShowOnce); });
     });
 }
 
-uint32_t headroom_fly(float x, float y, float side) {
+uint32_t springline_fly(float x, float y, float side) {
     if (!NSThread.isMainThread || g_sky) return 0;
     @autoreleasepool {
-        NSWindow *w = HeadroomWindow();
-        NSView *drawing = w ? HeadroomDrawing(w) : nil;
+        NSWindow *w = SpringlineWindow();
+        NSView *drawing = w ? SpringlineDrawing(w) : nil;
         NSRect goal;
-        if (!drawing || side <= 0 || !HeadroomItemPlace(&goal)) return 0;
+        if (!drawing || side <= 0 || !SpringlineItemPlace(&goal)) return 0;
         NSPoint corner = NSMakePoint(x, NSHeight(drawing.bounds) - y - side);
         NSRect from = [w convertRectToScreen:NSMakeRect(corner.x, corner.y, side, side)];
         // One window over all of the way. It takes no clicks, and only the arch in it needs memory.
@@ -117,7 +117,7 @@ uint32_t headroom_fly(float x, float y, float side) {
         [flyer addAnimation:all forKey:@"fly"];
         [CATransaction commit];
         [g_sky orderFrontRegardless];
-        after(LEAVES, ^{ HeadroomDo(HeadroomArchLeft); });
+        after(LEAVES, ^{ SpringlineDo(SpringlineArchLeft); });
     }
     return 1;
 }

@@ -14,7 +14,7 @@ python3 -c 'import sys; sys.exit(sys.version_info < (3, 14))' 2>/dev/null || {
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 wrong=0
 # The app in build/ and its server, if someone is using them now.
-in_use() { pgrep -f "^$PWD/build/Headroom.app/" | sort; }
+in_use() { pgrep -f "^$PWD/build/Springline.app/" | sort; }
 before=$(in_use)
 
 # Runs a step, and shows what it said only when it fails.
@@ -38,16 +38,16 @@ objective_c() {
 
 # The built app has its icon in every look that macOS asks for. Without them macOS shows one look, or a grey frame.
 icon() {
-    local in=build/next/Headroom.app/Contents key look looks
+    local in=build/next/Springline.app/Contents key look looks
     for key in CFBundleIconFile CFBundleIconName; do
-        [ "$(plutil -extract $key raw "$in/Info.plist")" = Headroom ] || { echo "$key isn't Headroom"; return 1; }
+        [ "$(plutil -extract $key raw "$in/Info.plist")" = Springline ] || { echo "$key isn't Springline"; return 1; }
     done
-    ! grep -l stroke app/icon/Headroom.icon/Assets/*.svg || { echo "A line in it is filled, see scripts/icon.sh"; return 1; }
-    iconutil -c iconset "$in/Resources/Headroom.icns" -o "$out/Headroom.iconset" || return 1
+    ! grep -l stroke app/icon/Springline.icon/Assets/*.svg || { echo "A line in it is filled, see scripts/icon.sh"; return 1; }
+    iconutil -c iconset "$in/Resources/Springline.icns" -o "$out/Springline.iconset" || return 1
     looks=$(assetutil --info "$in/Resources/Assets.car") || return 1
     looks=$(python3 -c 'import json, sys
 for a in json.load(sys.stdin)[1:]:
-    if a.get("AssetType") == "IconImageStack" and a["Name"] == "Headroom": print(a["Appearance"])' <<<"$looks")
+    if a.get("AssetType") == "IconImageStack" and a["Name"] == "Springline": print(a["Appearance"])' <<<"$looks")
     for look in NSAppearanceNameAqua NSAppearanceNameDarkAqua ISAppearanceTintable; do
         grep -qx $look <<<"$looks" || { echo "Assets.car has no icon for $look"; return 1; }
     done
@@ -87,10 +87,10 @@ step reading-guide guide
 # One after the other: a second build in the same folder cancels the first.
 step package scripts/package.sh build/next
 step icon icon
-step picture-tool blood build headroom.shots.main -o build/next/parts/shots --release
+step picture-tool blood build springline.shots.main -o build/next/parts/shots --release
 [ $wrong = 0 ] || exit 1
 
-server=build/next/Headroom.app/Contents/MacOS/headroom
+server=build/next/Springline.app/Contents/MacOS/springline
 step pictures pictures "${1:-}" >"$out/1" &
 step live python3 scripts/check-live.py $server >"$out/2" &
 step faults python3 scripts/check-faults.py $server >"$out/3" &

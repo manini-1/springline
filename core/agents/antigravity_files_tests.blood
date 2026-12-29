@@ -1,4 +1,4 @@
-namespace headroom
+namespace springline
 
 /// Writes protobuf the way Antigravity does, for made-up conversations.
 priv fn num(field: u64, n: u64) -> Vec<u8> {

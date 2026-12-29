@@ -1,5 +1,5 @@
-/// The first page: whom Headroom found on this Mac, and what of them it may read. Nothing is read before that.
-namespace headroom.app
+/// The first page: whom Springline found on this Mac, and what of them it may read. Nothing is read before that.
+namespace springline.app
 
 pub fn draw_found(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     server_banner(mut v, s, pal)
@@ -8,7 +8,7 @@ pub fn draw_found(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     // The arch lights up and someone comes to stand under it.
     let lit = v.spring("lit", if s.page_waits { 0.0 } else { LIT_FIRST }, HELLO)
     let up = v.spring("up", if s.page_waits { 1.0 } else { 0.0 }, HOP)
-    first_head(mut v, s, pal, lit, up, "Headroom", head, under, room.w)
+    first_head(mut v, s, pal, lit, up, "Springline", head, under, room.w)
     if s.sources.is_empty() { return }
     if found.is_empty() { draw_nobody(mut v, s, pal, room); return }
     let box = card(mut v, pal, "found", ui.Insets.xy(16.0, 0.0))
@@ -63,9 +63,9 @@ priv const HOP: ui.motion.Token = ui.motion.Token {
     enter: ui.motion.Spring { duration: 0.7, bounce: 0.35 }, exit: ui.motion.Spring { duration: 0.7, bounce: 0.35 }
 }
 
-/// The agents that Headroom knows, for a Mac without any.
+/// The agents that Springline knows, for a Mac without any.
 priv fn draw_nobody(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
-    let agents = headroom.Agent.values()
+    let agents = springline.Agent.values()
     let columns: u64 = if room.w < 700.0 { 2 } else { 3 }
     let wide = (room.w - 32.0) / columns.to_f32()
     let box = card(mut v, pal, "known", ui.Insets.xy(16.0, 8.0))

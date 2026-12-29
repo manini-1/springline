@@ -1,4 +1,4 @@
-namespace headroom.app
+namespace springline.app
 
 test "words on the plate and on a gauge's face can be read" {
     for dark in [false, true] {
@@ -75,7 +75,7 @@ priv fn plan_of(limits: [(str, str, f64)]) -> PlanView {
         limit.used = used
         plan.limits.push(move limit)
     }
-    s.now = .Some(headroom.Now { at: 9_000, plans: [move plan] })
+    s.now = .Some(springline.Now { at: 9_000, plans: [move plan] })
     s.overview().plans[0].clone()
 }
 

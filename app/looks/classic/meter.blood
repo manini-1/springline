@@ -1,6 +1,6 @@
 /// A limit's time as a bar, and the stripes that mean that nothing is left. `headroom_bar.blood` has the one for
 /// how much is used.
-namespace headroom.app
+namespace springline.app
 
 /// Slanted red stripes: the part of a window with nothing left.
 priv fn stripes(mut v: ui.View<Msg>, pal: Palette, key: str, w: f32) {

@@ -1,5 +1,5 @@
 /// What the window knows. Nothing here draws or talks to the server.
-namespace headroom.app
+namespace springline.app
 
 /// What the Mac decides about how the window looks.
 @derive(Copy, Eq)
@@ -23,7 +23,7 @@ pub struct System {
 
 /// The page of one agent, and what someone chose on it.
 pub struct AgentPage {
-    pub id: headroom.Agent = .Claude
+    pub id: springline.Agent = .Claude
     /// How often such a page was opened. Each visit begins at the top.
     pub visit: u64 = 0
     pub limit: Opened = .Tightest
@@ -38,19 +38,19 @@ pub struct AgentPage {
 pub struct State {
     /// The time that the screens go by, in seconds.
     pub at: i64 = 0
-    pub zone: headroom.Zone = headroom.Zone.fixed(0)
+    pub zone: springline.Zone = springline.Zone.fixed(0)
     pub system: System = System {}
     pub server: Server = .Starting
     pub screen: Screen = .Limits
-    pub now: Option<headroom.Now> = .None
-    pub sources: Vec<headroom.SourceInfo> = []
-    pub settings: headroom.Settings = headroom.Settings { setup: true }
+    pub now: Option<springline.Now> = .None
+    pub sources: Vec<springline.SourceInfo> = []
+    pub settings: springline.Settings = springline.Settings { setup: true }
     /// The settings as the server has them. They differ while a change is on its way.
-    pub saved: headroom.Settings = headroom.Settings { setup: true }
+    pub saved: springline.Settings = springline.Settings { setup: true }
     /// The setup lines of the agents opened so far.
-    pub lines: Vec<headroom.Lines> = []
+    pub lines: Vec<springline.Lines> = []
     pub address: str = "127.0.0.1:4777"
-    pub data_file: str = "~/.headroom/headroom.db"
+    pub data_file: str = "~/.springline/springline.db"
 
     /// The meters show time instead of use.
     pub shows_time: bool = false
@@ -74,12 +74,12 @@ pub struct State {
     /// The first minute, once the choice on its first page is made.
     pub first: First = First {}
     /// The agents without a tick on the first start's page.
-    pub unticked: Set<headroom.Agent> = Set.new()
+    pub unticked: Set<springline.Agent> = Set.new()
     /// Where each agent's app is on this Mac, for its icon. Not everyone has the app.
-    pub apps: Map<headroom.Agent, str> = Map.new()
+    pub apps: Map<springline.Agent, str> = Map.new()
     /// Those icons as the window and the panel have them, in each of `ICON_SIDES`. Each needs its own.
-    pub window_icons: Map<headroom.Agent, Vec<ui.ImageId>> = Map.new()
-    pub panel_icons: Map<headroom.Agent, Vec<ui.ImageId>> = Map.new()
+    pub window_icons: Map<springline.Agent, Vec<ui.ImageId>> = Map.new()
+    pub panel_icons: Map<springline.Agent, Vec<ui.ImageId>> = Map.new()
     /// macOS holds the alerts back.
     pub muted: bool = false
     /// The row under the pointer that has a tooltip. Drawing it sets this, since Blood says only
@@ -102,7 +102,7 @@ pub struct State {
     /// The server knows that someone looks at the figures.
     pub told_watch: bool = false
     /// The source whose setup lines were just copied.
-    pub copied: Option<headroom.Agent> = .None
+    pub copied: Option<springline.Agent> = .None
 
     pub shown: bool = true
     /// The app started with only the menu bar icon, and doesn't know yet whether it has been set up.
@@ -121,8 +121,8 @@ pub struct State {
     pub panel: PanelStep = .Closed
     /// The order of the plans in the panel and on the pages, that of the server, and who saw it last, see
     /// `app/order.blood`.
-    pub plan_order: Vec<headroom.Agent> = []
-    pub told_order: Vec<headroom.Agent> = []
+    pub plan_order: Vec<springline.Agent> = []
+    pub told_order: Vec<springline.Agent> = []
     pub order_seen: Eyes = .Nobody
     pub panel_has_icon: bool = false
     /// The arrow on its Refresh button is drawn by the system, so that it can turn, see `mac/wheel.m`.
@@ -141,18 +141,18 @@ pub fn State.is_first_start(s: State) -> bool { !s.settings.setup }
 pub fn State.is_up(s: State) -> bool { !(s.server is .Down { .. }) }
 pub fn State.palette(s: State) -> Palette { Palette.make(s.system) }
 
-pub fn State.source(s: State, id: headroom.Agent) -> Option<view headroom.SourceInfo> from { s } {
+pub fn State.source(s: State, id: springline.Agent) -> Option<view springline.SourceInfo> from { s } {
     for source in s.sources { if source.id == id { return .Some(source) } }
     .None
 }
 
 /// Whether something is wrong with an agent that is on.
-pub fn State.needs_a_look(s: State, id: headroom.Agent) -> bool {
+pub fn State.needs_a_look(s: State, id: springline.Agent) -> bool {
     if s.source(id) is .Some(source) { source.enabled && source.error != "" } else { false }
 }
 
 /// Whether an agent's page should begin with what someone can do about it: it is off, or something is wrong.
-pub fn State.wants_source_first(s: State, id: headroom.Agent) -> bool {
+pub fn State.wants_source_first(s: State, id: springline.Agent) -> bool {
     if s.source(id) is .Some(source) { !source.enabled || source.error != "" } else { false }
 }
 
@@ -222,18 +222,18 @@ pub fn State.is_seen(s: State) -> bool {
 }
 
 /// The limit the menu bar shows.
-pub fn State.tray_spot(s: State) -> Option<headroom.Spot> {
+pub fn State.tray_spot(s: State) -> Option<springline.Spot> {
     let now = s.now ?? return .None
-    if headroom.Agent.from_id(s.settings.tray) is .Some(agent) {
+    if springline.Agent.from_id(s.settings.tray) is .Some(agent) {
         for plan in 0..now.plans.len() {
             if now.plans[plan].id != agent { continue }
             for index in 0..now.plans[plan].limits.len() {
                 let limit = now.plans[plan].limits[index]
-                if limit.is_short() && headroom.is_main_pool(limit.pool) {
-                    return .Some(headroom.Spot { plan, limit: index })
+                if limit.is_short() && springline.is_main_pool(limit.pool) {
+                    return .Some(springline.Spot { plan, limit: index })
                 }
             }
-            if !now.plans[plan].limits.is_empty() { return .Some(headroom.Spot { plan, limit: 0 }) }
+            if !now.plans[plan].limits.is_empty() { return .Some(springline.Spot { plan, limit: 0 }) }
         }
     }
     now.tightest()

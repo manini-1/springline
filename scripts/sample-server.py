@@ -4,7 +4,7 @@ anyone's own numbers.
 
     scripts/sample-server.py FOLDER PORT ['{"out": true}']
 
-FOLDER is where the app looks for its token (HEADROOM_HOME). The last word is a pose, as in
+FOLDER is where the app looks for its token (SPRINGLINE_HOME). The last word is a pose, as in
 sample_day.py. Everything the app asks for is printed, which check-window.py looks at.
 """
 import datetime, http.server, json, os, pathlib, sys, threading, time, urllib.parse
@@ -179,7 +179,7 @@ class Answers(http.server.BaseHTTPRequestHandler):
                     CHANGES.tell()
             self.send(DAY["sources"])
         elif what == "connect":
-            text = '{\n  "statusLine": "headroom statusline"\n}\n'
+            text = '{\n  "statusLine": "springline statusline"\n}\n'
             self.send({"id": id, "file": "~/.agent/settings.json", "text": text})
         elif what == "news":
             # Only for tests: Codex has used this much by now, or there is an alert to show.

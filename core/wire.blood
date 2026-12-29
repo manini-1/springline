@@ -1,4 +1,4 @@
-namespace headroom
+namespace springline
 
 @derive(Copy, Eq, Show, std.Json)
 pub struct Point { pub at: i64, pub used: f64 }
@@ -62,7 +62,7 @@ pub struct Now {
     pub reading: Option<HistoryRead> = .None
     /// The number of the last change to the stored replies.
     pub change: i64 = 0
-    /// Something about Headroom's own data that a person should know, in words.
+    /// Something about Springline's own data that a person should know, in words.
     pub notice: str = ""
     pub plans: Vec<NowPlan> = []
     /// When the last round that asked every agent began, once it is over, and when the next one begins by itself.
@@ -84,7 +84,7 @@ pub struct HistoryRead {
 @derive(Copy, Eq, Show, std.Json)
 pub struct Watch { pub open: bool }
 
-/// What someone chose when they first opened Headroom: whom it may read, and whether their history too.
+/// What someone chose when they first opened Springline: whom it may read, and whether their history too.
 @derive(Eq, Show, std.Json)
 pub struct Begin { pub agents: Vec<Agent>, pub history: bool = true }
 
@@ -275,7 +275,7 @@ pub fn Settings.problem(s: Settings) -> Option<str> {
     }
 }
 
-/// What to add to an agent's settings so that it reports to Headroom.
+/// What to add to an agent's settings so that it reports to Springline.
 @derive(Eq, Show, std.Json)
 pub struct Lines { pub id: Agent, pub file: str, pub text: str }
 

@@ -1,5 +1,5 @@
 /// Everything that is said about limits: their names, the text beside a meter and the headline.
-namespace headroom
+namespace springline
 
 pub fn kind_text(kind: str) -> str {
     match kind {

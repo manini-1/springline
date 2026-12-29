@@ -24,7 +24,7 @@ static void draw_part(NSRect bar, double from, double to, double high, NSColor *
 // Rows with bars as in app/looks/classic/headroom_bar.blood: blue up to the mark of an even pace, amber beyond it, and
 // a thin line for what there is until then.
 static void draw_classic(NSRect r, const Plan *plans, NSUInteger n, BOOL counts_left) {
-    NSColor *blue = HeadroomEither(0x037fed, 0x3295f6), *amber = HeadroomEither(0xdc9e12, 0xd19b2c);
+    NSColor *blue = SpringlineEither(0x037fed, 0x3295f6), *amber = SpringlineEither(0xdc9e12, 0xd19b2c);
     [NSColor.windowBackgroundColor setFill];
     NSRectFill(r);
     for (NSUInteger i = 0; i < MIN(n, 4); i++) {
@@ -130,15 +130,15 @@ static void draw_companion(NSRect r, const Plan *plans, NSUInteger n, BOOL dark)
 
 // A radio button only takes a click on its circle and its title, where they would be if AppKit drew them. Here
 // the picture is the button, so all of it counts.
-@interface HeadroomLookCell : NSButtonCell
+@interface SpringlineLookCell : NSButtonCell
 @end
-@implementation HeadroomLookCell
+@implementation SpringlineLookCell
 - (NSCellHitResult)hitTestForEvent:(NSEvent *)event inRect:(NSRect)frame ofView:(NSView *)view {
     return NSCellHitContentArea | NSCellHitTrackableArea;
 }
 @end
 
-@implementation HeadroomLookTile {
+@implementation SpringlineLookTile {
     NSString *_name;
 }
 
@@ -153,7 +153,7 @@ static void draw_companion(NSRect r, const Plan *plans, NSUInteger n, BOOL dark)
     }
     return self;
 }
-+ (Class)cellClass { return HeadroomLookCell.class; }
++ (Class)cellClass { return SpringlineLookCell.class; }
 // Also the click that brings the settings to the front.
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
 - (NSString *)name { return _name; }
@@ -171,18 +171,18 @@ static void draw_companion(NSRect r, const Plan *plans, NSUInteger n, BOOL dark)
 
 - (void)drawRect:(NSRect)dirty {
     // Rows as in `Chrome.glimpse`: red, green, blue, what is left, and how much time has passed.
-    NSArray<NSArray<NSNumber *> *> *told = HeadroomValue(@"glimpse");
+    NSArray<NSArray<NSNumber *> *> *told = SpringlineValue(@"glimpse");
     NSUInteger n = MIN(told.count, 4);
     // `plans` doesn't hold on to its colours, so this has to live as long as they are used.
     NS_VALID_UNTIL_END_OF_SCOPE NSMutableArray<NSColor *> *colours = [NSMutableArray new];
     Plan plans[4];
     // The same choice as in `State.counts_left`, for the look of this picture.
-    BOOL counts_left = HeadroomHolds(HeadroomLeftAmounts)
-        || (HeadroomHolds(HeadroomAutoAmounts) && ![_name isEqual:@"classic"]);
+    BOOL counts_left = SpringlineHolds(SpringlineLeftAmounts)
+        || (SpringlineHolds(SpringlineAutoAmounts) && ![_name isEqual:@"classic"]);
     NSUInteger first = 0;
     double least = 2;
     for (NSUInteger i = 0; i < n; i++) {
-        [colours addObject:HeadroomLinearColour(told[i])];
+        [colours addObject:SpringlineLinearColour(told[i])];
         double left = told[i][3].doubleValue, even = told[i][4].doubleValue;
         plans[i] = (Plan){colours[i], left < 0 ? 0 : counts_left ? left : 1 - left, left >= 0 && left < 0.2,
                           even < 0 ? even : counts_left ? 1 - even : even};

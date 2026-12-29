@@ -24,15 +24,15 @@ def same(what, mac, blood):
     wrong.extend(f"{what} {x!r}: only Blood has it" for x in sorted(blood - mac, key=str))
 
 
-header, native, chrome = read("mac/headroom_mac.h"), read("native.blood"), read("chrome.blood")
+header, native, chrome = read("mac/springline_mac.h"), read("native.blood"), read("chrome.blood")
 controls = "".join(read(p.relative_to(ROOT / "app")) for p in sorted((ROOT / "app/mac").glob("*.m")))
 listed = dict(re.findall(r'line\((\w+), "([^"]+)"\)', read("mac/commands.h")))
 
 # The functions that Blood calls, and the bits and levels that they exchange.
-same("function", set(re.findall(r"\b(headroom_\w+)\(", header)), set(re.findall(r'"(headroom_\w+)"', native)))
+same("function", set(re.findall(r"\b(springline_\w+)\(", header)), set(re.findall(r'"(springline_\w+)"', native)))
 same(
     "number",
-    set(re.findall(r"HEADROOM_(\w+) = (\d+)", header)),
+    set(re.findall(r"SPRINGLINE_(\w+) = (\d+)", header)),
     set(re.findall(r"^priv const (\w+): u32 = (\d+)$", native, re.M)),
 )
 
@@ -44,7 +44,7 @@ wrong.extend(f"command {listed[name]!r}: no control does it" for name in unused)
 
 # What those parts show. A command such as `by model` also asks for the value of `by`.
 shown = chrome[chrome.index("struct Chrome {"):chrome.index("}", chrome.index("struct Chrome {"))]
-asked = set(re.findall(r'Headroom(?:Value|Text|Yes|Is)\(@"(\w+)"', controls))
+asked = set(re.findall(r'Springline(?:Value|Text|Yes|Is)\(@"(\w+)"', controls))
 held = {line.split()[0] for line in listed.values() if " " in line} | {"cache"}
 same("shown value", asked | held, set(re.findall(r"pub (\w+):", shown)))
 

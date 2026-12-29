@@ -1,4 +1,4 @@
-namespace headroom
+namespace springline
 
 test "an agent's text is the same everywhere, and stays as older data has it" {
     let texts = ""

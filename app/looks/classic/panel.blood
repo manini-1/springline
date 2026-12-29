@@ -1,5 +1,5 @@
 /// Classic's panel: the headline, and under it a group for every agent, with a long bar for each limit.
-namespace headroom.app
+namespace springline.app
 
 priv const PANEL_W: f32 = 380.0
 priv const PANEL_PAD: f32 = 14.0
@@ -53,7 +53,7 @@ priv fn classic_panel_size(view: Overview) -> ui.app.Size {
     }
 }
 
-priv fn classic_panel_icon(view: Overview, agent: headroom.Agent) -> Option<ui.Rect> {
+priv fn classic_panel_icon(view: Overview, agent: springline.Agent) -> Option<ui.Rect> {
     let y: f32 = 0.0
     for plan in view.plans {
         if y + GROUP_EDGE + PANEL_ICON > PLANS_MOST { return .None }

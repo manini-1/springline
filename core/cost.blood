@@ -1,6 +1,6 @@
 /// What tokens would cost at the prices that the models' makers ask for their API. Nobody has to have paid that: most
 /// people use their agents with a plan.
-namespace headroom
+namespace springline
 
 /// Money is counted in billionths of a dollar, so that a single cache read still has a price.
 pub const DOLLAR: i64 = 1_000_000_000
@@ -75,7 +75,7 @@ pub struct PriceList {
     pub faults: Vec<str> = []
 }
 
-/// The prices that Headroom knows.
+/// The prices that Springline knows.
 pub fn PriceList.known() -> PriceList { PriceList.read(PRICE_TABLE) }
 
 /// Reads a table in the form that `prices.blood` explains.

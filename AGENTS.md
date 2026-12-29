@@ -4,7 +4,7 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 `docs/reading-guide.md` explains how the parts fit together.
 
 - Run one `blood` build at a time in this folder: a second one cancels the first.
-- `HEADROOM_HOME` and `HEADROOM_PORT` keep a test away from the real data. Always set both.
+- `SPRINGLINE_HOME` and `SPRINGLINE_PORT` keep a test away from the real data. Always set both.
 - Never put a real answer from an agent into `fixtures/` as it is. Keep its form, and make up every name, id, count and time.
 - `http.ClientFetch` waits for a whole answer. Only `http.Client.Reactor` can follow the server's stream.
 - Closing the window ends it, and opening makes a new one, because a hidden one would hold 60 MB. What belongs to it,
@@ -33,7 +33,7 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
   nothing moves while someone looks. `State.now` is kept in it, so never sort the plans anywhere else.
 - The arrow on the Refresh buttons is a Core Animation layer (`app/mac/wheel.m`), so that turning costs no picture.
 - `/v1/watch` tells the server whether someone looks. Only then does it send news of who is being asked.
-- Paths between packages are always full: `core/` is the package `headroom`. A subfolder adds nothing to a name.
+- Paths between packages are always full: `core/` is the package `springline`. A subfolder adds nothing to a name.
 - An agent's icon comes from its app on this Mac, see `app/agent_icon.blood`. It is a trademark: never put one,
   or a picture that shows one, into the repository, and never change its colours.
 - Text in the data file and in JSON never changes. `core/wire_tests.blood` pins it. A new column is a new migration.
@@ -44,7 +44,7 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
   the panel. Until then there is no main menu, no Metal and no `with_window`. The app may take 16 MB there.
 - Blood's loop has no autorelease pool. `Mac.sweep` stands in for one, once per turn. Objective-C that Blood calls
   keeps its own `@autoreleasepool` all the same, so that nothing waits for the turn to end.
-- `scripts/drive.sh` keeps the app behind other windows. Set `HEADROOM_FRONT=1` only when the front itself is under test.
+- `scripts/drive.sh` keeps the app behind other windows. Set `SPRINGLINE_FRONT=1` only when the front itself is under test.
 - `use` and `press` in `scripts/drive.sh` go round the mouse. Test a control with `down`, `up` or `click` too.
 - Words that change go through `renewed` in `app/arrive.blood`, or they are gone for a moment.
   Inside it a text's key is its place, never its words: a new figure in a key fades in, which draws 40 pictures.

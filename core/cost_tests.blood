@@ -1,4 +1,4 @@
-namespace headroom
+namespace springline
 
 /// A day as the price table writes it.
 priv fn on(day: str) -> i64 { (parse_time("${day}T12:00:00Z") ?? 0) / DAY }

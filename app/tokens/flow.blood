@@ -1,6 +1,6 @@
 /// The tokens, or what they cost, as a stream from each project through its agents to their models. A band is as thick as what went
 /// that way, and has its agent's colour.
-namespace headroom.app
+namespace springline.app
 
 priv const FLOW_H: f32 = 372.0
 /// How many projects and models have a place of their own.
@@ -76,7 +76,7 @@ priv fn lay_out(mut stops: Vec<Stop>, scale: f32, apart: f32) {
 }
 
 /// The stream of all entries. What `only` names is followed through it.
-priv fn flow_of(p: TokenPage, entries: Vec<headroom.Entry>, m: Measure) -> Flow {
+priv fn flow_of(p: TokenPage, entries: Vec<springline.Entry>, m: Measure) -> Flow {
     let unit = p.amount()
     let (by_project, by_model, by_agent) = (
         Groups.of(p.ledger, .Project), Groups.of(p.ledger, .Model), Groups.of(p.ledger, .Agent)
@@ -166,7 +166,7 @@ priv fn add_bands(
             from[a] += tall
             into[b] += tall
             let key = if agents_left { left[a].key } else { right[b].key }
-            let ink = match headroom.Agent.from_id(key ?? "") {
+            let ink = match springline.Agent.from_id(key ?? "") {
                 .Some(agent) => pal.agent_tint(agent), .None => pal.gone
             }
             if is_followed { add_band(mut out, x0, x1, y0, y1, tall, ink.with_alpha(faint)) }
@@ -213,7 +213,7 @@ priv fn flow_card(mut v: ui.View<Msg>, s: State, pal: Palette, sums: Sums, w: f3
             for stop in stops { flow_cap(mut v, x, stop, pal.gone) }
         }
         for stop in flow.agents {
-            flow_cap(mut v, x1 - CAP / 2.0, stop, match headroom.Agent.from_id(stop.key ?? "") {
+            flow_cap(mut v, x1 - CAP / 2.0, stop, match springline.Agent.from_id(stop.key ?? "") {
                 .Some(agent) => pal.agent_tint(agent), .None => pal.gone
             })
         }
@@ -245,7 +245,7 @@ priv fn flow_plate(pal: Palette, on: bool) -> ui.Style {
 priv fn flow_sum(s: State, stop: Stop) -> str {
     let sum = if s.tokens.only.is_all() { stop.sum } else { stop.held }
     if sum <= 0 { return " " }
-    if s.tokens.unit is .Cost { headroom.money_cell(s.zone, sum) } else { headroom.num_text(sum) }
+    if s.tokens.unit is .Cost { springline.money_cell(s.zone, sum) } else { springline.num_text(sum) }
 }
 priv fn flow_aloud(s: State, stop: Stop) -> str {
     let sum = flow_sum(s, stop)
@@ -279,7 +279,7 @@ priv fn flow_name(
 
 /// An agent in the middle, over its bands.
 priv fn flow_agent(mut v: ui.View<Msg>, s: State, pal: Palette, stop: Stop, i: u64, mid: f32) {
-    let agent = headroom.Agent.from_id(stop.key ?? "") ?? return
+    let agent = springline.Agent.from_id(stop.key ?? "") ?? return
     let on = s.tokens.only.agent == .Some(agent)
     let is_out = !s.tokens.only.is_all() && stop.held <= 0
     let words = std.num.max(v.measure_text(agent.name(), ui.Font.sized(BODY, MEDIUM)), 34.0)

@@ -1,5 +1,5 @@
 /// Times, dates and numbers in words. English for now.
-namespace headroom
+namespace springline
 
 pub fn time_text(zone: Zone, at: i64) -> str {
     let t = zone.local(at).time

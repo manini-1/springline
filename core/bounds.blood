@@ -1,7 +1,7 @@
 /// What other programs write is checked here before anything is worked out from it. Blood stops a
 /// program whose arithmetic overflows, so one absurd number in a file could otherwise end the
 /// server, and would do so again after every restart.
-namespace headroom
+namespace springline
 
 /// A figure that can't be right. Whoever reads it says so on the Sources screen, because a silent
 /// zero would look like a fact.

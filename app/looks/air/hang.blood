@@ -1,7 +1,7 @@
 /// One limit in Air's sky: an agent's icon on a string. How high it floats is how much is left, or how much is
 /// used for someone who would rather see that. The string is
 /// always as long, so the lower the icon the more of it lies on the ground.
-namespace headroom.app
+namespace springline.app
 
 /// Where a limit floats: the foot of its string, the ground, the icon's middle when everything is left, and
 /// how large the icon and its figure are.
@@ -39,13 +39,13 @@ priv const SWAY: ui.motion.Token = ui.motion.Token {
 }
 
 /// An agent's colour for its string, a little deeper in a light sky.
-priv fn string_ink(pal: Palette, sky: Sky, agent: headroom.Agent) -> ui.Color {
+priv fn string_ink(pal: Palette, sky: Sky, agent: springline.Agent) -> ui.Color {
     if pal.dark { pal.agent_tint(agent) } else { ui.Color.mix_srgb(pal.agent_tint(agent), sky.ink, 0.16) }
 }
 
 /// Draws one limit in a group that is `w` by `h` large and whose corner `p` counts from.
 priv fn hang(
-    mut v: ui.View<Msg>, s: State, pal: Palette, sky: Sky, agent: headroom.Agent, limit: LimitView, p: Place
+    mut v: ui.View<Msg>, s: State, pal: Palette, sky: Sky, agent: springline.Agent, limit: LimitView, p: Place
     how: Hanging, w: f32, h: f32
 ) {
     let left = std.num.clamp(filling(mut v, "left", limit.fill, how.there, RISE), 0.0, 1.0)

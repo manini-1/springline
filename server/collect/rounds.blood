@@ -1,6 +1,6 @@
 /// When the agents are asked for their limits. A round asks all of them at the same time, as often as someone chose,
 /// and there is only ever one round. An agent that gives no answer sits out the next ones, longer each time.
-namespace headroom.server
+namespace springline.server
 
 /// What came of asking an agent.
 @derive(Copy, Eq, Show) priv enum Outcome { Told, Silent, TooOften }
@@ -43,12 +43,12 @@ priv fn next_question(turn: Turn, rounds: Rounds) -> Option<i64> {
 
 /// However often Refresh is pressed: the least time between two questions to an agent. Antigravity's program takes the
 /// longest by far.
-priv fn least_rest(agent: headroom.Agent) -> i64 {
-    match agent { .Antigravity => headroom.MINUTE, .Claude | .Codex | .OpenCode | .Devin | .ZCode => 0 }
+priv fn least_rest(agent: springline.Agent) -> i64 {
+    match agent { .Antigravity => springline.MINUTE, .Claude | .Codex | .OpenCode | .Devin | .ZCode => 0 }
 }
 
 /// Whether an agent takes part. A press asks also those that sit out. One that has never been asked always does.
-priv fn takes_part(agent: headroom.Agent, turn: Turn, cause: Cause, now: i64) -> bool {
+priv fn takes_part(agent: springline.Agent, turn: Turn, cause: Cause, now: i64) -> bool {
     let asked_at = turn.asked_at ?? return true
     match cause {
         .Time => now >= turn.rests_until || now < asked_at
@@ -57,7 +57,7 @@ priv fn takes_part(agent: headroom.Agent, turn: Turn, cause: Cause, now: i64) ->
 }
 
 /// An agent that says it was asked too often gets at least this much rest.
-priv const BREAK: i64 = 10 * headroom.MINUTE
+priv const BREAK: i64 = 10 * springline.MINUTE
 
 /// The turn after an agent was asked. Each time without an answer doubles its rest, up to an hour. A press begins
 /// anew with that, but not for one that was asked too often.
@@ -65,13 +65,13 @@ priv fn next_turn(turn: Turn, outcome: Outcome, cause: Cause, every: i64, now: i
     if outcome == .Told { return Turn { asked_at: .Some(now) } }
     let had = if cause == .Pressed && outcome != .TooOften { every } else { std.num.max(turn.rest, every) }
     let least = if outcome == .TooOften { BREAK } else { 0 }
-    let rest = std.num.min(std.num.max(had * 2, least), headroom.HOUR)
+    let rest = std.num.min(std.num.max(had * 2, least), springline.HOUR)
     Turn { asked_at: .Some(now), outcome, rest, rests_until: now + rest }
 }
 
 /// When nobody in a round answered, that is hardly every agent's fault: the Mac has no network. Then nobody has to
 /// sit out, and the next round finds them all as soon as it is back.
-priv fn forgive(mut turns: Map<headroom.Agent, Turn>, asked: Vec<headroom.Agent>) {
+priv fn forgive(mut turns: Map<springline.Agent, Turn>, asked: Vec<springline.Agent>) {
     if asked.len() < 2 { return }
     for agent in asked { if turns.lookup(agent) is .Some(turn) { if turn.outcome != .Silent { return } } }
     for agent in asked {
@@ -88,17 +88,17 @@ priv fn watch_limits(
     places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, bells: Bells, out: std.sync.Channel<Found>
 ) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
     let presses: u64 = 0
-    let keys: Map<headroom.Agent, headroom.SavedKey> = Map.new()
-    let looked_at = headroom.client.seconds_now()
+    let keys: Map<springline.Agent, springline.SavedKey> = Map.new()
+    let looked_at = springline.client.seconds_now()
     let woke_at: Option<i64> = .None
     while !out.is_closed() && !is_stopping(wanted) {
         let wishes = current_wishes(wanted)
-        let now = headroom.client.seconds_now()
+        let now = springline.client.seconds_now()
         if now - looked_at > ASLEEP { woke_at = .Some(now) }
         let pressed = wishes.presses != presses
         presses = wishes.presses
-        let turns: Map<headroom.Agent, Turn> = Map.new()
-        for agent in headroom.Agent.values() {
+        let turns: Map<springline.Agent, Turn> = Map.new()
+        for agent in springline.Agent.values() {
             // Once it is switched on again, or has a new key, it begins anew and is asked at once, unless only a press
             // of Refresh asks.
             if !can_ask(wishes, agent) || wishes.keys.lookup(agent) != keys.lookup(agent) { continue }
@@ -106,8 +106,8 @@ priv fn watch_limits(
         }
         let begins = pressed || (is_round_due(wishes.rounds, now) && has_passed(NETWORK_NEEDS, woke_at, now))
         let cause: Cause = if pressed { .Pressed } else { .Time }
-        let asked: Vec<headroom.Agent> = []
-        for agent in headroom.Agent.values() {
+        let asked: Vec<springline.Agent> = []
+        for agent in springline.Agent.values() {
             if !can_ask(wishes, agent) { continue }
             let turn = turns.lookup(agent) ?? Turn {}
             let is_new = turn.asked_at.is_none() && wishes.rounds.every.is_some()
@@ -115,26 +115,26 @@ priv fn watch_limits(
         }
         std.sync.Shared.with_mutex(wanted, { mut w =>
             // Not all of it anew: what has been saved meanwhile is marked there.
-            for agent in headroom.Agent.values() { if turns.lookup(agent).is_none() { let _ = w.turns.remove(agent) } }
+            for agent in springline.Agent.values() { if turns.lookup(agent).is_none() { let _ = w.turns.remove(agent) } }
             if begins && !asked.is_empty() { w.rounds.began_at = .Some(now) }
         })
         // No program is started any more once the server is about to end.
         if !asked.is_empty() && !is_stopping(wanted) {
-            let every = wishes.rounds.every ?? 5 * headroom.MINUTE
+            let every = wishes.rounds.every ?? 5 * springline.MINUTE
             std.tasks.par_for(asked, { agent => take_turn(agent, places, wishes, cause, every, now, wanted, out) })
             std.sync.Shared.with_mutex(wanted, { mut w => forgive(mut w.turns, asked) })
             let _ = out.send(.Rounded { began: if begins { .Some(now) } else { .None } })
         }
         keys = wishes.keys.clone()
         if pressed { let _ = out.send(.Asked) }
-        looked_at = headroom.client.seconds_now()
+        looked_at = springline.client.seconds_now()
         let _ = bells.limits.recv() catch { _ => return }
     }
 }
 
 /// Asks one agent and passes on its answer, or why there is none, whatever the others still do.
 priv fn take_turn(
-    agent: headroom.Agent, places: Places, wishes: Wanted, cause: Cause, every: i64, now: i64
+    agent: springline.Agent, places: Places, wishes: Wanted, cause: Cause, every: i64, now: i64
     wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, out: std.sync.Channel<Found>
 ) needs { std.sys.Fs, std.sys.Process } {
     let turn = std.sync.Shared.with_mutex(wanted, { mut w =>

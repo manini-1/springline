@@ -7,8 +7,8 @@ one no longer matches its file.
 
 ## The parts
 
-Two programs run. `headroom` is the server: it reads the agents' files, asks for limits and owns the
-database. `headroom-app` is the window. They talk over HTTP on this Mac only.
+Two programs run. `springline` is the server: it reads the agents' files, asks for limits and owns the
+database. `springline-app` is the window. They talk over HTTP on this Mac only.
 
 | Folder | What it is | May it touch the outside? |
 | --- | --- | --- |
@@ -18,9 +18,9 @@ database. `headroom-app` is the window. They talk over HTTP on this Mac only.
 | `app/` | The window, and the Objective-C beside it in `app/mac/` | Yes, but never the database |
 | `shots/` | A tool that draws the screens into pictures, for the checks | A little |
 
-Each folder is a Blood package with one namespace. `core` is called plain `headroom`, because the other
-packages name it all the time: `headroom.Agent` reads better than `headroom.core.Agent`. The others are
-`headroom.client`, `headroom.server` and `headroom.app`. A subfolder such as `server/store/` groups
+Each folder is a Blood package with one namespace. `core` is called plain `springline`, because the other
+packages name it all the time: `springline.Agent` reads better than `springline.core.Agent`. The others are
+`springline.client`, `springline.server` and `springline.app`. A subfolder such as `server/store/` groups
 files for the reader and changes nothing for the compiler.
 
 ## One reply, from a file to the screen
@@ -28,7 +28,7 @@ files for the reader and changes nothing for the compiler.
 You ask Claude Code something. This is what happens to the tokens of its answer.
 
 1. **Claude Code writes a line** to a `.jsonl` file under `~/.claude/projects`.
-2. **`watch_files`** in `server/collect/watch.blood` looks when Headroom starts and when you press Refresh, on a
+2. **`watch_files`** in `server/collect/watch.blood` looks when Springline starts and when you press Refresh, on a
    thread of its own. With "Count new tokens automatically" it looks every 10 seconds. `find_logs` finds the
    files: then only the recent ones, and all of them once a minute.
 3. **`read_log`** in `server/collect/log_files.blood` reads what is new since the last position.
@@ -118,7 +118,7 @@ random inputs.
 
 ```blood
 priv fn read_log(
-    source: headroom.Agent, log: Log, from: CursorRow, until: u64, out: std.sync.Channel<Found>
+    source: springline.Agent, log: Log, from: CursorRow, until: u64, out: std.sync.Channel<Found>
 ) -> CursorRow needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
 ```
 
@@ -145,9 +145,9 @@ whole lines.
 ```blood
 priv enum Found {
     /// What an agent said at `at` about its limits.
-    Limits { source: headroom.Agent, at: i64, told: headroom.Status }
+    Limits { source: springline.Agent, at: i64, told: springline.Status }
     /// Replies read from an agent's own files, with how far the reading got.
-    Replies { source: headroom.Agent, usages: Vec<headroom.Usage>, cursor: CursorRow }
+    Replies { source: springline.Agent, usages: Vec<springline.Usage>, cursor: CursorRow }
 ```
 
 Asking Codex takes seconds and a first look through all files takes minutes. Both run on their own
@@ -180,7 +180,7 @@ reaches the Tokens page, and usually only today is sent.
 
 ```blood
         provide {
-            sql.sqlite.Open("${site.dir}/headroom.db", busy_ms: LOCK_WAIT_MS)
+            sql.sqlite.Open("${site.dir}/springline.db", busy_ms: LOCK_WAIT_MS)
             http.SseHub.Memory(http.SseHubConfig {})
         } {
 ```
@@ -222,8 +222,8 @@ is asked for day by day, and `minutes.blood` keeps it: the timeline, a day's hou
 the days before up to the same time as now. `curve.blood` puts a smooth line through values without inventing
 a hill or a dip, and is short enough to read first.
 
-The first minute with Headroom has a folder too, `app/first/`. `first.blood` holds its steps, `found.blood` draws whom
-Headroom found, `reading.blood` the first reading and the look back, `arch.blood` the mark that fills, and `words.blood`
+The first minute with Springline has a folder too, `app/first/`. `first.blood` holds its steps, `found.blood` draws whom
+Springline found, `reading.blood` the first reading and the look back, `arch.blood` the mark that fills, and `words.blood`
 says it all. Before the choice on its first page the server only looks whether folders and apps are there.
 `scripts/check-first.py` watches the made-up files to prove it.
 
@@ -246,11 +246,11 @@ the other, and `app/arrive_tests.blood` measures the bars in every picture until
 
 ```blood
 priv extern service Mac {
-    fn rest(ms: u32) = "headroom_rest"
+    fn rest(ms: u32) = "springline_rest"
 ```
 
 Blood draws the page. The toolbar, the menus, the settings and the menu bar item are Apple's own,
-written in Objective-C. This file lists the C functions that Blood may call, and `app/mac/headroom_mac.h`
+written in Objective-C. This file lists the C functions that Blood may call, and `app/mac/springline_mac.h`
 explains each one. Start in that header, then read `window.m`. `blood_views.m` is the only file that relies on
 Blood's private classes. If a new Blood changes them, the log says so and that file is the one to mend.
 
@@ -274,7 +274,7 @@ type that has such methods.
 ## Trying things
 
 - `blood test -k limit` runs the tests with that word in their name.
-- `blood show headroom.forecast` prints a function, and `--callers` who uses it.
+- `blood show springline.forecast` prints a function, and `--callers` who uses it.
 - `blood guide language`, `effects` and `ownership` explain the language in more depth.
 - Break something on purpose, such as `elapsed < 0.1` in `core/forecast.blood`, and see which test notices.
 - `scripts/check-all.sh` runs everything. The app you use and its data are never touched by it.

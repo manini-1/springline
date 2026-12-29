@@ -1,5 +1,5 @@
 /// Reading replies from an agent's own SQLite database: new rows only, and without leaving anything beside it.
-namespace headroom.server
+namespace springline.server
 
 /// Changes whenever the agent writes to its database. New rows wait in the `-wal` file first.
 priv fn database_mark(path: str) -> str needs { std.sys.Fs } {
@@ -64,18 +64,18 @@ priv struct RowsRead {
 /// in order. Many rows can share a place, so within a look the reading goes on by both. Between looks only the place
 /// is kept, and what is there is read again.
 priv fn read_rows(
-    agent: headroom.Agent, path: str, mut cursors: Map<str, CursorRow>, query: |i64, i64| -> str,
+    agent: springline.Agent, path: str, mut cursors: Map<str, CursorRow>, query: |i64, i64| -> str,
     out: std.sync.Channel<Found>
 ) -> RowsRead needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
     let until = std.sys.Clock.now() + TURN
-    let settled = headroom.client.seconds_now() - STILL_CHANGING
+    let settled = springline.client.seconds_now() - STILL_CHANGING
     let start = (cursors.lookup(path) ?? CursorRow { path: path.clone() }).offset
     let (from, row): (i64, i64) = (start, -1)
     // Rows that can't be read and are looked at again. They only count for good after that.
     let again: i64 = 0
     loop {
         let before = cursors.lookup(path) ?? CursorRow { path: path.clone() }
-        let rows = match move ask_database<headroom.TokenRow>(path, query(from, row), agent.name()) {
+        let rows = match move ask_database<springline.TokenRow>(path, query(from, row), agent.name()) {
             .Ok(rows) => move rows
             .Err(text) => return RowsRead { failed: text, gaps: before.strange + again }
         }
@@ -94,23 +94,23 @@ priv fn read_rows(
     }
 }
 
-priv fn row_gaps(agent: headroom.Agent, n: i64) -> str {
+priv fn row_gaps(agent: springline.Agent, n: i64) -> str {
     trouble(n.to_u64(), "${agent.name()} reply", "${agent.name()} replies")
 }
 
 /// The replies in some rows, with the places of those that can't be read.
-priv fn usages_in(agent: headroom.Agent, rows: Vec<headroom.TokenRow>) -> (Vec<headroom.Usage>, Vec<i64>) {
-    let out: Vec<headroom.Usage> = []
+priv fn usages_in(agent: springline.Agent, rows: Vec<springline.TokenRow>) -> (Vec<springline.Usage>, Vec<i64>) {
+    let out: Vec<springline.Usage> = []
     let strange: Vec<i64> = []
     for r in rows {
         let usage = try {
             match agent {
-                .Devin => headroom.devin_usage(r)?
-                .ZCode => headroom.zcode_usage(r)?
+                .Devin => springline.devin_usage(r)?
+                .ZCode => springline.zcode_usage(r)?
                 // These keep their replies in another way, and never come here.
-                .Claude | .Codex | .OpenCode | .Antigravity => fail headroom.Strange {}
+                .Claude | .Codex | .OpenCode | .Antigravity => fail springline.Strange {}
             }
-        } catch { headroom.Strange {} => { strange.push(r.place); continue } }
+        } catch { springline.Strange {} => { strange.push(r.place); continue } }
         out.push(usage)
     }
     (out, strange)
@@ -119,7 +119,7 @@ priv fn usages_in(agent: headroom.Agent, rows: Vec<headroom.TokenRow>) -> (Vec<h
 /// The place up to which no row changes any more, and how many before it can't be read. What was written after
 /// `settled` is read again.
 priv fn settled_position(
-    before: CursorRow, rows: Vec<headroom.TokenRow>, strange: Vec<i64>, settled: i64
+    before: CursorRow, rows: Vec<springline.TokenRow>, strange: Vec<i64>, settled: i64
 ) -> CursorRow {
     let offset = before.offset
     for r in rows { if r.saved > settled { break }; offset = std.num.max(offset, r.place) }

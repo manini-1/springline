@@ -1,6 +1,6 @@
 /// How what happens changes what the window knows. What it wants from the server goes into `asks`,
 /// and `main` sends that on.
-namespace headroom.app
+namespace springline.app
 
 priv const TOAST_FOR: i64 = 3
 
@@ -10,7 +10,7 @@ pub fn State.say(mut s: State, text: str) {
 }
 
 /// Takes over the time and the time zone. A new day, or the same one elsewhere, moves the days on screen.
-pub fn State.move_to(mut s: State, at: i64, zone: headroom.Zone) {
+pub fn State.move_to(mut s: State, at: i64, zone: springline.Zone) {
     let (was, today) = (s.zone.day(s.at), zone.day(at))
     let is_elsewhere = zone != s.zone
     s.at = at
@@ -19,7 +19,7 @@ pub fn State.move_to(mut s: State, at: i64, zone: headroom.Zone) {
     s.tokens.turn_day(was, today)
     // The ledger's days are the ones of another place.
     if is_elsewhere {
-        s.tokens.ledger = headroom.Ledger {}
+        s.tokens.ledger = springline.Ledger {}
         s.tokens.minutes = []
         s.tokens.minutes_asked = []
     }
@@ -112,7 +112,7 @@ pub fn State.hear(mut s: State, move news: News) {
         .Settings { settings } => {
             // While a change is on its way this answer is older than what is on screen.
             if s.settings == s.saved { s.settings = settings.clone() }
-            // Whoever hasn't set Headroom up would only see an icon that says nothing.
+            // Whoever hasn't set Springline up would only see an icon that says nothing.
             if s.starts_small && !settings.setup { s.shown = true }
             s.starts_small = false
             // The answer about an agent has its month only when its plan has a price.
@@ -194,7 +194,7 @@ priv fn State.undo(mut s: State, ask: Ask, why: str) {
 }
 
 /// The page of one agent, over the one that shows.
-priv fn State.open_agent(mut s: State, id: headroom.Agent) {
+priv fn State.open_agent(mut s: State, id: springline.Agent) {
     if s.on_agent && s.agent_page.id == id { return }
     let range: Range = if s.on_agent { s.agent_page.counts.range } else {
         // Without an answer yet, no days are chosen.
@@ -221,7 +221,7 @@ priv fn State.open_agent(mut s: State, id: headroom.Agent) {
     s.copied = .None
     // Over the page they would hide what was asked for.
     if s.settings_open && s.system.side == 0.0 { s.settings_open = false }
-    if headroom.settings_file(id).is_some() { s.asks.push(.Connect { id }) }
+    if springline.settings_file(id).is_some() { s.asks.push(.Connect { id }) }
     s.want_usage()
 }
 
@@ -311,7 +311,7 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .AlertBack => { s.settings.alert_back = !s.settings.alert_back; s.save() }
         .CountByItself => { s.settings.counts_by_itself = !s.settings.counts_by_itself; s.save() }
         .Level { level } => {
-            let to = std.num.clamp(level, headroom.LOWEST_LEVEL, headroom.HIGHEST_LEVEL)
+            let to = std.num.clamp(level, springline.LOWEST_LEVEL, springline.HIGHEST_LEVEL)
             if to != s.settings.level { s.settings.level = to; s.save() }
         }
         .Tray { tray } => { s.settings.tray = tray; s.save() }

@@ -1,29 +1,29 @@
 /// How old the figures are and when an agent is asked again, in every situation, and a press of Refresh from the click
 /// to its outcome.
-namespace headroom.app
+namespace springline.app
 
 /// Noon on 24 December 2026, in UTC.
 priv const NOON: i64 = 1_798_113_600
 
-priv fn asked(id: headroom.Agent, ago: i64) -> headroom.NowPlan {
-    headroom.NowPlan { id, name: id.name(), origin: "asked", read_at: .Some(NOON - ago), asked_at: .Some(NOON - ago) }
+priv fn asked(id: springline.Agent, ago: i64) -> springline.NowPlan {
+    springline.NowPlan { id, name: id.name(), origin: "asked", read_at: .Some(NOON - ago), asked_at: .Some(NOON - ago) }
 }
 
 /// The same with a limit.
-priv fn known(id: headroom.Agent, ago: i64) -> headroom.NowPlan {
-    let limit = headroom.NowLimit { id: "$id-5h", kind: "five_hour", pool: "", used: 20.0, read_at: NOON - ago, state: .Fine }
-    headroom.NowPlan { limits: [move limit], ..asked(id, ago) }
+priv fn known(id: springline.Agent, ago: i64) -> springline.NowPlan {
+    let limit = springline.NowLimit { id: "$id-5h", kind: "five_hour", pool: "", used: 20.0, read_at: NOON - ago, state: .Fine }
+    springline.NowPlan { limits: [move limit], ..asked(id, ago) }
 }
 
 priv fn at_noon() -> State { State { at: NOON, server: .Up } }
 
 /// An answer with these plans, in which the last round began 40 seconds ago and the next one follows five minutes later.
-priv fn a_round(plans: Vec<headroom.NowPlan>) -> headroom.Now {
-    headroom.Now { at: NOON, setup: true, plans: plans.clone(), round_at: .Some(NOON - 40), next_at: .Some(NOON + 260) }
+priv fn a_round(plans: Vec<springline.NowPlan>) -> springline.Now {
+    springline.Now { at: NOON, setup: true, plans: plans.clone(), round_at: .Some(NOON - 40), next_at: .Some(NOON + 260) }
 }
 
 /// What the panel shows of these plans.
-priv fn seen(plans: Vec<headroom.NowPlan>) -> Overview { State { now: .Some(a_round(plans)), ..at_noon() }.overview() }
+priv fn seen(plans: Vec<springline.NowPlan>) -> Overview { State { now: .Some(a_round(plans)), ..at_noon() }.overview() }
 
 test "a plan says how its figures came and how old they are" {
     let s = at_noon()
@@ -39,13 +39,13 @@ test "a plan says how its figures came and how old they are" {
 
 test "every agent shows a time, also after an error and before the first answer" {
     let s = at_noon()
-    let plan = headroom.NowPlan { error: "It gave no answer.", asked_at: .Some(NOON - 180), ..known(.Claude, 3 * headroom.HOUR) }
+    let plan = springline.NowPlan { error: "It gave no answer.", asked_at: .Some(NOON - 180), ..known(.Claude, 3 * springline.HOUR) }
     assert read_when(s, plan) == "Tried 3 min ago, last answer 3 hr ago"
-    let refused = headroom.NowPlan { error: "The key was refused.", read_at: .None, ..asked(.OpenCode, 40) }
+    let refused = springline.NowPlan { error: "The key was refused.", read_at: .None, ..asked(.OpenCode, 40) }
     assert read_when(s, refused) == "Tried 40 sec ago"
     // An older version didn't keep when that was.
-    assert read_when(s, headroom.NowPlan { asked_at: .None, ..refused.clone() }) == "Tried earlier"
-    let none = headroom.NowPlan { id: .Antigravity, name: "Antigravity" }
+    assert read_when(s, springline.NowPlan { asked_at: .None, ..refused.clone() }) == "Tried earlier"
+    let none = springline.NowPlan { id: .Antigravity, name: "Antigravity" }
     assert read_when(s, none) == "Not asked yet"
     s.server = .Down { since: NOON, why: .None }
     assert read_when(s, refused) == "Last tried at 11:59 AM"
@@ -54,7 +54,7 @@ test "every agent shows a time, also after an error and before the first answer"
 
 test "the next good answer settles an error" {
     let s = at_noon()
-    let plan = headroom.NowPlan { error: "It gave no answer.", ..known(.Codex, 60) }
+    let plan = springline.NowPlan { error: "It gave no answer.", ..known(.Codex, 60) }
     assert read_when(s, plan).starts_with("Tried")
     plan.error = ""
     assert read_when(s, plan) == "Asked 60 sec ago"
@@ -72,37 +72,37 @@ test "figures count as old once two rounds have passed them by, whatever is chos
     let s = at_noon()
     for (minutes, fine) in [(2i64, 9i64), (5, 15), (10, 25), (60, 125), (0, 24 * 60)] {
         s.settings.check_every = minutes
-        for id in [headroom.Agent.Codex, .Claude, .Antigravity] {
+        for id in [springline.Agent.Codex, .Claude, .Antigravity] {
             assert !is_stale(s, asked(id, fine * 60)) && is_stale(s, asked(id, fine * 60 + 1))
         }
     }
     // What an agent sends by itself comes only when it is used.
     s.settings.check_every = 5
-    assert !is_stale(s, headroom.NowPlan { origin: "pushed", ..asked(.Codex, 80_000) })
+    assert !is_stale(s, springline.NowPlan { origin: "pushed", ..asked(.Codex, 80_000) })
     s.server = .Down { since: NOON, why: .None }
     assert is_stale(s, asked(.Codex, 1))
 }
 
 test "how often an agent is asked, and when next, is told as the server does it" {
     let s = at_noon()
-    let plan = headroom.NowPlan { next_at: .Some(NOON + 260), ..known(.Claude, 40) }
+    let plan = springline.NowPlan { next_at: .Some(NOON + 260), ..known(.Claude, 40) }
     s.now = .Some(a_round([plan.clone()]))
     assert rhythm(s, plan) == "Asked every 5 minutes, together with your other agents. Next check in 5 min."
     s.settings.check_every = 60
     assert rhythm(s, plan).starts_with("Asked every hour, together")
     // After no answer it waits longer, and that is what it says.
-    let waits = headroom.NowPlan { next_at: .Some(NOON + 2_390), error: "It gave no answer.", ..known(.Claude, 10) }
-    assert rhythm(s, waits) == "No answer, so Headroom waits longer than usual. Next try in 40 min."
-    assert rhythm(s, headroom.NowPlan { wants_break: true, ..waits.clone() }) == "Claude Code asked for a break. Next try in 40 min."
+    let waits = springline.NowPlan { next_at: .Some(NOON + 2_390), error: "It gave no answer.", ..known(.Claude, 10) }
+    assert rhythm(s, waits) == "No answer, so Springline waits longer than usual. Next try in 40 min."
+    assert rhythm(s, springline.NowPlan { wants_break: true, ..waits.clone() }) == "Claude Code asked for a break. Next try in 40 min."
     // The Mac has just woken up.
-    let woken = headroom.NowPlan { next_at: .Some(NOON - 9_000), ..known(.Codex, 9_300) }
-    s.now = .Some(headroom.Now { next_at: .Some(NOON - 9_000), ..a_round([woken.clone()]) })
+    let woken = springline.NowPlan { next_at: .Some(NOON - 9_000), ..known(.Codex, 9_300) }
+    s.now = .Some(springline.Now { next_at: .Some(NOON - 9_000), ..a_round([woken.clone()]) })
     assert rhythm(s, woken).ends_with("Next check any moment.")
     s.settings.check_every = 0
     assert rhythm(s, known(.Antigravity, 60)) == "Only asked when you press Refresh."
-    assert rhythm(s, headroom.NowPlan { id: .Devin, name: "Devin" }) == "It shows its limits itself."
-    assert rhythm(s, headroom.NowPlan { needs_key: true, ..asked(.ZCode, 0) }) == "Asked once its key is saved in Settings."
-    assert rhythm(s, headroom.NowPlan { asking_since: .Some(NOON), ..plan.clone() }) == "Being asked now."
+    assert rhythm(s, springline.NowPlan { id: .Devin, name: "Devin" }) == "It shows its limits itself."
+    assert rhythm(s, springline.NowPlan { needs_key: true, ..asked(.ZCode, 0) }) == "Asked once its key is saved in Settings."
+    assert rhythm(s, springline.NowPlan { asking_since: .Some(NOON), ..plan.clone() }) == "Being asked now."
     s.server = .Down { since: NOON, why: .None }
     assert rhythm(s, plan) == "Nobody is asked while the server is stopped."
 }
@@ -126,10 +126,10 @@ test "the choices of how often are the server's, each does what it says, and onl
 
 test "only an agent that was asked too often is said to want a break" {
     let s = at_noon()
-    let silent = headroom.NowPlan { next_at: .Some(NOON + 2_390), error: "It gave no answer.", ..known(.Claude, 900) }
+    let silent = springline.NowPlan { next_at: .Some(NOON + 2_390), error: "It gave no answer.", ..known(.Claude, 900) }
     s.now = .Some(a_round([silent.clone(), known(.Codex, 40)]))
     assert s.chrome().break_note == ""
-    s.now = .Some(a_round([headroom.NowPlan { wants_break: true, ..silent.clone() }, known(.Codex, 40)]))
+    s.now = .Some(a_round([springline.NowPlan { wants_break: true, ..silent.clone() }, known(.Codex, 40)]))
     assert s.chrome().break_note == "Claude Code asked for a break. Next try in 40 min."
     s.server = .Down { since: NOON, why: .None }
     assert s.chrome().break_note == ""
@@ -137,12 +137,12 @@ test "only an agent that was asked too often is said to want a break" {
 
 test "the panel's line is true for every figure without an age of its own" {
     for ages in [[40i64, 480, 4_800], [10, 40, 41], [600, 700, 800], [0, 0, 0], [39, 40, 90]] {
-        let plans: Vec<headroom.NowPlan> = [known(.Codex, ages[0]), known(.Claude, ages[1]), known(.Antigravity, ages[2])]
+        let plans: Vec<springline.NowPlan> = [known(.Codex, ages[0]), known(.Claude, ages[1]), known(.Antigravity, ages[2])]
         let now = a_round(plans)
         let s = State { now: .Some(now.clone()), ..at_noon() }
         let line = shared_age(s, now) ?? { assert false; return }
         for i in 0..3u64 { assert (own_age(s, now, plans[i]) == "") == (ages[i] <= line) }
-        assert s.overview().lines.age == "Updated ${headroom.ago_text(line)}"
+        assert s.overview().lines.age == "Updated ${springline.ago_text(line)}"
     }
     let view = seen([known(.Codex, 40), known(.Claude, 480), known(.Antigravity, 4_800)])
     assert view.lines.age == "Updated 40 sec ago"
@@ -150,8 +150,8 @@ test "the panel's line is true for every figure without an age of its own" {
 }
 
 test "figures from before an error always show their own age in the panel, and so does a try without any" {
-    let failed = headroom.NowPlan { error: "It gave no answer.", asked_at: .Some(NOON - 5), ..known(.Codex, 100) }
-    let refused = headroom.NowPlan { error: "The key was refused.", read_at: .None, ..asked(.OpenCode, 30) }
+    let failed = springline.NowPlan { error: "It gave no answer.", asked_at: .Some(NOON - 5), ..known(.Codex, 100) }
+    let refused = springline.NowPlan { error: "The key was refused.", read_at: .None, ..asked(.OpenCode, 30) }
     let view = seen([failed, refused, known(.Claude, 40)])
     assert [plan.age.clone() for plan in view.plans] == ["2 min ago", "30 sec ago", ""]
     assert view.lines.age == "Updated 40 sec ago"
@@ -159,28 +159,28 @@ test "figures from before an error always show their own age in the panel, and s
 
 test "the panel says when the next round begins, and nothing when only Refresh asks" {
     assert seen([known(.Codex, 40), known(.Claude, 40)]).lines.next == ["Next check in 5 min", "Next in 5 min"]
-    let only = headroom.Now { next_at: .None, ..a_round([known(.Codex, 40)]) }
+    let only = springline.Now { next_at: .None, ..a_round([known(.Codex, 40)]) }
     assert State { now: .Some(only), ..at_noon() }.overview().lines.next.is_empty()
 }
 
 test "a check shows while it runs, and names who is slow" {
-    let one = headroom.NowPlan { asking_since: .Some(NOON - 2), ..known(.Claude, 600) }
+    let one = springline.NowPlan { asking_since: .Some(NOON - 2), ..known(.Claude, 600) }
     assert seen([known(.Codex, 40), one]).lines.next == ["Checking…"]
-    let slow = headroom.NowPlan { asking_since: .Some(NOON - 3), ..known(.Claude, 40) }
+    let slow = springline.NowPlan { asking_since: .Some(NOON - 3), ..known(.Claude, 40) }
     let view = seen([known(.Codex, 40), slow])
     assert view.lines.next == ["Waiting for Claude Code…", "Waiting for\nClaude Code…"]
     assert view.is_asking && view.lines.age == "Updated 40 sec ago"
 }
 
 /// An answer of the server `later` seconds after noon.
-priv fn answer(mut s: State, later: i64, asking: bool, plans: Vec<headroom.NowPlan>) {
+priv fn answer(mut s: State, later: i64, asking: bool, plans: Vec<springline.NowPlan>) {
     s.at = NOON + later
-    s.hear(.Now { now: headroom.Now { at: NOON + later, setup: true, asking, plans: plans.clone() } })
+    s.hear(.Now { now: springline.Now { at: NOON + later, setup: true, asking, plans: plans.clone() } })
 }
 
 test "the open panel is drawn again once when an agent becomes slow, and once when it has answered" {
     let s = State { panel: .Shown, ..at_noon() }
-    s.now = .Some(a_round([headroom.NowPlan { asking_since: .Some(NOON), ..known(.Claude, 40) }]))
+    s.now = .Some(a_round([springline.NowPlan { asking_since: .Some(NOON), ..known(.Claude, 40) }]))
     let drawn: Vec<bool> = []
     for later in 0..5i64 { s.at = NOON + later; drawn.push(s.follow_check()) }
     s.now = .Some(a_round([known(.Claude, 0)]))
@@ -188,16 +188,16 @@ test "the open panel is drawn again once when an agent becomes slow, and once wh
     assert drawn == [false, false, false, true, false, true, false]
     // Nobody sees a closed one.
     s.panel = .Closed
-    s.now = .Some(a_round([headroom.NowPlan { asking_since: .Some(NOON - 60), ..known(.Claude, 40) }]))
+    s.now = .Some(a_round([springline.NowPlan { asking_since: .Some(NOON - 60), ..known(.Claude, 40) }]))
     assert !s.follow_check()
 }
 
 test "while one agent is still being asked, the panel's line stays as old as its figures" {
-    let slow = headroom.NowPlan { asking_since: .Some(NOON - 5), ..known(.Claude, 40) }
+    let slow = springline.NowPlan { asking_since: .Some(NOON - 5), ..known(.Claude, 40) }
     let view = seen([known(.Codex, 1), known(.Antigravity, 2), slow.clone()])
     assert view.lines.age == "Updated 40 sec ago" && view.plans.all({ plan => plan.age == "" })
     // Older ones show their own age, so the line needn't wait for them.
-    let old = headroom.NowPlan { error: "It gave no answer.", ..slow }
+    let old = springline.NowPlan { error: "It gave no answer.", ..slow }
     let without = seen([known(.Codex, 1), known(.Antigravity, 2), old])
     assert without.lines.age == "Updated just now" && without.plans[2].age == "40 sec ago"
 }
@@ -235,10 +235,10 @@ test "a press turns the arrow until everyone has answered, then a tick shows for
 }
 
 test "whoever couldn't be read in this round is named, whatever the order of the answers, and nobody else" {
-    let old = headroom.NowPlan { error: "It gave no answer.", ..known(.Antigravity, 50) }
-    let bad = headroom.NowPlan { error: "The key was refused.", ..known(.OpenCode, -4) }
-    let first: Vec<headroom.NowPlan> = [old.clone(), bad.clone(), known(.Codex, -3)]
-    let second: Vec<headroom.NowPlan> = [known(.Codex, -5), bad.clone(), old.clone()]
+    let old = springline.NowPlan { error: "It gave no answer.", ..known(.Antigravity, 50) }
+    let bad = springline.NowPlan { error: "The key was refused.", ..known(.OpenCode, -4) }
+    let first: Vec<springline.NowPlan> = [old.clone(), bad.clone(), known(.Codex, -3)]
+    let second: Vec<springline.NowPlan> = [known(.Codex, -5), bad.clone(), old.clone()]
     for plans in [first, second] {
         let s = at_noon()
         answer(mut s, 0, false, plans)
@@ -251,14 +251,14 @@ test "whoever couldn't be read in this round is named, whatever the order of the
 
 test "one that never answers ends as an error, and the arrow turns until then" {
     let s = at_noon()
-    let waits = headroom.NowPlan { asking_since: .Some(NOON), ..known(.Claude, 600) }
+    let waits = springline.NowPlan { asking_since: .Some(NOON), ..known(.Claude, 600) }
     answer(mut s, 0, false, [known(.Claude, 600)])
     told(mut s, .Refresh)
     for later in [1i64, 10, 29] {
         answer(mut s, later, true, [waits.clone()])
         assert s.panel_wheel() == "turns"
     }
-    answer(mut s, 31, false, [headroom.NowPlan { error: "It gave no answer.", asked_at: .Some(NOON), ..known(.Claude, 600) }])
+    answer(mut s, 31, false, [springline.NowPlan { error: "It gave no answer.", asked_at: .Some(NOON), ..known(.Claude, 600) }])
     assert s.panel_wheel() == "failed"
 }
 
@@ -278,7 +278,7 @@ test "a round that is over before anyone heard of it still ends" {
 
 test "a check that nobody pressed turns the arrow too, without a tick after it" {
     let s = at_noon()
-    answer(mut s, 0, false, [headroom.NowPlan { asking_since: .Some(NOON), ..known(.Codex, 120) }])
+    answer(mut s, 0, false, [springline.NowPlan { asking_since: .Some(NOON), ..known(.Codex, 120) }])
     assert s.panel_wheel() == "turns" && s.window_wheel() == "turns" && s.check_aloud() == ""
     answer(mut s, 1, false, [known(.Codex, 0)])
     assert s.panel_wheel() == "rests" && s.window_wheel() == "rests"
@@ -292,8 +292,8 @@ test "a stopped server ends the turning" {
     assert s.panel_wheel() == "" && s.window_wheel() == "rests" && s.check_aloud() == ""
 }
 
-priv fn a_faulty(id: headroom.Agent, error: str) -> headroom.SourceInfo {
-    headroom.SourceInfo { id, name: id.name(), enabled: true, limits: .None, tokens: .None, error: error.clone() }
+priv fn a_faulty(id: springline.Agent, error: str) -> springline.SourceInfo {
+    springline.SourceInfo { id, name: id.name(), enabled: true, limits: .None, tokens: .None, error: error.clone() }
 }
 
 test "the window's upper left always says how old the figures are, and what is wrong after it" {
@@ -324,7 +324,7 @@ test "the window's upper left always says how old the figures are, and what is w
 /// An answer about the tokens: whether they are being counted, and when they last were.
 priv fn count_answer(mut s: State, later: i64, counting: bool, counted_at: Option<i64>) {
     s.at = NOON + later
-    s.hear(.Now { now: headroom.Now { at: NOON + later, setup: true, counting, counted_at, plans: [known(.Codex, 40)] } })
+    s.hear(.Now { now: springline.Now { at: NOON + later, setup: true, counting, counted_at, plans: [known(.Codex, 40)] } })
 }
 
 test "on Tokens the window's upper left is about the count, whatever is wrong and whether anything was new" {
@@ -344,7 +344,7 @@ test "on Tokens the window's upper left is about the count, whatever is wrong an
         s.settings.counts_by_itself = itself
         for words in s.status() { assert words.contains("12 min ago") }
     }
-    assert s.count_note() == "Headroom looks for new tokens about every 10 seconds."
+    assert s.count_note() == "Springline looks for new tokens about every 10 seconds."
     s.settings.counts_by_itself = false
     assert s.count_note().starts_with("Counted only when you press Refresh.")
     s.server = .Down { since: NOON, why: .None }
@@ -384,7 +384,7 @@ test "the limits and the count each have their own arrow, and changing the page 
     assert s.window_wheel() == "turns" && s.status()[0].ends_with("checking…")
     // The count is over, and the agents are still being asked.
     s.at = NOON + 2
-    s.hear(.Now { now: headroom.Now { at: s.at, setup: true, asking: true, counted_at: .Some(NOON), plans: [known(.Codex, 40)] } })
+    s.hear(.Now { now: springline.Now { at: s.at, setup: true, asking: true, counted_at: .Some(NOON), plans: [known(.Codex, 40)] } })
     assert s.window_wheel() == "turns"
     s.screen = .Tokens
     assert s.window_wheel() == "done" && s.check_aloud() == "All counted" && s.status()[0] == "Counted just now"
@@ -403,11 +403,11 @@ test "the limits and the count each have their own arrow, and changing the page 
 test "files that can't be read don't hide behind the time of the others" {
     let s = State { screen: .Tokens, ..at_noon() }
     count_answer(mut s, 0, false, .Some(NOON - 60))
-    let whole = headroom.SourceInfo { counted_at: .Some(NOON - 60), ..a_faulty(.Codex, "") }
+    let whole = springline.SourceInfo { counted_at: .Some(NOON - 60), ..a_faulty(.Codex, "") }
     assert s.counted_words(whole) == "Counted 60 sec ago"
-    let broken = headroom.SourceInfo { token_error: "2 files can't be read.", counted_at: .Some(NOON - 7_200), ..whole.clone() }
+    let broken = springline.SourceInfo { token_error: "2 files can't be read.", counted_at: .Some(NOON - 7_200), ..whole.clone() }
     assert s.counted_words(broken) == "All last counted 2 hr ago"
-    assert s.counted_words(headroom.SourceInfo { counted_at: .None, ..broken.clone() }) == "Not all counted yet"
+    assert s.counted_words(springline.SourceInfo { counted_at: .None, ..broken.clone() }) == "Not all counted yet"
     s.sources = [whole, broken]
     assert reading_note(s) == "2 files can't be read. All of Codex was last counted 2 hr ago."
 }
@@ -415,7 +415,7 @@ test "files that can't be read don't hide behind the time of the others" {
 test "limits beside tokens say from when they are, and older ones by themselves" {
     let s = at_noon()
     s.now = .Some(a_round([known(.Codex, 40), known(.Antigravity, 30), known(.Claude, 7_200)]))
-    let (new, old) = (headroom.when_text(s.zone, NOON - 40, NOON), headroom.when_text(s.zone, NOON - 7_200, NOON))
+    let (new, old) = (springline.when_text(s.zone, NOON - 40, NOON), springline.when_text(s.zone, NOON - 7_200, NOON))
     assert s.limits_as_of([.Codex, .Antigravity]) == "Limits as of $new."
     assert s.limits_as_of([.Codex, .Claude]) == "Limits as of $new, Claude Code's $old."
     assert s.limits_as_of([.Claude]) == "Limits as of: Claude Code's $old."

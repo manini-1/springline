@@ -1,10 +1,10 @@
 /// Replies and their tokens, and how far each of the agents' files has been read.
-namespace headroom.server
+namespace springline.server
 
 /// Stores one reply once. The same reply can come from telemetry and from the agent's own file:
 /// both use the same id, so the second only fills in what the first didn't know. A fork's copy of a
 /// reply can come first, and the original then brings the right time.
-pub fn Store.put_reply(usage: headroom.Usage) needs { sql.Db } fails { sql.Error } {
+pub fn Store.put_reply(usage: springline.Usage) needs { sql.Db } fails { sql.Error } {
     // A lookup of its own: Blood's SQLite engine refuses a subquery inside VALUES.
     let project = if usage.project != "" || usage.session == "" { usage.project.clone() } else {
         sql"""
@@ -43,7 +43,7 @@ pub fn Store.put_reply(usage: headroom.Usage) needs { sql.Db } fails { sql.Error
 priv fn Store.note_change(at: i64) -> i64 needs { sql.Db } fails { sql.Error } {
     let change = Store.last_change()? + 1
     let _ = sql"""
-        INSERT INTO ledger_day (day, change) VALUES (${at / headroom.DAY}, $change)
+        INSERT INTO ledger_day (day, change) VALUES (${at / springline.DAY}, $change)
         ON CONFLICT (day) DO UPDATE SET change = excluded.change
         """.exec()?
     change
@@ -57,12 +57,12 @@ pub fn Store.last_change() -> i64 needs { sql.Db } fails { sql.Error } {
 /// When the earliest day began that has changed after the change with this number.
 pub fn Store.changed_from(since: i64) -> Option<i64> needs { sql.Db } fails { sql.Error } {
     let day = sql"SELECT min(day) FROM ledger_day WHERE change > $since".scalar<Option<i64>>()?
-    match day { .Some(day) => .Some(day * headroom.DAY), .None => .None }
+    match day { .Some(day) => .Some(day * springline.DAY), .None => .None }
 }
 
 /// Claude Code's telemetry doesn't say which folder a session is in, but its status line does.
 pub fn Store.put_session(
-    source: headroom.Agent, session: str, project: str
+    source: springline.Agent, session: str, project: str
 ) needs { sql.Db } fails { sql.Error } {
     if session == "" || project == "" { return }
     let is_new = sql"""
@@ -130,9 +130,9 @@ pub fn Projects.named(p: Projects, source: str, session: str, folder: str) -> st
 priv const SLOT: i64 = 900
 
 pub fn Store.usage(
-    from: i64, to: i64, by: headroom.GroupBy, bucket: headroom.Period, zone: headroom.Zone
-    only: Option<headroom.Agent> = .None
-) -> headroom.UsageReply needs { sql.Db } fails { sql.Error } {
+    from: i64, to: i64, by: springline.GroupBy, bucket: springline.Period, zone: springline.Zone
+    only: Option<springline.Agent> = .None
+) -> springline.UsageReply needs { sql.Db } fails { sql.Error } {
     let col = match by {
         .Model => sql.frag("model"), .Project => sql.frag("project"), .Agent => sql.frag("source_id")
     }
@@ -147,15 +147,15 @@ pub fn Store.usage(
         FROM usage_event WHERE at >= $from AND at < $to AND ($who = '' OR source_id = $who)
         GROUP BY 1, 2, 3, 4 ORDER BY 1
         """.query_as<SumRow>()?
-    let out = headroom.UsageReply { from, to, by, bucket }
+    let out = springline.UsageReply { from, to, by, bucket }
     if bucket == .Hour {
-        let hour = from - (from + zone.offset(from)) % headroom.HOUR
-        while hour < to { out.buckets.push(hour); hour += headroom.HOUR }
+        let hour = from - (from + zone.offset(from)) % springline.HOUR
+        while hour < to { out.buckets.push(hour); hour += springline.HOUR }
     } else {
-        let day = headroom.first_day(zone.day(from), bucket)
+        let day = springline.first_day(zone.day(from), bucket)
         while day <= zone.day(to - 1) {
             out.buckets.push(zone.day_start(day))
-            day = headroom.next_day(day, bucket)
+            day = springline.next_day(day, bucket)
         }
     }
     let count = out.buckets.len()
@@ -170,12 +170,12 @@ pub fn Store.usage(
             .None => {
                 let group = out.groups.len()
                 index.insert(key.clone(), group)
-                out.groups.push(headroom.UsageGroup { key })
-                out.cells.push([headroom.Tokens {} for _ in 0..count])
+                out.groups.push(springline.UsageGroup { key })
+                out.cells.push([springline.Tokens {} for _ in 0..count])
                 group
             }
         }
-        let tokens = headroom.Tokens {
+        let tokens = springline.Tokens {
             fresh: row.fresh, cache_write: row.cache_write, output: row.output, cache_read: row.cache_read
         }
         out.groups[group].sum.add(tokens)

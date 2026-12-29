@@ -1,5 +1,5 @@
 /// Instrument's panel: one large gauge for the limit to worry about first, and the other plans as small ones.
-namespace headroom.app
+namespace springline.app
 
 priv const PLATE_W: f32 = 340.0
 /// The large gauge, and the space above it.
@@ -53,7 +53,7 @@ priv fn small_place(n: u64, k: u64) -> SmallPlace {
     SmallPlace { row, left: (PLATE_W - w * beside.to_f32()) / 2.0 + w * (k % each).to_f32(), w }
 }
 
-priv fn instrument_panel_icon(view: Overview, agent: headroom.Agent) -> Option<ui.Rect> {
+priv fn instrument_panel_icon(view: Overview, agent: springline.Agent) -> Option<ui.Rect> {
     let hero = view.hero ?? return .None
     if view.plans[hero].id == agent {
         let icon = hub_icon(HERO_R)

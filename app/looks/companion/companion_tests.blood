@@ -1,4 +1,4 @@
-namespace headroom.app
+namespace springline.app
 
 priv fn lies_on(a: Pebble, b: Pebble) -> bool {
     let (dx, dy) = (a.x - b.x, a.y - b.y)
@@ -51,7 +51,7 @@ test "words on the paper and on the pebbles can be read" {
         for strong in [false, true] {
             let c = Cosy.make(dark, strong)
             for ink in [c.ink, c.mute, c.warn] { assert contrast(ink, c.paper) >= 4.5 }
-            for agent in headroom.Agent.values() {
+            for agent in springline.Agent.values() {
                 let (pale, deep) = pebble_colours(agent, strong)
                 assert contrast(deep, pale) >= 4.5
                 let (faint, words) = faint_colours(agent, c)
@@ -66,7 +66,7 @@ test "a trail begins full, shrinks as the limit is used, and goes on at today's 
     told.starts_at = .Some(0)
     told.resets_at = .Some(1_400)
     told.used = 50.0
-    told.points = [headroom.Point { at: 350, used: 25.0 }]
+    told.points = [springline.Point { at: 350, used: 25.0 }]
     told.state = .Low
     told.dry_at = .Some(1_050)
     told.at_reset = .None
@@ -85,7 +85,7 @@ test "a trail begins full, shrinks as the limit is used, and goes on at today's 
 test "the warm word never says more than the plain sentence" {
     let s = three_plans([40.0, 82.0, 20.0])
     for (state, word) in [
-        (headroom.State.Low, "Codex could use a break."), (.Out, "Codex is taking a break."), (.Fine, "")
+        (springline.State.Low, "Codex could use a break."), (.Out, "Codex is taking a break."), (.Fine, "")
     ] {
         let now = s.now ?? { assert false; return }
         now.plans[1].limits[0].state = state

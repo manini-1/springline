@@ -1,6 +1,6 @@
 /// The two threads that talk to the server, so that the window never waits for it. What they learn
 /// goes into the `news` channel, and the bell wakes the window.
-namespace headroom.app
+namespace springline.app
 
 /// A server that ended is started again at most this often.
 priv const START_REST: u64 = 300_000_000_000
@@ -10,18 +10,18 @@ priv fn send_news(news: std.sync.Channel<News>, move n: News) needs { Bell } {
     Bell.wake()
 }
 
-priv fn read_token(site: headroom.client.Site) -> str needs { std.sys.Fs } {
+priv fn read_token(site: springline.client.Site) -> str needs { std.sys.Fs } {
     (std.sys.Fs.read_text("${site.dir}/client-token") ?? "").trim()
 }
 
 priv fn carry_out(
-    site: headroom.client.Site, news: std.sync.Channel<News>, gate: std.sync.Mutex<bool>, ask: Ask
+    site: springline.client.Site, news: std.sync.Channel<News>, gate: std.sync.Mutex<bool>, ask: Ask
 )
     needs {
         http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process
-    } fails { headroom.client.Failed, std.json.Bad } {
-    let now = headroom.client.seconds_now()
-    let zone = if ask is .Usage { .. } { headroom.client.local_zone(now) } else { headroom.Zone.fixed(0) }
+    } fails { springline.client.Failed, std.json.Bad } {
+    let now = springline.client.seconds_now()
+    let zone = if ask is .Usage { .. } { springline.client.local_zone(now) } else { springline.Zone.fixed(0) }
     let question = ask.question(now, zone) ?? {
         try {
             gate.with { mut started =>
@@ -32,7 +32,7 @@ priv fn carry_out(
         send_news(news, .Said { text: if ask is .Restart { "Server restarted" } else { "Server started" } })
         return
     }
-    let body = headroom.client.call(
+    let body = springline.client.call(
         site, read_token(site), question.method, question.path, question.body, question.ms
     )?
     if move ask.answered(body)? is .Some(heard) { send_news(news, heard) }
@@ -41,7 +41,7 @@ priv fn carry_out(
 
 /// Answers the window's questions in turn, until the window closes the channel.
 priv fn answer_asks(
-    site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.Channel<News>,
+    site: springline.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.Channel<News>,
     gate: std.sync.Mutex<bool>
 ) needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } {
     loop {
@@ -53,7 +53,7 @@ priv fn answer_asks(
             for later in i + 1..list.len() { if covers(list[later], list[i]) { again = true } }
             if again { continue }
             carry_out(site, news, gate, list[i]) catch {
-                headroom.client.Failed { text, down } => {
+                springline.client.Failed { text, down } => {
                     // A server that is gone is the listener's news, and it says so once. But a change
                     // that was shown as done has to be taken back.
                     let changes = list[i] is .Save { .. } | .Begin { .. } | .Switch { .. } | .Key { .. } | .Refresh | .RefreshTokens
@@ -72,7 +72,7 @@ priv fn answer_asks(
 }
 
 /// Follows the server's stream. Starts the server when nothing answers, once now and then.
-priv fn follow_server(site: headroom.client.Site, news: std.sync.Channel<News>, gate: std.sync.Mutex<bool>)
+priv fn follow_server(site: springline.client.Site, news: std.sync.Channel<News>, gate: std.sync.Mutex<bool>)
     needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } {
     let tried_at: Option<u64> = .None
     // There was a connection since the window last heard that there is none.
@@ -104,12 +104,12 @@ priv fn follow_server(site: headroom.client.Site, news: std.sync.Channel<News>, 
 }
 
 /// Reads the stream until it ends. Says whether there was one.
-priv fn read_stream(site: headroom.client.Site, news: std.sync.Channel<News>) -> bool
+priv fn read_stream(site: springline.client.Site, news: std.sync.Channel<News>) -> bool
     needs { http.Client, Bell, std.sys.Fs } {
     let token = read_token(site)
     if token == "" { return false }
     let limits = http.ClientTimeout { connect_ms: 1_000, headers_ms: 3_000, total_ms: 0, idle_ms: 60_000 }
-    let req = headroom.client.request(site, token, .Get, "/v1/stream", limits) catch { _ => return false }
+    let req = springline.client.request(site, token, .Get, "/v1/stream", limits) catch { _ => return false }
     let opened = http.Client.open(req) catch { _ => return false }
     let (status, _, body) = http.OpenedResponse.into_parts(move opened)
     if status == 200 {

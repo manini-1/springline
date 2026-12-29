@@ -1,10 +1,10 @@
 /// Draws the window's screens into PNG files off screen. A development tool; the app doesn't ship it.
 Package {
-    name: "headroom.shots"
-    entry: "headroom.shots.main"
+    name: "springline.shots"
+    entry: "springline.shots.main"
     deps: [
-        Dep { name: "headroom" }
-        Dep { name: "headroom.app", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler], allow_ffi: true }
+        Dep { name: "springline" }
+        Dep { name: "springline.app", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler], allow_ffi: true }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
         Dep { name: "ui.app", source: .Blood, allow_ffi: true }
         Dep { name: "ui.tokens", source: .Blood }

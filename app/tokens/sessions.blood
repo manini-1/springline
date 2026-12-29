@@ -1,5 +1,5 @@
 /// The sessions of the chosen days, to look through, and what is in one of them.
-namespace headroom.app
+namespace springline.app
 
 /// How many more sessions show after `Show more`. Whoever looks for one of the others can search.
 priv const MANY: u64 = 60
@@ -16,7 +16,7 @@ priv fn session_list(mut v: ui.View<Msg>, s: State, pal: Palette, m: Measure, w:
     let sessions = p.sessions(entries, m.end())
     v.row("sessions-top", PART_ROW) { mut v =>
         let n = sessions.len().to_i64()
-        let beside = if w < 640.0 { headroom.count_text(s.zone, n) } else { sessions_beside(s, n, m) }
+        let beside = if w < 640.0 { springline.count_text(s.zone, n) } else { sessions_beside(s, n, m) }
         part_name(mut v, pal, "Sessions", beside)
         v.space()
         find_field(mut v, pal, p.find, std.num.clamp(w * 0.2, 120.0, 180.0))
@@ -55,7 +55,7 @@ priv fn session_list(mut v: ui.View<Msg>, s: State, pal: Palette, m: Measure, w:
         } else {
             divider(mut v, pal, "rest-line")
             v.row("rest", ui.Box { h: .Fixed(32.0), align: .Center, justify: .Center }) { mut v =>
-                let rest = headroom.count_text(s.zone, (sessions.len() - shown).to_i64())
+                let rest = springline.count_text(s.zone, (sessions.len() - shown).to_i64())
                 label(
                     mut v, "t", "$rest more. Search, or choose fewer days.", BODY, SANS, pal.mute
                 )
@@ -68,7 +68,7 @@ priv fn session_list(mut v: ui.View<Msg>, s: State, pal: Palette, m: Measure, w:
 
 /// How many there are, and what the amounts at the end of the rows are.
 priv fn sessions_beside(s: State, n: i64, m: Measure) -> str {
-    let count = headroom.count_text(s.zone, n)
+    let count = springline.count_text(s.zone, n)
     if n == 0 { return count }
     if s.tokens.unit is .Cost { return "$count, at API prices" }
     "$count, with ${if n == 1 { "its" } else { "their" }} ${m.noun()}"
@@ -97,18 +97,18 @@ priv fn find_field(mut v: ui.View<Msg>, pal: Palette, words: str, w: f32) {
 /// When it began, in the days that show: `9:36 AM` today, `Wed 9:36 AM` or `Dec 3 9:36 AM`.
 priv fn began_text(s: State, at: i64) -> str {
     let (day, today) = (s.zone.day(at), s.zone.day(s.at))
-    let time = headroom.time_text(s.zone, at)
+    let time = springline.time_text(s.zone, at)
     if s.tokens.days.len() == 1 { return time }
     if day == today { return "Today $time" }
-    if day > today - 7 { return "${headroom.weekday_short(day)} $time" }
-    let date = headroom.date_near(day, today)
+    if day > today - 7 { return "${springline.weekday_short(day)} $time" }
+    let date = springline.date_near(day, today)
     // A year beside it leaves no room for the time, which says little by then.
-    if headroom.year_of(day) != headroom.year_of(today) { date } else { "$date $time" }
+    if springline.year_of(day) != springline.year_of(today) { date } else { "$date $time" }
 }
 
 /// `entries` are the session's own while it is unfolded.
 priv fn session_row(
-    mut v: ui.View<Msg>, s: State, pal: Palette, one: SessionSum, entries: Vec<headroom.Entry>, m: Measure
+    mut v: ui.View<Msg>, s: State, pal: Palette, one: SessionSum, entries: Vec<springline.Entry>, m: Measure
     w: f32
 ) {
     let p = s.tokens
@@ -150,7 +150,7 @@ priv fn session_row(
             )
             label(mut v, "t", "$name$more", SMALL, SANS, pal.mute)
         }
-        right_label(mut v, "long", headroom.length_text(one.long), length_w, SMALL, SANS, pal.mute)
+        right_label(mut v, "long", springline.length_text(one.long), length_w, SMALL, SANS, pal.mute)
         let replies = counted(s.zone, one.replies, "reply", "replies")
         if !is_small { right_label(mut v, "replies", replies, replies_w, SMALL, SANS, pal.mute) }
         let cached = cached_share(one.tokens)
@@ -180,7 +180,7 @@ priv const BLOCKS: u64 = 6
 priv const BLOCK_ROW: f32 = 22.0
 
 /// The models of some entries with their tokens or what those cost, the largest first.
-pub fn models_of(entries: Vec<headroom.Entry>, unit: Unit, m: Measure) -> Vec<(u64, i64)> {
+pub fn models_of(entries: Vec<springline.Entry>, unit: Unit, m: Measure) -> Vec<(u64, i64)> {
     let out: Vec<(u64, i64)> = []
     for e in entries {
         let is_known = false
@@ -193,10 +193,10 @@ pub fn models_of(entries: Vec<headroom.Entry>, unit: Unit, m: Measure) -> Vec<(u
 
 /// The blocks of an unfolded session in its last days, the latest first. None until all of those days are here by
 /// the minute.
-pub fn TokenPage.session_blocks(p: TokenPage, entries: Vec<headroom.Entry>) -> Vec<headroom.Block> {
+pub fn TokenPage.session_blocks(p: TokenPage, entries: Vec<springline.Entry>) -> Vec<springline.Block> {
     let days: Vec<i64> = []
     for e in entries { if !days.contains(e.day) { days.push(e.day) } }
-    let minutes: Vec<headroom.Entry> = []
+    let minutes: Vec<springline.Entry> = []
     for i in 0..days.len() {
         // The entries are in the order of their days.
         if i + SESSION_DAYS < days.len() { continue }
@@ -223,20 +223,20 @@ priv fn model_split(mut v: ui.View<Msg>, s: State, pal: Palette, models: Vec<(u6
 }
 
 /// When a session was used: a line for each block, with how long it was, its replies and its tokens.
-priv fn block_rows(mut v: ui.View<Msg>, s: State, pal: Palette, blocks: Vec<headroom.Block>, m: Measure) {
+priv fn block_rows(mut v: ui.View<Msg>, s: State, pal: Palette, blocks: Vec<springline.Block>, m: Measure) {
     v.col("blocks", ui.Box { pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 6.0 } }) { mut v =>
         for i in 0..std.num.min(blocks.len(), BLOCKS) {
             let block = blocks[i]
             v.row_ix(i, ui.Box { h: .Fixed(BLOCK_ROW), align: .Center }) { mut v =>
-                let when = "${began_text(s, block.from)} to ${headroom.time_text(s.zone, block.to)}"
+                let when = "${began_text(s, block.from)} to ${springline.time_text(s.zone, block.to)}"
                 v.row("when", ui.Box { w: .Fixed(190.0) }) { mut v => label(mut v, "t", when, SMALL, SANS, pal.ink) }
-                label(mut v, "long", headroom.length_text(block.to - block.from), SMALL, SANS, pal.mute)
+                label(mut v, "long", springline.length_text(block.to - block.from), SMALL, SANS, pal.mute)
                 v.space()
                 right_label(
                     mut v, "replies", counted(s.zone, block.replies, "reply", "replies"), 80.0, SMALL, SANS, pal.mute
                 )
                 right_label(
-                    mut v, "sum", s.sum_text(m, block.tokens, block.cost ?? headroom.Cost {}), 56.0, SMALL, SEMIBOLD
+                    mut v, "sum", s.sum_text(m, block.tokens, block.cost ?? springline.Cost {}), 56.0, SMALL, SEMIBOLD
                     pal.ink
                 )
             }
@@ -251,15 +251,15 @@ priv fn block_rows(mut v: ui.View<Msg>, s: State, pal: Palette, blocks: Vec<head
 
 /// `Claude Code, 9:36 AM to 10:14 AM.` or the days it was used on, and a word about a session that read little
 /// from its cache.
-priv fn session_foot(s: State, session: headroom.Session, one: SessionSum, m: Measure) -> str {
+priv fn session_foot(s: State, session: springline.Session, one: SessionSum, m: Measure) -> str {
     let today = s.zone.day(s.at)
     let times = if one.days > 1 {
         let (first, last) = (
-            headroom.date_near(s.zone.day(one.from), today), headroom.date_near(s.zone.day(one.to), today)
+            springline.date_near(s.zone.day(one.from), today), springline.date_near(s.zone.day(one.to), today)
         )
         "used on ${one.days} days from $first to $last. The length is from the first reply to the last one on each"
     } else {
-        let (from, to) = (headroom.time_text(s.zone, one.from), headroom.time_text(s.zone, one.to))
+        let (from, to) = (springline.time_text(s.zone, one.from), springline.time_text(s.zone, one.to))
         "$from to $to, from its first reply to its last"
     }
     let cached = cached_share(one.tokens)
@@ -269,10 +269,10 @@ priv fn session_foot(s: State, session: headroom.Session, one: SessionSum, m: Me
         ""
     }
     let each = m.of(one.tokens) / std.num.max(one.replies, 1)
-    let replies = "${counted(s.zone, one.replies, "reply", "replies")} with ${headroom.num_text(each)} ${m.noun()}"
+    let replies = "${counted(s.zone, one.replies, "reply", "replies")} with ${springline.num_text(each)} ${m.noun()}"
     let left_out = without_text(one.tokens, one.cost)
     let cost = if is_unpriced(one.tokens, one.cost) { "Nobody knows what they cost." } else {
-        let sum = headroom.money_text(s.zone, one.cost.total())
+        let sum = springline.money_text(s.zone, one.cost.total())
         "All its tokens are $sum at API prices${if left_out == "" { "" } else { ", $left_out" }}."
     }
     "${session.agent.name()}, $times. $replies${if one.replies == 1 { "" } else { " each" }}. $cost$word"
@@ -307,7 +307,7 @@ priv fn kind_split(mut v: ui.View<Msg>, s: State, pal: Palette, one: SessionSum,
                 v.row_ix(i, ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
                     colour_dot(mut v, s.tokens.tint(pal, .Kind, KINDS[i]))
                     label(mut v, "n", KINDS[i], SMALL, SANS, pal.mute)
-                    let number = if is_cost { headroom.money_cell(s.zone, parts[i]) } else { headroom.num_text(parts[i]) }
+                    let number = if is_cost { springline.money_cell(s.zone, parts[i]) } else { springline.num_text(parts[i]) }
                     label(mut v, "q", number, SMALL, SEMIBOLD, pal.ink)
                 }
             }

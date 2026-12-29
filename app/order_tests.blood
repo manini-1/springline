@@ -1,32 +1,32 @@
 /// Tests of the order that the panel and the pages share.
-namespace headroom.app
+namespace springline.app
 
 priv const SORTED_AT: i64 = 1_798_113_600
 
-priv fn with_limits(id: headroom.Agent) -> headroom.NowPlan {
-    let limit = headroom.NowLimit { id: "$id-5h", kind: "five_hour", pool: "", used: 20.0, read_at: SORTED_AT, state: .Fine }
-    headroom.NowPlan { id, name: id.name(), read_at: .Some(SORTED_AT), limits: [move limit] }
+priv fn with_limits(id: springline.Agent) -> springline.NowPlan {
+    let limit = springline.NowLimit { id: "$id-5h", kind: "five_hour", pool: "", used: 20.0, read_at: SORTED_AT, state: .Fine }
+    springline.NowPlan { id, name: id.name(), read_at: .Some(SORTED_AT), limits: [move limit] }
 }
 
-priv fn without(id: headroom.Agent) -> headroom.NowPlan {
-    headroom.NowPlan { id, name: id.name(), error: "The key was refused." }
+priv fn without(id: springline.Agent) -> springline.NowPlan {
+    springline.NowPlan { id, name: id.name(), error: "The key was refused." }
 }
 
 /// Claude and OpenCode have no limits, and an answer of the server comes in its own order.
-priv fn two_without() -> Vec<headroom.NowPlan> {
+priv fn two_without() -> Vec<springline.NowPlan> {
     [without(.Claude), with_limits(.Codex), without(.OpenCode), with_limits(.Antigravity), with_limits(.ZCode)]
 }
 
-priv fn hears(mut s: State, plans: Vec<headroom.NowPlan>) {
-    s.hear(.Now { now: headroom.Now { at: SORTED_AT, setup: true, plans: plans.clone() } })
+priv fn hears(mut s: State, plans: Vec<springline.NowPlan>) {
+    s.hear(.Now { now: springline.Now { at: SORTED_AT, setup: true, plans: plans.clone() } })
 }
 
-priv fn shown(s: State) -> Vec<headroom.Agent> { [plan.id for plan in s.overview().plans] }
+priv fn shown(s: State) -> Vec<springline.Agent> { [plan.id for plan in s.overview().plans] }
 
-priv const SORTED: [headroom.Agent; 5] = [.Codex, .Antigravity, .ZCode, .Claude, .OpenCode]
+priv const SORTED: [springline.Agent; 5] = [.Codex, .Antigravity, .ZCode, .Claude, .OpenCode]
 
 test "in every look whoever has limits comes first, in the panel as on the page" {
-    for (_, name) in headroom.LOOKS {
+    for (_, name) in springline.LOOKS {
         let page = State { at: SORTED_AT, server: .Up, shown: true }
         page.settings.look = name.clone()
         hears(mut page, two_without())
@@ -62,7 +62,7 @@ test "nothing moves while someone looks, and the next time it is right" {
         hears(mut s, two_without())
         assert s.follow_order()
         // Claude has its first limits, ZCode was switched off, and Devin on.
-        let later: Vec<headroom.NowPlan> = [with_limits(.Claude), with_limits(.Codex), without(.OpenCode), with_limits(.Antigravity), without(.Devin)]
+        let later: Vec<springline.NowPlan> = [with_limits(.Claude), with_limits(.Codex), without(.OpenCode), with_limits(.Antigravity), without(.Devin)]
         hears(mut s, later)
         assert !s.follow_order()
         assert shown(s) == [.Codex, .Antigravity, .Claude, .OpenCode, .Devin]
@@ -88,7 +88,7 @@ test "one missed answer moves nobody" {
     let s = State { at: SORTED_AT, server: .Up }
     hears(mut s, [with_limits(.Claude), with_limits(.Codex)])
     let _ = s.follow_order()
-    hears(mut s, [headroom.NowPlan { error: "It gave no answer.", ..with_limits(.Claude) }, with_limits(.Codex)])
+    hears(mut s, [springline.NowPlan { error: "It gave no answer.", ..with_limits(.Claude) }, with_limits(.Codex)])
     assert !s.follow_order()
     assert shown(s) == [.Claude, .Codex]
 }

@@ -1,8 +1,8 @@
 /// The Limits page is drawn by the look that someone chose, see `app/looks.blood`. This is what every look has
 /// to show somewhere on it.
-namespace headroom.app
+namespace springline.app
 
-/// What is wrong, if anything is: the server doesn't run, or Headroom's own data has a problem.
+/// What is wrong, if anything is: the server doesn't run, or Springline's own data has a problem.
 priv fn limits_notices(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview) {
     server_banner(mut v, s, pal)
     if view.notice != "" {

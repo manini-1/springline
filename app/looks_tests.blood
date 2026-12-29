@@ -1,5 +1,5 @@
 /// What every look has to do, whatever it looks like. The words it draws are tested in `overview_tests.blood`.
-namespace headroom.app
+namespace springline.app
 
 @derive(Copy, Eq)
 priv enum Situation {
@@ -12,9 +12,9 @@ priv const SITUATIONS: [Situation; 10] = [
 priv fn state_in(what: Situation, look: str) -> State {
     let s = still_state()
     s.settings.look = look.clone()
-    s.settings.tray = headroom.TIGHTEST.clone()
+    s.settings.tray = springline.TIGHTEST.clone()
     s.panel = .Shown
-    let plans: Vec<headroom.NowPlan> = [a_plan(.Claude), a_plan(.Codex), a_plan(.OpenCode), a_plan(.Antigravity)]
+    let plans: Vec<springline.NowPlan> = [a_plan(.Claude), a_plan(.Codex), a_plan(.OpenCode), a_plan(.Antigravity)]
     for p in 0..plans.len() {
         for i in 0..plans[p].limits.len() {
             match what {
@@ -33,13 +33,13 @@ priv fn state_in(what: Situation, look: str) -> State {
     }
     if what == .OnePlan { plans = [a_plan(.Codex)] }
     if what == .NoPlans { plans = [] }
-    s.now = if what == .NoAnswer { .None } else { .Some(headroom.Now { at: 9_000, plans }) }
+    s.now = if what == .NoAnswer { .None } else { .Some(springline.Now { at: 9_000, plans }) }
     if what == .Down { s.server = .Down { since: 8_000, why: .None } }
     s
 }
 
 test "every look draws every situation, at every width, light and dark, and comes to rest" {
-    for (_, look) in headroom.LOOKS {
+    for (_, look) in springline.LOOKS {
         for what in SITUATIONS {
             let settings = [(300.0f32, false, false), (800.0, true, false), (1_600.0, false, true)]
             for (width, dark, contrast) in settings {
@@ -58,7 +58,7 @@ priv fn draw_only_panel(s: State, mut v: ui.View<Msg>) { draw_panel(mut v, s) }
 
 test "every look's panel draws every situation in the room it asks for, and comes to rest" {
     let shell = ui.FakeShell {}
-    for (_, look) in headroom.LOOKS {
+    for (_, look) in springline.LOOKS {
         for what in SITUATIONS {
             let s = state_in(what, look)
             let size = panel_size(s, s.overview())
@@ -75,12 +75,12 @@ test "every look's panel draws every situation in the room it asks for, and come
 }
 
 test "the menu bar's icon lands inside the panel, in every look that has a place for it" {
-    for (_, look) in headroom.LOOKS {
+    for (_, look) in springline.LOOKS {
         for what in SITUATIONS {
             let s = state_in(what, look)
             let view = s.overview()
             let size = panel_size(s, view)
-            // With no known limit the menu bar shows Headroom's own gauge, which stays where it is.
+            // With no known limit the menu bar shows Springline's own gauge, which stays where it is.
             let has_agent = !(what is .Unknown | .NoLimits | .NoPlans | .NoAnswer)
             assert s.flying_icon(view).is_some() == has_agent
             for plan in view.plans {
@@ -95,13 +95,13 @@ test "the menu bar's icon lands inside the panel, in every look that has a place
 /// The first so many agents, each with its limits, also one that tells none today.
 priv fn state_of(agents: u64, look: str) -> State {
     let s = state_in(.Low, look)
-    s.now = .Some(headroom.Now { at: 9_000, plans: [a_plan(headroom.Agent.values()[i]) for i in 0..agents] })
+    s.now = .Some(springline.Now { at: 9_000, plans: [a_plan(springline.Agent.values()[i]) for i in 0..agents] })
     s
 }
 
 test "every look has room for one to six agents, in the window and in the panel" {
     let shell = ui.FakeShell {}
-    for (_, look) in headroom.LOOKS {
+    for (_, look) in springline.LOOKS {
         for agents in 1..7u64 {
             // The page of the smallest window, and that of the usual one.
             for width in [520.0f32, 860.0] {
@@ -132,7 +132,7 @@ test "every look has room for one to six agents, in the window and in the panel"
 }
 
 test "the panel stays on its screen, wherever the menu bar item is" {
-    for (_, look) in headroom.LOOKS {
+    for (_, look) in springline.LOOKS {
         for agents in 1..7u64 {
             let s = state_of(agents, look)
             let w = panel_size(s, s.overview()).w
@@ -152,14 +152,14 @@ test "the panel stays on its screen, wherever the menu bar item is" {
 }
 
 test "every look follows the choice of used or left, moves there and comes to rest" {
-    for (_, look) in headroom.LOOKS {
+    for (_, look) in springline.LOOKS {
         for what in [Situation.Plain, .Low, .UsedUp, .Unknown] {
             let s = state_in(what, look)
             s.page_waits = false
             let t = Stage.open(move s)
             while t.scene.wants_frame_now() { t.frame() }
             for (to, counts_left) in [
-                (headroom.Amounts.Used, false), (.Left, true), (.Used, false), (.Auto, look != "classic")
+                (springline.Amounts.Used, false), (.Left, true), (.Used, false), (.Auto, look != "classic")
             ] {
                 let turns = t.s.counts_left() != counts_left
                 t.send(.Amounts { to })
@@ -200,7 +200,7 @@ test "in Air nothing is opened until someone does, and a limit opens and shuts w
 }
 
 test "a tick of the clock moves nothing, in any look, also while a limit is opened" {
-    for (_, look) in headroom.LOOKS {
+    for (_, look) in springline.LOOKS {
         let s = still_state()
         s.settings.look = look.clone()
         s.open = .Limit { id: "claude..five_hour" }

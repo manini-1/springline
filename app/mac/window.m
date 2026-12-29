@@ -6,21 +6,21 @@
 
 static __weak NSWindow *g_window;
 static BOOL g_veiled;
-static HeadroomToolbar *g_toolbar;
+static SpringlineToolbar *g_toolbar;
 
-NSWindow *HeadroomWindow(void) { return g_window; }
+NSWindow *SpringlineWindow(void) { return g_window; }
 
 // Something the system changed that Blood should draw again for.
-@interface HeadroomWatcher : NSObject
+@interface SpringlineWatcher : NSObject
 @end
-@implementation HeadroomWatcher
-- (void)changed:(NSNotification *)note { headroom_wake(); }
+@implementation SpringlineWatcher
+- (void)changed:(NSNotification *)note { springline_wake(); }
 @end
 
-static HeadroomWatcher *g_watcher;
+static SpringlineWatcher *g_watcher;
 
 static void watch(NSNotificationCenter *center, NSNotificationName name, id object) {
-    if (!g_watcher) g_watcher = [HeadroomWatcher new];
+    if (!g_watcher) g_watcher = [SpringlineWatcher new];
     [center addObserver:g_watcher selector:@selector(changed:) name:name object:object];
 }
 
@@ -62,9 +62,9 @@ static void add_context_menu(void) {
     [NSEvent addLocalMonitorForEventsMatchingMask:clicks handler:^NSEvent *(NSEvent *e) {
         BOOL second = e.type == NSEventTypeRightMouseDown || (e.modifierFlags & NSEventModifierFlagControl);
         if (!second || e.window != g_window || e.locationInWindow.y > NSMaxY(g_window.contentLayoutRect)) return e;
-        NSMenu *m = HeadroomMenus.shared.context;
+        NSMenu *m = SpringlineMenus.shared.context;
         if (!m.numberOfItems) return e;
-        NSView *drawing = HeadroomDrawing(g_window);
+        NSView *drawing = SpringlineDrawing(g_window);
         // The settings have no such menu.
         if ([g_window.contentView hitTest:e.locationInWindow] != drawing) return e;
         if (drawing) [NSMenu popUpContextMenu:m withEvent:e forView:drawing];
@@ -77,48 +77,48 @@ static __weak NSWindow *g_panel;
 // Blood makes a new panel each time it opens. Only the view it draws in is of use.
 static void take_panel(NSWindow *w) {
     g_panel = w;
-    NSView *drawing = HeadroomDrawing(w);
+    NSView *drawing = SpringlineDrawing(w);
     if (!drawing) return;
     for (NSView *v in w.contentView.subviews.copy) if (v != drawing) v.hidden = YES;
-    HeadroomTakePanel(w);
+    SpringlineTakePanel(w);
 }
 
 static void update_window(void) {
     NSWindow *w = g_window;
-    if (!w || !HeadroomIsTold()) return;
-    if (!HeadroomIs(@"title", w.title)) w.title = HeadroomText(@"title");
+    if (!w || !SpringlineIsTold()) return;
+    if (!SpringlineIs(@"title", w.title)) w.title = SpringlineText(@"title");
     [g_toolbar update];
-    HeadroomUpdateSettings(w);
+    SpringlineUpdateSettings(w);
 }
 
-void HeadroomFitToolbar(void) { [g_toolbar fit]; }
+void SpringlineFitToolbar(void) { [g_toolbar fit]; }
 
 // What the app needs once, whichever window is open.
-void HeadroomStartOnce(void) {
+void SpringlineStartOnce(void) {
     static BOOL started;
     if (started) return;
     started = YES;
     watch_system();
     add_context_menu();
     watch_clicks();
-    HeadroomHearNotes();
-    HeadroomBeforePanel(^(NSWindow *panel) { take_panel(panel); });
+    SpringlineHearNotes();
+    SpringlineBeforePanel(^(NSWindow *panel) { take_panel(panel); });
 }
 
-uint32_t headroom_dress(void) {
+uint32_t springline_dress(void) {
     if (!NSThread.isMainThread || !NSApp) return 0;
     @autoreleasepool {
-        HeadroomStartOnce();
+        SpringlineStartOnce();
         if (g_window) return 1;
         NSWindow *w = nil;
-        for (NSWindow *x in NSApp.windows) if (![x isKindOfClass:NSPanel.class] && [x.title isEqual:@"Headroom"]) w = x;
-        NSView *drawing = w ? HeadroomDrawing(w) : nil;
+        for (NSWindow *x in NSApp.windows) if (![x isKindOfClass:NSPanel.class] && [x.title isEqual:@"Springline"]) w = x;
+        NSView *drawing = w ? SpringlineDrawing(w) : nil;
         if (!w || !drawing) return 0;
         g_window = w;
         if (g_veiled) w.alphaValue = 0;
         for (NSView *v in w.contentView.subviews.copy) if (v != drawing) v.hidden = YES;
         watch_window(w);
-        g_toolbar = [HeadroomToolbar new];
+        g_toolbar = [SpringlineToolbar new];
         [g_toolbar addTo:w];
         // Its name is for the Window menu, Mission Control and VoiceOver. On it, the tabs say the same.
         w.titleVisibility = NSWindowTitleHidden;
@@ -128,22 +128,22 @@ uint32_t headroom_dress(void) {
         w.contentMinSize = NSMakeSize(720, 400);
         // Its place is remembered below, and the app opens this window itself.
         w.restorable = NO;
-        if (![w setFrameUsingName:@"Headroom Main"]) [w center];
-        // An older Headroom let it be narrower.
+        if (![w setFrameUsingName:@"Springline Main"]) [w center];
+        // An older Springline let it be narrower.
         NSSize had = [w contentRectForFrameRect:w.frame].size;
         [w setContentSize:NSMakeSize(MAX(had.width, w.contentMinSize.width), MAX(had.height, w.contentMinSize.height))];
-        [w setFrameAutosaveName:@"Headroom Main"];
+        [w setFrameAutosaveName:@"Springline Main"];
         update_window();
         return 1;
     }
 }
 
-void headroom_undress(void) {
+void springline_undress(void) {
     @autoreleasepool {
         // The next window takes the name over, and with it the place.
         [g_window setFrameAutosaveName:@""];
         g_window.toolbar = nil;
-        HeadroomDropSettings();
+        SpringlineDropSettings();
         if (g_window) [NSNotificationCenter.defaultCenter removeObserver:g_watcher name:nil object:g_window];
         g_window = nil;
         g_toolbar = nil;
@@ -152,19 +152,19 @@ void headroom_undress(void) {
 
 // "Appearance" is also for what Blood doesn't draw: the settings, the menus and the small pictures in them.
 static void take_appearance(void) {
-    NSAppearanceName name = HeadroomIs(@"appearance", @"dark") ? NSAppearanceNameDarkAqua
-        : HeadroomIs(@"appearance", @"light") ? NSAppearanceNameAqua : nil;
+    NSAppearanceName name = SpringlineIs(@"appearance", @"dark") ? NSAppearanceNameDarkAqua
+        : SpringlineIs(@"appearance", @"light") ? NSAppearanceNameAqua : nil;
     if (NSApp.appearance.name == name || [NSApp.appearance.name isEqual:name]) return;
     NSApp.appearance = name ? [NSAppearance appearanceNamed:name] : nil;
 }
 
-void headroom_show(const uint8_t *json, uint64_t len) {
+void springline_show(const uint8_t *json, uint64_t len) {
     @autoreleasepool {
-        if (!HeadroomTake(json, len)) return;
+        if (!SpringlineTake(json, len)) return;
         take_appearance();
         update_window();
-        HeadroomUpdatePanelWheel();
-        HeadroomSayCheck();
+        SpringlineUpdatePanelWheel();
+        SpringlineSayCheck();
     }
 }
 
@@ -173,7 +173,7 @@ void headroom_show(const uint8_t *json, uint64_t len) {
 void *objc_autoreleasePoolPush(void);
 void objc_autoreleasePoolPop(void *pool);
 
-void headroom_sweep(void) {
+void springline_sweep(void) {
     static void *pool;
     if (!NSThread.isMainThread) return;
     if (pool) objc_autoreleasePoolPop(pool);
@@ -181,15 +181,15 @@ void headroom_sweep(void) {
 }
 
 // Called with each picture that is drawn.
-void headroom_settle(void) {
+void springline_settle(void) {
     static NSTimer *still;
     static int left;
     if (!NSThread.isMainThread || !(g_window || g_panel)) return;
     @autoreleasepool {
         if (!still) {
             still = [NSTimer timerWithTimeInterval:DBL_MAX repeats:YES block:^(NSTimer *t) {
-                HeadroomDropSpares(g_window);
-                HeadroomDropSpares(g_panel);
+                SpringlineDropSpares(g_window);
+                SpringlineDropSpares(g_panel);
                 // The system hears the first call only in part: of four pictures three or all are still there.
                 // The second leaves one or two, and the fourth has never left more than the one on screen.
                 t.fireDate = --left > 0 ? [NSDate dateWithTimeIntervalSinceNow:0.4] : NSDate.distantFuture;
@@ -203,7 +203,7 @@ void headroom_settle(void) {
     }
 }
 
-void headroom_veil(uint32_t on) {
+void springline_veil(uint32_t on) {
     static int turn;
     int mine = ++turn;
     g_veiled = on;
@@ -214,7 +214,7 @@ void headroom_veil(uint32_t on) {
     });
 }
 
-void headroom_to_front(void) {
+void springline_to_front(void) {
     @autoreleasepool {
         if (!g_window) return;
         [NSApp activateIgnoringOtherApps:YES];
@@ -234,7 +234,7 @@ static uint32_t accent_in(NSAppearance *appearance) {
     return rgb;
 }
 
-uint32_t headroom_habits(void) {
+uint32_t springline_habits(void) {
     @autoreleasepool {
         NSLocale *here = NSLocale.currentLocale;
         // `j` stands for the hour as this Mac writes it, which has an `a` for AM and PM.
@@ -252,20 +252,20 @@ uint32_t headroom_habits(void) {
     }
 }
 
-uint32_t headroom_wishes(float *side, uint32_t *accent) {
+uint32_t springline_wishes(float *side, uint32_t *accent) {
     @autoreleasepool {
         NSAppearance *now = NSApp ? NSApp.effectiveAppearance : NSAppearance.currentDrawingAppearance;
         NSArray<NSAppearanceName> *both = @[NSAppearanceNameAqua, NSAppearanceNameDarkAqua];
         NSWorkspace *ws = NSWorkspace.sharedWorkspace;
         BOOL dark = [[now bestMatchFromAppearancesWithNames:both] isEqualToString:NSAppearanceNameDarkAqua];
-        uint32_t w = dark ? HEADROOM_DARK : 0;
-        if (ws.accessibilityDisplayShouldIncreaseContrast) w |= HEADROOM_CONTRAST;
-        if (ws.accessibilityDisplayShouldReduceMotion) w |= HEADROOM_STILL;
-        if (g_window.isKeyWindow || g_window.isMainWindow) w |= HEADROOM_ACTIVE;
+        uint32_t w = dark ? SPRINGLINE_DARK : 0;
+        if (ws.accessibilityDisplayShouldIncreaseContrast) w |= SPRINGLINE_CONTRAST;
+        if (ws.accessibilityDisplayShouldReduceMotion) w |= SPRINGLINE_STILL;
+        if (g_window.isKeyWindow || g_window.isMainWindow) w |= SPRINGLINE_ACTIVE;
         notice_keys();
-        if (g_keys) w |= HEADROOM_KEYS;
-        if (g_window && !(g_window.occlusionState & NSWindowOcclusionStateVisible)) w |= HEADROOM_COVERED;
-        *side = (float)HeadroomSettingsSide();
+        if (g_keys) w |= SPRINGLINE_KEYS;
+        if (g_window && !(g_window.occlusionState & NSWindowOcclusionStateVisible)) w |= SPRINGLINE_COVERED;
+        *side = (float)SpringlineSettingsSide();
         *accent = accent_in(now);
         return w;
     }

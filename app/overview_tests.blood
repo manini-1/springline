@@ -1,5 +1,5 @@
 /// What there is to say about the limits, in every situation that changes the words.
-namespace headroom.app
+namespace springline.app
 
 test "a plan without limits says what brings them" {
     let s = at_noon()
@@ -8,14 +8,14 @@ test "a plan without limits says what brings them" {
     assert why_no_limits(s, .Antigravity, "in Settings").starts_with("Asking Antigravity")
     assert why_no_limits(s, .OpenCode, "in Settings") == "No limits read yet."
     s.sources = [
-        headroom.SourceInfo { id: .OpenCode, name: "OpenCode", enabled: true, limits: .None, tokens: .Local }
+        springline.SourceInfo { id: .OpenCode, name: "OpenCode", enabled: true, limits: .None, tokens: .Local }
     ]
     assert why_no_limits(s, .OpenCode, "in Settings").contains("save in Settings")
     s.sources[0].has_key = true
     assert why_no_limits(s, .OpenCode, "in Settings") == "Asking OpenCode for your Go limits."
     // Nobody is asked before that.
     s.settings.check_every = 0
-    for id in [headroom.Agent.Claude, .OpenCode, .Antigravity] {
+    for id in [springline.Agent.Claude, .OpenCode, .Antigravity] {
         assert why_no_limits(s, id, "in Settings") == "Tokens are counted. Press Refresh to ask ${id.name()} for its limits."
     }
     assert why_no_limits(s, .ZCode, "in Settings").contains("need your GLM key")
@@ -24,12 +24,12 @@ test "a plan without limits says what brings them" {
 /// The first second of 24 December 2026, in UTC.
 priv const DAWN: i64 = 1_798_070_400
 
-priv fn low_plan() -> headroom.Now {
-    let limit = headroom.NowLimit {
+priv fn low_plan() -> springline.Now {
+    let limit = springline.NowLimit {
         id: "x", kind: "five_hour", used: 82.0, state: .Low, read_at: 0, resets_at: .Some(DAWN + 9_600)
         dry_at: .Some(DAWN + 2_400)
     }
-    headroom.Now { at: DAWN, plans: [headroom.NowPlan { id: .Codex, name: "Codex", limits: [move limit] }] }
+    springline.Now { at: DAWN, plans: [springline.NowPlan { id: .Codex, name: "Codex", limits: [move limit] }] }
 }
 
 test "the panel's headline gets shorter when it doesn't fit" {
@@ -44,17 +44,17 @@ test "the panel says that the server has stopped, not what will happen" {
 }
 
 /// Half of a 5-hour window has passed.
-priv fn half_way(pool: str, state: headroom.State, used: f64) -> headroom.NowLimit {
-    headroom.NowLimit {
+priv fn half_way(pool: str, state: springline.State, used: f64) -> springline.NowLimit {
+    springline.NowLimit {
         id: "agy.$pool.five_hour", kind: "five_hour", pool: pool.clone(), used, state, read_at: DAWN
         starts_at: .Some(DAWN - 9_000), resets_at: .Some(DAWN + 9_000), elapsed: .Some(0.5)
         at_reset: .Some(used * 2.0)
     }
 }
 
-priv fn one_plan(limits: Vec<headroom.NowLimit>) -> PlanView {
-    let plan = headroom.NowPlan { id: .Antigravity, name: "Antigravity", limits: limits.clone() }
-    let s = State { at: DAWN, server: .Up, now: .Some(headroom.Now { at: DAWN, plans: [move plan] }) }
+priv fn one_plan(limits: Vec<springline.NowLimit>) -> PlanView {
+    let plan = springline.NowPlan { id: .Antigravity, name: "Antigravity", limits: limits.clone() }
+    let s = State { at: DAWN, server: .Up, now: .Some(springline.Now { at: DAWN, plans: [move plan] }) }
     s.overview().plans[0].clone()
 }
 
@@ -76,9 +76,9 @@ test "a limit that runs out says so in words and as a part of its time" {
 }
 
 /// The same limit as each of the two settings shows it.
-priv fn both_ways(limit: headroom.NowLimit) -> (LimitView, LimitView) {
-    let plan = headroom.NowPlan { id: .Codex, name: "Codex", limits: [limit.clone()] }
-    let s = State { at: DAWN, server: .Up, now: .Some(headroom.Now { at: DAWN, plans: [move plan] }) }
+priv fn both_ways(limit: springline.NowLimit) -> (LimitView, LimitView) {
+    let plan = springline.NowPlan { id: .Codex, name: "Codex", limits: [limit.clone()] }
+    let s = State { at: DAWN, server: .Up, now: .Some(springline.Now { at: DAWN, plans: [move plan] }) }
     s.settings.amounts = .Used
     let used = s.overview().plans[0].limits[0].clone()
     s.settings.amounts = .Left
@@ -116,12 +116,12 @@ test "the mark for an even pace is on the same side of the figure either way" {
 }
 
 test "by itself each look shows what suits it, and a choice holds in all of them" {
-    for (look, name) in headroom.LOOKS {
+    for (look, name) in springline.LOOKS {
         let s = State { at: DAWN, now: .Some(low_plan()) }
         s.settings.look = name.clone()
         let own = if look is .Classic { "82% used" } else { "18% left" }
         for (amounts, words, title) in [
-            (headroom.Amounts.Auto, own, "+18%"), (.Used, "82% used", "82%"), (.Left, "18% left", "+18%")
+            (springline.Amounts.Auto, own, "+18%"), (.Used, "82% used", "82%"), (.Left, "18% left", "+18%")
         ] {
             s.settings.amounts = amounts
             let limit = s.overview().plans[0].limits[0].clone()
@@ -166,7 +166,7 @@ test "a reset is said by how far away it is, and its exact time is one step away
 }
 
 test "a limit says when it resets, also when it runs out before that" {
-    let limits: Vec<headroom.NowLimit> = [
+    let limits: Vec<springline.NowLimit> = [
         half_way("gemini", .Fine, 20.0), half_way("3p", .Low, 80.0), half_way("", .Out, 100.0)
         half_way("gemini", .Unknown, 20.0), half_way("3p", .Fine, 0.0), half_way("", .Fine, 20.0)
         half_way("gemini", .Low, 80.0)
@@ -222,14 +222,14 @@ test "the headline counts down too, and says when it is an estimate" {
 test "the panel cheers up only when the other plans allow it" {
     let now = low_plan()
     assert State { server: .Up, now: .Some(now.clone()) }.overview().cheer == ""
-    now.plans.push(headroom.NowPlan { id: .Claude, name: "Claude", limits: [half_way("", .Fine, 20.0)] })
+    now.plans.push(springline.NowPlan { id: .Claude, name: "Claude", limits: [half_way("", .Fine, 20.0)] })
     assert State { server: .Up, now: .Some(now.clone()) }.overview().cheer == "The others have plenty of room."
     // Lasting is not the same as plenty.
     now.plans[1].limits[0].used = 90.0
     assert State { server: .Up, now: .Some(now.clone()) }.overview().cheer == "The others last until they reset."
     let _ = now.plans.remove(0)?
     assert State { server: .Up, now: .Some(now.clone()) }.overview().cheer == ""
-    now.plans.push(headroom.NowPlan { id: .OpenCode, name: "Go", limits: [half_way("", .Unknown, 0.0)] })
+    now.plans.push(springline.NowPlan { id: .OpenCode, name: "Go", limits: [half_way("", .Unknown, 0.0)] })
     assert State { server: .Up, now: .Some(now.clone()) }.overview().cheer == ""
 }
 
@@ -252,7 +252,7 @@ test "a used-up limit has been dry since now" {
 }
 
 test "someone whose agents only have tokens isn't told that nothing is on" {
-    let s = State { settings: headroom.Settings { setup: true }, now: .Some(headroom.Now { at: 1, setup: true }) }
+    let s = State { settings: springline.Settings { setup: true }, now: .Some(springline.Now { at: 1, setup: true }) }
     assert s.overview().head == "No agents are on."
     s.sources = [a_source(.Devin)]
     assert s.overview().head == "No limits to show."

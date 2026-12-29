@@ -2,11 +2,11 @@
 """Makes the first minute ready to try: build/first-minute-test/ with a copy of the app that has a name, an id, a
 data folder and agents of its own, all of them made up.
 
-    scripts/first_minute.py [APP] [--home FOLDER]    APP is build/next/Headroom.app without it
+    scripts/first_minute.py [APP] [--home FOLDER]    APP is build/next/Springline.app without it
     With --home only the made-up home folder is written, for a check that brings its own app.
 
-`Headroom Test.app` goes on where it stopped, and `Start Over.app` forgets everything first. Neither can reach the
-real Headroom or a real agent: HOME, PATH, the data folder and the port are the test's own. Whoever switches
+`Springline Test.app` goes on where it stopped, and `Start Over.app` forgets everything first. Neither can reach the
+real Springline or a real agent: HOME, PATH, the data folder and the port are the test's own. Whoever switches
 on "Open when I log in" there has it switched off again by `Start Over.app`, and by making a new test app.
 """
 import collections, datetime, json, os, pathlib, plistlib, random, shutil, sqlite3, subprocess, sys, time
@@ -16,10 +16,10 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from sample_tokens import replies
 
 PORT = 4788
-ID = "local.headroom.first"
+ID = "local.springline.first"
 # How much else is in the agents' files beside the replies, so that reading them takes a while, as with real ones.
-PADDING = int(os.environ.get("HEADROOM_PADDING", 60_000))
-TIMES = int(os.environ.get("HEADROOM_TIMES", 6))
+PADDING = int(os.environ.get("SPRINGLINE_PADDING", 60_000))
+TIMES = int(os.environ.get("SPRINGLINE_TIMES", 6))
 NOW = int(time.time())
 
 
@@ -85,7 +85,7 @@ def codex_file(home, session, rows, dice):
         for i, (at, _, _, _, _, (fresh, write, output, read)) in enumerate(rows):
             out.write(json.dumps({"timestamp": iso(at), "type": "response_item", "payload": {"text": fill(dice, PADDING)}}) + "\n")
             for k in range(TIMES):
-                # Headroom knows a Codex reply by its figures, so no two of a session are the same.
+                # Springline knows a Codex reply by its figures, so no two of a session are the same.
                 whole = (fresh + write + read) // TIMES + i * TIMES + k
                 out.write(json.dumps({"timestamp": iso(at + k), "type": "token_usage_record", "payload": {"thread_id": f"t{session}", "response_id": f"r{session}-{i}-{k}", "model": "gpt-6",
                     "usage": {"input_tokens": whole, "cached_input_tokens": read // TIMES, "cache_write_input_tokens": 0, "output_tokens": output // TIMES, "reasoning_output_tokens": 0}}}) + "\n")
@@ -148,19 +148,19 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 4; i++) { char *up = dirname(base); memmove(base, up, strlen(up) + 1); }
 #ifdef FRESH
     // The copy that is still open, and its server, would only write everything down again.
-    snprintf(text, sizeof text, "/usr/bin/pkill -f '^%s/Headroom Test.app/'; sleep 1", base); system(text);
+    snprintf(text, sizeof text, "/usr/bin/pkill -f '^%s/Springline Test.app/'; sleep 1", base); system(text);
     // Only the app itself can take back that it opens at login.
-    snprintf(text, sizeof text, "'%s/Headroom Test.app/Contents/MacOS/start' --forget", base); system(text);
-    const char *gone[] = {"headroom.db", "headroom.db-wal", "headroom.db-shm", "server.log"};
+    snprintf(text, sizeof text, "'%s/Springline Test.app/Contents/MacOS/start' --forget", base); system(text);
+    const char *gone[] = {"springline.db", "springline.db-wal", "springline.db-shm", "server.log"};
     for (int i = 0; i < 4; i++) { snprintf(text, sizeof text, "%s/made-up/data/%s", base, gone[i]); unlink(text); }
-    snprintf(text, sizeof text, "%s/Headroom Test.app", base);
+    snprintf(text, sizeof text, "%s/Springline Test.app", base);
     execl("/usr/bin/open", "open", text, (char *)0);
     return 1;
 #endif
     snprintf(text, sizeof text, "%s/made-up/home", base); setenv("HOME", text, 1);
     snprintf(text, sizeof text, "%s/made-up/home/bin:/usr/bin:/bin", base); setenv("PATH", text, 1);
-    snprintf(text, sizeof text, "%s/made-up/data", base); setenv("HEADROOM_HOME", text, 1);
-    setenv("HEADROOM_PORT", "PORT", 1); setenv("USER", "ada", 1);
+    snprintf(text, sizeof text, "%s/made-up/data", base); setenv("SPRINGLINE_HOME", text, 1);
+    setenv("SPRINGLINE_PORT", "PORT", 1); setenv("USER", "ada", 1);
     if (argc > 1 && !strcmp(argv[1], "--forget")) @autoreleasepool {
         SMAppService *own = SMAppService.mainAppService;
         BOOL was = own.status == SMAppServiceStatusEnabled || own.status == SMAppServiceStatusRequiresApproval;
@@ -170,7 +170,7 @@ int main(int argc, char **argv) {
         printf("opens at login: %s before, %s now\\n", was ? "yes" : "no", own.status == SMAppServiceStatusEnabled ? "yes" : "no");
         return 0;
     }
-    snprintf(text, sizeof text, "%s/headroom-app", dirname(real));
+    snprintf(text, sizeof text, "%s/springline-app", dirname(real));
     argv[0] = text;
     execv(text, argv);
     return 1;
@@ -182,9 +182,9 @@ def bundle(folder, name, id, source, fresh):
     app = folder / f"{name}.app"
     if fresh:
         (app / "Contents/MacOS").mkdir(parents=True)
-        info = {"CFBundlePackageType": "APPL", "LSUIElement": True, "CFBundleIconFile": "Headroom", "LSMinimumSystemVersion": "15.0"}
+        info = {"CFBundlePackageType": "APPL", "LSUIElement": True, "CFBundleIconFile": "Springline", "LSMinimumSystemVersion": "15.0"}
         (app / "Contents/Resources").mkdir()
-        shutil.copy(source / "Contents/Resources/Headroom.icns", app / "Contents/Resources/")
+        shutil.copy(source / "Contents/Resources/Springline.icns", app / "Contents/Resources/")
     else:
         shutil.copytree(source, app, symlinks=True)
         info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
@@ -204,18 +204,18 @@ def main():
         home = pathlib.Path(rest[rest.index("--home") + 1])
         make_home(home)
         return
-    source = pathlib.Path(rest[0] if rest else ROOT / "build/next/Headroom.app").resolve()
+    source = pathlib.Path(rest[0] if rest else ROOT / "build/next/Springline.app").resolve()
     folder = ROOT / "build/first-minute-test"
     if subprocess.run(["pgrep", "-f", f"^{folder}/"], capture_output=True).returncode == 0:
         sys.exit("The test app is open. Quit it first.")
-    old = folder / "Headroom Test.app/Contents/MacOS/start"
+    old = folder / "Springline Test.app/Contents/MacOS/start"
     if old.exists() and b"--forget" in old.read_bytes():
         subprocess.run([old, "--forget"], check=True)
     shutil.rmtree(folder, ignore_errors=True)
     (folder / "made-up/home").mkdir(parents=True)
     (folder / "made-up/data").mkdir()
     make_home(folder / "made-up/home")
-    bundle(folder, "Headroom Test", ID, source, False)
+    bundle(folder, "Springline Test", ID, source, False)
     bundle(folder, "Start Over", ID + ".again", source, True)
     print(folder)
 

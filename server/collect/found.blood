@@ -1,21 +1,21 @@
 /// What the two collecting threads and the server tell each other. The threads are apart because asking
 /// Codex takes seconds and a first look through every session file takes minutes. Neither touches the
 /// database: everything they find goes through a channel to the thread that does.
-namespace headroom.server
+namespace springline.server
 
 priv enum Found {
     /// What an agent said at `at` about its limits.
-    Limits { source: headroom.Agent, at: i64, told: headroom.Status }
+    Limits { source: springline.Agent, at: i64, told: springline.Status }
     /// Replies read from an agent's own files, with how far the reading got.
-    Replies { source: headroom.Agent, usages: Vec<headroom.Usage>, cursor: CursorRow }
+    Replies { source: springline.Agent, usages: Vec<springline.Usage>, cursor: CursorRow }
     /// Why the limits couldn't be read.
-    Trouble { source: headroom.Agent, at: i64, text: str }
+    Trouble { source: springline.Agent, at: i64, text: str }
     /// An agent is being asked, or has just been. Only an open window wants to know, see `Wanted.is_watched`.
     Turned
     /// Everyone has been asked, and what they said is saved. `began` is when, if that was a whole round.
     Rounded { began: Option<i64> }
     /// What a look through an agent's files came to, when that has changed.
-    Looked { source: headroom.Agent, look: Look }
+    Looked { source: springline.Agent, look: Look }
     /// Everything was asked once, as someone wished.
     Asked
     /// Keychain has been asked for every key.
@@ -42,32 +42,32 @@ priv enum Found {
 /// What the server wants collected. The server changes it when a source is switched.
 priv struct Wanted {
     /// The agents that are switched on.
-    pub on: Vec<headroom.Agent> = []
+    pub on: Vec<springline.Agent> = []
     /// From Keychain, which is read once, when the server starts, and beside everything else: it can take long.
-    pub keys: Map<headroom.Agent, headroom.SavedKey> = Map.new()
+    pub keys: Map<springline.Agent, springline.SavedKey> = Map.new()
     /// The agents whose key hasn't been looked for yet.
-    pub keys_unread: Vec<headroom.Agent> = []
+    pub keys_unread: Vec<springline.Agent> = []
     /// Counts the times the files should be looked through at once: after a press or a switch.
     pub refreshes: u64 = 0
-    /// Someone has chosen what Headroom may read. Before that no agent is on, so nothing is read and nobody asked, and
+    /// Someone has chosen what Springline may read. Before that no agent is on, so nothing is read and nobody asked, and
     /// Keychain is left alone too.
     pub begun: bool = false
     /// The agents' files are read, not only their limits asked for.
     pub reads_history: bool = true
     /// What the look through each agent's files has come to so far.
-    pub looks: Map<headroom.Agent, Look> = Map.new()
+    pub looks: Map<springline.Agent, Look> = Map.new()
     /// New replies are looked for all the time, not only then.
     pub counts_by_itself: bool = false
     /// Such a look isn't over yet, and when the last one was.
     pub counting: bool = true
     pub counted_at: Option<i64> = .None
     /// The same for each agent, but only when all of its files could be read.
-    pub whole_at: Map<headroom.Agent, i64> = Map.new()
+    pub whole_at: Map<springline.Agent, i64> = Map.new()
     /// Someone has the window or the panel open.
     pub is_watched: bool = false
     /// When the rounds are that ask for limits, and where each agent is between two of them, see `rounds.blood`.
     pub rounds: Rounds = Rounds {}
-    pub turns: Map<headroom.Agent, Turn> = Map.new()
+    pub turns: Map<springline.Agent, Turn> = Map.new()
     /// Counts the presses of the Refresh button, which begins a round at once.
     pub presses: u64 = 0
     /// A press is being answered.
@@ -79,18 +79,18 @@ priv struct Wanted {
 }
 
 /// Takes over what the settings say about reading.
-pub fn Wanted.follow(mut w: Wanted, settings: headroom.Settings) {
+pub fn Wanted.follow(mut w: Wanted, settings: springline.Settings) {
     w.begun = w.begun || settings.setup
     w.reads_history = settings.reads_history
     w.counts_by_itself = settings.counts_by_itself
-    w.rounds.every = if settings.check_every == 0 { .None } else { .Some(settings.check_every * headroom.MINUTE) }
+    w.rounds.every = if settings.check_every == 0 { .None } else { .Some(settings.check_every * springline.MINUTE) }
 }
 
 /// Has the agents' files looked through at once.
 pub fn Wanted.look_now(mut w: Wanted) { w.refreshes += 1; w.counting = true; w.looks = Map.new() }
 
 /// Takes in how far an agent's files have been read.
-pub fn Wanted.looked(mut w: Wanted, agent: headroom.Agent, look: Look) {
+pub fn Wanted.looked(mut w: Wanted, agent: springline.Agent, look: Look) {
     let now = look.clone()
     // At its end a look doesn't say how much there was.
     if look.left == 0 { if w.looks.lookup(agent) is .Some(before) { now.whole = before.whole; now.done = before.whole } }
@@ -107,7 +107,7 @@ pub fn Wanted.counted(mut w: Wanted, at: i64) {
 }
 
 /// Adds to an answer when the rounds are, and where each agent is between two of them.
-pub fn Wanted.tell_rounds(w: Wanted, mut now: headroom.Now) {
+pub fn Wanted.tell_rounds(w: Wanted, mut now: springline.Now) {
     now.round_at = w.rounds.ended
     for i in 0..now.plans.len() {
         let id = now.plans[i].id
@@ -124,11 +124,11 @@ pub fn Wanted.tell_rounds(w: Wanted, mut now: headroom.Now) {
 }
 
 /// How far the reading is, while there is any.
-pub fn Wanted.reading(w: Wanted, now: i64) -> Option<headroom.HistoryRead> {
+pub fn Wanted.reading(w: Wanted, now: i64) -> Option<springline.HistoryRead> {
     if !w.counting || !w.reads_history || w.on.is_empty() { return .None }
-    let sum = headroom.HistoryRead {}
+    let sum = springline.HistoryRead {}
     for agent in w.on {
-        let look = w.looks.lookup(agent) ?? return .Some(headroom.HistoryRead { from: now })
+        let look = w.looks.lookup(agent) ?? return .Some(springline.HistoryRead { from: now })
         sum.done += look.done
         sum.whole += look.whole
         if look.left > 0 { sum.from = std.num.max(sum.from, look.from) }
@@ -140,7 +140,7 @@ pub fn Wanted.reading(w: Wanted, now: i64) -> Option<headroom.HistoryRead> {
 pub fn Wanted.has_more(w: Wanted) -> bool { w.looks.values_view().any({ look => look.left > 0 }) }
 
 /// Nothing about this agent's key is open any more.
-pub fn Wanted.key_is_known(mut w: Wanted, agent: headroom.Agent) {
+pub fn Wanted.key_is_known(mut w: Wanted, agent: springline.Agent) {
     w.keys_unread = [other for other in w.keys_unread if other != agent]
 }
 
@@ -178,12 +178,12 @@ priv fn is_stopping(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> bool {
 }
 
 /// Whether an agent still wants a key before it can be asked. Until Keychain has answered nobody can say that.
-priv fn needs_key(wishes: Wanted, agent: headroom.Agent) -> bool {
+priv fn needs_key(wishes: Wanted, agent: springline.Agent) -> bool {
     agent.facts().key.is_some() && !wishes.keys.contains(agent) && !wishes.keys_unread.contains(agent)
 }
 
 /// Whether an agent can be asked for its limits. Some makers want a key, and Devin has no way to ask.
-priv fn can_ask(wishes: Wanted, agent: headroom.Agent) -> bool {
+priv fn can_ask(wishes: Wanted, agent: springline.Agent) -> bool {
     wishes.on.contains(agent) && agent.has_limits() && (agent.facts().key.is_none() || wishes.keys.contains(agent))
 }
 

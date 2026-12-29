@@ -1,10 +1,10 @@
-namespace headroom.app
+namespace springline.app
 
 // Wednesday 23 December 2026, 2:20 PM at UTC+3.
 const NOW: i64 = 1_798_024_800
 
 priv fn sent(a: Ask) -> str {
-    let question = a.question(NOW, headroom.Zone.fixed(10_800)) ?? return "nothing"
+    let question = a.question(NOW, springline.Zone.fixed(10_800)) ?? return "nothing"
     let method = match question.method {
         .Get => "GET", .Put => "PUT", .Post => "POST", .Patch => "PATCH", _ => "?"
     }
@@ -20,7 +20,7 @@ test "each ask goes to the address the server has for it" {
     ) == "PATCH /v1/sources/go {\"enabled\":true,\"key\":null,\"site\":null}"
     assert sent(.Key { id: .ZCode, key: "k", site: .Some("bigmodel.cn") })
         == "PATCH /v1/sources/zcode {\"enabled\":null,\"key\":\"k\",\"site\":\"bigmodel.cn\"}"
-    assert sent(.Save { settings: headroom.Settings {} }).starts_with("PUT /v1/settings {")
+    assert sent(.Save { settings: springline.Settings {} }).starts_with("PUT /v1/settings {")
     assert sent(.Restart) == "nothing"
 }
 
@@ -43,9 +43,9 @@ test "the Tokens page asks for its days, and names that hold any sign arrive as 
     assert sent(.Ledger { since: .None }) == "GET /v1/ledger"
     assert sent(.Ledger { since: .Some(42) }) == "GET /v1/ledger?since=42"
     assert sent(.Shares) == "GET /v1/shares"
-    assert sent(.Week { only: headroom.Only {} }) == "GET /v1/week"
-    assert sent(.Week { only: headroom.Only { agent: .Some(.Codex) } }) == "GET /v1/week?agent=codex"
-    let only = headroom.Only { agent: .Some(.Claude), project: .Some("a & b/ü"), model: .Some("") }
+    assert sent(.Week { only: springline.Only {} }) == "GET /v1/week"
+    assert sent(.Week { only: springline.Only { agent: .Some(.Codex) } }) == "GET /v1/week?agent=codex"
+    let only = springline.Only { agent: .Some(.Claude), project: .Some("a & b/ü"), model: .Some("") }
     assert sent(.Week { only }) == "GET /v1/week?agent=claude&project=a%20%26%20b%2F%C3%BC&model="
     assert sent(.Minutes { days: [20_810, 20_803] }) == "GET /v1/minutes?days=20810,20803"
 }
@@ -89,7 +89,7 @@ test "an event that arrives in pieces is read whole, also when a character is cu
 }
 
 test "the server is found beside the app, also in a folder with an accent" {
-    assert server_beside("/Users/Zoë/Apps/Headroom.app/Contents/MacOS/headroom-app") == .Some(
-        "/Users/Zoë/Apps/Headroom.app/Contents/MacOS/headroom"
+    assert server_beside("/Users/Zoë/Apps/Springline.app/Contents/MacOS/springline-app") == .Some(
+        "/Users/Zoë/Apps/Springline.app/Contents/MacOS/springline"
     )
 }

@@ -1,4 +1,4 @@
-namespace headroom
+namespace springline
 
 /// The fields that are kept from one telemetry record. Everything else in it, the account's email
 /// address and any prompt text included, is never copied out of the request body.

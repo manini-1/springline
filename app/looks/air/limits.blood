@@ -1,7 +1,7 @@
 /// Air's Limits page: a sky with one icon for each plan, and under it, on the ground, every limit in words.
 /// An icon shows the limit that is opened, or the one to worry about first. An opened limit also shows its way
 /// through the sky, see `flight.blood`.
-namespace headroom.app
+namespace springline.app
 
 /// The marks for full and half keep to themselves at the left.
 priv const SCALE_W: f32 = 36.0
@@ -112,7 +112,7 @@ priv const WALK: ui.motion.Token = ui.motion.Token {
 
 /// One plan's icon. While a limit is opened only that one is there, at the present on its way.
 priv fn plan_in_sky(
-    mut v: ui.View<Msg>, s: State, pal: Palette, sky: Sky, f: Field, plan: PlanView, told: headroom.NowPlan, p: u64
+    mut v: ui.View<Msg>, s: State, pal: Palette, sky: Sky, f: Field, plan: PlanView, told: springline.NowPlan, p: u64
     opened: Option<(u64, u64)>
 ) {
     let is_open = match opened { .Some((own, _)) => own == p, .None => false }

@@ -1,6 +1,6 @@
 /// The app's colours and faces. The window, its text and its controls take the system's own values,
 /// so that they sit beside Apple's. Linen's palette stays for the data: meters, charts and warnings.
-namespace headroom.app
+namespace springline.app
 
 // Blood's faces 0 to 6 are the system font in its weights.
 priv const SANS: u8 = 0
@@ -157,7 +157,7 @@ pub fn Palette.tint(pal: Palette, i: u64) -> ui.Color {
 }
 
 /// The colour that stands for an agent, also in the chart, whatever else is in it.
-pub fn Palette.agent_tint(pal: Palette, agent: headroom.Agent) -> ui.Color { pal.tint(agent.facts().colour) }
+pub fn Palette.agent_tint(pal: Palette, agent: springline.Agent) -> ui.Color { pal.tint(agent.facts().colour) }
 
 priv fn font(size: f32, face: u8, color: ui.Color) -> ui.Style {
     ui.Style { font: ui.Font.sized(size, face), color: .Some(color) }

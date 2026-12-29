@@ -1,5 +1,5 @@
 /// The chart as lines: honest curves, no line into the future, and the same numbers as everywhere else.
-namespace headroom.app
+namespace springline.app
 
 priv fn chart_now(s: State) -> Chart { s.tokens.chart(sums_of(s), s.zone) }
 
@@ -110,8 +110,8 @@ test "a line ends now, and only a day or an hour that goes on is unfinished" {
     s.tokens.days = Days { from: WEDNESDAY, to: WEDNESDAY }
     let hours = s.tokens.chart(sums_of(s), s.zone, true)
     assert hours.reach(s.zone, s.at) == (14, true)
-    assert hours.reach(s.zone, WEDNESDAY * headroom.DAY) == (0, true)
-    assert hours.reach(s.zone, (WEDNESDAY + 1) * headroom.DAY) == (23, false)
+    assert hours.reach(s.zone, WEDNESDAY * springline.DAY) == (0, true)
+    assert hours.reach(s.zone, (WEDNESDAY + 1) * springline.DAY) == (23, false)
 }
 
 test "lines are first for every period, and what someone chose instead stays" {
@@ -204,7 +204,7 @@ test "a colour keeps its line, and no two of one kind share a line" {
     let pal = Palette.make(System {})
     for kind in KINDS { assert pal.tint(p.place_of(.Kind, .Some(kind.clone()))) == p.tint(pal, .Kind, kind) }
     let seen: Vec<u64> = []
-    for agent in headroom.Agent.values() {
+    for agent in springline.Agent.values() {
         let place = p.place_of(.Agent, .Some(agent.id()))
         assert pal.tint(place) == pal.agent_tint(agent) && !seen.contains(place)
         seen.push(place)

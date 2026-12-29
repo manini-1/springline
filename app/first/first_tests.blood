@@ -1,16 +1,16 @@
-namespace headroom.app
+namespace springline.app
 
 /// A Mac with these agents, before anything is chosen.
-priv fn new_here(found: Vec<headroom.Agent>) -> State {
-    let s = State { at: NEW_AT, zone: headroom.Zone.fixed(0), server: .Up }
-    let nothing = headroom.Settings {}
+priv fn new_here(found: Vec<springline.Agent>) -> State {
+    let s = State { at: NEW_AT, zone: springline.Zone.fixed(0), server: .Up }
+    let nothing = springline.Settings {}
     s.settings = nothing.clone()
     s.saved = nothing
-    s.hear(.Now { now: headroom.Now { at: NEW_AT, setup: false } })
+    s.hear(.Now { now: springline.Now { at: NEW_AT, setup: false } })
     s.hear(.Sources { sources: [
-        headroom.SourceInfo {
+        springline.SourceInfo {
             id: agent, name: agent.name(), enabled: false, found: found.contains(agent), limits: .None, tokens: .None
-        } for agent in headroom.Agent.values()
+        } for agent in springline.Agent.values()
     ] })
     s.asks = []
     s
@@ -26,27 +26,27 @@ priv fn does(mut s: State, move msg: Msg) {
 /// The ledger with one session of Claude Code's that used so much on each of these days, counted back from today.
 priv fn used(s: State, days: Vec<(i64, i64)>, change: i64) -> News {
     let today = s.zone.day(s.at)
-    .Ledger { reply: headroom.LedgerReply {
+    .Ledger { reply: springline.LedgerReply {
         from: 0, today, first: .Some(today - 400), change, models: ["m"]
-        sessions: [headroom.Session { id: 1, agent: .Claude }]
+        sessions: [springline.Session { id: 1, agent: .Claude }]
         entries: [
-            [0, 0, today - ago, s.at - ago * headroom.DAY, s.at - ago * headroom.DAY, n, 0, 0, 0, 1, 0, 0, 0, 0, 0]
+            [0, 0, today - ago, s.at - ago * springline.DAY, s.at - ago * springline.DAY, n, 0, 0, 0, 1, 0, 0, 0, 0, 0]
             for (ago, n) in days
         ]
     } }
 }
 
 test "the first page counts the agents in words, one of them and none included" {
-    assert new_here([.Claude, .Codex, .OpenCode, .Antigravity]).found_words().0 == "Headroom found four agents on this Mac."
-    assert new_here(headroom.Agent.values()).found_words().0 == "Headroom found six agents on this Mac."
+    assert new_here([.Claude, .Codex, .OpenCode, .Antigravity]).found_words().0 == "Springline found four agents on this Mac."
+    assert new_here(springline.Agent.values()).found_words().0 == "Springline found six agents on this Mac."
     let one = new_here([.Devin])
-    assert one.found_words() == ("Headroom found one agent on this Mac.", "Nothing has been read yet.")
+    assert one.found_words() == ("Springline found one agent on this Mac.", "Nothing has been read yet.")
     assert new_here([]).found_words().0 == "There is no agent on this Mac yet."
-    assert State {}.found_words().0 == "Welcome to Headroom."
+    assert State {}.found_words().0 == "Welcome to Springline."
 }
 
 test "each agent says what it can show and where its files are, from its own entry" {
-    let said = [agent.offers() for agent in headroom.Agent.values()]
+    let said = [agent.offers() for agent in springline.Agent.values()]
     assert said == [
         "Limits and tokens", "Limits and tokens", "Tokens now, limits once you add your Go key"
         "Limits and tokens", "Tokens only. It has no way to tell its limits"
@@ -59,16 +59,16 @@ test "each agent says what it can show and where its files are, from its own ent
 test "the small print names everyone who is asked over the network" {
     let said = more_kept()
     assert said.contains("For their limits Claude Code, Codex and Antigravity are asked through their own programs")
-    assert said.contains("Headroom itself only asks opencode.ai, z.ai and bigmodel.cn, and only with a key you saved.")
+    assert said.contains("Springline itself only asks opencode.ai, z.ai and bigmodel.cn, and only with a key you saved.")
 }
 
-test "one press sends the whole choice at once, and everything that Headroom would do by itself is off" {
+test "one press sends the whole choice at once, and everything that Springline would do by itself is off" {
     let s = new_here([.Claude, .Codex, .OpenCode])
     does(mut s, .Choose { id: .Codex, on: false })
     does(mut s, .Begin { history: true })
     assert s.asks.len() == 1
-    let sent: Option<headroom.Begin> = match s.asks[0] { .Begin { begin } => .Some(begin.clone()), _ => .None }
-    assert sent == .Some(headroom.Begin { agents: [.Claude, .OpenCode], history: true })
+    let sent: Option<springline.Begin> = match s.asks[0] { .Begin { begin } => .Some(begin.clone()), _ => .None }
+    assert sent == .Some(springline.Begin { agents: [.Claude, .OpenCode], history: true })
     assert !s.is_first_start() && s.first.step is .Reading && s.shows_first()
     for habit in [Habit.Count, .Warn, .Login] { assert !s.has_habit(habit) }
     assert !s.settings.alert_back
@@ -114,17 +114,17 @@ priv fn reading() -> State {
 }
 
 priv fn hears_reading(mut s: State, done: i64, change: i64, is_over: bool = false) {
-    let reading: Option<headroom.HistoryRead> = if is_over { .None } else {
-        .Some(headroom.HistoryRead { done, whole: 100, from: NEW_AT - 40 * headroom.DAY })
+    let reading: Option<springline.HistoryRead> = if is_over { .None } else {
+        .Some(springline.HistoryRead { done, whole: 100, from: NEW_AT - 40 * springline.DAY })
     }
-    s.hear(.Now { now: headroom.Now { at: NEW_AT, change, counting: !is_over, counted_at: if is_over { .Some(NEW_AT) } else { .None }, reading } })
+    s.hear(.Now { now: springline.Now { at: NEW_AT, change, counting: !is_over, counted_at: if is_over { .Some(NEW_AT) } else { .None }, reading } })
 }
 
 test "the reading ends once everything is read and here, and not with an answer from before the choice" {
     let s = new_here([.Claude])
     does(mut s, .Begin { history: true })
     // The server said this before it heard of the choice.
-    s.hear(.Now { now: headroom.Now { at: NEW_AT, setup: false } })
+    s.hear(.Now { now: springline.Now { at: NEW_AT, setup: false } })
     assert s.first.step is .Reading && !s.first.is_read
     s.hear(.Settings { settings: s.settings.clone() })
     hears_reading(mut s, 40, 3)

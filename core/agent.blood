@@ -1,6 +1,6 @@
-namespace headroom
+namespace springline
 
-/// An agent whose limits and tokens Headroom reads, in the order they are shown. In JSON, in the data file and in
+/// An agent whose limits and tokens Springline reads, in the order they are shown. In JSON, in the data file and in
 /// web addresses it has the short text that `AgentFacts.id` gives, which must never change: older data holds it.
 /// `docs/adding-an-agent.md` says how to add one.
 @derive(Copy, Eq, Hash, std.Json, std.Variants) @std.Json(rename_all: "lowercase")
@@ -39,7 +39,7 @@ pub fn AgentKey.site(k: AgentKey, id: Option<str>) -> Option<KeySite> {
     .None
 }
 
-/// What the rest of Headroom needs to know about an agent. Everything that lists the agents goes by this.
+/// What the rest of Springline needs to know about an agent. Everything that lists the agents goes by this.
 pub struct AgentFacts {
     pub id: str
     /// The program that writes the tokens.
@@ -50,9 +50,9 @@ pub struct AgentFacts {
     pub app: str
     /// Its place in the chart's colours, see `Palette.tint`. No two agents share one.
     pub colour: u64
-    /// What Settings calls it under "Menu bar shows". Nothing when Headroom can't know its limits.
+    /// What Settings calls it under "Menu bar shows". Nothing when Springline can't know its limits.
     pub in_menu_bar: Option<str>
-    /// Its word in `headroom statusline --from`, when its status line can hand over limits.
+    /// Its word in `springline statusline --from`, when its status line can hand over limits.
     pub status_line: Option<str>
     /// What of its own is read for the tokens: files, or folders with files, from the home folder on.
     pub reads: Vec<str>
@@ -76,7 +76,7 @@ pub fn Agent.facts(a: Agent) -> AgentFacts {
             id: "go", name: "OpenCode", plan: "OpenCode", app: "ai.opencode.desktop", colour: 2
             in_menu_bar: .Some("OpenCode Go, 5-hour"), status_line: .None
             reads: [".local/share/opencode/opencode.db"]
-            key: .Some(AgentKey { name: "Go key", sites: [KeySite { id: "opencode.ai", service: "headroom.opencode-go" }] })
+            key: .Some(AgentKey { name: "Go key", sites: [KeySite { id: "opencode.ai", service: "springline.opencode-go" }] })
         }
         .Antigravity => AgentFacts {
             id: "agy", name: "Antigravity", plan: "Antigravity", app: "com.google.antigravity", colour: 3
@@ -94,16 +94,16 @@ pub fn Agent.facts(a: Agent) -> AgentFacts {
             in_menu_bar: .Some("ZCode, 5-hour"), status_line: .None
             reads: [".zcode/cli/db/db.sqlite"]
             key: .Some(AgentKey { name: "GLM key", sites: [
-                KeySite { id: "z.ai", service: "headroom.zai" }, KeySite { id: "bigmodel.cn", service: "headroom.bigmodel" }
+                KeySite { id: "z.ai", service: "springline.zai" }, KeySite { id: "bigmodel.cn", service: "springline.bigmodel" }
             ] })
         }
     }
 }
 
-/// Whether Headroom can know its limits. Without them it only counts tokens, and Limits leaves the agent out.
+/// Whether Springline can know its limits. Without them it only counts tokens, and Limits leaves the agent out.
 pub fn Agent.has_limits(a: Agent) -> bool { a.facts().in_menu_bar.is_some() }
 
-/// What Headroom can show of it, for whoever decides whether to let it read.
+/// What Springline can show of it, for whoever decides whether to let it read.
 pub fn Agent.offers(a: Agent) -> str {
     let facts = a.facts()
     if !a.has_limits() { return "Tokens only. It has no way to tell its limits" }
@@ -119,7 +119,7 @@ pub fn Agent.from_id(id: str) -> Option<Agent> {
     .None
 }
 
-/// The agent with this word in `headroom statusline --from`.
+/// The agent with this word in `springline statusline --from`.
 pub fn Agent.from_status_line(word: str) -> Option<Agent> {
     for a in Agent.values() { if a.facts().status_line == .Some(word.clone()) { return .Some(a) } }
     .None

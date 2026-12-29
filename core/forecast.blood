@@ -1,4 +1,4 @@
-namespace headroom
+namespace springline
 
 /// `Fine` isn't running out as far as anyone can tell, see `NowLimit.lasts`. `Low` is, `Out` is used up, and `Unknown`
 /// means the reset time has passed and nothing has been read since.

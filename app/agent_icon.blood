@@ -1,8 +1,8 @@
 /// The picture beside an agent's name: the icon of its own app, as macOS gives it.
-namespace headroom.app
+namespace springline.app
 
 /// The letter that stands for an agent whose app isn't on this Mac.
-priv fn initial(agent: headroom.Agent) -> str { agent.name()[..1].clone() }
+priv fn initial(agent: springline.Agent) -> str { agent.name()[..1].clone() }
 
 /// How much of its picture an app's icon fills on a Mac. The rest is air and a soft shadow.
 priv const FILLED: f32 = 0.805
@@ -19,7 +19,7 @@ priv fn icon_for(points: f32) -> u64 {
 
 /// An agent's icon, as large as `size` to the eye: the air around it reaches over the edges, so that
 /// it lines up with text. The name beside it says who it is, so it isn't read out.
-priv fn agent_icon(mut v: ui.View<Msg>, s: State, pal: Palette, agent: headroom.Agent, size: f32) {
+priv fn agent_icon(mut v: ui.View<Msg>, s: State, pal: Palette, agent: springline.Agent, size: f32) {
     v.row("icon", ui.Box { w: .Fixed(size), h: .Fixed(size), align: .Center, justify: .Center }) { mut v =>
         if s.apps.contains(agent) {
             let whole = size / FILLED
@@ -45,8 +45,8 @@ priv fn letter_ink(back: ui.Color) -> ui.Color {
     ui.Color.from_rgb(if light > BRIGHTEST { 0x000000 } else { 0xffffff }, 1.0)
 }
 
-/// Headroom's own stand-in: a letter on the agent's colour.
-priv fn letter_tile(mut v: ui.View<Msg>, pal: Palette, agent: headroom.Agent, size: f32) {
+/// Springline's own stand-in: a letter on the agent's colour.
+priv fn letter_tile(mut v: ui.View<Msg>, pal: Palette, agent: springline.Agent, size: f32) {
     let st = v.style(ui.Style { bg: .Some(pal.agent_tint(agent)), radius: size * 0.25, squircle: true })
     v.row("tile", ui.Box {
         style: st, w: .Fixed(size), h: .Fixed(size), align: .Center, justify: .Center

@@ -1,4 +1,4 @@
-/// What the makers ask for their plans, for a month in the United States, without tax. Headroom only offers these to
+/// What the makers ask for their plans, for a month in the United States, without tax. Springline only offers these to
 /// whoever enters what they pay. It never takes one for what someone pays.
 ///
 /// A line that starts with `=` names an agent, the page that the prices under it were read from, and the day they were.
@@ -8,7 +8,7 @@
 ///
 /// The last part is as `plan_text` writes it, in small letters, with `;` between two. Some makers call plans of
 /// different prices the same. Without any, the agent never says which plan it is, and all of them are offered.
-namespace headroom
+namespace springline
 
 pub const PLAN_TABLE: str = r#"
 = claude | https://claude.com/pricing | 2026-12-29

@@ -1,5 +1,5 @@
 /// What the menu bar item says: the icon of an agent, and how much is left, or used, of one of its limits.
-namespace headroom.app
+namespace springline.app
 
 /// `app/mac/menu_bar.m` reads these by their names.
 @derive(Eq, Show, std.Json)
@@ -8,9 +8,9 @@ pub struct MenuBarItem {
     pub title: str = ""
     /// The same in full, for the tooltip and for VoiceOver.
     pub said: str = ""
-    /// The arch of Headroom's own icon, during the first minute.
+    /// The arch of Springline's own icon, during the first minute.
     pub arch: bool = false
-    /// The app whose icon it is. Without one, a letter on a colour. Without both, Headroom's gauge.
+    /// The app whose icon it is. Without one, a letter on a colour. Without both, Springline's gauge.
     pub app: str = ""
     pub letter: str = ""
     /// Red, green and blue as Blood has them, in linear light.
@@ -31,17 +31,17 @@ pub struct OtherAgent {
 }
 
 /// How soon a limit has to run out before the menu bar warns of it for an agent that it doesn't show.
-priv const SOON: i64 = headroom.HOUR
+priv const SOON: i64 = springline.HOUR
 
 /// The limit to warn of beside another agent's figure: what runs out next, within the hour, or else
 /// what is used up. An agent that is out for days would only hide the one that needs a word now.
-pub fn State.urgent_spot(s: State) -> Option<headroom.Spot> {
+pub fn State.urgent_spot(s: State) -> Option<springline.Spot> {
     let now = s.now ?? return .None
-    let next: Option<(headroom.Spot, i64)> = .None
-    let out: Option<headroom.Spot> = .None
+    let next: Option<(springline.Spot, i64)> = .None
+    let out: Option<springline.Spot> = .None
     for plan in 0..now.plans.len() {
         for index in 0..now.plans[plan].limits.len() {
-            let spot = headroom.Spot { plan, limit: index }
+            let spot = springline.Spot { plan, limit: index }
             let limit = now.at_spot(spot)
             if limit.state is .Out && out is .None { out = .Some(spot) }
             if !(limit.state is .Low) { continue }
@@ -62,8 +62,8 @@ pub fn State.menu_bar_item(s: State) -> MenuBarItem {
     let plan = now.plans[spot.plan]
     let limit = now.at_spot(spot)
     let of_left = s.says_left()
-    let figure = headroom.figure_text(limit.used, of_left)
-    let word = headroom.amount_word(of_left)
+    let figure = springline.figure_text(limit.used, of_left)
+    let word = springline.amount_word(of_left)
     // The plus stands for `left`, where there is no room for the word.
     let short = if !of_left || figure.starts_with("<") { figure } else { "+$figure" }
     let (title, amount, sign) = match limit.state {
@@ -74,7 +74,7 @@ pub fn State.menu_bar_item(s: State) -> MenuBarItem {
     }
     let icon = MenuBarItem { app: s.app_of(plan.id), letter: initial(plan.id), colour: s.colour_of(plan.id) }
     // A time of day, which only changes with the figures.
-    let as_of = match plan.read_at { .Some(at) => ", as of ${headroom.when_text(s.zone, at, s.at)}", .None => "" }
+    let as_of = match plan.read_at { .Some(at) => ", as of ${springline.when_text(s.zone, at, s.at)}", .None => "" }
     // Nobody knows what is left while nothing is being read.
     if !s.is_up() {
         icon.title = "?"
@@ -104,17 +104,17 @@ pub fn State.menu_bar_item(s: State) -> MenuBarItem {
 }
 
 /// Such as "5-hour" or "Gemini weekly".
-priv fn which_limit(limit: headroom.NowLimit) -> str {
-    let kind = headroom.kind_text(limit.kind).lower()
-    let pool = headroom.pool_short(limit.pool)
+priv fn which_limit(limit: springline.NowLimit) -> str {
+    let kind = springline.kind_text(limit.kind).lower()
+    let pool = springline.pool_short(limit.pool)
     if pool == "" { kind } else { "$pool $kind" }
 }
 
-pub fn State.app_of(s: State, agent: headroom.Agent) -> str {
+pub fn State.app_of(s: State, agent: springline.Agent) -> str {
     match s.apps.lookup(agent) { .Some(app) => app.clone(), .None => "" }
 }
 
-pub fn State.colour_of(s: State, agent: headroom.Agent) -> Vec<f32> {
+pub fn State.colour_of(s: State, agent: springline.Agent) -> Vec<f32> {
     let tint = s.palette().agent_tint(agent)
     [tint.r, tint.g, tint.b]
 }

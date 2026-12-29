@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the built server against a made-up home folder and checks what it answers.
 
-    scripts/check-live.py path/to/headroom
+    scripts/check-live.py path/to/springline
 """
 import json, os, pathlib, random, re, shutil, socket, sqlite3, subprocess, sys, tempfile, threading, time, traceback
 
@@ -126,7 +126,7 @@ def absurd_questions():
                 check(f"usage with {days}", srv.ask("GET", f"/v1/usage?{days}")[0] in (200, 400), True)
             check("the server is still there", srv.ask("GET", "/v1/now")[0], 200)
             for port in ("65536", "-1", "4 777", "x"):
-                r = subprocess.run([BINARY, "serve"], env={**srv.env, "HEADROOM_PORT": port}, capture_output=True, timeout=5)
+                r = subprocess.run([BINARY, "serve"], env={**srv.env, "SPRINGLINE_PORT": port}, capture_output=True, timeout=5)
                 check(f"a server with the port {port!r} doesn't start", (r.returncode, b"port 1" in r.stderr), (1, True))
         finally:
             srv.stop()
@@ -177,7 +177,7 @@ def rounds():
 
 
 def ending_in_a_round():
-    """When Headroom quits while it asks, every program that it started ends with it, and leaves nothing behind."""
+    """When Springline quits while it asks, every program that it started ends with it, and leaves nothing behind."""
     with tempfile.TemporaryDirectory() as d:
         home = pathlib.Path(d)
         install_agents(home)
@@ -200,7 +200,7 @@ def ending_in_a_round():
             check("within a second", time.time() - began < 1, True)
             alive = lambda: subprocess.run(["ps", "-o", "pid=", "-p", ",".join(mine)], capture_output=True, text=True).stdout.split()
             check("and nothing that it started goes on", (until(lambda: not alive(), 2), alive()), (True, []))
-            check("no file is left where they worked", [p.name for p in (home / ".headroom/agents").glob("*")], [])
+            check("no file is left where they worked", [p.name for p in (home / ".springline/agents").glob("*")], [])
         finally:
             srv.proc.kill()
             srv.proc.wait()
@@ -337,7 +337,7 @@ def on_request():
             until(lambda: now()["counted_at"])
             five = {i: n * 5 for i, n in one.items()}
             until(lambda: fresh() == five, 5)
-            check("Headroom's start counts once", fresh(), five)
+            check("Springline's start counts once", fresh(), five)
         finally:
             srv.proc.kill()
             srv.proc.wait()
@@ -420,7 +420,7 @@ def as_after_a_recount():
                 time.sleep(0.4)
             until(lambda: total() == replies, 75)
             check("nothing is missed when files grow, come and are replaced", total(), replies)
-            shutil.copytree(home, again, ignore=shutil.ignore_patterns(".headroom"))
+            shutil.copytree(home, again, ignore=shutil.ignore_patterns(".springline"))
         finally:
             srv.proc.kill()
             srv.proc.wait()
@@ -436,7 +436,7 @@ def as_after_a_recount():
 
 
 def run(srv, home, log, last):
-    folder = home / ".headroom"
+    folder = home / ".springline"
     check("the data folder is private", oct(folder.stat().st_mode & 0o777), "0o700")
     check("the token file is private", oct((folder / "client-token").stat().st_mode & 0o777), "0o600")
 
@@ -533,7 +533,7 @@ def run(srv, home, log, last):
     )
     folder_, leak = (home / "codex.log").read_text().splitlines()[0].split("|")
     check(
-        "Codex runs bare, in Headroom's folder",
+        "Codex runs bare, in Springline's folder",
         (pathlib.Path(folder_).resolve() == (folder / "agents").resolve(), leak), (True, ""),
     )
 
@@ -548,7 +548,7 @@ def run(srv, home, log, last):
     )
     folder_, plugins, leak, args = (home / "claude.log").read_text().splitlines()[0].split("|")
     check(
-        "Claude Code runs bare, in Headroom's folder",
+        "Claude Code runs bare, in Springline's folder",
         (
             pathlib.Path(folder_).resolve() == (folder / "agents").resolve(),
             plugins.startswith(str(folder)), leak, "--no-session-persistence" in args,
@@ -610,7 +610,7 @@ def run(srv, home, log, last):
     check("no address in the data", re.findall(rb"[\w.+-]+@[\w-]+\.\w+", data), [])
     check(
         "the data file is sound",
-        sqlite3.connect(folder / "headroom.db").execute("PRAGMA integrity_check").fetchone()[0], "ok",
+        sqlite3.connect(folder / "springline.db").execute("PRAGMA integrity_check").fetchone()[0], "ok",
     )
     check("a command with no server says so", srv.cli("now")[0], 1)
     srv.start()

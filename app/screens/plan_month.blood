@@ -1,18 +1,18 @@
 /// Whether an agent's plan has paid for itself in the calendar month so far, on the agent's own page.
-namespace headroom.app
+namespace springline.app
 
 /// Nothing without a price, for a free plan, and until the server's answer has the month.
-pub fn State.month_of(s: State, id: headroom.Agent) -> Option<headroom.PlanMonth> {
+pub fn State.month_of(s: State, id: springline.Agent) -> Option<springline.PlanMonth> {
     if s.agent_page.id != id { return .None }
     let prices = s.prices_of(id)
     let usage = s.agent_page.counts.usage ?? return .None
     let days = usage.month ?? return .None
     if prices.is_empty() { return .None }
-    headroom.plan_month(prices, days, s.zone.day(s.at), s.first_used(id) ?? return .None)
+    springline.plan_month(prices, days, s.zone.day(s.at), s.first_used(id) ?? return .None)
 }
 
 /// The moment that a plan has paid for itself, once, for whoever sees it happen.
-pub fn State.cheer(mut s: State, was: Option<headroom.PlanMonth>) {
+pub fn State.cheer(mut s: State, was: Option<springline.PlanMonth>) {
     let before = was ?? return
     let now = s.month_of(s.agent_page.id) ?? return
     // Another price or another month is no such moment.
@@ -21,25 +21,25 @@ pub fn State.cheer(mut s: State, was: Option<headroom.PlanMonth>) {
 }
 
 /// `Paid for itself on Dec 4` or `$6 to go this month`, and what that goes by.
-pub fn State.month_words(s: State, month: headroom.PlanMonth) -> (str, str) {
+pub fn State.month_words(s: State, month: springline.PlanMonth) -> (str, str) {
     let today = s.zone.day(s.at)
     let has_gaps = month.tokens.unpriced > 0
     let head = if month.paid_on is .Some(day) {
         // With models that have no known price it may have been earlier.
-        if has_gaps { "Paid for itself by ${headroom.short_date(day)}" } else if day == today { "Paid for itself today" } else {
-            "Paid for itself on ${headroom.short_date(day)}"
+        if has_gaps { "Paid for itself by ${springline.short_date(day)}" } else if day == today { "Paid for itself today" } else {
+            "Paid for itself on ${springline.short_date(day)}"
         }
     } else {
-        let rest = headroom.money_text(s.zone, month.plan - month.tokens.total())
+        let rest = springline.money_text(s.zone, month.plan - month.tokens.total())
         if has_gaps { "At most $rest to go this month" } else { "$rest to go this month" }
     }
-    let name = headroom.month_name(today)
+    let name = springline.month_name(today)
     let least = if has_gaps { "at least " } else { "" }
-    let (plan, tokens) = (headroom.money_text(s.zone, month.plan), headroom.money_text(s.zone, month.tokens.total()))
+    let (plan, tokens) = (springline.money_text(s.zone, month.plan), springline.money_text(s.zone, month.tokens.total()))
     (head, "The plan costs $plan for $name. Its tokens would cost $least$tokens at API prices so far.")
 }
 
-priv fn month_card(mut v: ui.View<Msg>, s: State, pal: Palette, id: headroom.Agent, w: f32) {
+priv fn month_card(mut v: ui.View<Msg>, s: State, pal: Palette, id: springline.Agent, w: f32) {
     let month = s.month_of(id) ?? return
     let (head, under) = s.month_words(month)
     section_name(mut v, pal, "month-name", "What your plan gives you")
@@ -73,7 +73,7 @@ priv fn month_card(mut v: ui.View<Msg>, s: State, pal: Palette, id: headroom.Age
     v.spacer("s-month", .Fill, .Fixed(28.0))
 }
 
-/// How the moment goes: dots rise from the mark and open into an arch like the one in Headroom's icon.
+/// How the moment goes: dots rise from the mark and open into an arch like the one in Springline's icon.
 priv const CHEER: ui.motion.Token = ui.motion.Token {
     enter: ui.motion.Spring { duration: 1.1, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.001, bounce: 0.0 }
 }

@@ -1,5 +1,5 @@
 /// The calls that leave this Mac with a key. macOS's own curl makes them, because Blood's TLS is unaudited.
-namespace headroom.server
+namespace springline.server
 
 /// curl without `~/.curlrc`, which only a `-q` right at the start leaves out, and without the server's own
 /// environment, which can name a proxy. Neither may see the key. It follows no redirect, because it isn't told to.

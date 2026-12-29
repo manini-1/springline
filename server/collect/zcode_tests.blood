@@ -1,7 +1,7 @@
-namespace headroom.server
+namespace springline.server
 
 /// What comes of a made-up key when its site answers like this, and what the site was asked.
-priv fn asked_glm(answer: str) -> (Result<headroom.Status, str>, str) needs { std.sys.Host } fails { std.sys.IoError } {
+priv fn asked_glm(answer: str) -> (Result<springline.Status, str>, str) needs { std.sys.Host } fails { std.sys.IoError } {
     let dir = std.test.TempDir.new() catch { _ => { assert false; return (.Err("no folder"), "") } }
     defer std.test.TempDir.close_quiet(move dir)
     let places = Places { home: "/Users/ada", path: "/usr/bin", dir: dir.path().clone() }
@@ -9,8 +9,8 @@ priv fn asked_glm(answer: str) -> (Result<headroom.Status, str>, str) needs { st
     let site = stand_in(port, "HTTP/1.1 200 OK\r\nContent-Length: ${answer.len()}\r\n\r\n$answer")?
     // It takes a moment until it listens, and asking to find out would use up its one answer.
     std.sys.Clock.sleep(std.time.millis(800))
-    let saved = headroom.SavedKey { key: KEY.clone(), site: "z.ai" }
-    let told: Result<headroom.Status, str> = try {
+    let saved = springline.SavedKey { key: KEY.clone(), site: "z.ai" }
+    let told: Result<springline.Status, str> = try {
         .Ok(ask_glm(places, "http://127.0.0.1:$port/limit", saved, 1_000, "=http")?)
     } catch { silent => .Err(silent.text) }
     let out = std.sys.IoChild.close(move site)?
@@ -36,14 +36,14 @@ test "a refused key, or an answer in a new form, is said in words" {
         let words = match told { .Ok(_) => "", .Err(text) => text.clone() }
         assert words.starts_with("z.ai refused the key.")
         let (told, _) = asked_glm("{\"code\": 200, \"data\": {\"limits\": []}}")?
-        assert told is .Err("z.ai told its limits in a form that Headroom doesn't know yet")
+        assert told is .Err("z.ai told its limits in a form that Springline doesn't know yet")
     }
 }
 
 // One function makes the address, from the site alone, and the one that asks takes a single address. So a key can't
 // reach the other site, whatever its own answers.
 test "each site's keys have one address, on that site" {
-    let own = headroom.Agent.facts(.ZCode).key ?? { assert false; return }
+    let own = springline.Agent.facts(.ZCode).key ?? { assert false; return }
     for site in own.sites {
         let url = glm_usage(site.id) ?? ""
         for other in own.sites { assert url.contains(".${other.id}/") == (other.id == site.id) }

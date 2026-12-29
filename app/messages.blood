@@ -1,5 +1,5 @@
 /// Everything that can happen to the window, and everything it can ask for.
-namespace headroom.app
+namespace springline.app
 
 @derive(Copy, Eq) priv enum Screen { Limits, Tokens }
 
@@ -33,12 +33,12 @@ pub fn Range.days(r: Range) -> Option<i64> {
     /// Asks where to save a file, and writes it there.
     Export { name: str, text: str }
     /// Reads an agent's key from the clipboard, so that it never shows on screen.
-    PasteKey { id: headroom.Agent, site: str }
-    Notify { alert: headroom.Alert }
+    PasteKey { id: springline.Agent, site: str }
+    Notify { alert: springline.Alert }
     /// Has macOS ask whether alerts may show.
     AskForAlerts
     OpenAtLogin { on: bool }
-    /// Asks macOS whether it opens Headroom at login.
+    /// Asks macOS whether it opens Springline at login.
     LookAtLogin
     OpenLoginSettings
     /// Opens the panel, as a click on the menu bar item does.
@@ -51,29 +51,29 @@ pub fn Range.days(r: Range) -> Option<i64> {
 pub enum Ask {
     Now
     /// The tokens of one agent, for its page.
-    Usage { range: Range, by: headroom.GroupBy, only: headroom.Agent }
+    Usage { range: Range, by: springline.GroupBy, only: springline.Agent }
     /// What the Tokens page is made from: the ledger from a day on, or all of it, one day's blocks, the hours
     /// of the week, and what fills the limits.
     /// What has changed after that change. Nothing asks for everything.
     Ledger { since: Option<i64> }
     Minutes { days: Vec<i64> }
-    Week { only: headroom.Only }
+    Week { only: springline.Only }
     Shares
     Sources
     Settings
-    Save { settings: headroom.Settings }
+    Save { settings: springline.Settings }
     /// What someone chose on the first page.
-    Begin { begin: headroom.Begin }
-    Switch { id: headroom.Agent, on: bool }
+    Begin { begin: springline.Begin }
+    Switch { id: springline.Agent, on: bool }
     /// Without a key the saved one goes. `site` is where it comes from.
-    Key { id: headroom.Agent, key: str, site: Option<str> }
+    Key { id: springline.Agent, key: str, site: Option<str> }
     Start
     Restart
     Refresh
     RefreshTokens
     /// Someone looks at the figures from now on, or nobody does.
     Watch { open: bool }
-    Connect { id: headroom.Agent }
+    Connect { id: springline.Agent }
 }
 
 /// What came back.
@@ -82,18 +82,18 @@ priv enum News {
     /// The connection is gone, with why when the app knows.
     Down { why: Option<str> }
     Changed
-    Now { now: headroom.Now }
-    Usage { range: Range, by: headroom.GroupBy, only: headroom.Agent, usage: headroom.UsageReply }
-    Ledger { reply: headroom.LedgerReply }
-    Minutes { days: Vec<i64>, reply: headroom.LedgerReply }
-    Week { only: headroom.Only, week: headroom.WeekReply }
-    Shares { shares: Vec<headroom.LimitShares> }
-    Sources { sources: Vec<headroom.SourceInfo> }
+    Now { now: springline.Now }
+    Usage { range: Range, by: springline.GroupBy, only: springline.Agent, usage: springline.UsageReply }
+    Ledger { reply: springline.LedgerReply }
+    Minutes { days: Vec<i64>, reply: springline.LedgerReply }
+    Week { only: springline.Only, week: springline.WeekReply }
+    Shares { shares: Vec<springline.LimitShares> }
+    Sources { sources: Vec<springline.SourceInfo> }
     /// The settings as the server has them, after a question or a change.
-    Settings { settings: headroom.Settings }
-    Alert { alert: headroom.Alert }
+    Settings { settings: springline.Settings }
+    Alert { alert: springline.Alert }
     Said { text: str }
-    Lines { lines: headroom.Lines }
+    Lines { lines: springline.Lines }
     /// This wasn't done, and why.
     Refused { ask: Ask, why: str }
 }
@@ -106,7 +106,7 @@ pub enum Msg {
     /// Something on the Tokens page.
     Tokens { what: TokenMsg }
     Days { range: Range }
-    By { by: headroom.GroupBy }
+    By { by: springline.GroupBy }
     Cache
     ShowTable { on: bool }
     /// The same choice on the Tokens page, where there are lines too.
@@ -121,11 +121,11 @@ pub enum Msg {
     /// The arrow keys: the next column, or the one before.
     Step { back: bool }
     /// The page of one agent, and back to the one it was opened from.
-    OpenAgent { id: headroom.Agent }
+    OpenAgent { id: springline.Agent }
     Back
-    Switch { id: headroom.Agent, on: bool }
+    Switch { id: springline.Agent, on: bool }
     /// Ticks an agent on the first start's page, or takes the tick away.
-    Choose { id: headroom.Agent, on: bool }
+    Choose { id: springline.Agent, on: bool }
     /// Shows where the agents' files are, or no longer.
     Folders
     Begin { history: bool }
@@ -140,18 +140,18 @@ pub enum Msg {
     ArchLanded
     ShowPanelOnce
     OpenLogin
-    Copy { id: headroom.Agent }
+    Copy { id: springline.Agent }
     AlertDry
     AlertNear
     AlertBack
     CountByItself
     Level { level: i64 }
     Tray { tray: str }
-    Amounts { to: headroom.Amounts }
+    Amounts { to: springline.Amounts }
     /// How often all agents are asked, in minutes. 0 is only when someone presses Refresh.
     CheckEvery { minutes: i64 }
-    Appearance { to: headroom.Appearance }
-    Look { to: headroom.Look }
+    Appearance { to: springline.Appearance }
+    Look { to: springline.Look }
     Start
     Restart
     Hide
@@ -159,10 +159,10 @@ pub enum Msg {
     /// The window, with this limit opened.
     ShowLimit { id: str }
     /// Saves an agent's key from the clipboard, so that it never shows on screen.
-    PasteKey { id: headroom.Agent, site: str }
-    DropKey { id: headroom.Agent }
+    PasteKey { id: springline.Agent, site: str }
+    DropKey { id: springline.Agent }
     /// Something about what they pay for an agent's plan.
-    Pay { id: headroom.Agent, what: PayMsg }
+    Pay { id: springline.Agent, what: PayMsg }
     /// Nobody should ask for that on the Tokens page again.
     HidePlans
     /// The pointer has rested on a row for as long as a tooltip waits.

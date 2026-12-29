@@ -1,5 +1,5 @@
 /// What the app tells the parts of the window that are the system's own, and what they answer.
-namespace headroom.app
+namespace springline.app
 
 /// What the toolbar, the menus and the settings need to know.
 @derive(std.Json)
@@ -27,7 +27,7 @@ priv struct Chrome {
     pub agent: str, pub only_models: bool, pub one_day: bool
     pub agents: Vec<AgentRow>
     pub server: str, pub address: str, pub file: str
-    pub settings: headroom.Settings
+    pub settings: springline.Settings
     pub trays: Vec<Vec<str>>
     /// The looks to choose from and the chosen one, and for their small pictures each plan's colour, as red,
     /// green and blue, how much is left, and how much of its time has passed. Both are below nothing where nobody
@@ -37,8 +37,8 @@ priv struct Chrome {
 
 /// What the menu bar can show: the text that is saved, and the words in Settings.
 priv fn tray_choices() -> Vec<Vec<str>> {
-    let out: Vec<Vec<str>> = [[headroom.TIGHTEST.clone(), "The tightest limit"]]
-    for agent in headroom.Agent.values() {
+    let out: Vec<Vec<str>> = [[springline.TIGHTEST.clone(), "The tightest limit"]]
+    for agent in springline.Agent.values() {
         if agent.facts().in_menu_bar is .Some(words) { out.push([agent.id(), words.clone()]) }
     }
     out
@@ -84,7 +84,7 @@ pub fn State.chrome(s: State) -> Chrome {
             .Down { .. } => "Stopped"
         }
         address: s.address.clone(), file: s.data_file.clone(), settings: s.settings.clone(), trays: tray_choices()
-        looks: [name.clone() for (_, name) in headroom.LOOKS], look: s.look().name(), glimpse: s.glimpse()
+        looks: [name.clone() for (_, name) in springline.LOOKS], look: s.look().name(), glimpse: s.glimpse()
     }
 }
 
@@ -176,10 +176,10 @@ priv fn State.read_value(s: State, line: str) -> Option<Msg> {
         }
         "every" => {
             let minutes = std.num.parse_i64(value) catch { _ => return .None }
-            if headroom.is_check(minutes) { .Some(.CheckEvery { minutes }) } else { .None }
+            if springline.is_check(minutes) { .Some(.CheckEvery { minutes }) } else { .None }
         }
         "tray" => if tray_choices().any({ c => c[0] == value }) { .Some(.Tray { tray: value.clone() }) } else { .None }
-        "look" => .Some(.Look { to: headroom.Look.named(value) })
+        "look" => .Some(.Look { to: springline.Look.named(value) })
         "pay-amount" => {
             // Which price, whether it is for a year, and what they typed.
             let words = value.split(" ")
@@ -190,7 +190,7 @@ priv fn State.read_value(s: State, line: str) -> Option<Msg> {
         "pay-from" => {
             let words = value.split(" ")
             if words.len() != 3 { return .None }
-            let day = headroom.day_named(words[2]) ?? return .None
+            let day = springline.day_named(words[2]) ?? return .None
             priced(words[0], .From { at: std.num.parse_u64(words[1]) ?? return .None, day })
         }
         "pay-drop" => {
@@ -208,13 +208,13 @@ priv fn State.read_value(s: State, line: str) -> Option<Msg> {
 }
 
 priv fn priced(id: str, move what: PayMsg) -> Option<Msg> {
-    let id = headroom.Agent.from_id(id) ?? return .None
+    let id = springline.Agent.from_id(id) ?? return .None
     .Some(.Pay { id, what: move what })
 }
 
 /// The commands about one agent, whose id is their value.
 priv fn State.read_agent(s: State, what: str, value: str) -> Option<Msg> {
-    let id = headroom.Agent.from_id(value) ?? return .None
+    let id = springline.Agent.from_id(value) ?? return .None
     match what {
         "agent" => .Some(.OpenAgent { id })
         "agent-on" => .Some(.Switch { id, on: true })

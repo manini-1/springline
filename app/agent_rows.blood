@@ -1,30 +1,30 @@
 /// What is said about each agent: how it is, where its numbers come from, and its key. Its page shows all of it, and
 /// the settings have a short row for each, which is the system's own, see `mac/agents.m`.
-namespace headroom.app
+namespace springline.app
 
 /// OpenCode has two parts here: the program that writes tokens and the plan that has limits.
-priv fn source_title(id: headroom.Agent) -> str {
+priv fn source_title(id: springline.Agent) -> str {
     if id == .OpenCode { "OpenCode and Go" } else { id.name() }
 }
 
-priv fn source_about(id: headroom.Agent) -> str {
+priv fn source_about(id: springline.Agent) -> str {
     match id {
         .Claude => "The server asks Claude Code for your limits. No prompt is sent, so asking costs nothing. Claude Code uses its own login. Token counts come from its session files on this Mac. The lines below are optional: they bring both in sooner while you work."
         .Codex => "The server starts Codex's own local server and asks for the limits, which Codex gets from OpenAI with its own login. Token counts come from its session files on this Mac, and sooner with the lines below."
         .OpenCode => "Limits come from OpenCode's usage address with your Go key, kept in Keychain. Tokens are read from OpenCode's database on this Mac, without changing it."
-        .ZCode => "Tokens are read from ZCode's database on this Mac, without changing it. Limits come from the site of your GLM Coding Plan, z.ai or bigmodel.cn, with your key from there, kept in Keychain. Headroom asks the address that Z.ai's own usage plugin asks. It isn't documented, so it can stop working."
+        .ZCode => "Tokens are read from ZCode's database on this Mac, without changing it. Limits come from the site of your GLM Coding Plan, z.ai or bigmodel.cn, with your key from there, kept in Keychain. Springline asks the address that Z.ai's own usage plugin asks. It isn't documented, so it can stop working."
         .Devin => "Tokens are read from the database that Devin's command line tool keeps on this Mac, without changing it. Its cloud agents leave no counts here, so theirs are missing. Devin only shows its limits itself."
         .Antigravity => "Token counts come from the conversations that the desktop app and the command line tool, agy, keep on this Mac. For the limits, the server runs agy usage, which sends no prompt. With the lines below, agy also hands them over while you use it."
     }
 }
 
-priv fn source_state(s: State, source: headroom.SourceInfo) -> str {
+priv fn source_state(s: State, source: springline.SourceInfo) -> str {
     if !source.enabled { return if source.found { "Off" } else { "Not found on this Mac" } }
     if !s.is_up() { return "Server stopped" }
     if source.error != "" { return "Needs a look" }
     if source.left > 0 { return "Reading older files" }
     let at = source.last_seen ?? return "Nothing yet"
-    let ago = headroom.ago_text(std.num.max(s.at - at, 0))
+    let ago = springline.ago_text(std.num.max(s.at - at, 0))
     match source.id {
         .Claude | .Antigravity => "Last update $ago"
         .Codex | .OpenCode | .ZCode => match source.last_limits {
@@ -36,7 +36,7 @@ priv fn source_state(s: State, source: headroom.SourceInfo) -> str {
 }
 
 /// How far back a source's tokens go, and what is missing from them.
-priv fn source_past(s: State, source: headroom.SourceInfo) -> str {
+priv fn source_past(s: State, source: springline.SourceInfo) -> str {
     let out: Vec<str> = []
     if source.left > 0 {
         let in_a_database = match source.id {
@@ -52,7 +52,7 @@ priv fn source_past(s: State, source: headroom.SourceInfo) -> str {
         })
     }
     if source.first is .Some(at) {
-        out.push("The oldest reply found is from ${headroom.full_date_text(s.zone, at)}.")
+        out.push("The oldest reply found is from ${springline.full_date_text(s.zone, at)}.")
     }
     if source.sealed > 0 {
         out.push(if source.sealed == 1 {
@@ -65,24 +65,24 @@ priv fn source_past(s: State, source: headroom.SourceInfo) -> str {
 }
 
 /// What an agent's key is called, after "your".
-priv fn key_name(id: headroom.Agent) -> str {
+priv fn key_name(id: springline.Agent) -> str {
     match id.facts().key { .Some(key) => key.name.clone(), .None => "key" }
 }
 
 /// The sites that an agent's key can come from.
-priv fn key_sites(id: headroom.Agent) -> Vec<headroom.KeySite> {
+priv fn key_sites(id: springline.Agent) -> Vec<springline.KeySite> {
     match id.facts().key { .Some(key) => key.sites.clone(), .None => [] }
 }
 
 priv const SAVE_KEY: str = "Save Key from Clipboard"
 
-priv fn key_hint(id: headroom.Agent) -> str {
+priv fn key_hint(id: springline.Agent) -> str {
     let hint = "Copy your ${key_name(id)} first. It goes to Keychain and never shows here."
-    if key_sites(id).len() < 2 { hint } else { "$hint Headroom only ever sends it to the site you pick." }
+    if key_sites(id).len() < 2 { hint } else { "$hint Springline only ever sends it to the site you pick." }
 }
 
 /// What is known about a key when there is none to save. Nothing when there is.
-priv fn key_state(source: headroom.SourceInfo) -> Option<str> {
+priv fn key_state(source: springline.SourceInfo) -> Option<str> {
     if source.key_unread { return .Some("Looking for your ${key_name(source.id)} in Keychain.") }
     if !source.has_key { return .None }
     let whose = if key_sites(source.id).len() < 2 { "" } else { " from ${source.key_site}" }

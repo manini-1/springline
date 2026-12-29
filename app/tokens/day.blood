@@ -1,17 +1,17 @@
 /// One day as a timeline: a lane for each agent, and in it a block for each stretch of a session. How long a
 /// block is goes from its first reply to its last one, which isn't the time that someone worked.
-namespace headroom.app
+namespace springline.app
 
 priv const LANE_NAMES: f32 = 122.0
 priv const BLOCK_H: f32 = 25.0
 priv const BLOCK_STEP: f32 = 28.0
 
 /// The day's blocks. Until its minutes are here they are as long as their sessions.
-priv fn day_blocks(p: TokenPage) -> Vec<headroom.Block> {
+priv fn day_blocks(p: TokenPage) -> Vec<springline.Block> {
     let day = p.days.to
     if p.minutes_of(day) is .Some(minutes) { return p.blocks(minutes) }
     let out = [
-        headroom.Block {
+        springline.Block {
             session: p.ledger.sessions[one.at].id, agent: p.ledger.sessions[one.at].agent
             project: p.ledger.sessions[one.at].project.clone(), model: p.ledger.models[one.model].clone()
             others: one.others.to_i64(), from: one.from, to: one.to, tokens: one.tokens
@@ -27,16 +27,16 @@ priv fn day_blocks(p: TokenPage) -> Vec<headroom.Block> {
 @derive(Copy)
 pub struct DayPlan { pub from: i64, pub to: i64, pub width: f32 }
 
-pub fn DayPlan.of(blocks: Vec<headroom.Block>, day: i64, zone: headroom.Zone, width: f32) -> DayPlan {
+pub fn DayPlan.of(blocks: Vec<springline.Block>, day: i64, zone: springline.Zone, width: f32) -> DayPlan {
     let hour: i64 = 7
     for block in blocks { hour = std.num.min(hour, zone.local(block.from).time.hour.to_i64()) }
     DayPlan { from: hour_at(zone, day, hour), to: zone.day_start(day + 1), width }
 }
 
 /// The moment that the clock shows this hour on a day.
-priv fn hour_at(zone: headroom.Zone, day: i64, hour: i64) -> i64 {
+priv fn hour_at(zone: springline.Zone, day: i64, hour: i64) -> i64 {
     let start = zone.day_start(day)
-    let guess = start + hour * headroom.HOUR
+    let guess = start + hour * springline.HOUR
     guess - (zone.offset(guess) - zone.offset(start))
 }
 
@@ -44,12 +44,12 @@ pub fn DayPlan.x(d: DayPlan, at: i64) -> f32 {
     ((at - d.from).to_f64() / (d.to - d.from).to_f64()).to_f32() * d.width
 }
 /// A single reply takes no time and is a block all the same.
-pub fn DayPlan.wide(d: DayPlan, block: headroom.Block) -> f32 {
+pub fn DayPlan.wide(d: DayPlan, block: springline.Block) -> f32 {
     std.num.max(d.x(block.to) - d.x(block.from), 9.0)
 }
 
 /// Which row of its lane each block lies in, so that none covers another.
-priv fn rows_of(d: DayPlan, blocks: Vec<headroom.Block>) -> (Vec<u64>, u64) {
+priv fn rows_of(d: DayPlan, blocks: Vec<springline.Block>) -> (Vec<u64>, u64) {
     let (ends, out): (Vec<f32>, Vec<u64>) = ([], [])
     for block in blocks {
         let (left, right) = (d.x(block.from), d.x(block.from) + d.wide(block))
@@ -67,7 +67,7 @@ priv fn day_card(mut v: ui.View<Msg>, s: State, pal: Palette, m: Measure, w: f32
     if blocks.is_empty() { return }
     let day = p.days.to
     let plan = DayPlan.of(blocks, day, s.zone, w - 24.0 - LANE_NAMES)
-    let agents = [agent for agent in headroom.Agent.values() if blocks.any({ b => b.agent == agent })]
+    let agents = [agent for agent in springline.Agent.values() if blocks.any({ b => b.agent == agent })]
     let lanes = [[b.clone() for b in blocks if b.agent == agent] for agent in agents]
     let places = [rows_of(plan, lane) for lane in lanes]
     let tall: f32 = 0.0
@@ -114,7 +114,7 @@ priv fn hour_lines(mut v: ui.View<Msg>, s: State, pal: Palette, plan: DayPlan, d
         fill_rect(mut v, ui.Rect.new(x, 0.0, 1.0, tall), pal.line, 0.0)
         let words = ui.Rect.new(x - 30.0, tall + 5.0, 60.0, 18.0)
         let _ = v.paint_text(
-            headroom.hour_text(s.zone, step * every), ui.PaintText { at: words, color: pal.mute, font }
+            springline.hour_text(s.zone, step * every), ui.PaintText { at: words, color: pal.mute, font }
         )
     }
     // What the numbers in the blocks are, left of the hours.
@@ -128,16 +128,16 @@ priv fn hour_lines(mut v: ui.View<Msg>, s: State, pal: Palette, plan: DayPlan, d
 }
 
 /// `shop, GPT Codex +1, 9:36 AM, 38 min, 806K new tokens`
-priv fn block_aloud(s: State, block: headroom.Block, m: Measure) -> str {
+priv fn block_aloud(s: State, block: springline.Block, m: Measure) -> str {
     let zone = s.zone
     let more = if block.others > 0 { " +${block.others}" } else { "" }
-    let when = "${headroom.time_text(zone, block.from)}, ${headroom.length_text(block.to - block.from)}"
+    let when = "${springline.time_text(zone, block.from)}, ${springline.length_text(block.to - block.from)}"
     let what = "${facet_name(.Project, block.project)}, ${facet_name(.Model, block.model)}$more"
-    "$what, $when, ${s.sum_words(m, block.tokens, block.cost ?? headroom.Cost {})}"
+    "$what, $when, ${s.sum_words(m, block.tokens, block.cost ?? springline.Cost {})}"
 }
 
 priv fn draw_block(
-    mut v: ui.View<Msg>, s: State, pal: Palette, block: headroom.Block, k: u64, plan: DayPlan, m: Measure, top: f32
+    mut v: ui.View<Msg>, s: State, pal: Palette, block: springline.Block, k: u64, plan: DayPlan, m: Measure, top: f32
 ) {
     let ink = pal.agent_tint(block.agent)
     let on = s.tokens.session == .Some(block.session)
@@ -166,7 +166,7 @@ priv fn draw_block(
             v.on_click(tokens(.Seek { id: block.session }))
             v.describe(if on { ui.SELECTED } else { 0 }, "${block_aloud(s, block, m)}. Opens the session below")
             let name = facet_name(.Project, block.project)
-            let sum = s.sum_text(m, block.tokens, block.cost ?? headroom.Cost {})
+            let sum = s.sum_text(m, block.tokens, block.cost ?? springline.Cost {})
             let (a, b) = (
                 v.measure_text(name, ui.Font.sized(SMALL, MEDIUM)),
                 v.measure_text(sum, ui.Font.sized(SMALL, SANS))

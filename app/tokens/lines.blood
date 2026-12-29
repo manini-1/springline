@@ -1,7 +1,7 @@
 /// The chart as lines: one for each agent, project, model or kind, each from nothing up, with a light wash below it.
 /// They lie over each other, the smaller ones in front. Where a day or an hour isn't over yet, the last piece is
 /// dashed and ends in an open dot.
-namespace headroom.app
+namespace springline.app
 
 /// How many lines there can be: one for each colour, and one for the rest.
 priv const PLACES: u64 = CHART_COLOURS + 1
@@ -27,18 +27,18 @@ pub fn TokenPage.place_of(p: TokenPage, facet: Facet, key: Option<str>) -> u64 {
     let last = PLACES - 1
     let key = key ?? return last
     match facet {
-        .Agent => match headroom.Agent.from_id(key) { .Some(agent) => agent.facts().colour, .None => last }
+        .Agent => match springline.Agent.from_id(key) { .Some(agent) => agent.facts().colour, .None => last }
         .Kind => match key { "Output" => 0, "Fresh input" => 1, "Cache writes" => 3, _ => 2 }
         .Project | .Model => std.num.min(p.slot(facet, key) ?? last, last)
     }
 }
 
 /// The last column that has begun, and whether it goes on: the others are still to come.
-pub fn Chart.reach(c: Chart, zone: headroom.Zone, at: i64) -> (u64, bool) {
+pub fn Chart.reach(c: Chart, zone: springline.Zone, at: i64) -> (u64, bool) {
     let today = zone.day(at)
     let last = c.columns.len() - 1
     if !c.columns[last].has(today) { return (last, false) }
-    (if c.is_hours { std.num.min((clock_at(zone, at) / headroom.HOUR).to_u64(), last) } else { last }, true)
+    (if c.is_hours { std.num.min((clock_at(zone, at) / springline.HOUR).to_u64(), last) } else { last }, true)
 }
 
 /// The top of the scale for lines, which don't stand on each other as the pieces of a column do.

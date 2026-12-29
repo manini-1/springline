@@ -1,5 +1,5 @@
 /// Reading the session files of Claude Code and Codex, which hold one JSON value on each line.
-namespace headroom.server
+namespace springline.server
 
 /// More replies than this are handed over in parts, so that saving them never holds up a window.
 priv const PART: u64 = 400
@@ -14,7 +14,7 @@ priv const TURN: u64 = SECOND / 2
 }
 
 /// How long a file counts as recent after it changed, in nanoseconds.
-priv const RECENT: i64 = headroom.DAY * 1_000_000_000
+priv const RECENT: i64 = springline.DAY * 1_000_000_000
 
 /// What the last look found in one folder.
 priv struct Folder {
@@ -96,7 +96,7 @@ priv const LINE_MAX: u64 = 64 * 1024 * 1024
 /// Hands over replies with how far the reading got. Only the last part moves the position on, so a
 /// stop in between reads the same replies again, and the same reply is never stored twice.
 priv fn hand_over(
-    source: headroom.Agent, usages: Vec<headroom.Usage>, before: CursorRow, after: CursorRow,
+    source: springline.Agent, usages: Vec<springline.Usage>, before: CursorRow, after: CursorRow,
     out: std.sync.Channel<Found>
 ) {
     let i: u64 = 0
@@ -111,8 +111,8 @@ priv fn hand_over(
 /// stopped, and counts the ones that can't be read. Returns how much of it is done with. What
 /// follows the last line's end is a line that is still being written.
 priv fn take_lines(
-    source: headroom.Agent, mut codex: headroom.CodexFile, buf: [u8], from: u64,
-    mut usages: Vec<headroom.Usage>, mut strange: i64
+    source: springline.Agent, mut codex: springline.CodexFile, buf: [u8], from: u64,
+    mut usages: Vec<springline.Usage>, mut strange: i64
 ) -> u64 {
     let start: u64 = 0
     let seen = from
@@ -176,7 +176,7 @@ priv fn is_same_text(fd: view std.os.Fd, c: CursorRow) -> bool needs { std.sys.F
 /// Reads the new whole lines of one file and hands over the replies in it. It stops at `until`, on
 /// the steady clock, once it has got somewhere.
 priv fn read_log(
-    source: headroom.Agent, log: Log, from: CursorRow, until: u64, out: std.sync.Channel<Found>
+    source: springline.Agent, log: Log, from: CursorRow, until: u64, out: std.sync.Channel<Found>
 ) -> CursorRow needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
     let fd = std.sys.Fs.open(log.path, std.sys.OpenHow.Read)?
     defer std.sys.Fs.close_quiet(move fd)
@@ -185,13 +185,13 @@ priv fn read_log(
     cur.seen = log.modified
     // Only its time is new.
     if cur.offset == log.len { hand_over(source, [], from, cur, out) }
-    let codex = headroom.CodexFile.resume(cur.note)
+    let codex = springline.CodexFile.resume(cur.note)
     let buf = std.bytes.Bytes.new()
     while cur.offset + buf.len().to_i64() < log.len {
         let had = buf.len()
         let got = std.sys.Fs.read_at(fd, cur.offset.to_u64() + had, CHUNK, mut buf)?
         if got == 0 { break }
-        let usages: Vec<headroom.Usage> = []
+        let usages: Vec<springline.Usage> = []
         let before = cur.clone()
         let done = take_lines(source, mut codex, buf.view_of(), had, mut usages, mut cur.strange)
         cur.offset += done.to_i64()
@@ -205,10 +205,10 @@ priv fn read_log(
 }
 
 /// Reads a packed file, which never grows, in one go. Nothing when it is damaged.
-priv fn read_packed(source: headroom.Agent, log: Log, out: std.sync.Channel<Found>) -> Option<CursorRow>
+priv fn read_packed(source: springline.Agent, log: Log, out: std.sync.Channel<Found>) -> Option<CursorRow>
     needs { std.sys.Fs } fails { std.sys.IoError } {
     let start = CursorRow { path: log.path.clone() }
-    let codex = headroom.CodexFile {}
+    let codex = springline.CodexFile {}
     let fd = std.sys.Fs.open(log.path, std.sys.OpenHow.Read)?
     defer std.sys.Fs.close_quiet(move fd)
     let unpacker = std.compress.zstd.Decoder.with_options(std.compress.zstd.DecodeOptions {
@@ -216,7 +216,7 @@ priv fn read_packed(source: headroom.Agent, log: Log, out: std.sync.Channel<Foun
     })
     let at: u64 = 0
     let buf = std.bytes.Bytes.new()
-    let usages: Vec<headroom.Usage> = []
+    let usages: Vec<springline.Usage> = []
     let strange: i64 = 0
     loop {
         let packed = std.bytes.Bytes.new()
@@ -244,11 +244,11 @@ priv fn has(line: [u8], word: [u8]) -> bool { std.bytes.find(line, 0, line.len()
 
 /// What a line of a session file is. Most hold no reply, which is normal. `Strange` is one that
 /// should hold a reply and can't be read.
-priv enum Line { Reply { usage: headroom.Usage }, Other, Strange }
+priv enum Line { Reply { usage: springline.Usage }, Other, Strange }
 
 /// Reads what is new in some folders, newest first, as far as its turn goes.
 priv fn read_new(
-    source: headroom.Agent, dirs: Vec<str>, mut known: Map<str, Folder>, mut cursors: Map<str, CursorRow>
+    source: springline.Agent, dirs: Vec<str>, mut known: Map<str, Folder>, mut cursors: Map<str, CursorRow>
     mut gaps: Gaps, out: std.sync.Channel<Found>
 ) -> Look needs { std.sys.Fs, std.sys.Clock } {
     let look = read_new_files(source, dirs, mut known, mut cursors, mut gaps, out)
@@ -258,11 +258,11 @@ priv fn read_new(
 
 /// Says what its turn left over.
 priv fn read_new_files(
-    source: headroom.Agent, dirs: Vec<str>, mut known: Map<str, Folder>, mut cursors: Map<str, CursorRow>
+    source: springline.Agent, dirs: Vec<str>, mut known: Map<str, Folder>, mut cursors: Map<str, CursorRow>
     mut gaps: Gaps, out: std.sync.Channel<Found>
 ) -> Look needs { std.sys.Fs, std.sys.Clock } {
     let logs: Vec<Log> = []
-    let now = headroom.client.seconds_now()
+    let now = springline.client.seconds_now()
     for folder in dirs { find_logs(folder, 5, now, mut known, mut logs, mut gaps) }
     let fresh: Vec<Log> = []
     for log in logs {

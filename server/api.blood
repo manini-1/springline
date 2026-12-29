@@ -1,5 +1,5 @@
 /// The HTTP side. One thread runs this and owns the database.
-namespace headroom.server
+namespace springline.server
 
 priv const R_NOW: u32 = 1
 priv const R_USAGE: u32 = 2
@@ -79,7 +79,7 @@ priv layer Api(
         let route = req.route_id()
         let adds = route == R_LOGS || route == R_STATUS
         let allowed = same_token(given, tokens.client) || (adds && same_token(given, tokens.ingest))
-        if !allowed { return .Reply(http.Response.error_json(401, "token", "This needs Headroom's token")) }
+        if !allowed { return .Reply(http.Response.error_json(401, "token", "This needs Springline's token")) }
         if route == R_STREAM {
             let _ = http.SseHub.subscribe(meta.conn_id, "live")
             return .Sse { head: http.ResponseHead.sse(), config: http.SseConfig { heartbeat_ms: 20_000 } }
@@ -89,7 +89,7 @@ priv layer Api(
         .Reply(answer(route, req, tokens, places, wanted) catch {
             Refused { why } => http.Response.error_json(400, "question", why)
             e => {
-                std.sys.Stdio.eprintln("headroom: the data file couldn't answer: $e")
+                std.sys.Stdio.eprintln("springline: the data file couldn't answer: $e")
                 // The agent's telemetry sender keeps what it couldn't deliver and tries again.
                 if route == R_LOGS { try_later() } else { store_failed() }
             }
@@ -102,7 +102,7 @@ priv fn answer(
     wanted: std.sync.Shared<std.sync.Mutex<Wanted>>
 ) -> http.Response
     needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Fs, std.sys.Process } fails { sql.Error, Refused } {
-    let now = headroom.client.seconds_now()
+    let now = springline.client.seconds_now()
     match route {
         R_NOW => {
             let reply = Store.now(now)?
@@ -143,10 +143,10 @@ priv fn answer(
         }
         R_WATCH => {
             // The window or the panel has opened or closed.
-            let watch = std.json.decode_bytes<headroom.Watch>(req.body_bytes()) catch { _ => return bad_json() }
+            let watch = std.json.decode_bytes<springline.Watch>(req.body_bytes()) catch { _ => return bad_json() }
             let is_asking = std.sync.Shared.with_mutex(wanted, { mut wishes =>
                 wishes.is_watched = watch.open
-                headroom.Agent.values().any({ a => (wishes.turns.lookup(a) ?? Turn {}).asking_since.is_some() })
+                springline.Agent.values().any({ a => (wishes.turns.lookup(a) ?? Turn {}).asking_since.is_some() })
             })
             // What was said so far in a round that is under way has not been told to anyone.
             if watch.open && is_asking { tell_windows() }
@@ -157,7 +157,7 @@ priv fn answer(
             http.Response.no_content()
         }
         R_CONNECT => {
-            let id = headroom.Agent.from_id(req.param(0) ?? "") ?? return http.Response.status_json(404)
+            let id = springline.Agent.from_id(req.param(0) ?? "") ?? return http.Response.status_json(404)
             let lines = connect_lines(id, places, tokens) ?? return http.Response.status_json(404)
             http.Response.json(200, lines)
         }
@@ -169,28 +169,28 @@ priv fn answer(
 
 priv fn usage_answer(req: http.Request, now: i64) -> http.Response
     needs { sql.Db, std.sys.Clock } fails { sql.Error, Refused } {
-    let from = query_number(req, "from", now - 7 * headroom.DAY)?
+    let from = query_number(req, "from", now - 7 * springline.DAY)?
     // Kept near the present, so that no sum below can overflow, which would end the server.
-    let to = std.num.clamp(query_number(req, "to", now + 1)?, 0, now + headroom.DAY)
-    let zone = headroom.client.local_zone(now)
-    let only: Option<headroom.Agent> = match query_text(req, "agent") {
-        .Some(id) => .Some(headroom.Agent.from_id(id) ?? fail Refused { why: "there is no agent named $id" })
+    let to = std.num.clamp(query_number(req, "to", now + 1)?, 0, now + springline.DAY)
+    let zone = springline.client.local_zone(now)
+    let only: Option<springline.Agent> = match query_text(req, "agent") {
+        .Some(id) => .Some(springline.Agent.from_id(id) ?? fail Refused { why: "there is no agent named $id" })
         .None => .None
     }
     // From 0 means everything there is.
     if from <= 0 { from = zone.day_start(zone.day(std.num.min(Store.first_reply(only)? ?? to - 1, to - 1))) }
     if from >= to { fail Refused { why: "from must be before to" } }
-    let by = headroom.GroupBy.from_id(query_text(req, "by") ?? "agent") ?? fail Refused {
+    let by = springline.GroupBy.from_id(query_text(req, "by") ?? "agent") ?? fail Refused {
         why: "by is agent, model or project"
     }
     let asked = query_text(req, "bucket") ?? (if to - from <= 90_000 { "hour" } else { "auto" })
-    let bucket = if asked == "auto" { headroom.period_for(zone.day(to - 1) - zone.day(from) + 1) } else {
-        headroom.Period.from_id(asked) ?? fail Refused { why: "bucket is hour, day, week, month or auto" }
+    let bucket = if asked == "auto" { springline.period_for(zone.day(to - 1) - zone.day(from) + 1) } else {
+        springline.Period.from_id(asked) ?? fail Refused { why: "bucket is hour, day, week, month or auto" }
     }
-    if bucket == .Day && to - from > 400 * headroom.DAY {
+    if bucket == .Day && to - from > 400 * springline.DAY {
         fail Refused { why: "Days go back 400 days at most" }
     }
-    if bucket == .Hour && to - from > 40 * headroom.DAY {
+    if bucket == .Hour && to - from > 40 * springline.DAY {
         fail Refused { why: "Hours go back 40 days at most" }
     }
     let reply = Store.usage(from, to, by, bucket, zone, only)?
@@ -202,7 +202,7 @@ priv fn usage_answer(req: http.Request, now: i64) -> http.Response
 
 priv fn change_settings(req: http.Request, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> http.Response
     needs { sql.Db, http.SseHub } fails { sql.Error, Refused } {
-    let settings = std.json.decode_bytes<headroom.Settings>(req.body_bytes()) catch { _ => return bad_json() }
+    let settings = std.json.decode_bytes<springline.Settings>(req.body_bytes()) catch { _ => return bad_json() }
     if settings.problem() is .Some(why) { fail Refused { why } }
     Store.put_settings(settings)?
     std.sync.Shared.with_mutex(wanted, { mut w =>
@@ -215,18 +215,18 @@ priv fn change_settings(req: http.Request, wanted: std.sync.Shared<std.sync.Mute
     http.Response.json(200, settings)
 }
 
-/// Someone has chosen what Headroom may read, all of it at once, so that nothing begins with half of a choice.
+/// Someone has chosen what Springline may read, all of it at once, so that nothing begins with half of a choice.
 /// What it would do by itself is off until they switch it on.
 priv fn begin(req: http.Request, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> http.Response
     needs { sql.Db, http.SseHub } fails { sql.Error } {
-    let chosen = std.json.decode_bytes<headroom.Begin>(req.body_bytes()) catch { _ => return bad_json() }
-    let settings = headroom.Settings {
+    let chosen = std.json.decode_bytes<springline.Begin>(req.body_bytes()) catch { _ => return bad_json() }
+    let settings = springline.Settings {
         setup: true, reads_history: chosen.history, counts_by_itself: false, alert_dry: false, alert_near: false
         alert_back: false, ..Store.settings()?
     }
     sql.tx_write({ mut tx: sql.Tx =>
         provide { sql.InTx(tx.id()) } {
-            for agent in headroom.Agent.values() { Store.set_enabled(agent, chosen.agents.contains(agent))? }
+            for agent in springline.Agent.values() { Store.set_enabled(agent, chosen.agents.contains(agent))? }
             Store.put_settings(settings)?
         }
     })?
@@ -238,7 +238,7 @@ priv fn begin(req: http.Request, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>
 
 /// An agent's telemetry.
 priv fn log_answer(req: http.Request) -> http.Response needs { sql.Db, http.SseHub } fails { sql.Error } {
-    let logs = headroom.parse_logs(req.body_bytes()) catch { _ => return bad_json() }
+    let logs = springline.parse_logs(req.body_bytes()) catch { _ => return bad_json() }
     take_logs(logs)?
     if !logs.usages.is_empty() { tell_windows() }
     // The way OpenTelemetry says that some of it wasn't taken, and needn't be sent again.
@@ -253,11 +253,11 @@ priv fn log_answer(req: http.Request) -> http.Response needs { sql.Db, http.SseH
 /// What an agent hands to its status line.
 priv fn status_answer(req: http.Request, now: i64) -> http.Response
     needs { sql.Db, http.SseHub } fails { sql.Error } {
-    let source = headroom.Agent.from_status_line(query_text(req, "from") ?? "claude") ?? return http.Response.status_json(404)
+    let source = springline.Agent.from_status_line(query_text(req, "from") ?? "claude") ?? return http.Response.status_json(404)
     let status = try {
         match source {
-            .Claude => headroom.parse_claude_status(req.body_bytes(), now)?
-            .Antigravity => headroom.parse_antigravity_status(req.body_bytes(), now)?
+            .Claude => springline.parse_claude_status(req.body_bytes(), now)?
+            .Antigravity => springline.parse_antigravity_status(req.body_bytes(), now)?
             // These have no status line that says anything about limits.
             .Codex | .OpenCode | .Devin | .ZCode => return http.Response.status_json(404)
         }
@@ -268,22 +268,22 @@ priv fn status_answer(req: http.Request, now: i64) -> http.Response
 }
 
 /// The lines an agent needs, with a status line of the user's own kept working inside.
-priv fn connect_lines(id: headroom.Agent, places: Places, tokens: AccessTokens) -> Option<headroom.Lines>
+priv fn connect_lines(id: springline.Agent, places: Places, tokens: AccessTokens) -> Option<springline.Lines>
     needs { std.sys.Fs, std.sys.Process } {
-    let file = headroom.settings_file(id) ?? return .None
-    let own = headroom.own_status_line(std.sys.Fs.read_text("${places.home}${file[1..]}") ?? "")
-    let program = std.sys.Process.self_path() ?? "headroom"
-    let text = headroom.connect_text(
-        id, headroom.status_command(program, id, own), tokens.ingest, tokens.port.to_i64()
+    let file = springline.settings_file(id) ?? return .None
+    let own = springline.own_status_line(std.sys.Fs.read_text("${places.home}${file[1..]}") ?? "")
+    let program = std.sys.Process.self_path() ?? "springline"
+    let text = springline.connect_text(
+        id, springline.status_command(program, id, own), tokens.ingest, tokens.port.to_i64()
     ) ?? return .None
-    .Some(headroom.Lines { id, file, text })
+    .Some(springline.Lines { id, file, text })
 }
 
 priv fn bad_json() -> http.Response {
     http.Response.error_json(400, "json", "The body isn't the expected JSON")
 }
 
-priv fn take_status(source: headroom.Agent, status: headroom.Status)
+priv fn take_status(source: springline.Agent, status: springline.Status)
     needs { sql.Db, http.SseHub } fails { sql.Error } {
     let news = false
     sql.tx_write({ mut tx: sql.Tx =>
@@ -314,8 +314,8 @@ priv fn patch_source(
     req: http.Request, places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>
 ) -> http.Response
     needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Fs, std.sys.Process } fails { sql.Error, Refused } {
-    let id = headroom.Agent.from_id(req.param(0) ?? "") ?? return http.Response.status_json(404)
-    let patch = std.json.decode_bytes<headroom.SourcePatch>(req.body_bytes()) catch { _ => return bad_json() }
+    let id = springline.Agent.from_id(req.param(0) ?? "") ?? return http.Response.status_json(404)
+    let patch = std.json.decode_bytes<springline.SourcePatch>(req.body_bytes()) catch { _ => return bad_json() }
     if patch.enabled.is_none() && patch.key.is_none() { fail Refused { why: "Send enabled, key or both" } }
     if patch.key.is_some() && id.facts().key.is_none() { fail Refused { why: "${id.name()} takes no key" } }
     // The key first, because Keychain can refuse it. Then nothing has changed.
@@ -324,8 +324,8 @@ priv fn patch_source(
         let site = own.site(patch.site) ?? fail Refused {
             why: "${id.name()} has no keys from that site"
         }
-        let key: Option<headroom.SavedKey> = if given.trim() == "" { .None } else {
-            .Some(headroom.SavedKey { key: given.trim(), site: site.id.clone() })
+        let key: Option<springline.SavedKey> = if given.trim() == "" { .None } else {
+            .Some(springline.SavedKey { key: given.trim(), site: site.id.clone() })
         }
         if !Keychain.put_key(Keychain {}, id, key) {
             return http.Response.error_json(500, "keychain", if key.is_some() {
@@ -347,8 +347,8 @@ priv fn patch_source(
 
 /// Copies the switches to the collector's side and asks it to look again.
 priv fn read_switches(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) needs { sql.Db } fails { sql.Error } {
-    let on: Vec<headroom.Agent> = []
-    for agent in headroom.Agent.values() { if Store.enabled(agent)? { on.push(agent) } }
+    let on: Vec<springline.Agent> = []
+    for agent in springline.Agent.values() { if Store.enabled(agent)? { on.push(agent) } }
     std.sync.Shared.with_mutex(wanted, { mut w =>
         w.on = on
         if !w.on.is_empty() { w.begun = true }
@@ -357,17 +357,17 @@ priv fn read_switches(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) needs { s
 }
 
 priv fn unsaved_text(since: i64, now: i64) -> str needs { std.sys.Clock } {
-    let when = headroom.when_text(headroom.client.local_zone(now), since, now)
+    let when = springline.when_text(springline.client.local_zone(now), since, now)
     "What was read since $when can't be saved, so newer figures are missing. Is the disk full?"
 }
 
 priv fn source_infos(
     places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>
-) -> Vec<headroom.SourceInfo>
+) -> Vec<springline.SourceInfo>
     needs { sql.Db, std.sys.Clock, std.sys.Fs } fails { sql.Error } {
-    let out: Vec<headroom.SourceInfo> = []
+    let out: Vec<springline.SourceInfo> = []
     let wishes = current_wishes(wanted)
-    let now = headroom.client.seconds_now()
+    let now = springline.client.seconds_now()
     let waits = match wishes.unsaved_since { .Some(since) => unsaved_text(since, now), .None => "" }
     for row in Store.sources()? {
         let last: Option<i64> = if row.last_limits is .None {
@@ -375,7 +375,7 @@ priv fn source_infos(
         } else {
             .Some(std.num.max(row.last_limits ?? 0, row.last_tokens ?? 0))
         }
-        out.push(headroom.SourceInfo {
+        out.push(springline.SourceInfo {
             id: row.agent()?, name: row.name.clone(), enabled: row.enabled
             found: is_installed(places, row.agent()?)
             last_seen: last, last_limits: row.last_limits, last_tokens: row.last_tokens

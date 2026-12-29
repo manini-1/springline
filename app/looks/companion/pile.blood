@@ -1,6 +1,6 @@
 /// The pile of pebbles: how large each is, and where it lies so that none covers another. It is worked out anew
 /// from their sizes alone. So when one grows, the others roll aside, and at rest nothing is left to work out.
-namespace headroom.app
+namespace springline.app
 
 /// A pebble's middle and its radius.
 @derive(Copy) pub struct Pebble { pub x: f32, pub y: f32, pub r: f32 }

@@ -2,11 +2,11 @@
 // What belongs to one page is on that page.
 #import "shared.h"
 
-static NSToolbarItemIdentifier const STATUS = @"headroom.status";
-static NSToolbarItemIdentifier const BACK = @"headroom.back";
-static NSToolbarItemIdentifier const PAGES = @"headroom.pages";
-static NSToolbarItemIdentifier const REFRESH = @"headroom.refresh";
-static NSToolbarItemIdentifier const SETTINGS = @"headroom.settings";
+static NSToolbarItemIdentifier const STATUS = @"springline.status";
+static NSToolbarItemIdentifier const BACK = @"springline.back";
+static NSToolbarItemIdentifier const PAGES = @"springline.pages";
+static NSToolbarItemIdentifier const REFRESH = @"springline.refresh";
+static NSToolbarItemIdentifier const SETTINGS = @"springline.settings";
 
 // The air between the status and the pages, and what its button adds to its words: the dot and the edges.
 static const CGFloat STATUS_AIR = 14, STATUS_MORE = 26;
@@ -14,9 +14,9 @@ static const CGFloat STATUS_AIR = 14, STATUS_MORE = 26;
 static const CGFloat DOT_WIDE = 26;
 
 // In the order of the segments.
-static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
+static const SpringlineCommand OPENS[] = {SpringlineGoLimits, SpringlineGoTokens};
 
-@interface HeadroomToolbar ()
+@interface SpringlineToolbar ()
 @property NSToolbar *bar;
 @property NSArray<NSToolbarItemIdentifier> *layout;
 @property NSButton *status;
@@ -25,13 +25,13 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
 @property BOOL tight;
 @property NSLayoutConstraint *wide;
 @property NSButton *again;
-@property HeadroomWheel *wheel;
+@property SpringlineWheel *wheel;
 @property (weak) NSWindow *window;
 @end
 
-@implementation HeadroomToolbar
+@implementation SpringlineToolbar
 - (void)addTo:(NSWindow *)window {
-    self.bar = [[NSToolbar alloc] initWithIdentifier:@"headroom.main"];
+    self.bar = [[NSToolbar alloc] initWithIdentifier:@"springline.main"];
     self.bar.delegate = self;
     self.bar.displayMode = NSToolbarDisplayModeIconOnly;
     self.bar.allowsUserCustomization = NO;
@@ -45,8 +45,8 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
 - (NSArray<NSToolbarItemIdentifier> *)wanted {
     NSToolbarItemIdentifier const flexible = NSToolbarFlexibleSpaceItemIdentifier;
     // There is nowhere to go before the first start is done.
-    if (HeadroomYes(@"first")) return @[flexible, SETTINGS];
-    NSToolbarItemIdentifier const left = HeadroomIs(@"agent", @"") ? STATUS : BACK;
+    if (SpringlineYes(@"first")) return @[flexible, SETTINGS];
+    NSToolbarItemIdentifier const left = SpringlineIs(@"agent", @"") ? STATUS : BACK;
     if (self.tight) return @[left, PAGES, flexible, REFRESH, SETTINGS];
     return @[left, flexible, PAGES, flexible, REFRESH, SETTINGS];
 }
@@ -66,7 +66,7 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
     NSToolbarItem *item = [[NSToolbarItem alloc] initWithItemIdentifier:STATUS];
     // On its own, the button would get a plate of glass like the ones that do something with the page.
     NSView *plain = [NSView new];
-    HeadroomAdd(plain, @[self.status]);
+    SpringlineAdd(plain, @[self.status]);
     [NSLayoutConstraint activateConstraints:@[
         [plain.heightAnchor constraintEqualToConstant:28],
         [self.status.leadingAnchor constraintEqualToAnchor:plain.leadingAnchor],
@@ -99,7 +99,7 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
                    action:(SEL)action {
     NSToolbarItem *item = [[NSToolbarItem alloc] initWithItemIdentifier:ident];
     item.bordered = YES;
-    item.image = HeadroomSymbol(symbol, label);
+    item.image = SpringlineSymbol(symbol, label);
     item.label = label;
     item.target = self;
     item.action = action;
@@ -127,17 +127,17 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
 
 // The wheel over the button draws its arrow, also at rest, so that nothing jumps when it begins to turn.
 - (NSToolbarItem *)refreshItem {
-    NSImage *arrow = HeadroomSymbol(@"arrow.clockwise", @"Refresh");
+    NSImage *arrow = SpringlineSymbol(@"arrow.clockwise", @"Refresh");
     NSImage *nothing = [NSImage imageWithSize:arrow.size flipped:NO drawingHandler:^BOOL(NSRect r) { return YES; }];
     NSButton *button = [NSButton buttonWithImage:nothing target:self action:@selector(refresh:)];
     button.bezelStyle = NSBezelStyleToolbar;
     button.accessibilityLabel = @"Refresh";
-    HeadroomWheel *wheel = [[HeadroomWheel alloc] initWithFrame:NSOffsetRect(button.bounds, 1, button.flipped ? -1 : 1)];
+    SpringlineWheel *wheel = [[SpringlineWheel alloc] initWithFrame:NSOffsetRect(button.bounds, 1, button.flipped ? -1 : 1)];
     wheel.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     // As a toolbar shows its symbols.
     wheel.points = 17;
     wheel.weight = NSFontWeightRegular;
-    wheel.ink = HeadroomEither(0x262626, 0xffffff);
+    wheel.ink = SpringlineEither(0x262626, 0xffffff);
     wheel.pales = YES;
     [button addSubview:wheel];
     self.again = button;
@@ -149,16 +149,16 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
     return item;
 }
 
-- (void)press:(id)sender { HeadroomDo(HeadroomPressStatus); }
-- (void)back:(id)sender { HeadroomDo(HeadroomBack); }
-- (void)page:(NSSegmentedControl *)s { HeadroomDo(OPENS[s.selectedSegment]); }
+- (void)press:(id)sender { SpringlineDo(SpringlinePressStatus); }
+- (void)back:(id)sender { SpringlineDo(SpringlineBack); }
+- (void)page:(NSSegmentedControl *)s { SpringlineDo(OPENS[s.selectedSegment]); }
 - (void)settings:(id)sender {
-    HeadroomDo(HeadroomYes(@"settings_open") ? HeadroomCloseSettings : HeadroomOpenSettings);
+    SpringlineDo(SpringlineYes(@"settings_open") ? SpringlineCloseSettings : SpringlineOpenSettings);
 }
-- (void)refresh:(id)sender { HeadroomDo(HeadroomRefreshHere()); }
+- (void)refresh:(id)sender { SpringlineDo(SpringlineRefreshHere()); }
 
 - (NSDictionary<NSAttributedStringKey, id> *)statusLook {
-    BOOL calm = HeadroomIs(@"light", @"up");
+    BOOL calm = SpringlineIs(@"light", @"up");
     return @{
         NSFontAttributeName: [NSFont systemFontOfSize:12 weight:calm ? NSFontWeightRegular : NSFontWeightMedium],
         NSForegroundColorAttributeName: calm ? NSColor.secondaryLabelColor : NSColor.labelColor,
@@ -172,13 +172,13 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
     CGFloat pages = self.pages.fittingSize.width, whole = NSWidth(self.window.frame);
     if (!self.tight) return (whole - pages) / 2 - left - STATUS_AIR;
     // The settings hide the right side of the page, and there the pages move along with the status.
-    return whole - HeadroomSettingsWide() - left - pages - 2 * STATUS_AIR;
+    return whole - SpringlineSettingsWide() - left - pages - 2 * STATUS_AIR;
 }
 
 // How old the figures are and what is wrong, in the longest words that there is room for. The shortest are only the age.
 - (void)updateStatus {
     if (!self.status) return;
-    NSArray<NSString *> *all = HeadroomValue(@"status");
+    NSArray<NSString *> *all = SpringlineValue(@"status");
     if (!all.count) return;
     NSDictionary *look = self.statusLook;
     CGFloat room = self.statusRoom;
@@ -189,7 +189,7 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
         break;
     }
     self.wide.constant = MAX(room, DOT_WIDE);
-    NSString *light = HeadroomText(@"light"), *note = HeadroomText(@"status_note");
+    NSString *light = SpringlineText(@"light"), *note = SpringlineText(@"status_note");
     NSString *now = [NSString stringWithFormat:@"%@ %@ %@ %@", light, words, all[0], note];
     if ([self.status.identifier isEqual:now]) return;
     self.status.identifier = now;
@@ -197,7 +197,7 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
         : [light isEqual:@"down"] ? NSColor.systemRedColor : NSColor.systemOrangeColor;
     NSImageSymbolConfiguration *dot = [[NSImageSymbolConfiguration configurationWithPointSize:7 weight:NSFontWeightRegular]
         configurationByApplyingConfiguration:[NSImageSymbolConfiguration configurationWithPaletteColors:@[colour]]];
-    self.status.image = [HeadroomSymbol(@"circle.fill", nil) imageWithSymbolConfiguration:dot];
+    self.status.image = [SpringlineSymbol(@"circle.fill", nil) imageWithSymbolConfiguration:dot];
     self.status.attributedTitle = [[NSAttributedString alloc]
         initWithString:words.length ? [@" " stringByAppendingString:words] : @"" attributes:look];
     self.status.accessibilityLabel = self.status.cell.accessibilityLabel = all[0];
@@ -206,11 +206,11 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
 }
 
 - (void)fit {
-    if (HeadroomSettingsCover(self.window) != self.tight) [self update]; else [self updateStatus];
+    if (SpringlineSettingsCover(self.window) != self.tight) [self update]; else [self updateStatus];
 }
 
 - (void)update {
-    BOOL tight = HeadroomSettingsCover(self.window);
+    BOOL tight = SpringlineSettingsCover(self.window);
     if (tight != self.tight) {
         self.tight = tight;
         self.bar.centeredItemIdentifiers = tight ? [NSSet set] : [NSSet setWithObject:PAGES];
@@ -230,14 +230,14 @@ static const HeadroomCommand OPENS[] = {HeadroomGoLimits, HeadroomGoTokens};
         }
     }
     [self updateStatus];
-    for (NSInteger i = 0; i < 2; i++) if (HeadroomHolds(OPENS[i])) self.pages.selectedSegment = i;
+    for (NSInteger i = 0; i < 2; i++) if (SpringlineHolds(OPENS[i])) self.pages.selectedSegment = i;
     for (NSToolbarItem *i in self.bar.items) {
         if (![i.itemIdentifier isEqual:REFRESH]) continue;
-        i.enabled = self.again.enabled = HeadroomCanRefresh(HeadroomRefreshHere());
-        self.wheel.state = HeadroomText(@"wheel");
-        switch (HeadroomRefreshHere()) {
-            case HeadroomRefreshTokens: i.toolTip = @"Count new tokens in the agents’ files now"; break;
-            case HeadroomRefreshBoth: i.toolTip = @"Ask every agent for its limits and count new tokens now"; break;
+        i.enabled = self.again.enabled = SpringlineCanRefresh(SpringlineRefreshHere());
+        self.wheel.state = SpringlineText(@"wheel");
+        switch (SpringlineRefreshHere()) {
+            case SpringlineRefreshTokens: i.toolTip = @"Count new tokens in the agents’ files now"; break;
+            case SpringlineRefreshBoth: i.toolTip = @"Ask every agent for its limits and count new tokens now"; break;
             default: i.toolTip = @"Ask every agent for its limits now";
         }
     }

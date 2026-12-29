@@ -1,5 +1,5 @@
 /// A pebble is an agent's limit: as large as what is left, or used, with the agent's icon, the figure and the time on it.
-namespace headroom.app
+namespace springline.app
 
 priv const ROUND: u8 = 17
 priv const ROUND_BOLD: u8 = 18
@@ -11,7 +11,7 @@ priv const PLUMP: ui.motion.Token = ui.motion.Token {
 
 /// What a pebble shows.
 pub struct Stone {
-    pub agent: headroom.Agent, pub limit: LimitView
+    pub agent: springline.Agent, pub limit: LimitView
     /// Without its icon, while that is still flying here from the menu bar.
     pub bare: bool = false
     /// With a line around it: its limit is the opened one.

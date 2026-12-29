@@ -1,7 +1,7 @@
 /// The chart of the chosen days as bars, and what all charts share: a column for each day or week, with a mark for
 /// what the days before had there.
 /// Dragging over it looks at a part of the days, and letting go chooses that part.
-namespace headroom.app
+namespace springline.app
 
 priv const PLOT_LEFT: f32 = 46.0
 priv const PLOT_TOP: f32 = 10.0
@@ -35,14 +35,14 @@ pub fn TokenPage.series_name(p: TokenPage, chart: Chart, row: u64) -> str {
 }
 
 /// `Friday, Dec 18`, `Dec 14 to Dec 20`, or `2 PM to 3 PM`.
-pub fn Chart.column_name(c: Chart, column: u64, zone: headroom.Zone, today: i64) -> str {
+pub fn Chart.column_name(c: Chart, column: u64, zone: springline.Zone, today: i64) -> str {
     if c.is_hours {
         let hour = column.to_i64()
-        return "${headroom.hour_text(zone, hour)} to ${headroom.hour_text(zone, hour + 1)}"
+        return "${springline.hour_text(zone, hour)} to ${springline.hour_text(zone, hour + 1)}"
     }
     let days = c.columns[column]
     if days.len() > 1 { return days_text(days, today) }
-    "${headroom.weekday_name(days.from)}, ${headroom.date_near(days.from, today)}"
+    "${springline.weekday_name(days.from)}, ${springline.date_near(days.from, today)}"
 }
 
 /// The only row of controls for the chart and everything under it: what the tokens are told apart by, what is counted,
@@ -259,7 +259,7 @@ priv fn plot_scale(mut v: ui.View<Msg>, s: State, pal: Palette, plot: Plot) {
         let y = plot.y(n)
         fill_rect(mut v, ui.Rect.new(PLOT_LEFT, y - 0.5, plot.far - PLOT_LEFT, 1.0), pal.line, 0.0)
         let _ = v.paint_text(
-            if s.tokens.unit is .Cost { headroom.money_step(n) } else { s.unit_text(n) },
+            if s.tokens.unit is .Cost { springline.money_step(n) } else { s.unit_text(n) },
             ui.PaintText { at: ui.Rect.new(0.0, y - 9.0, PLOT_LEFT - 8.0, 18.0), color: pal.mute, font }
         )
     }
@@ -311,7 +311,7 @@ priv fn plot_column(
 /// The day under every column, or under some of them when there is no room for all. A chart of weeks names the
 /// months, and one of hours every third or sixth. Two of the days are at least `apart` from each other.
 priv fn plot_dates(
-    mut v: ui.View<Msg>, zone: headroom.Zone, pal: Palette, chart: Chart, plot: Plot, apart: f32 = 58.0
+    mut v: ui.View<Msg>, zone: springline.Zone, pal: Palette, chart: Chart, plot: Plot, apart: f32 = 58.0
 ) {
     let font = ui.Font.aligned(SMALL, SANS, .Center)
     let is_weeks = chart.columns.any({ days => days.len() > 1 })
@@ -322,18 +322,18 @@ priv fn plot_dates(
         let mid = plot.left(column) + plot.step / 2.0
         let words = if chart.is_hours {
             if column % (if plot.step < 20.0 { 6 } else { 3 }) != 0 { continue }
-            headroom.hour_text(zone, column.to_i64())
+            springline.hour_text(zone, column.to_i64())
         } else if is_weeks {
             // The first week of each month.
-            let first = headroom.first_day(days.to, .Month)
+            let first = springline.first_day(days.to, .Month)
             if !days.has(first) { continue }
-            headroom.month_short(days.to)
+            springline.month_short(days.to)
         } else {
             // Counted from the newest, which always has its date.
             if (plot.n - 1 - column) % every != 0 { continue }
             if plot.n <= 7 {
-                "${headroom.weekday_short(days.from)} ${headroom.short_date(days.from).split(" ")[1]}"
-            } else { headroom.short_date(days.from) }
+                "${springline.weekday_short(days.from)} ${springline.short_date(days.from).split(" ")[1]}"
+            } else { springline.short_date(days.from) }
         }
         if is_weeks && mid - 16.0 < free { continue }
         free = mid + 16.0
@@ -354,7 +354,7 @@ priv fn column_aloud(s: State, chart: Chart, column: u64) -> str {
     }
     let was = if chart.was[column] > 0 { " Before that ${s.unit_words(chart.was[column])}." } else { "" }
     let when = chart.column_name(column, s.zone, today)
-    let cost = if chart.costs.is_empty() { "" } else { " ${headroom.money_text(s.zone, chart.costs[column])} at API prices." }
+    let cost = if chart.costs.is_empty() { "" } else { " ${springline.money_text(s.zone, chart.costs[column])} at API prices." }
     "$when: ${s.unit_words(chart.total(column))}. ${std.text.join(parts, ", ")}.$cost$was"
 }
 
@@ -404,7 +404,7 @@ priv fn cost_line(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, col
     if chart.costs.is_empty() || chart.costs[column] <= 0 { return }
     v.row("cost", ui.Box {}) { mut v =>
         paragraph(mut v, "n", AT_API_PRICES, SMALL, SANS, pal.mute)
-        label(mut v, "q", headroom.money_text(s.zone, chart.costs[column]), SMALL, SANS, pal.ink)
+        label(mut v, "q", springline.money_text(s.zone, chart.costs[column]), SMALL, SANS, pal.ink)
     }
 }
 
@@ -442,7 +442,7 @@ priv fn chart_table(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, w
             v.row("r", ui.Box { h: .Fixed(28.0), align: .Center }) { mut v =>
                 v.row("k", ui.Box { w: .Fixed(first) }) { mut v =>
                     let when = if days.len() > 1 { days_text(days, today) } else {
-                        "${headroom.weekday_short(days.from)}, ${headroom.date_near(days.from, today)}"
+                        "${springline.weekday_short(days.from)}, ${springline.date_near(days.from, today)}"
                     }
                     label(mut v, "t", when, BODY, SANS, pal.ink)
                 }
@@ -454,7 +454,7 @@ priv fn chart_table(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, w
                 }
                 right_label(mut v, "sum", s.unit_text(chart.total(column)), cell, BODY, FIGURES, pal.ink)
                 if has_cost {
-                    let cost = headroom.money_cell(s.zone, chart.costs[column])
+                    let cost = springline.money_cell(s.zone, chart.costs[column])
                     right_label(mut v, "cost", cost, cell, BODY, FIGURES, pal.ink)
                 }
             }

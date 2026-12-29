@@ -1,5 +1,5 @@
 /// The agents as rows: which are on, what is wrong with them and how far back they go.
-namespace headroom.server
+namespace springline.server
 
 @derive(Eq, Show, sql.Row)
 pub struct SourceRow {
@@ -24,14 +24,14 @@ pub struct SourceRow {
 }
 
 /// The agent a row is about.
-pub fn SourceRow.agent(s: SourceRow) -> headroom.Agent fails { sql.Error } {
-    headroom.Agent.from_id(s.id) ?? fail sql.Error.Decode
+pub fn SourceRow.agent(s: SourceRow) -> springline.Agent fails { sql.Error } {
+    springline.Agent.from_id(s.id) ?? fail sql.Error.Decode
 }
 
 /// Gives every agent its row. One that has a row keeps it as it is, with its switch and its place.
 pub fn Store.add_agents() needs { sql.Db } fails { sql.Error } {
     let place: i64 = 0
-    for agent in headroom.Agent.values() {
+    for agent in springline.Agent.values() {
         place += 1
         let _ = sql"""
             INSERT OR IGNORE INTO source (id, name, position) VALUES (${agent.id()}, ${agent.facts().plan}, $place)
@@ -46,41 +46,41 @@ pub fn Store.sources() -> Vec<SourceRow> needs { sql.Db } fails { sql.Error } {
           (SELECT count(*) FROM odd_reply o WHERE o.source_id = source.id) AS odd
         FROM source ORDER BY position
         """.query_as<SourceRow>()?
-    [row.clone() for row in rows if headroom.Agent.from_id(row.id) is .Some(_)]
+    [row.clone() for row in rows if springline.Agent.from_id(row.id) is .Some(_)]
 }
 
-pub fn Store.enabled(source: headroom.Agent) -> bool needs { sql.Db } fails { sql.Error } {
+pub fn Store.enabled(source: springline.Agent) -> bool needs { sql.Db } fails { sql.Error } {
     (sql"SELECT enabled FROM source WHERE id = ${source.id()}".scalar_opt<i64>()? ?? 0) != 0
 }
 
-pub fn Store.set_enabled(source: headroom.Agent, on: bool) needs { sql.Db } fails { sql.Error } {
+pub fn Store.set_enabled(source: springline.Agent, on: bool) needs { sql.Db } fails { sql.Error } {
     let _ = sql"""
         UPDATE source SET enabled = $on, error = '', token_error = '', files_left = 0
         WHERE id = ${source.id()}
         """.exec()?
 }
 
-pub fn Store.set_error(source: headroom.Agent, text: str) needs { sql.Db } fails { sql.Error } {
+pub fn Store.set_error(source: springline.Agent, text: str) needs { sql.Db } fails { sql.Error } {
     let _ = sql"UPDATE source SET error = $text WHERE id = ${source.id()}".exec()?
 }
 
-pub fn Store.set_asked(source: headroom.Agent, at: i64) needs { sql.Db } fails { sql.Error } {
+pub fn Store.set_asked(source: springline.Agent, at: i64) needs { sql.Db } fails { sql.Error } {
     let _ = sql"UPDATE source SET asked_at = $at WHERE id = ${source.id()}".exec()?
 }
 
-pub fn Store.set_token_error(source: headroom.Agent, text: str) needs { sql.Db } fails { sql.Error } {
+pub fn Store.set_token_error(source: springline.Agent, text: str) needs { sql.Db } fails { sql.Error } {
     let _ = sql"UPDATE source SET token_error = $text WHERE id = ${source.id()}".exec()?
 }
 
-pub fn Store.set_past(source: headroom.Agent, left: i64, sealed: i64) needs { sql.Db } fails { sql.Error } {
+pub fn Store.set_past(source: springline.Agent, left: i64, sealed: i64) needs { sql.Db } fails { sql.Error } {
     let _ = sql"UPDATE source SET files_left = $left, sealed = $sealed WHERE id = ${source.id()}".exec()?
 }
 
-pub fn Store.set_plan(source: headroom.Agent, plan: str) needs { sql.Db } fails { sql.Error } {
+pub fn Store.set_plan(source: springline.Agent, plan: str) needs { sql.Db } fails { sql.Error } {
     if plan != "" { let _ = sql"UPDATE source SET plan = $plan WHERE id = ${source.id()}".exec()? }
 }
 
-pub fn Store.touch_tokens(source: headroom.Agent, first: i64, last: i64)
+pub fn Store.touch_tokens(source: springline.Agent, first: i64, last: i64)
     needs { sql.Db } fails { sql.Error } {
     let _ = sql"""
         UPDATE source SET last_tokens = max(coalesce(last_tokens, 0), $last),
@@ -90,10 +90,10 @@ pub fn Store.touch_tokens(source: headroom.Agent, first: i64, last: i64)
 }
 
 /// The time of the oldest reply of all.
-pub fn Store.first_reply(only: Option<headroom.Agent> = .None) -> Option<i64> needs { sql.Db } fails { sql.Error } {
+pub fn Store.first_reply(only: Option<springline.Agent> = .None) -> Option<i64> needs { sql.Db } fails { sql.Error } {
     let first: Option<i64> = .None
     for s in Store.sources()? {
-        if only.is_some() && headroom.Agent.from_id(s.id) != only { continue }
+        if only.is_some() && springline.Agent.from_id(s.id) != only { continue }
         if s.first_tokens is .Some(at) { first = .Some(std.num.min(first ?? at, at)) }
     }
     first

@@ -1,5 +1,5 @@
 /// Copy, in the menu: the screen as text.
-namespace headroom.app
+namespace springline.app
 
 /// What is on screen, in its order, as lines with tabs, which paste into a table.
 pub fn State.as_text(s: State) -> str {
@@ -11,7 +11,7 @@ pub fn State.as_text(s: State) -> str {
             for limit in plan.limits {
                 // The figure from before a reset says nothing about now.
                 let is_over = limit.state is .Unknown || (limit.resets_at ?? s.at) < s.at
-                let amount = if is_over { "unknown" } else { headroom.amount_text(limit.used, s.counts_left()) }
+                let amount = if is_over { "unknown" } else { springline.amount_text(limit.used, s.counts_left()) }
                 out.push("${plan.name}\t${limit.title()}\t$amount\t${limit.when(s.zone, s.at)}")
             }
         }
@@ -93,7 +93,7 @@ priv fn State.chart_sheet(s: State, chart: Chart) -> Vec<Vec<str>> {
         let line: Vec<str> = [chart.column_name(column, s.zone, s.zone.day(s.at))]
         for row in chart.cells { line.push(p.unit.exact(row[column])) }
         line.push(p.unit.exact(chart.total(column)))
-        if !chart.costs.is_empty() { line.push(headroom.money_exact(chart.costs[column])) }
+        if !chart.costs.is_empty() { line.push(springline.money_exact(chart.costs[column])) }
         out.push(line)
     }
     out
@@ -125,7 +125,7 @@ priv fn TokenPage.number_sheet(p: TokenPage, sums: Sums) -> Vec<Vec<str>> {
     let groups = sums.groups(p.ledger, p.facet, p.unit)
     for at in p.sorted(groups, sums.measure) {
         let line: Vec<str> = [facet_name(p.facet, groups[at].key)]
-        for i in 1..8u64 { line.push(groups[at].number_text(p.unit, sums.measure, i, headroom.Zone.fixed(0), true)) }
+        for i in 1..8u64 { line.push(groups[at].number_text(p.unit, sums.measure, i, springline.Zone.fixed(0), true)) }
         out.push(line)
     }
     out

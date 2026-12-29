@@ -1,7 +1,7 @@
 // Drives the real app from inside its own process, for checking it: clicks, keys and pictures of its
 // own windows. Loaded only by scripts/drive.sh. The app never loads it by itself.
 //
-// Reads one command a line from the file HEADROOM_DRIVE (a FIFO) and answers in HEADROOM_DRIVE.out:
+// Reads one command a line from the file SPRINGLINE_DRIVE (a FIFO) and answers in SPRINGLINE_DRIVE.out:
 //   windows | app-menu | low HEIGHT | item-menu [CHOICE] (its right button's) | click X Y | down X Y | drag X Y | up X Y | move X Y | scroll X Y DY | key CHARS CODE [cmd] | tray | shot FILE [pop]
 //   real-click [MS [eager]] (on the item, as macOS 27 tells of it) | control-press (on it)
 //   no-item (as if nobody could see it) | item [FILE light|dark] (the menu bar's) | lit [FILE] | film FOLDER MS (the panel) | film-all FOLDER MS | watch FOLDER MS (the window) | icon (where the item's is) | frames | alerts | states | size W H | tree | press LABEL | close | front (opened again) | active | quit [MS] | quit-event |
@@ -22,7 +22,7 @@
 #import <stdatomic.h>
 #import <unistd.h>
 
-// Unless HEADROOM_FRONT is set, the app stays behind whatever someone is working in: its windows open
+// Unless SPRINGLINE_FRONT is set, the app stays behind whatever someone is working in: its windows open
 // at the back and never take the keyboard. `key-window` then only makes them look as if they had it.
 static BOOL g_quiet, g_active;
 static double g_low;
@@ -76,7 +76,7 @@ static void count_frames(void) {
     });
 }
 
-// Nobody should take a test's item in the menu bar for that of the real Headroom.
+// Nobody should take a test's item in the menu bar for that of the real Springline.
 static void mark_item(void) {
     SEL set = @selector(setAttributedTitle:);
     void (*title)(id, SEL, NSAttributedString *) =
@@ -160,7 +160,7 @@ static void wishes(void) {
              @[@"still", @"accessibilityDisplayShouldReduceMotion"]
          ])
         swap(NSWorkspace.class, p[1], ^BOOL(NSWorkspace *w) { return g_wish[p[0]].boolValue; });
-    // With `no-apps`, none of the agents has its app here. Headroom looks again when it comes to the front.
+    // With `no-apps`, none of the agents has its app here. Springline looks again when it comes to the front.
     SEL find = @selector(URLForApplicationWithBundleIdentifier:);
     NSURL *(*real)(id, SEL, NSString *) = (void *)class_getMethodImplementation(NSWorkspace.class, find);
     swap(NSWorkspace.class, NSStringFromSelector(find), ^NSURL *(NSWorkspace *w, NSString *bundle) {
@@ -198,7 +198,7 @@ static NSWindow *window(BOOL pop) {
 // The settings in the main window, while they are there.
 static NSView *settings(void) {
     for (NSView *v in window(NO).contentView.subviews)
-        if ([v isKindOfClass:NSClassFromString(@"HeadroomSettings")]) return v;
+        if ([v isKindOfClass:NSClassFromString(@"SpringlineSettings")]) return v;
     return nil;
 }
 
@@ -390,7 +390,7 @@ static BOOL g_on_item;
 static BOOL g_by_check;
 
 static void only_by_check(NSString *name) {
-    Class c = NSClassFromString(@"HeadroomTarget");
+    Class c = NSClassFromString(@"SpringlineTarget");
     SEL sel = NSSelectorFromString(name);
     void (*real)(id, SEL, NSNotification *) = (void *)class_getMethodImplementation(c, sel);
     swap(c, name, ^(id me, NSNotification *note) { if (g_by_check) real(me, sel, note); });
@@ -471,7 +471,7 @@ static void film(NSString *folder, int ms) {
     FromArray shot = (FromArray)dlsym(RTLD_DEFAULT, "CGWindowListCreateImageFromArray");
     NSStatusBarButton *button = item();
     CGRect place = CGRectMake(round(NSMidX(button.window.frame)) - 220, 0, 440, 700);
-    NSArray<NSString *> *titles = @[@"Headroom icon", @"Headroom limits", @"Headroom shadow"];
+    NSArray<NSString *> *titles = @[@"Springline icon", @"Springline limits", @"Springline shadow"];
     CFTimeInterval start = CACurrentMediaTime();
     dispatch_async(camera, ^{
         while ((CACurrentMediaTime() - start) * 1000 < ms) {
@@ -779,7 +779,7 @@ static void act(NSArray<NSString *> *a) {
     if ([c isEqual:@"wheels"]) for (NSWindow *v in NSApp.windows) {
         NSMutableArray<NSView *> *all = [NSMutableArray arrayWithObject:v.contentView.superview ?: v.contentView ?: [NSView new]];
         for (NSUInteger n = 0; n < all.count; n++) {
-            if ([all[n] isKindOfClass:NSClassFromString(@"HeadroomWheel")])
+            if ([all[n] isKindOfClass:NSClassFromString(@"SpringlineWheel")])
                 fprintf(g_out, "%s %s\n", v == pop ? "panel" : "window", [[all[n] valueForKey:@"state"] UTF8String]);
             [all addObjectsFromArray:all[n].subviews];
         }
@@ -1005,11 +1005,11 @@ static void act(NSArray<NSString *> *a) {
 }
 
 __attribute__((constructor)) static void start(void) {
-    const char *path = getenv("HEADROOM_DRIVE");
+    const char *path = getenv("SPRINGLINE_DRIVE");
     unsetenv("DYLD_INSERT_LIBRARIES");
     if (!path) return;
     NSString *fifo = @(path);
-    g_quiet = !getenv("HEADROOM_FRONT");
+    g_quiet = !getenv("SPRINGLINE_FRONT");
     if (g_quiet) quiet();
     count_frames();
     mark_item();

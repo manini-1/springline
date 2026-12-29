@@ -1,6 +1,6 @@
 /// A plan's limits as rows with a bar, each of which opens onto its history, and what the bars mean. Classic's page
 /// and an agent's own page show them.
-namespace headroom.app
+namespace springline.app
 
 priv const NAME_W: f32 = 72.0
 /// `82% used`, right beside the bar, and then its reset.
@@ -12,7 +12,7 @@ priv const ROW_FLAG: f32 = 10.0
 priv const ROW_BAR: f32 = 12.0 + 10.0 + 12.0 + NAME_W + 12.0
 
 priv fn limit_row(
-    mut v: ui.View<Msg>, s: State, pal: Palette, limit: LimitView, told: headroom.NowLimit, open: bool
+    mut v: ui.View<Msg>, s: State, pal: Palette, limit: LimitView, told: springline.NowLimit, open: bool
     width: f32, place: u64
 ) {
     let st = v.style(pal.ringed(ui.Style {
@@ -141,7 +141,7 @@ priv fn meter_marks(mut v: ui.View<Msg>, pal: Palette, shows_time: bool, counts_
 
 /// The limits of one plan, one of which can be `opened`. `first` is how many rows are above it on the page.
 priv fn plan_card(
-    mut v: ui.View<Msg>, s: State, pal: Palette, plan: PlanView, told: headroom.NowPlan
+    mut v: ui.View<Msg>, s: State, pal: Palette, plan: PlanView, told: springline.NowPlan
     opened: Option<str>, w: f32, first: u64
 ) {
     let box = card(mut v, pal, plan.id.id(), ui.Insets.xy(0.0, 2.0))

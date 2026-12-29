@@ -1,4 +1,4 @@
-# Headroom
+# Springline
 
 What is left on every AI plan, and where your tokens go. A Mac app with its own local server,
 written in [Blood](https://github.com/anomalyco/blood). No analytics, no tracking and no account.
@@ -6,7 +6,7 @@ written in [Blood](https://github.com/anomalyco/blood). No analytics, no trackin
 New to the code, or to Blood? Start with [docs/reading-guide.md](docs/reading-guide.md).
 
 - `core/` holds the rules that every part shares: reading each agent's format, the forecast, every sentence.
-- `server/` is `headroom`, the server and the command line. It listens on 127.0.0.1:4777 only.
+- `server/` is `springline`, the server and the command line. It listens on 127.0.0.1:4777 only.
   `collect/` reads the agents' files and asks for limits, `store/` is the database.
 - `client/` finds the server and asks it. The command line and the app both use it.
 - `app/` is the Mac app: the window, the menu bar item and its panel. It only talks to the server.
@@ -15,14 +15,14 @@ New to the code, or to Blood? Start with [docs/reading-guide.md](docs/reading-gu
 - `fixtures/` holds answers in the form that each agent gives them. Every name, id, count and time is made up.
 
 ```sh
-scripts/package.sh                        # makes build/Headroom.app, or in the folder you name
-open build/Headroom.app
+scripts/package.sh                        # makes build/Springline.app, or in the folder you name
+open build/Springline.app
 ```
 
 The app starts the server it carries and ends it on quitting. A server that already runs is used and
 left alone. With the window closed the menu bar item stays; click it with the right button to quit.
 
-The first time, Headroom shows which agents it found on this Mac and waits. It opens none of their files before you
+The first time, Springline shows which agents it found on this Mac and waits. It opens none of their files before you
 choose what it may read. Then it reads this week first and the rest of your history after that.
 
 ## Checking a change
@@ -50,8 +50,8 @@ To look at the app yourself without anyone's own numbers, build it into another 
 
 ```sh
 scripts/package.sh build/next
-scripts/sample-server.py /tmp/headroom-sample 4795 &
-APP=build/next/Headroom.app scripts/drive.sh open /tmp/headroom-sample 4795
+scripts/sample-server.py /tmp/springline-sample 4795 &
+APP=build/next/Springline.app scripts/drive.sh open /tmp/springline-sample 4795
 scripts/drive.sh do "menu Tokens" "wait 1" "shot /tmp/tokens.png" quit
 ```
 
@@ -65,7 +65,7 @@ Blood is pinned in `workspace.blood`. Its language still changes, so move the pi
 
 ## What leaves this Mac
 
-Headroom sends a request of its own only where you save a key for it, which it keeps in Keychain. macOS's own
+Springline sends a request of its own only where you save a key for it, which it keeps in Keychain. macOS's own
 `curl` then asks. For the others it asks the agent's own program, which uses its own login and contacts its maker:
 
 | Agent | How its limits are asked |
@@ -80,7 +80,7 @@ All of them are asked at the same time, every 5 minutes. "Check limits" in Setti
 minutes to an hour, or only when you press Refresh. Asked too often, an agent can stop answering for a while. One
 that gives no answer sits out the next rounds, for up to an hour.
 
-Headroom never reads an agent's login. `get_usage` is experimental, so it can stop working.
+Springline never reads an agent's login. `get_usage` is experimental, so it can stop working.
 So can ZCode's limits: Z.ai's own usage plugin asks that address, but Z.ai doesn't document it.
 
 Tokens are counted from the agents' own files on this Mac. Antigravity's are SQLite files in a form
@@ -88,11 +88,11 @@ that nobody documents. `core/agents/antigravity_files.blood` says what is known 
 shows as an error on its page. Its oldest conversations, in `.pb` files, are encrypted and can't be counted.
 
 The first run reads every file there is, and after that only what is new in them. That happens when
-Headroom starts and when you press Refresh on the Tokens page. In Settings you can have it look every 10
+Springline starts and when you press Refresh on the Tokens page. In Settings you can have it look every 10
 seconds instead.
 
 Devin's tokens come from the database of its command line tool, in a form that isn't documented either. Its cloud
-agents leave no counts on this Mac, and its limits only show in Devin itself, so Headroom has neither.
+agents leave no counts on this Mac, and its limits only show in Devin itself, so Springline has neither.
 ZCode's come from its database too, which nobody documents. A reply counts from its table of requests, or for
 the time before it had one, from the message.
 
@@ -102,10 +102,10 @@ those figures.
 
 ## Names and icons
 
-Claude, Codex, OpenCode, Antigravity, Devin and ZCode belong to their makers, who have nothing to do with Headroom.
+Claude, Codex, OpenCode, Antigravity, Devin and ZCode belong to their makers, who have nothing to do with Springline.
 Their icons aren't in this repository: macOS gives them from the apps on your Mac. Without the app you see a letter.
 
-Headroom's own icon is `app/icon/Headroom.icon`, for light, dark, clear and tinted. Icon Composer opens it. After
+Springline's own icon is `app/icon/Springline.icon`, for light, dark, clear and tinted. Icon Composer opens it. After
 a change run `scripts/icon.sh`, which needs Xcode, and commit what it writes.
 
 The menu bar shows the icon and what is left: `+18%` means that 18% of the limit is left. A warning sign
@@ -114,8 +114,8 @@ means that it runs low, a filled one that it is used up. The tooltip has the wor
 "Limits show" in Settings decides whether everything counts what is used or what is left. With "Used" the menu bar
 says `82%`, without the plus. "Auto" lets each look choose, and the menu bar shows what is left.
 
-"Start with only the menu bar icon" in Settings opens Headroom without its window and without a Dock icon.
-To see the window, click the icon and choose Open Headroom, or open the app again.
+"Start with only the menu bar icon" in Settings opens Springline without its window and without a Dock icon.
+To see the window, click the icon and choose Open Springline, or open the app again.
 
 An agent's name opens a page of its own: its limits, its tokens by project or model, and where those numbers come from,
 with the switch and the key. That last part comes first when the agent is off or something is wrong. The arrow in the
@@ -138,7 +138,7 @@ your headroom, and what is past it is amber. A limit that runs out before its re
 bar.
 
 "What your plans give you" sets what you pay for your plans against what their tokens would cost at API prices, for the
-days that show. Enter what you pay under Agents in the settings, per month or per year. Headroom offers the maker's list
+days that show. Enter what you pay under Agents in the settings, per month or per year. Springline offers the maker's list
 price where it knows the plan, and enters nothing by itself. "Add an Earlier Price" is for a change of plan. An agent's
 own page says when its plan has paid for itself this month. Only the tokens on this Mac count, not the website, the phone
 or another computer. What you enter stays in the settings on this Mac.
@@ -146,11 +146,11 @@ or another computer. What you enter stays in the settings on this Mac.
 "At API prices" is what the tokens would cost at the prices that the models' makers ask for their API. It isn't what you
 paid: with a plan you pay for the plan. The small "i" beside it opens the prices that count, each with its source and the
 day it was looked up, and the models that no price is known for. The prices are part of the app, in `core/prices.blood`.
-Headroom never asks for them over the network.
+Springline never asks for them over the network.
 
 ## What is kept
 
-Counts, times, plan names, model names and folder names, in `~/.headroom/headroom.db`, with the ids of sessions
+Counts, times, plan names, model names and folder names, in `~/.springline/springline.db`, with the ids of sessions
 and replies, and which files were read and how far. Tokens stay there for good, also
 when an agent deletes its own files. Readings of the limits go after 40 days. Prompts, replies and
 email addresses are dropped on arrival. The keys you save are in Keychain.

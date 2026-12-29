@@ -1,15 +1,15 @@
-namespace headroom.app
+namespace springline.app
 
-priv fn limit_of(used: f64, state: headroom.State) -> headroom.NowLimit {
-    headroom.NowLimit { id: "x", kind: "five_hour", used, state, read_at: 0 }
+priv fn limit_of(used: f64, state: springline.State) -> springline.NowLimit {
+    springline.NowLimit { id: "x", kind: "five_hour", used, state, read_at: 0 }
 }
 
 /// A state whose menu bar item shows Codex with this one limit.
-priv fn shows(move limit: headroom.NowLimit) -> State {
-    let plan = headroom.NowPlan { id: .Codex, name: "Codex", limits: [move limit] }
+priv fn shows(move limit: springline.NowLimit) -> State {
+    let plan = springline.NowPlan { id: .Codex, name: "Codex", limits: [move limit] }
     State {
-        settings: headroom.Settings { setup: true, tray: "codex" }
-        now: .Some(headroom.Now { at: 1, plans: [move plan] })
+        settings: springline.Settings { setup: true, tray: "codex" }
+        now: .Some(springline.Now { at: 1, plans: [move plan] })
     }
 }
 
@@ -29,7 +29,7 @@ test "a limit that runs low or is used up has a sign, not only a figure" {
 
 test "for someone who looks at what is used the figure has no plus, and the words say it" {
     for (used, state, title, said) in [
-        (38.0f64, headroom.State.Fine, "38%", "Codex, 38% used, 5-hour limit")
+        (38.0f64, springline.State.Fine, "38%", "Codex, 38% used, 5-hour limit")
         (82.0, .Low, "82%", "Codex, 82% used, running low, 5-hour limit")
         (100.0, .Out, "100%", "Codex, 100% used, used up, 5-hour limit")
         (40.0, .Unknown, "?", "Codex, amount used unknown, 5-hour limit")
@@ -46,11 +46,11 @@ test "what isn't known has no plus" {
     assert (item.title, item.said, item.sign) == ("?", "Codex, amount left unknown, 5-hour limit", "")
 }
 
-test "without an agent the item is Headroom's own" {
+test "without an agent the item is Springline's own" {
     assert State {}.menu_bar_item() == MenuBarItem {}
-    let first = State { settings: headroom.Settings { setup: false } }.menu_bar_item()
+    let first = State { settings: springline.Settings { setup: false } }.menu_bar_item()
     assert first == MenuBarItem { arch: true, said: "not set up yet" }
-    let empty = State { now: .Some(headroom.Now { at: 1 }) }
+    let empty = State { now: .Some(springline.Now { at: 1 }) }
     assert empty.menu_bar_item() == MenuBarItem {}
 }
 
@@ -65,20 +65,20 @@ test "the item has the agent's app, or else its letter and colour" {
 }
 
 test "every choice in Settings shows the agent it names" {
-    let plans: Vec<headroom.NowPlan> = []
+    let plans: Vec<springline.NowPlan> = []
     let used = 10.0
     let titles: Vec<str> = [""]
-    for agent in headroom.Agent.values() {
+    for agent in springline.Agent.values() {
         if !agent.has_limits() { continue }
         let pool = if agent == .Antigravity { "gemini" } else { "" }
-        let limit = headroom.NowLimit { pool, ..limit_of(used, .Fine) }
-        plans.push(headroom.NowPlan { id: agent, name: agent.name(), limits: [move limit] })
+        let limit = springline.NowLimit { pool, ..limit_of(used, .Fine) }
+        plans.push(springline.NowPlan { id: agent, name: agent.name(), limits: [move limit] })
         // The last one is also the tightest.
         titles.push("+${100 - used.to_i64()}%")
         titles[0] = "+${100 - used.to_i64()}%"
         used += 10.0
     }
-    let s = State { now: .Some(headroom.Now { at: 1, plans }) }
+    let s = State { now: .Some(springline.Now { at: 1, plans }) }
     let seen: Vec<str> = []
     for choice in tray_choices() {
         let msg = s.read("tray ${choice[0]}") ?? { assert false; return }
@@ -90,22 +90,22 @@ test "every choice in Settings shows the agent it names" {
 }
 
 /// Claude is shown, with `its` limits. Codex has `limits`.
-priv fn two_agents(move its: Vec<headroom.NowLimit>, move limits: Vec<headroom.NowLimit>) -> State {
-    let claude = headroom.NowPlan { id: .Claude, name: "Claude", limits: move its }
-    let codex = headroom.NowPlan { id: .Codex, name: "Codex", limits: move limits }
+priv fn two_agents(move its: Vec<springline.NowLimit>, move limits: Vec<springline.NowLimit>) -> State {
+    let claude = springline.NowPlan { id: .Claude, name: "Claude", limits: move its }
+    let codex = springline.NowPlan { id: .Codex, name: "Codex", limits: move limits }
     State {
-        settings: headroom.Settings { setup: true, tray: "claude" }
-        now: .Some(headroom.Now { at: 100_000, plans: [move claude, move codex] })
+        settings: springline.Settings { setup: true, tray: "claude" }
+        now: .Some(springline.Now { at: 100_000, plans: [move claude, move codex] })
     }
 }
 
 /// Claude has plenty left.
-priv fn beside(move limits: Vec<headroom.NowLimit>) -> State {
+priv fn beside(move limits: Vec<springline.NowLimit>) -> State {
     two_agents([limit_of(7.0, .Fine)], move limits)
 }
 
-priv fn dry_in(minutes: i64) -> headroom.NowLimit {
-    headroom.NowLimit { dry_at: .Some(100_000 + minutes * headroom.MINUTE), ..limit_of(90.0, .Low) }
+priv fn dry_in(minutes: i64) -> springline.NowLimit {
+    springline.NowLimit { dry_at: .Some(100_000 + minutes * springline.MINUTE), ..limit_of(90.0, .Low) }
 }
 
 test "another agent that is about to run out gets its own icon and sign" {
@@ -129,7 +129,7 @@ test "what runs out next goes before what is used up already" {
     assert s.menu_bar_item().said.ends_with("Codex's 5-hour limit is used up")
     let s = beside([limit_of(100.0, .Out), dry_in(30), dry_in(5)])
     assert (s.menu_bar_item().other ?? OtherAgent {}).sign == "low"
-    assert s.urgent_spot() == .Some(headroom.Spot { plan: 1, limit: 2 })
+    assert s.urgent_spot() == .Some(springline.Spot { plan: 1, limit: 2 })
 }
 
 test "there is never more than one sign" {
@@ -139,7 +139,7 @@ test "there is never more than one sign" {
 }
 
 test "the shown agent's other limit warns with the agent's own sign" {
-    let weekly = headroom.NowLimit { kind: "weekly", ..dry_in(20) }
+    let weekly = springline.NowLimit { kind: "weekly", ..dry_in(20) }
     let item = two_agents([limit_of(7.0, .Fine), move weekly], []).menu_bar_item()
     assert (item.title, item.sign) == ("+93%", "low")
     assert item.said == "Claude, 93% left, 5-hour limit. Its weekly limit runs out soon"

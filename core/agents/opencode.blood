@@ -1,4 +1,4 @@
-namespace headroom
+namespace springline
 
 /// The columns the server asks OpenCode's database for. Message text is never selected.
 @derive(std.Json)

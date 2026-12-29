@@ -2,7 +2,7 @@
 // and a way back. Nothing is decided here: what someone types goes to app/paying.blood as it is.
 #import "shared.h"
 
-static const CGFloat WIDE = HEADROOM_ROW - 36;
+static const CGFloat WIDE = SPRINGLINE_ROW - 36;
 
 static NSFont *small(void) { return [NSFont systemFontOfSize:NSFont.smallSystemFontSize]; }
 
@@ -26,7 +26,7 @@ static NSButton *plain(NSString *title, id target, SEL action) {
 }
 
 // One price: the amount, for a month or a year, and since when, unless it is the oldest.
-@interface HeadroomPriceLine : NSStackView <NSTextFieldDelegate>
+@interface SpringlinePriceLine : NSStackView <NSTextFieldDelegate>
 @property (copy) NSString *agent, *told, *toldDay;
 @property NSInteger at;
 @property NSTextField *amount, *before;
@@ -36,7 +36,7 @@ static NSButton *plain(NSString *title, id target, SEL action) {
 @property NSStackView *when;
 @end
 
-@implementation HeadroomPriceLine
+@implementation SpringlinePriceLine
 - (instancetype)initAt:(NSInteger)at of:(NSString *)agent {
     if (!(self = [super initWithFrame:NSZeroRect])) return nil;
     self.at = at;
@@ -58,11 +58,11 @@ static NSButton *plain(NSString *title, id target, SEL action) {
     self.span.accessibilityLabel = self.span.cell.accessibilityLabel = @"How often you pay it";
     self.span.target = self;
     self.span.action = @selector(typed:);
-    self.drop = [NSButton buttonWithImage:HeadroomSymbol(@"minus.circle", @"Remove this price") target:self action:@selector(remove:)];
+    self.drop = [NSButton buttonWithImage:SpringlineSymbol(@"minus.circle", @"Remove this price") target:self action:@selector(remove:)];
     self.drop.bordered = NO;
     self.drop.contentTintColor = NSColor.secondaryLabelColor;
     self.drop.accessibilityLabel = self.drop.cell.accessibilityLabel = @"Remove this price";
-    NSStackView *first = [NSStackView stackViewWithViews:@[HeadroomLabel(@"$"), self.amount, self.span, self.drop]];
+    NSStackView *first = [NSStackView stackViewWithViews:@[SpringlineLabel(@"$"), self.amount, self.span, self.drop]];
     first.spacing = 6;
     [self addArrangedSubview:first];
     self.since = [NSDatePicker new];
@@ -73,7 +73,7 @@ static NSButton *plain(NSString *title, id target, SEL action) {
     self.since.accessibilityLabel = self.since.cell.accessibilityLabel = @"The first day of this price";
     self.since.target = self;
     self.since.action = @selector(dated:);
-    self.before = HeadroomLabel(@"since");
+    self.before = SpringlineLabel(@"since");
     self.before.font = small();
     self.before.textColor = NSColor.secondaryLabelColor;
     self.when = [NSStackView stackViewWithViews:@[self.before, self.since]];
@@ -91,7 +91,7 @@ static NSButton *plain(NSString *title, id target, SEL action) {
     NSString *now = [NSString stringWithFormat:@"%ld %@", (long)self.span.indexOfSelectedItem, text];
     // Leaving the field without a change is none. Without an amount yet, the month or year waits for it.
     if ([now isEqual:self.told] || (!text.length && [self.told hasSuffix:@" "])) return;
-    HeadroomDoWith(HeadroomPayAmount, [NSString stringWithFormat:@"%@ %@", self.place, now]);
+    SpringlineDoWith(SpringlinePayAmount, [NSString stringWithFormat:@"%@ %@", self.place, now]);
     // What isn't an amount goes back to what was there.
     self.told = @"";
 }
@@ -99,9 +99,9 @@ static NSButton *plain(NSString *title, id target, SEL action) {
     NSString *day = [days() stringFromDate:d.dateValue];
     if ([day isEqual:self.toldDay]) return;
     self.toldDay = @"";
-    HeadroomDoWith(HeadroomPayFrom, [NSString stringWithFormat:@"%@ %@", self.place, day]);
+    SpringlineDoWith(SpringlinePayFrom, [NSString stringWithFormat:@"%@ %@", self.place, day]);
 }
-- (void)remove:(id)sender { HeadroomDoWith(HeadroomPayDrop, self.place); }
+- (void)remove:(id)sender { SpringlineDoWith(SpringlinePayDrop, self.place); }
 
 - (void)show:(NSArray<NSString *> *)price of:(NSUInteger)count today:(NSString *)today {
     NSString *amount = price ? price[0] : @"";
@@ -129,7 +129,7 @@ static NSButton *plain(NSString *title, id target, SEL action) {
 }
 @end
 
-@interface HeadroomPay ()
+@interface SpringlinePay ()
 @property (copy) NSString *agent;
 @property NSStackView *lines, *offers, *ends;
 @property NSTextField *note, *source;
@@ -137,7 +137,7 @@ static NSButton *plain(NSString *title, id target, SEL action) {
 @property NSArray<NSString *> *offered;
 @end
 
-@implementation HeadroomPay
+@implementation SpringlinePay
 - (instancetype)initWithAgent:(NSString *)agent {
     if (!(self = [super initWithFrame:NSZeroRect])) return nil;
     self.agent = agent;
@@ -145,13 +145,13 @@ static NSButton *plain(NSString *title, id target, SEL action) {
     self.alignment = NSLayoutAttributeLeading;
     self.spacing = 8;
     self.edgeInsets = NSEdgeInsetsMake(2, 2, 8, 0);
-    self.lines = HeadroomColumn(@[], 6);
-    self.note = HeadroomParagraph(@"", NSFont.smallSystemFontSize, WIDE);
-    self.offers = HeadroomColumn(@[], 5);
-    self.source = HeadroomLabel(@"");
+    self.lines = SpringlineColumn(@[], 6);
+    self.note = SpringlineParagraph(@"", NSFont.smallSystemFontSize, WIDE);
+    self.offers = SpringlineColumn(@[], 5);
+    self.source = SpringlineLabel(@"");
     self.source.font = small();
     self.source.textColor = NSColor.secondaryLabelColor;
-    self.page = [NSButton buttonWithImage:HeadroomSymbol(@"arrow.up.right", @"Open the page") target:self action:@selector(open:)];
+    self.page = [NSButton buttonWithImage:SpringlineSymbol(@"arrow.up.right", @"Open the page") target:self action:@selector(open:)];
     self.page.bordered = NO;
     self.page.contentTintColor = NSColor.secondaryLabelColor;
     self.page.accessibilityLabel = self.page.cell.accessibilityLabel = @"Open the page with these prices";
@@ -160,7 +160,7 @@ static NSButton *plain(NSString *title, id target, SEL action) {
     self.ends = [NSStackView stackViewWithViews:@[self.add, self.back]];
     NSStackView *from = [NSStackView stackViewWithViews:@[self.source, self.page]];
     from.spacing = 4;
-    NSTextField *about = HeadroomParagraph(@"In US dollars. It stays on this Mac.", NSFont.smallSystemFontSize, WIDE);
+    NSTextField *about = SpringlineParagraph(@"In US dollars. It stays on this Mac.", NSFont.smallSystemFontSize, WIDE);
     about.textColor = NSColor.secondaryLabelColor;
     for (NSView *v in @[self.lines, self.note, self.offers, from, self.ends, about]) [self addArrangedSubview:v];
     [self setCustomSpacing:4 afterView:self.offers];
@@ -170,11 +170,11 @@ static NSButton *plain(NSString *title, id target, SEL action) {
     return self;
 }
 
-- (void)earlier:(id)sender { [self settle]; HeadroomDoWith(HeadroomPayEarlier, self.agent); }
-- (void)undoPrice:(id)sender { [self settle]; HeadroomDoWith(HeadroomPayUndo, self.agent); }
-- (void)open:(id)sender { HeadroomDoWith(HeadroomPayPage, self.agent); }
+- (void)earlier:(id)sender { [self settle]; SpringlineDoWith(SpringlinePayEarlier, self.agent); }
+- (void)undoPrice:(id)sender { [self settle]; SpringlineDoWith(SpringlinePayUndo, self.agent); }
+- (void)open:(id)sender { SpringlineDoWith(SpringlinePayPage, self.agent); }
 - (void)take:(NSButton *)b {
-    HeadroomDoWith(HeadroomPayOffer, [NSString stringWithFormat:@"%@ %ld", self.agent, (long)b.tag]);
+    SpringlineDoWith(SpringlinePayOffer, [NSString stringWithFormat:@"%@ %ld", self.agent, (long)b.tag]);
 }
 
 // Ends typing, so that what stands in a field counts before what comes next.
@@ -184,11 +184,11 @@ static NSButton *plain(NSString *title, id target, SEL action) {
 }
 
 - (void)begin {
-    HeadroomPriceLine *first = self.lines.arrangedSubviews.firstObject;
+    SpringlinePriceLine *first = self.lines.arrangedSubviews.firstObject;
     [self.window makeFirstResponder:first.amount];
 }
 
-// Headroom has no Edit menu, whose items a field would get these from.
+// Springline has no Edit menu, whose items a field would get these from.
 - (BOOL)performKeyEquivalent:(NSEvent *)e {
     NSResponder *has = self.window.firstResponder;
     BOOL writes = [has isKindOfClass:NSTextView.class] && [(NSView *)has isDescendantOf:self];
@@ -212,13 +212,13 @@ static NSButton *plain(NSString *title, id target, SEL action) {
     NSUInteger count = MAX(1, prices.count);
     while (self.lines.arrangedSubviews.count > count) [self.lines.arrangedSubviews.lastObject removeFromSuperview];
     while (self.lines.arrangedSubviews.count < count) {
-        [self.lines addArrangedSubview:[[HeadroomPriceLine alloc] initAt:self.lines.arrangedSubviews.count of:self.agent]];
+        [self.lines addArrangedSubview:[[SpringlinePriceLine alloc] initAt:self.lines.arrangedSubviews.count of:self.agent]];
     }
     for (NSUInteger i = 0; i < count; i++) {
-        [(HeadroomPriceLine *)self.lines.arrangedSubviews[i] show:i < prices.count ? prices[i] : nil of:prices.count today:pay[@"today"]];
+        [(SpringlinePriceLine *)self.lines.arrangedSubviews[i] show:i < prices.count ? prices[i] : nil of:prices.count today:pay[@"today"]];
     }
     NSString *note = pay[@"note"];
-    if (note.length && ![note isEqual:self.note.stringValue]) HeadroomSay(note);
+    if (note.length && ![note isEqual:self.note.stringValue]) SpringlineSay(note);
     self.note.stringValue = note;
     self.note.textColor = NSColor.systemOrangeColor;
     self.note.hidden = !note.length;

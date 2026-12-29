@@ -4,13 +4,13 @@
 static NSDictionary<NSString *, id> *g_shown;
 static NSMutableArray<NSString *> *g_lines;
 
-BOOL HeadroomIsTold(void) { return g_shown != nil; }
-id HeadroomValue(NSString *key) { return g_shown[key]; }
-NSString *HeadroomText(NSString *key) { return [g_shown[key] description] ?: @""; }
-BOOL HeadroomYes(NSString *key) { return [g_shown[key] boolValue]; }
-BOOL HeadroomIs(NSString *key, NSString *value) { return [HeadroomText(key) isEqualToString:value]; }
+BOOL SpringlineIsTold(void) { return g_shown != nil; }
+id SpringlineValue(NSString *key) { return g_shown[key]; }
+NSString *SpringlineText(NSString *key) { return [g_shown[key] description] ?: @""; }
+BOOL SpringlineYes(NSString *key) { return [g_shown[key] boolValue]; }
+BOOL SpringlineIs(NSString *key, NSString *value) { return [SpringlineText(key) isEqualToString:value]; }
 
-BOOL HeadroomTake(const uint8_t *json, uint64_t len) {
+BOOL SpringlineTake(const uint8_t *json, uint64_t len) {
     NSData *data = [NSData dataWithBytes:json length:(NSUInteger)len];
     id shown = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
     if (![shown isKindOfClass:NSDictionary.class]) return NO;
@@ -18,41 +18,41 @@ BOOL HeadroomTake(const uint8_t *json, uint64_t len) {
     return YES;
 }
 
-static NSString *line_of(HeadroomCommand command) {
-#define HEADROOM_LINE(name, text) @text,
-    return @[HEADROOM_COMMANDS(HEADROOM_LINE)][(NSUInteger)command];
-#undef HEADROOM_LINE
+static NSString *line_of(SpringlineCommand command) {
+#define SPRINGLINE_LINE(name, text) @text,
+    return @[SPRINGLINE_COMMANDS(SPRINGLINE_LINE)][(NSUInteger)command];
+#undef SPRINGLINE_LINE
 }
 
-HeadroomCommand HeadroomRefreshHere(void) {
-    if (!HeadroomIs(@"agent", @"")) return HeadroomRefreshBoth;
-    return HeadroomIs(@"screen", @"tokens") ? HeadroomRefreshTokens : HeadroomRefresh;
+SpringlineCommand SpringlineRefreshHere(void) {
+    if (!SpringlineIs(@"agent", @"")) return SpringlineRefreshBoth;
+    return SpringlineIs(@"screen", @"tokens") ? SpringlineRefreshTokens : SpringlineRefresh;
 }
 
-BOOL HeadroomCanRefresh(HeadroomCommand which) {
-    BOOL asking = HeadroomYes(@"asking"), counting = HeadroomYes(@"counting");
-    BOOL busy = which == HeadroomRefresh ? asking : which == HeadroomRefreshTokens ? counting : asking || counting;
-    return HeadroomYes(@"up") && !busy && !HeadroomYes(@"first");
+BOOL SpringlineCanRefresh(SpringlineCommand which) {
+    BOOL asking = SpringlineYes(@"asking"), counting = SpringlineYes(@"counting");
+    BOOL busy = which == SpringlineRefresh ? asking : which == SpringlineRefreshTokens ? counting : asking || counting;
+    return SpringlineYes(@"up") && !busy && !SpringlineYes(@"first");
 }
 
-BOOL HeadroomHolds(HeadroomCommand command) {
+BOOL SpringlineHolds(SpringlineCommand command) {
     NSArray<NSString *> *words = [line_of(command) componentsSeparatedByString:@" "];
-    return HeadroomIs(words[0], words.count > 1 ? words[1] : @"1");
+    return SpringlineIs(words[0], words.count > 1 ? words[1] : @"1");
 }
 
-NSString *HeadroomAmountsMode(void) { return HeadroomYes(@"counts_left") ? @"Left Now" : @"Used So Far"; }
+NSString *SpringlineAmountsMode(void) { return SpringlineYes(@"counts_left") ? @"Left Now" : @"Used So Far"; }
 
-void HeadroomDo(HeadroomCommand command) { HeadroomDoWith(command, @""); }
+void SpringlineDo(SpringlineCommand command) { SpringlineDoWith(command, @""); }
 
-void HeadroomDoWith(HeadroomCommand command, NSString *value) {
+void SpringlineDoWith(SpringlineCommand command, NSString *value) {
     NSString *line = line_of(command);
     if (value.length) line = [NSString stringWithFormat:@"%@ %@", line, value];
     if (!g_lines) g_lines = [NSMutableArray new];
     [g_lines addObject:line];
-    headroom_wake();
+    springline_wake();
 }
 
-uint64_t headroom_action(uint8_t *out, uint64_t cap) {
+uint64_t springline_action(uint8_t *out, uint64_t cap) {
     if (!g_lines.count) return 0;
     @autoreleasepool {
         NSData *data = [g_lines[0] dataUsingEncoding:NSUTF8StringEncoding];
@@ -63,12 +63,12 @@ uint64_t headroom_action(uint8_t *out, uint64_t cap) {
     }
 }
 
-NSString *HeadroomString(const uint8_t *bytes, uint64_t len) {
+NSString *SpringlineString(const uint8_t *bytes, uint64_t len) {
     return [[NSString alloc] initWithBytes:bytes length:(NSUInteger)len encoding:NSUTF8StringEncoding] ?: @"";
 }
 
-NSImage *HeadroomSymbol(NSString *name, NSString *description) {
+NSImage *SpringlineSymbol(NSString *name, NSString *description) {
     NSImage *image = [NSImage imageWithSystemSymbolName:name accessibilityDescription:description];
-    if (!image) NSLog(@"headroom: this macOS has no symbol named %@", name);
+    if (!image) NSLog(@"springline: this macOS has no symbol named %@", name);
     return image ?: [NSImage new];
 }
