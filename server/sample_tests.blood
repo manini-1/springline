@@ -1,0 +1,44 @@
+/// The server with sample numbers: it holds the whole made-up year, and saying more about it changes nothing.
+namespace springline.server
+
+priv const THEN: i64 = 1_798_035_600
+
+test "the store holds the made-up year as if each reply had come by itself" {
+    provide { std.sys.Clock.Fixed } {
+        let replies = [reply.clone() for reply in springline.sample_replies(THEN, springline.Zone.fixed(0)) if reply.at > THEN - 9 * springline.DAY]
+        let told: Vec<str> = []
+        for at_once in [true, false] {
+            provide { sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() }) } {
+                Store.add_agents()?
+                if at_once { Store.put_new(replies)? } else { for reply in replies { Store.put_reply(reply)? } }
+                let ledger = Store.ledger(0, .None, springline.Zone.fixed(0), THEN)?
+                told.push(std.json.encode(springline.LedgerReply { change: 0, ..ledger }))
+                told.push(std.json.encode(Store.usage(
+                    THEN - 7 * springline.DAY, THEN, .Project, .Day, springline.Zone.fixed(0)
+                )?))
+            }
+        }
+        assert told[0].len() > 1_000 && told[0] == told[2]
+        assert told[1].len() > 1_000 && told[1] == told[3]
+    }
+}
+
+test "the sample settings keep the look, and tell nobody about made-up limits" {
+    let theirs = springline.Settings { look: "air", appearance: .Dark, alert_dry: true, check_every: 0, tray: "codex" }
+    let kept = sample_settings(theirs)
+    assert kept.look == "air" && kept.appearance == .Dark
+    assert !kept.alert_dry && !kept.alert_near && !kept.alert_back
+    assert kept.setup && kept.check_every == 5 && kept.tray == springline.TIGHTEST
+    assert kept.problem() is .None
+}
+
+test "nobody is asked and no file is opened for sample numbers" {
+    let places = Places { home: "/nowhere", path: "", sample: .Some(THEN) }
+    provide { std.sys.MemFs, std.sys.Process.Test, std.sys.Clock.Fixed } {
+        for agent in springline.Agent.values() {
+            assert is_installed(places, agent)
+            let told = ask_agent(agent, places, Wanted {}, THEN + 60)?
+            assert told.is_empty() != agent.has_limits()
+        }
+    }
+}

@@ -5,6 +5,8 @@ namespace springline.app
 @derive(std.Json)
 priv struct Chrome {
     pub title: str, pub screen: str, pub settings_open: bool
+    /// The numbers are made up, so nothing may change how the Mac starts Springline.
+    pub sample: bool
     pub first: bool, pub up: bool, pub asking: bool, pub counting: bool, pub muted: bool
     /// Named like the commands that change them, so that `by model` is ticked while `by` is model. The mode is
     /// empty when the look has only one.
@@ -53,7 +55,7 @@ pub fn State.chrome(s: State) -> Chrome {
         } else {
             match s.screen { .Limits => "Limits", .Tokens => "Tokens" }
         }
-        settings_open: s.settings_open, first: s.is_first_start(), up: s.is_up(), muted: s.muted
+        settings_open: s.settings_open, sample: s.is_sample, first: s.is_first_start(), up: s.is_up(), muted: s.muted
         screen: match s.screen { .Limits => "limits", .Tokens => "tokens" }
         asking: match s.now { .Some(now) => now.asking, .None => false }
         counting: match s.now { .Some(now) => now.counting, .None => false }
@@ -106,6 +108,8 @@ priv fn State.glimpse(s: State) -> Vec<Vec<f32>> {
 /// These say where a thing should go, not that it should flip, so a late one does no harm.
 pub fn State.read(s: State, line: str) -> Option<Msg> {
     match line {
+        "samples" => .Some(.Samples { on: true })
+        "own" => .Some(.Samples { on: false })
         "screen limits" => .Some(.Go { screen: .Limits })
         "screen tokens" => .Some(.Go { screen: .Tokens })
         "mode used" => .Some(.ShowTime { on: false })

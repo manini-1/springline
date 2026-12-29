@@ -1,0 +1,87 @@
+/// Looking around with sample numbers. A second server makes them up, which keeps them in memory only, see
+/// `server/sample.blood`. The window and the panel then show a `State` of their own, while the real one goes on hearing
+/// from the real server and gives alerts. Nobody could tell a sample in the menu bar from a real figure, so the arch
+/// stands there meanwhile.
+namespace springline.app
+
+/// Where the server with the sample numbers is.
+priv fn sample_site(site: springline.client.Site) -> springline.client.Site {
+    let port: u16 = if site.port == u16.MAX { site.port - 1 } else { site.port + 1 }
+    springline.client.Site { dir: "${site.temp}/springline-sample-$port", port, ..site.clone() }
+}
+
+/// Takes over what belongs to the window and the panel, whichever numbers they show.
+priv fn State.take_window(mut s: State, mut from: State) {
+    s.at = from.at
+    s.zone = from.zone.clone()
+    s.system = from.system
+    s.shown = from.shown
+    s.is_dressed = from.is_dressed
+    s.covered_at = from.covered_at
+    s.settings_open = from.settings_open
+    s.muted = from.muted
+    s.has_wheel = from.has_wheel
+    s.apps = from.apps.clone()
+    s.window_icons = std.mem.replace(mut from.window_icons, Map.new())
+    s.panel_icons = std.mem.replace(mut from.panel_icons, Map.new())
+    s.panel_open = from.panel_open
+    s.panel_at = from.panel_at
+    s.panel = from.panel
+    s.panel_has_icon = from.panel_has_icon
+    s.toast = .None
+    // Its pages begin at the top, and their figures arrive like after opening.
+    s.openings = from.openings + 1
+    s.page_waits = true
+    s.page_drawn = false
+    // Nobody sees the other one any more, which its server should know.
+    s.told_watch = false
+    from.shown = false
+    from.panel_open = false
+    from.toast = .None
+}
+
+/// What the window knows when the sample numbers begin.
+pub fn State.with_samples(mut s: State, port: u16) -> State {
+    let settings = springline.Settings { setup: true, ..s.settings.clone() }
+    let sample = State {
+        is_sample: true, settings: settings.clone(), saved: settings, address: "127.0.0.1:$port", data_file: "Only in memory"
+    }
+    sample.take_window(mut s)
+    sample
+}
+
+/// The window comes back from the sample numbers. How things look stays as someone chose it there, and nothing else.
+pub fn State.end_samples(mut s: State, mut sample: State) {
+    s.take_window(mut sample)
+    let (look, appearance) = (sample.settings.look.clone(), sample.settings.appearance)
+    if look == s.settings.look && appearance == s.settings.appearance { return }
+    s.settings.look = look
+    s.settings.appearance = appearance
+    s.save()
+}
+
+/// What goes on for the real numbers while others show: what the server says, and its alerts.
+pub fn State.go_on_unseen(mut s: State, news: std.sync.Channel<News>, at: i64, zone: springline.Zone) needs { Mac } {
+    s.move_to(at, zone)
+    loop { match news.try_recv() { .Ok(said) => s.hear(move said), .Err(_) => break } }
+    s.follow_watch()
+    for errand in std.mem.replace(mut s.errands, []) {
+        if errand is .Notify { alert } { let _ = Mac.notify(alert.title, alert.body) }
+    }
+}
+
+/// Stands below every page, for as long as its numbers are made up.
+priv fn sample_bar(mut v: ui.View<Msg>, pal: Palette, room: Room) {
+    let st = v.style(ui.Style { bg: .Some(pal.paper) })
+    v.col("samples", ui.Box { style: st, h: .Fixed(SAMPLE_BAR) }) { mut v =>
+        divider(mut v, pal, "line")
+        v.row("do", ui.Box {
+            h: .Fill, gap: 10.0, align: .Center
+            pad: ui.Insets { left: room.pad + 4.0, top: 0.0, right: room.rest + 4.0, bottom: 0.0 }
+        }) { mut v =>
+            paragraph(mut v, "w", "These are sample numbers, not yours.", BODY, SANS, pal.mute)
+            button(mut v, pal, "own", "Use My Own", false, .Samples { on: false })
+        }
+    }
+}
+priv const SAMPLE_BAR: f32 = 44.0

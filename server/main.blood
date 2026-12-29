@@ -69,6 +69,14 @@ fn run(site: springline.client.Site, args: Vec<str>) -> str
             lines.text
         }
         "serve" => { serve(site)?; "" }
+        // The app starts this one, with its own settings as JSON.
+        "sample" => {
+            let theirs = std.json.decode<springline.Settings>(if args.len() > 1 { args[1].clone() } else { "" }) catch {
+                _ => springline.Settings {}
+            }
+            serve(site, .Some(theirs))?
+            ""
+        }
         "statusline" => { statusline(site, args[1..].to_vec())?; "" }
         _ => HELP.clone()
     }

@@ -1,0 +1,185 @@
+/// Sample numbers: a made-up year of six agents and their limits, for whoever wants to look around first.
+/// The same as in `scripts/sample_tokens.py` and `sample_day.py`, which the pictures and checks use.
+namespace springline
+
+/// Numbers from 0 to 1 that look random and are the same in every run.
+priv struct Dice { seed: i64 }
+
+fn Dice.roll(mut d: Dice) -> f64 {
+    d.seed = d.seed * 16_807 % 2_147_483_647
+    d.seed.to_f64() / 2_147_483_647.0
+}
+
+/// One of a list, where each has a chance as large as its weight.
+fn Dice.pick(mut d: Dice, weights: Vec<f64>) -> u64 {
+    let whole = 0.0
+    for weight in weights { whole += weight }
+    let roll = d.roll() * whole
+    for i in 0..weights.len() {
+        roll -= weights[i]
+        if roll < 0.0 { return i }
+    }
+    weights.len() - 1
+}
+
+/// How many days ago an agent was first used, how often a day it is, how large its replies are, and its models.
+priv struct Habit { agent: Agent, since: i64, often: f64, size: f64, models: Vec<str> }
+
+priv fn habits() -> Vec<Habit> {
+    [
+        Habit {
+            agent: .Claude, since: 419, often: 1.9, size: 1.5
+            models: ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"]
+        }
+        Habit { agent: .Codex, since: 330, often: 1.1, size: 1.15, models: ["gpt-5.6-sol", "gpt-5.6-luna"] }
+        Habit { agent: .OpenCode, since: 201, often: 0.5, size: 0.8, models: ["glm-5.4", "kimi-k3"] }
+        Habit {
+            agent: .Antigravity, since: 150, often: 0.5, size: 0.65
+            models: ["gemini-4-neon", "claude-sonnet-5-6", "gemini-flash-preview"]
+        }
+        Habit { agent: .Devin, since: 60, often: 0.5, size: 0.9, models: ["swe-2"] }
+        Habit { agent: .ZCode, since: 45, often: 0.6, size: 0.8, models: ["glm-5.4"] }
+    ]
+}
+
+/// How many days ago each project began and ended, and how much of the work it has.
+priv const PROJECTS: [(str, i64, i64, f64); 10] = [
+    ("storefront", 419, 0, 10.0), ("mobile-app", 300, 0, 7.0), ("billing-api", 240, 0, 5.0)
+    ("scripts", 419, 0, 2.0), ("docs-site", 400, 30, 3.0), ("photo-import", 380, 230, 6.0), ("infra", 190, 3, 2.0)
+    ("weather-widget", 120, 60, 4.0), ("theme-kit", 90, 10, 2.0), ("notes", 60, 0, 1.0)
+]
+
+/// The hours at which a session begins, and how often.
+priv const HOURS: [(i64, f64); 11] = [
+    (8, 2.0), (9, 6.0), (10, 8.0), (11, 6.0), (13, 4.0), (14, 7.0), (15, 8.0), (16, 5.0), (20, 3.0), (21, 4.0), (22, 1.0)
+]
+
+/// Quiet weekends, two holidays, and hardly a day off lately.
+priv fn busy(ago: i64, weekday: i64) -> f64 {
+    if (ago >= 96 && ago <= 108) || (ago >= 255 && ago <= 262) { return 0.0 }
+    let share = if weekday < 5 { 1.0 } else if ago > 24 { 0.3 } else { 0.6 }
+    share * (0.6 + 0.8 * (1.0 - ago.to_f64() / 420.0))
+}
+
+/// Every reply of more than a year up to `now`, agent by agent.
+pub fn sample_replies(now: i64, zone: Zone) -> Vec<Usage> {
+    let out: Vec<Usage> = []
+    let today = zone.day(now)
+    let midnight = zone.day_start(today)
+    let session: i64 = 0
+    for habit in habits() {
+        // Each has dice of its own, so that a new one doesn't change the others.
+        let seed: i64 = 0
+        for letter in std.bytes.of_str(habit.agent.id()) { seed += letter.to_i64() }
+        let dice = Dice { seed: 1_000 + seed * 7 }
+        for back in 0..habit.since + 1 {
+            let ago = habit.since - back
+            let day = zone.day_start(today - ago)
+            let work = busy(ago, weekday_of(today - ago))
+            let chance = habit.often * work / 2.6 + (if ago <= 23 && work > 0.0 { 0.12 } else { 0.0 })
+            for _ in 0..4u64 {
+                if dice.roll() > chance { continue }
+                session += 1
+                let (hour, _) = HOURS[dice.pick([weight for (_, weight) in HOURS])]
+                let at = day + hour * HOUR + (dice.roll() * 60.0).to_i64() * MINUTE
+                let project = ""
+                if habit.agent != .Devin {
+                    let there = [(name.clone(), share) for (name, began, ended, share) in PROJECTS if began >= ago && ago >= ended]
+                    let (name, _) = there[dice.pick([share for (_, share) in there])]
+                    project = name.clone()
+                }
+                let model = dice.pick([1.0 / (i.to_f64() * 2.5 + 1.0) for i in 0..habit.models.len()])
+                // Now and then someone lets the cache run cold.
+                let cached = if dice.roll() < 0.08 { 5.0 } else { 40.0 + dice.roll() * 60.0 }
+                let long = dice.roll()
+                for i in 0..3 + (long * long * 26.0).to_i64() {
+                    let n = habit.size * (0.3 + dice.roll() * 1.4) * 14_000.0
+                    let used = if dice.roll() < 0.12 { 0 } else { model }
+                    // What was up to now in the made-up day is up to now in a real one too.
+                    let start = midnight + (if now - midnight > 12 * HOUR { 8 * HOUR } else { 0 })
+                    let when = if ago == 0 { start + (at - midnight - 8 * HOUR) * (now - start) / (380 * MINUTE) } else { at }
+                    if when <= now {
+                        out.push(Usage {
+                            id: "${habit.agent.id()}:sample-$session-$i", source: habit.agent, at: when
+                            session: "sample-$session", model: habit.models[used].clone(), project: project.clone()
+                            fresh: (n * 0.8).to_i64(), cache_write: (n * 1.3).to_i64(), output: (n * 0.6).to_i64()
+                            cache_read: (n * cached * 0.35).to_i64()
+                        })
+                    }
+                    let pause = dice.roll()
+                    at += (40.0 + pause * pause * pause * 1_500.0).to_i64()
+                    if dice.roll() < 0.04 { at += 3_000 }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// A limit: whose it is, its kind and pool, how many minutes ago it began and in how many it resets, and how much of
+/// it is used.
+priv struct SampleLimit { agent: Agent, kind: str, pool: str = "", began: i64, resets: i64, used: f64 }
+
+priv const A_DAY: i64 = 1_440
+
+priv fn sample_limits() -> Vec<SampleLimit> {
+    [
+        SampleLimit { agent: .Codex, kind: "five_hour", began: 140, resets: 160, used: 82.0 }
+        SampleLimit { agent: .Codex, kind: "weekly", began: 2 * A_DAY + 260, resets: 5 * A_DAY - 260, used: 27.0 }
+        SampleLimit { agent: .Claude, kind: "five_hour", began: 200, resets: 100, used: 38.0 }
+        SampleLimit { agent: .Claude, kind: "weekly", began: 5 * A_DAY + 320, resets: 2 * A_DAY - 320, used: 61.0 }
+        SampleLimit { agent: .OpenCode, kind: "five_hour", began: 75, resets: 225, used: 12.0 }
+        SampleLimit { agent: .OpenCode, kind: "weekly", began: 2 * A_DAY + 740, resets: 5 * A_DAY - 740, used: 30.0 }
+        SampleLimit { agent: .OpenCode, kind: "monthly", began: 17 * A_DAY + 860, resets: 14 * A_DAY - 860, used: 41.0 }
+        SampleLimit { agent: .Antigravity, kind: "five_hour", pool: "gemini", began: 100, resets: 200, used: 24.0 }
+        SampleLimit {
+            agent: .Antigravity, kind: "weekly", pool: "gemini", began: 3 * A_DAY + 380, resets: 4 * A_DAY - 380, used: 35.0
+        }
+        SampleLimit { agent: .Antigravity, kind: "five_hour", pool: "3p", began: 50, resets: 250, used: 15.0 }
+        SampleLimit {
+            agent: .Antigravity, kind: "weekly", pool: "3p", began: 3 * A_DAY + 380, resets: 4 * A_DAY - 380, used: 41.0
+        }
+        SampleLimit { agent: .ZCode, kind: "five_hour", began: 150, resets: 150, used: 34.0 }
+        SampleLimit { agent: .ZCode, kind: "monthly", pool: "tools", began: 22 * A_DAY + 860, resets: 9 * A_DAY - 860, used: 9.0 }
+    ]
+}
+
+fn SampleLimit.reading(l: SampleLimit, begun: i64, at: i64, used: f64) -> Reading {
+    Reading {
+        source: l.agent, kind: l.kind.clone(), pool: l.pool.clone(), minutes: .Some(l.began + l.resets)
+        used, resets_at: .Some(begun + l.resets * MINUTE), at, origin: .Asked
+    }
+}
+
+/// How many readings make a curve, without the one of now.
+priv const CURVE: u64 = 14
+
+/// What an agent says about its limits at `now`, when the sample numbers began at `begun`. With `past` also what it
+/// had said until then, so that each limit has its curve.
+pub fn sample_status(agent: Agent, begun: i64, now: i64, past: bool) -> Status {
+    let out = Status { plan: match agent {
+        .Codex => "Plus", .Claude => "Max", .Antigravity => "Google AI Pro", .OpenCode | .Devin | .ZCode => ""
+    } }
+    for limit in sample_limits() {
+        if limit.agent != agent { continue }
+        if past {
+            let dice = Dice { seed: agent.id().len().to_i64() * 97 + limit.used.to_i64() }
+            let climbed: Vec<f64> = [0.0]
+            for i in 0..CURVE { climbed.push(climbed[i] + 0.25 + dice.roll() * 1.5) }
+            for i in 0..CURVE {
+                let back = limit.began * MINUTE * (CURVE - i).to_i64() / CURVE.to_i64()
+                out.add(limit.reading(begun, begun - back, climbed[i] / climbed[CURVE] * limit.used))
+            }
+        }
+        out.add(limit.reading(begun, now, limit.used))
+    }
+    out
+}
+
+/// What someone pays in the sample numbers: from the first day on, so that it's the same whenever they look.
+pub fn sample_prices() -> Vec<PlanPrice> {
+    [
+        PlanPrice { agent: Agent.Claude.id().clone(), cents: 10_000 }
+        PlanPrice { agent: Agent.Codex.id().clone(), cents: 2_000 }
+    ]
+}

@@ -21,7 +21,7 @@ priv const PRUNE_EVERY: i64 = springline.DAY
 /// Takes in what the collector found, then looks for alerts about twice a minute.
 priv layer Ticks(
     found: view std.sync.Channel<Found>, held: view std.sync.Shared<std.sync.Mutex<Waiting>>,
-    wanted: view std.sync.Shared<std.sync.Mutex<Wanted>>, bells: view Bells
+    wanted: view std.sync.Shared<std.sync.Mutex<Wanted>>, bells: view Bells, is_sample: bool
 ): http.Ticker needs { sql.Db, http.SseHub, std.sys.Clock, std.sys.Stdio } {
     let rung_at: std.cell.Cell<Option<i64>> = std.cell.Cell.new(Option<i64>.None)
     let alerted_at: std.cell.Cell<Option<i64>> = std.cell.Cell.new(Option<i64>.None)
@@ -43,7 +43,8 @@ priv layer Ticks(
             waits != waited
         })
         if news || turned { tell_windows() }
-        if has_passed(ALERTS_EVERY, alerted_at.get(), now) {
+        // Nobody is told about made-up limits.
+        if !is_sample && has_passed(ALERTS_EVERY, alerted_at.get(), now) {
             alerted_at.set(.Some(now))
             alert_now(now) catch { e => std.sys.Stdio.eprintln("springline: alerts weren't checked: $e") }
         }
@@ -77,11 +78,13 @@ priv extern service Environment {
     fn forget(name: std.ffi.CStr) -> i32 = "unsetenv"
 }
 
-fn serve(site: springline.client.Site) needs { std.sys.Host, std.tasks.Tasks, Environment } fails { Stop } {
+fn serve(site: springline.client.Site, sample: Option<springline.Settings> = .None)
+    needs { std.sys.Host, std.tasks.Tasks, Environment } fails { Stop } {
     // macOS has read it by now. It is meant for this server, not for the agents and tools that it starts.
     let _ = Environment.forget(c"MallocSpaceEfficient")
     let tokens = tokens(site)?
     let places = places_of(site)
+    if sample.is_some() { places.sample = .Some(springline.client.seconds_now()) }
     let listener = http.listen(site.port) catch {
         std.sys.IoError { kind, .. } => fail Stop { text: listen_failed(site.port, kind) }
     }
@@ -95,11 +98,17 @@ fn serve(site: springline.client.Site) needs { std.sys.Host, std.tasks.Tasks, En
     let held = std.sync.Shared.new_mutex<Waiting>(Waiting {})
     defer std.sync.Shared.release_mutex(move held)
     try {
-        provide {
-            sql.sqlite.Open("${site.dir}/springline.db", busy_ms: LOCK_WAIT_MS)
-            http.SseHub.Memory(http.SseHubConfig {})
-        } {
-            answer_until_stopped(listener, tokens, places, wanted, found, held)?
+        if sample is .Some(settings) {
+            provide { sql.sqlite.Memory, http.SseHub.Memory(http.SseHubConfig {}) } {
+                answer_until_stopped(listener, tokens, places, wanted, found, held, .Some(settings.clone()))?
+            }
+        } else {
+            provide {
+                sql.sqlite.Open("${site.dir}/springline.db", busy_ms: LOCK_WAIT_MS)
+                http.SseHub.Memory(http.SseHubConfig {})
+            } {
+                answer_until_stopped(listener, tokens, places, wanted, found, held, .None)?
+            }
         }
     } catch {
         Stop { text } => fail Stop { text }
@@ -110,15 +119,20 @@ fn serve(site: springline.client.Site) needs { std.sys.Host, std.tasks.Tasks, En
 
 /// Looks for the keys in Keychain, once someone has said that Springline may begin. A key that was saved or removed
 /// meanwhile is the newer one and stays.
-priv fn read_keys(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, bells: Bells, out: std.sync.Channel<Found>)
-    needs { std.sys.Process, std.sys.Clock } {
+priv fn read_keys(
+    places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, bells: Bells, out: std.sync.Channel<Found>
+) needs { std.sys.Process, std.sys.Clock } {
     while !current_wishes(wanted).begun {
         if is_stopping(wanted) || out.is_closed() { return }
         std.sys.Clock.sleep(std.time.millis(500))
     }
     for agent in springline.Agent.values() {
         if agent.facts().key.is_none() || is_stopping(wanted) { continue }
-        let saved = Keychain.key(Keychain {}, agent)
+        let saved: Option<springline.SavedKey> = if places.sample.is_some() {
+            .Some(springline.SavedKey { key: "sample", site: "" })
+        } else {
+            Keychain.key(Keychain {}, agent)
+        }
         std.sync.Shared.with_mutex(wanted, { mut w =>
             if w.keys_unread.contains(agent) { if saved is .Some(key) { w.keys.insert(agent, key.clone()) } }
             Wanted.key_is_known(mut w, agent)
@@ -131,14 +145,14 @@ priv fn read_keys(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, bells: Bells,
 /// Starts the threads that collect, and answers questions until the app asks for the end.
 priv fn answer_until_stopped(
     listener: std.os.Fd, tokens: AccessTokens, places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>,
-    found: std.sync.Channel<Found>, held: std.sync.Shared<std.sync.Mutex<Waiting>>
+    found: std.sync.Channel<Found>, held: std.sync.Shared<std.sync.Mutex<Waiting>>, sample: Option<springline.Settings>
 ) needs { sql.Db, sql.sqlite.Sqlite, http.SseHub, std.sys.Host, std.tasks.Tasks } fails { Stop } {
-    let known = prepare(wanted)?
+    let known = prepare(places, wanted, sample)?
     let bells = Bells.new()
     defer Bells.release(move bells)
     std.sys.Stdio.eprintln("springline: listening on 127.0.0.1:${tokens.port}")
     scope {
-        let keys = fork { read_keys(wanted, bells, found) }
+        let keys = fork { read_keys(places, wanted, bells, found) }
         let limits = fork { watch_limits(places, wanted, bells, found) }
         let history = fork { watch_files(places, wanted, bells, known, found) }
         defer {
@@ -148,7 +162,7 @@ priv fn answer_until_stopped(
             std.tasks.Task.cancel(move history)
         }
         provide {
-            Api(tokens, places, wanted, bells), Ticks(found, held, wanted, bells), http.WorkerLane.None, http.PipeLane.None
+            Api(tokens, places, wanted, bells), Ticks(found, held, wanted, bells, places.sample.is_some()), http.WorkerLane.None, http.PipeLane.None
         } {
             http.serve_exchange_on(listener, http.ServeOptions {
                 tick_ms: .Some(TICK_MS), config: http.Config { max_body: 16 * 1024 * 1024 }
@@ -175,13 +189,16 @@ priv fn listen_failed(port: u16, why: std.sys.IoKind) -> str {
 /// long history, and no answer was faster for it: macOS keeps the file in its own cache anyway.
 priv const CACHE_KIB: i64 = 1_024
 
-priv fn prepare(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> Vec<CursorRow>
-    needs { sql.Db, sql.sqlite.Sqlite } fails { Stop } {
+priv fn prepare(
+    places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>, sample: Option<springline.Settings>
+) -> Vec<CursorRow>
+    needs { sql.Db, sql.sqlite.Sqlite, std.sys.Clock } fails { Stop } {
     try {
         sql.sqlite.Sqlite.pragma_exec("cache_size = -$CACHE_KIB")?
         let _ = sql.migrate(Store.migrations())?
         Store.add_agents()?
         Store.set_aside()?
+        if sample is .Some(settings) { fill_with_samples(places.sample ?? 0, settings)? }
         read_switches(wanted)?
         let settings = Store.settings()?
         std.sync.Shared.with_mutex(wanted, { mut w => Wanted.follow(mut w, settings) })

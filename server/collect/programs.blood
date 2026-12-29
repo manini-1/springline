@@ -1,7 +1,11 @@
 /// Finding the agents' programs on this Mac, and starting them.
 namespace springline.server
 
-priv struct Places { pub home: str, pub path: str, pub dir: str = "", pub user: str = "", pub temp: str = "" }
+priv struct Places {
+    pub home: str, pub path: str, pub dir: str = "", pub user: str = "", pub temp: str = ""
+    /// Set when all of this is made up, with when that began. Then no agent's file or program is touched.
+    pub sample: Option<i64> = .None
+}
 
 priv const SECOND: u64 = 1_000_000_000
 
@@ -32,6 +36,7 @@ priv fn find_program(places: Places, name: str) -> Option<str> needs { std.sys.F
 
 /// Whether an agent is on this Mac at all.
 priv fn is_installed(places: Places, source: springline.Agent) -> bool needs { std.sys.Fs } {
+    if places.sample.is_some() { return true }
     match source {
         .Claude => (std.sys.Fs.exists("${places.home}/.claude") ?? false)
         .Codex => find_program(places, "codex").is_some()

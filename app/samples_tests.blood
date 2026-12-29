@@ -1,0 +1,71 @@
+/// The window goes over to the sample numbers and comes back. What is real goes on meanwhile and stays as it was.
+namespace springline.app
+
+/// A window that has been used for a while, on an agent's page.
+priv fn in_use() -> State {
+    State {
+        at: 1_798_035_600, server: .Up, on_agent: true, is_dressed: true, openings: 3
+        settings: springline.Settings { setup: true, look: "classic", level: 90 }
+        saved: springline.Settings { setup: true, look: "classic", level: 90 }
+    }
+}
+
+test "the sample numbers get a state of their own, in the same window" {
+    let real = in_use()
+    let sample = real.with_samples(4798)
+    assert sample.is_sample && sample.is_dressed && sample.shown && sample.at == real.at
+    assert !sample.on_agent && sample.now is .None && sample.page_waits
+    assert sample.settings == real.settings && sample.address == "127.0.0.1:4798"
+    // Nobody looks at the real figures any more.
+    assert !real.shown && real.on_agent
+}
+
+test "whoever hasn't set Springline up can look around, and still hasn't" {
+    let real = State { settings: springline.Settings { setup: false } }
+    let sample = real.with_samples(4798)
+    assert !sample.is_first_start()
+    real.end_samples(mut sample)
+    assert real.is_first_start() && real.asks.is_empty()
+}
+
+test "coming back, only the look and light or dark are kept" {
+    let real = in_use()
+    let sample = real.with_samples(4798)
+    sample.settings.look = "air"
+    sample.settings.appearance = .Dark
+    sample.settings.level = 50
+    sample.settings.plan_prices = springline.sample_prices()
+    sample.is_dressed = false
+    real.end_samples(mut sample)
+    assert real.settings.look == "air" && real.settings.appearance == .Dark
+    assert real.settings.level == 90 && real.settings.plan_prices.is_empty()
+    assert real.shown && !real.is_dressed && real.openings == 5
+    assert real.asks.len() == 1 && real.asks[0] is .Save { .. }
+}
+
+test "the menu bar never shows a sample as if it were real" {
+    let real = in_use()
+    let sample = real.with_samples(4798)
+    let item = sample.menu_bar_item()
+    assert item.arch && item.title == "" && item.said == "showing sample numbers"
+}
+
+test "a closed window ends it, and a stopped server begins it anew" {
+    let real = in_use()
+    let sample = real.with_samples(4798)
+    let cmds = ui.Cmds.new<Msg>()
+    State.on(mut sample, .Restart, mut cmds)
+    assert sample.wants_samples == .Some(true) && sample.asks.is_empty()
+    State.on(mut sample, .Hide, mut cmds)
+    assert sample.wants_samples == .Some(false)
+}
+
+test "no key is taken from the clipboard for it, and no setup lines are asked for" {
+    let real = in_use()
+    let sample = real.with_samples(4798)
+    let cmds = ui.Cmds.new<Msg>()
+    State.on(mut sample, .PasteKey { id: .ZCode, site: "" }, mut cmds)
+    State.on(mut sample, .OpenAgent { id: .Claude }, mut cmds)
+    assert sample.errands.is_empty()
+    for ask in sample.asks { assert ask is .Usage { .. } }
+}

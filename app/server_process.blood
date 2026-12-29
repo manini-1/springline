@@ -21,6 +21,21 @@ priv fn start_server(site: springline.client.Site) needs { std.sys.Fs, std.sys.P
     let _ran: Option<std.sys.Output> = try std.sys.Process.run(cmd)
 }
 
+/// Starts the one with the sample numbers in the same way, in a folder and at a port of its own.
+priv fn start_samples(site: springline.client.Site, settings: springline.Settings) needs { std.sys.Fs, std.sys.Process } {
+    let program = server_beside(std.sys.Process.self_path() ?? return) ?? return
+    if !(std.sys.Fs.exists(site.dir) ?? false) {
+        let _ = try std.sys.Fs.create_dir_mode(site.dir, springline.client.OWN_FOLDER)
+    }
+    let cmd = std.sys.command("/bin/sh")
+    cmd.args = [
+        "-c"
+        "umask 077; SPRINGLINE_HOME=\"$$1\" SPRINGLINE_PORT=\"$$2\" MallocSpaceEfficient=1 nohup \"$$0\" sample \"$$3\" >\"$$1/server.log\" 2>&1 </dev/null &"
+        program, site.dir.clone(), "${site.port}", std.json.encode(settings)
+    ]
+    let _ran: Option<std.sys.Output> = try std.sys.Process.run(cmd)
+}
+
 /// Whether that is what Springline's own server says to `/v1/hello`.
 priv fn is_ours(said: str) -> bool {
     let hello = std.json.decode<springline.Hello>(said) catch { _ => return false }
@@ -52,8 +67,15 @@ priv fn ensure_server(site: springline.client.Site) -> bool
     needs { http.Client, std.sys.Fs, std.sys.Clock, std.sys.Process } fails { NotStarted } {
     if server_answers(site) { return false }
     start_server(site)
+    wait_for_start(site)?
+    true
+}
+
+/// Waits until a server that was just started answers.
+priv fn wait_for_start(site: springline.client.Site)
+    needs { http.Client, std.sys.Fs, std.sys.Clock } fails { NotStarted } {
     for _ in 0..60u64 {
-        if server_answers(site) { return true }
+        if server_answers(site) { return }
         std.sys.Clock.sleep(std.time.millis(100))
     }
     let log = (std.sys.Fs.read_text("${site.dir}/server.log") ?? "").trim()

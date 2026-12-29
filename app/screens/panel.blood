@@ -33,8 +33,15 @@ pub fn draw_panel(mut v: ui.View<Msg>, s: State) {
         let pal = panel_buttons(s, pal)
         v.col("low", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 14.0, top: 0.0, right: 14.0, bottom: 12.0 }, justify: .End }) { mut v =>
             v.row("do", ui.Box { h: .Fixed(28.0), gap: 4.0, align: .Center }) { mut v =>
-                button(mut v, pal, "open", "Open Springline", false, .Show, true)
-                panel_age(mut v, pal, view.lines, panel_size(s, view).w - PANEL_CONTROLS)
+                if s.is_sample {
+                    button(mut v, pal, "own", "Use My Own", false, .Samples { on: false }, true)
+                    v.row("made-up", ui.Box { pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
+                        label(mut v, "w", "Sample numbers", SMALL, SANS, pal.mute)
+                    }
+                } else {
+                    button(mut v, pal, "open", "Open Springline", false, .Show, true)
+                    panel_age(mut v, pal, view.lines, panel_size(s, view).w - PANEL_CONTROLS)
+                }
                 if s.panel_wheel() != "" {
                     let words = if view.is_asking { "Checking…" } else { "Refresh limits" }
                     tool_button(mut v, pal, "again", if s.has_wheel { "" } else { "arrow.clockwise" }, words, .Refresh)

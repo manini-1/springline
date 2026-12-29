@@ -1,0 +1,36 @@
+/// The server with sample numbers, for whoever wants to look around first: `springline sample`. It answers with the same
+/// code as the real one, but its data lies in memory only, it opens no file of an agent, starts none of their programs
+/// and asks nobody. What it does otherwise hangs on `Places.sample`.
+namespace springline.server
+
+/// The settings of the app that began it, so that it looks the same. What someone pays is made up too, and nobody is
+/// told about made-up limits in the notifications.
+priv fn sample_settings(move theirs: springline.Settings) -> springline.Settings {
+    springline.Settings {
+        setup: true, reads_history: true, counts_by_itself: false, alert_dry: false, alert_near: false, alert_back: false
+        check_every: 5, tray: springline.TIGHTEST.clone(), plan_prices: springline.sample_prices(), ..theirs
+    }
+}
+
+/// Puts the made-up year into the data file, in one go.
+priv fn fill_with_samples(now: i64, theirs: springline.Settings) needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    let replies = springline.sample_replies(now, springline.client.local_zone(now))
+    sql.tx_write({ mut tx: sql.Tx =>
+        provide { sql.InTx(tx.id()) } {
+            Store.put_settings(sample_settings(theirs.clone()))?
+            for agent in springline.Agent.values() {
+                Store.set_enabled(agent, true)?
+                let status = springline.sample_status(agent, now, now, true)
+                if !status.is_empty() { let _ = take_limits(agent, status)?; Store.set_asked(agent, now)? }
+                let (first, last): (i64, i64) = (now, 0)
+                for reply in replies {
+                    if reply.source != agent { continue }
+                    first = std.num.min(first, reply.at)
+                    last = std.num.max(last, reply.at)
+                }
+                Store.touch_tokens(agent, first, last)?
+            }
+            Store.put_new(replies)?
+        }
+    })?
+}

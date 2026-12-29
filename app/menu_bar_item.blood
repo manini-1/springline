@@ -54,6 +54,7 @@ pub fn State.urgent_spot(s: State) -> Option<springline.Spot> {
 }
 
 pub fn State.menu_bar_item(s: State) -> MenuBarItem {
+    if s.is_sample { return MenuBarItem { arch: true, said: "showing sample numbers" } }
     if s.is_first_start() { return MenuBarItem { arch: true, said: "not set up yet" } }
     // The agent's icon comes once the arch has landed there.
     if !(s.first.step is .Over) { return MenuBarItem { arch: true, said: "reading your history" } }

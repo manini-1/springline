@@ -55,7 +55,7 @@ pub fn Ask.question(ask: Ask, now: i64, zone: springline.Zone) -> Option<Questio
             .Some(Question { path: if words == "" { "/v1/week" } else { "/v1/week?${words[1..]}" } })
         }
         .Shares => .Some(Question { path: "/v1/shares" })
-        .Start | .Restart => .None
+        .Start | .Restart | .Samples { .. } | .EndSamples => .None
     }
 }
 
@@ -101,7 +101,7 @@ pub fn Ask.answered(ask: Ask, body: str) -> Option<News> fails { std.json.Bad } 
         .Save { settings } => .Some(.Settings { settings: settings.clone() })
         .Switch { .. } => .Some(.Changed)
         .Key { key, .. } => .Some(.Said { text: if key == "" { "Key removed" } else { "Key saved in Keychain" } })
-        .Refresh | .RefreshTokens | .Watch { .. } | .Start | .Restart => .None
+        .Refresh | .RefreshTokens | .Watch { .. } | .Start | .Restart | .Samples { .. } | .EndSamples => .None
     }
 }
 

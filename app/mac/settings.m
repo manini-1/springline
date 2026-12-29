@@ -464,6 +464,8 @@ static NSString *const AMOUNTS_NOTE = @"Auto lets each look choose, and the menu
 - (void)update {
     NSDictionary *settings = SpringlineValue(@"settings");
     [self set:self.icon to:@(SpringlineStartsWithIcon())];
+    // With sample numbers only what shows may change, not how the Mac starts Springline.
+    self.icon.enabled = self.login.enabled = !SpringlineYes(@"sample");
     [self set:self.dry to:settings[@"alert_dry"]];
     [self set:self.near to:settings[@"alert_near"]];
     [self set:self.back to:settings[@"alert_back"]];

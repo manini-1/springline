@@ -179,14 +179,16 @@ reaches the Tokens page, and usually only today is sent.
 `needs` says what a function uses. `provide` decides what it gets:
 
 ```blood
-        provide {
-            sql.sqlite.Open("${site.dir}/springline.db", busy_ms: LOCK_WAIT_MS)
-            http.SseHub.Memory(http.SseHubConfig {})
-        } {
+            provide {
+                sql.sqlite.Open("${site.dir}/springline.db", busy_ms: LOCK_WAIT_MS)
+                http.SseHub.Memory(http.SseHubConfig {})
+            } {
 ```
 
-The tests run the same functions with a database in memory and a clock that stands still. Look at the first
-lines of any test in `server/store_tests.blood`: nothing in the store knows the difference.
+The sample numbers that someone can look around with come from the same server with `sql.sqlite.Memory` in that place, see
+`server/sample.blood` and `app/samples.blood`. The tests run the same functions with a database in memory and a clock
+that stands still. Look at the first lines of any test in `server/store_tests.blood`: nothing in the store knows the
+difference.
 
 ### 9. `app/messages.blood`, `state.blood` and `update.blood`: one way round
 

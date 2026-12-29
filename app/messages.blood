@@ -74,6 +74,9 @@ pub enum Ask {
     /// Someone looks at the figures from now on, or nobody does.
     Watch { open: bool }
     Connect { id: springline.Agent }
+    /// Starts the server with sample numbers, with these settings, and ends it.
+    Samples { settings: springline.Settings }
+    EndSamples
 }
 
 /// What came back.
@@ -154,6 +157,8 @@ pub enum Msg {
     Look { to: springline.Look }
     Start
     Restart
+    /// Shows sample numbers, or their own again.
+    Samples { on: bool }
     Hide
     Show
     /// The window, with this limit opened.

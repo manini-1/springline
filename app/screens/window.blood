@@ -24,7 +24,26 @@ priv const SLIDE: ui.motion.Token = ui.motion.Token {
 
 pub fn draw_window(mut v: ui.View<Msg>, s: State) {
     let pal = s.palette()
-    let room = Room.of(v.width(), v.height(), s.system.side)
+    if s.is_sample {
+        let room = Room.of(v.width(), v.height() - SAMPLE_BAR, s.system.side)
+        v.col("sample", ui.Box.fill()) { mut v =>
+            draw_pages(mut v, s, pal, room)
+            sample_bar(mut v, pal, room)
+        }
+    } else {
+        draw_pages(mut v, s, pal, Room.of(v.width(), v.height(), s.system.side))
+    }
+    // While the settings have the keyboard they hear of Escape themselves.
+    if s.settings_open {
+        v.key(ui.KeyIn.Escape, ui.Mods {}, .Settings { open: false })
+    } else if s.on_agent {
+        v.key(ui.KeyIn.Escape, ui.Mods {}, .Back)
+    } else if s.shows_tokens() && s.tokens.way_back(s.zone.day(s.at)) is .Some(what) {
+        v.key(ui.KeyIn.Escape, ui.Mods {}, .Tokens { what })
+    }
+}
+
+priv fn draw_pages(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     let root = v.style(ui.Style { bg: .Some(pal.paper) })
     v.stack("root", ui.Box { style: root, w: .Fill, h: .Fill }) { mut v =>
         let there = v.spring("agent", if s.on_agent { 1.0 } else { 0.0 }, SLIDE)
@@ -44,14 +63,6 @@ pub fn draw_window(mut v: ui.View<Msg>, s: State) {
             }
         }
         if s.toast is .Some(toast) { draw_toast(mut v, pal, toast.text, s.system.side) }
-    }
-    // While the settings have the keyboard they hear of Escape themselves.
-    if s.settings_open {
-        v.key(ui.KeyIn.Escape, ui.Mods {}, .Settings { open: false })
-    } else if s.on_agent {
-        v.key(ui.KeyIn.Escape, ui.Mods {}, .Back)
-    } else if s.shows_tokens() && s.tokens.way_back(s.zone.day(s.at)) is .Some(what) {
-        v.key(ui.KeyIn.Escape, ui.Mods {}, .Tokens { what })
     }
 }
 

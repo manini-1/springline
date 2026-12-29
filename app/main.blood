@@ -51,8 +51,10 @@ priv const BEAT: u64 = 100_000_000
 priv const GATHER: u64 = 50_000_000
 
 /// Runs until the app quits.
-fn run(site: springline.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.Channel<News>)
-    needs { ui.WindowHost, Mac, std.sys.Clock } {
+fn run(
+    site: springline.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.Channel<News>
+    sample_asks: std.sync.Channel<Ask>, sample_news: std.sync.Channel<News>
+) needs { ui.WindowHost, Mac, std.sys.Clock } {
     // Before the first window, or that one would never be freed.
     Mac.sweep()
     let runner = ui.app.Runner.open<Win, Msg>()
@@ -74,6 +76,8 @@ fn run(site: springline.client.Site, asks: std.sync.Channel<Ask>, news: std.sync
     s.apps = find_apps()
     let _ = obey(mut s, false)
     // What the Mac was last told, because telling it again would redraw its views each time.
+    // The real one, while `s` has the sample numbers.
+    let kept = State {}
     let told_item: Option<MenuBarItem> = .None
     let told_chrome = ""
     let told_shown = s.shown
@@ -108,7 +112,7 @@ fn run(site: springline.client.Site, asks: std.sync.Channel<Ask>, news: std.sync
         Mac.sweep()
         s.catches_up = false
         let (was_old, had_panel) = (is_old, !(s.panel is .Closed))
-        let (changed, heard) = take_in(mut s, news)
+        let (changed, heard) = if s.is_sample { take_in(mut s, sample_news) } else { take_in(mut s, news) }
         // One change at the server is up to five answers right after each other, which are worth one picture.
         if heard && heard_at.is_none() { heard_at = .Some(std.sys.Clock.now()) }
         if heard_at is .Some(from) {
@@ -135,11 +139,30 @@ fn run(site: springline.client.Site, asks: std.sync.Channel<Ask>, news: std.sync
             zone = zone_here(at)
             zone_read_at = at
         }
+        if s.is_sample { kept.go_on_unseen(news, at, zone.clone()) }
         s.move_to(at, zone)
         // The server speaks up when something is new. This is for what only time changes, such as a reset.
         if at - asked_at >= 60 || at < asked_at {
             asked_at = at
             if s.is_up() { s.asks.push(.Now) }
+            if s.is_sample && kept.is_up() { kept.asks.push(.Now) }
+        }
+        if std.mem.replace(mut s.wants_samples, .None) is .Some(on) {
+            changed = true
+            if on {
+                // Something of the last time may still be there.
+                loop { if sample_news.try_recv() is .Err(_) { break } }
+                if !s.is_sample {
+                    let sample = s.with_samples(sample_site(site).port)
+                    kept = std.mem.replace(mut s, move sample)
+                }
+                s.server = .Starting
+                let _ = sample_asks.send(.Samples { settings: s.settings.clone() })
+            } else if s.is_sample {
+                let _ = sample_asks.send(.EndSamples)
+                kept.end_samples(mut s)
+                s = std.mem.replace(mut kept, State {})
+            }
         }
         if s.end_toast() { changed = true }
         if s.follow_check() { changed = true }
@@ -172,7 +195,10 @@ fn run(site: springline.client.Site, asks: std.sync.Channel<Ask>, news: std.sync
             s.on_beat()
             changed = true
         }
-        for ask in std.mem.replace(mut s.asks, []) { let _ = asks.send(ask.clone()) }
+        for ask in std.mem.replace(mut s.asks, []) {
+            let _ = if s.is_sample { sample_asks.send(ask.clone()) } else { asks.send(ask.clone()) }
+        }
+        for ask in std.mem.replace(mut kept.asks, []) { let _ = asks.send(ask.clone()) }
         let turns_up_or_goes = s.shown != told_shown
         if turns_up_or_goes {
             told_shown = s.shown
@@ -220,20 +246,38 @@ fn start() needs { std.sys.Host, std.tasks.Tasks, http.Client, ui.WindowHost, Ma
     // One start or restart at a time. It holds whether this app started the server, so that it also ends it.
     let gate = std.sync.Mutex.new(false)
     defer { let _ = std.sync.Mutex.into_inner(move gate) }
+    // The same once more for the sample numbers, see `app/samples.blood`. These two threads sleep until someone wants them.
+    let sample = sample_site(site)
+    let sample_asks = std.sync.Channel.new<Ask>(256)
+    defer std.sync.Channel.release(move sample_asks)
+    let sample_news = std.sync.Channel.new<News>(256)
+    defer std.sync.Channel.release(move sample_news)
+    let sample_gate = std.sync.Mutex.new(false)
+    defer { let _ = std.sync.Mutex.into_inner(move sample_gate) }
+    let sample_up = std.sync.Channel.new<bool>(8)
+    defer std.sync.Channel.release(move sample_up)
     scope {
-        let answering = fork { answer_asks(site, asks, news, gate) }
+        let answering = fork { answer_asks(site, asks, news, gate, sample_up) }
         let listening = fork { follow_server(site, news, gate) }
+        let making_up = fork { answer_asks(sample, sample_asks, sample_news, sample_gate, sample_up) }
+        let following = fork { follow_samples(sample, sample_news, sample_up) }
         defer {
             asks.close()
+            sample_asks.close()
+            sample_up.close()
+            std.tasks.Task.cancel(move making_up)
+            std.tasks.Task.cancel(move following)
             std.tasks.Task.cancel(move answering)
             std.tasks.Task.cancel(move listening)
         }
-        run(site, asks, news)
+        run(site, asks, news, sample_asks, sample_news)
         // First, so that the listener doesn't take the server's end for a failure and start it again.
         news.close()
+        sample_news.close()
         // A server that is still starting is waited for, and then ended too.
         let started = gate.with { mut started => started }
         if started { stop_server(site) }
+        if sample_gate.with({ mut started => started }) { stop_server(sample) }
     }
 }
 

@@ -142,6 +142,10 @@ static NSString *refresh_words(void) {
             return SpringlineWindow() && shows && !SpringlineYes(@"first");
         }
         if (i.tag == SpringlineBack) return !SpringlineIs(@"agent", @"");
+        if (i.tag == SpringlineSamples || i.tag == SpringlineOwn) {
+            i.hidden = SpringlineYes(@"sample") == (i.tag == SpringlineSamples);
+            return !i.hidden;
+        }
         // Sessions and replies are of no kind.
         if (i.tag == SpringlineByKind && (SpringlineIs(@"unit", @"sessions") || SpringlineIs(@"unit", @"replies"))) return NO;
         if (i.tag == SpringlineByAgent || i.tag == SpringlineByKind) return SpringlineIs(@"agent", @"");
@@ -218,6 +222,14 @@ static void put(NSMenu *menu, NSArray<NSMenuItem *> *items) {
     [items addObject:[self item:@"Refresh Limits" action:@selector(refresh:) key:@"r"]];
     [items addObject:self.checks];
     put(view, items);
+
+    // Blood makes no Help menu. macOS adds the search field to the one that is named here.
+    NSMenuItem *help = [[NSMenuItem alloc] initWithTitle:@"Help" action:nil keyEquivalent:@""];
+    help.submenu = [[NSMenu alloc] initWithTitle:@"Help"];
+    [help.submenu addItem:[self choice:@"Look Around with Sample Numbers" does:SpringlineSamples]];
+    [help.submenu addItem:[self choice:@"Back to My Own Numbers" does:SpringlineOwn]];
+    [main addItem:help];
+    NSApp.helpMenu = help.submenu;
 }
 
 - (NSMenu *)context {

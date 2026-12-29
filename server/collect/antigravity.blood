@@ -38,7 +38,11 @@ priv fn ask_for_usage(places: Places, program: Vec<str>) -> std.sys.Output
 /// The desktop app and the command line tool keep the same kind of files in folders of their own.
 priv fn agy_dirs(places: Places) -> Vec<str> needs { std.sys.Fs } {
     let conversations = Places.read_for(places, .Antigravity)
-    [d.clone() for d in conversations if std.sys.Fs.exists(d[0..d.len() - "/conversations".len()]) ?? false]
+    let out: Vec<str> = []
+    for d in conversations {
+        if std.sys.Fs.exists(d[0..d.len() - "/conversations".len()].clone()) ?? false { out.push(d.clone()) }
+    }
+    out
 }
 
 /// A file's size and time in one text, which changes whenever the file does.

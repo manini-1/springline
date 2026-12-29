@@ -83,6 +83,8 @@ priv fn draw_nobody(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     v.end(move box)
 }
 
+priv const LOOK_AROUND: str = "Look Around with Sample Numbers"
+
 /// The bar at the bottom, while a page of the first minute shows that has one.
 pub fn has_dock(s: State) -> bool {
     if s.is_first_start() { return !s.sources.is_empty() }
@@ -99,12 +101,16 @@ pub fn draw_dock(mut v: ui.View<Msg>, s: State, pal: Palette, room: Room) {
     }
     let found = s.agents_found()
     if found.is_empty() {
-        dock(mut v, pal, room, "") { mut v => big_button(mut v, pal, "again", "Look Again", true, true, .LookAgain) }
+        dock(mut v, pal, room, "") { mut v =>
+            big_button(mut v, pal, "samples", LOOK_AROUND, false, true, .Samples { on: true })
+            big_button(mut v, pal, "again", "Look Again", true, true, .LookAgain)
+        }
         v.key(ui.KeyIn.Enter, ui.Mods {}, .LookAgain)
         return
     }
     let can = s.is_up() && found.any({ agent => !s.unticked.contains(agent) })
     dock(mut v, pal, room, BIG_ONE) { mut v =>
+        big_button(mut v, pal, "samples", LOOK_AROUND, false, true, .Samples { on: true })
         big_button(mut v, pal, "limits", "Only Show Limits", false, can, .Begin { history: false })
         big_button(mut v, pal, "read", "Read My History", true, can, .Begin { history: true })
     }

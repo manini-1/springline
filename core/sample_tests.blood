@@ -1,0 +1,57 @@
+/// The sample numbers are the ones that `scripts/sample_tokens.py` and `sample_day.py` make up, reply by reply.
+namespace springline
+
+/// 23 December 2026, 14:20 in UTC, the time that both are written for.
+priv const THEN: i64 = 1_798_035_600
+
+test "the made-up year is the same as in the scripts" {
+    let sums: Map<Agent, (i64, Tokens)> = Map.new()
+    let (times, storefront): (i64, i64) = (0, 0)
+    for reply in sample_replies(THEN, Zone.fixed(0)) {
+        let (count, sum) = sums.lookup(reply.source) ?? (0, Tokens {})
+        sum.add(Tokens {
+            fresh: reply.fresh, cache_write: reply.cache_write, output: reply.output, cache_read: reply.cache_read
+        })
+        sums.insert(reply.source, (count + 1, sum))
+        times = (times + reply.at) % 1_000_003
+        if reply.project == "storefront" { storefront += 1 }
+    }
+    let wanted: Vec<(Agent, i64, i64, i64, i64, i64)> = [
+        (.Claude, 10_204, 171_817_795, 279_207_139, 128_862_073, 4_832_823_929)
+        (.Codex, 5_149, 66_409_878, 107_917_638, 49_806_756, 1_818_462_948)
+        (.OpenCode, 1_690, 15_150_032, 24_619_252, 11_362_285, 421_831_134)
+        (.Antigravity, 1_224, 8_639_387, 14_039_401, 6_479_386, 240_344_300)
+        (.Devin, 448, 4_675_652, 7_598_097, 3_506_697, 147_236_199)
+        (.ZCode, 570, 5_037_139, 8_185_550, 3_777_804, 125_664_211)
+    ]
+    for (agent, count, fresh, cache_write, output, cache_read) in wanted {
+        assert sums.lookup(agent) == .Some((count, Tokens { fresh, cache_write, output, cache_read }))
+    }
+    assert times == 108_718
+    assert storefront == 6_701
+}
+
+test "nothing of it is from after now, whatever the time of day" {
+    for hour in [0i64, 7, 13, 23] {
+        let now = THEN - 14 * HOUR + hour * HOUR
+        let replies = sample_replies(now, Zone.fixed(3 * HOUR))
+        assert replies.all({ reply => reply.at <= now })
+        assert replies.any({ reply => reply.at > now - 2 * DAY })
+    }
+}
+
+test "every agent that has limits has some, each with a curve up to what is used" {
+    for agent in Agent.values() {
+        let status = sample_status(agent, THEN, THEN + 90, true)
+        assert status.is_empty() != agent.has_limits()
+        assert status.odd == 0
+    }
+    let codex = sample_status(.Codex, THEN, THEN + 90, true).readings
+    assert codex.len() == 30
+    assert codex[0].at == THEN - 140 * MINUTE && codex[0].used == 0.0
+    assert codex[7].used > 31.9023 && codex[7].used < 31.9024
+    assert codex[14].at == THEN + 90 && codex[14].used == 82.0 && codex[14].resets_at == .Some(THEN + 160 * MINUTE)
+    // Asked again later, it says the same, and its reset stays where it was.
+    let later = sample_status(.Codex, THEN, THEN + 600, false).readings
+    assert later.len() == 2 && later[0].used == 82.0 && later[0].resets_at == .Some(THEN + 160 * MINUTE)
+}

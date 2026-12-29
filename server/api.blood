@@ -160,6 +160,7 @@ priv fn answer(
             http.Response.no_content()
         }
         R_CONNECT => {
+            if places.sample.is_some() { fail Refused { why: ONLY_SAMPLES } }
             let id = springline.Agent.from_id(req.param(0) ?? "") ?? return http.Response.status_json(404)
             let lines = connect_lines(id, places, tokens) ?? return http.Response.status_json(404)
             http.Response.json(200, lines)
@@ -313,6 +314,9 @@ priv fn tell_windows() needs { http.SseHub } {
     let _ = http.SseHub.publish("live", http.SseFrame { event: "changed", data: "{}" })
 }
 
+/// Why something isn't done that would reach beyond the sample numbers.
+priv const ONLY_SAMPLES: str = "These are only sample numbers"
+
 priv fn patch_source(
     req: http.Request, places: Places, wanted: std.sync.Shared<std.sync.Mutex<Wanted>>
 ) -> http.Response
@@ -320,6 +324,7 @@ priv fn patch_source(
     let id = springline.Agent.from_id(req.param(0) ?? "") ?? return http.Response.status_json(404)
     let patch = std.json.decode_bytes<springline.SourcePatch>(req.body_bytes()) catch { _ => return bad_json() }
     if patch.enabled.is_none() && patch.key.is_none() { fail Refused { why: "Send enabled, key or both" } }
+    if patch.key.is_some() && places.sample.is_some() { fail Refused { why: ONLY_SAMPLES } }
     if patch.key.is_some() && id.facts().key.is_none() { fail Refused { why: "${id.name()} takes no key" } }
     // The key first, because Keychain can refuse it. Then nothing has changed.
     if patch.key is .Some(given) {

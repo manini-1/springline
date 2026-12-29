@@ -5,6 +5,7 @@ namespace springline.server
 /// Asks an agent for its limits, in its own way.
 priv fn ask_agent(agent: springline.Agent, places: Places, wishes: Wanted, now: i64) -> springline.Status
     needs { std.sys.Fs, std.sys.Process } fails { Silent } {
+    if places.sample is .Some(begun) { return springline.sample_status(agent, begun, now, false) }
     match agent {
         .Claude => ask_claude(places, now)?
         .Codex => ask_codex(places, now)?
@@ -53,6 +54,8 @@ priv fn read_from(known: Vec<CursorRow>) -> Progress {
 priv fn look_through(
     agent: springline.Agent, places: Places, mut progress: Progress, out: std.sync.Channel<Found>
 ) -> Look needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    // All of the sample numbers are there from the start.
+    if places.sample.is_some() { return Look {} }
     match agent {
         .Claude => read_new(
             .Claude, claude_dirs(places), mut progress.folders, mut progress.cursors, mut progress.claude, out

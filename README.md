@@ -71,6 +71,9 @@ You can move `build/Springline.app` to your Applications folder.
 The first time, Springline shows which agents it found and waits. It opens none of their files before you choose what it
 may read. Then it reads this week first, and the rest of your history after that.
 
+You can also look around with sample numbers before you decide, there or later from the Help menu. They are made up on the
+spot and kept in memory only. A line below every page says so, and one click leads back to your own.
+
 To remove it, quit it, throw the app away and delete the folder `~/.springline`. Keys that you saved are in Keychain
 Access, under names that begin with `springline`.
 

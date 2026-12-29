@@ -221,7 +221,7 @@ priv fn State.open_agent(mut s: State, id: springline.Agent) {
     s.copied = .None
     // Over the page they would hide what was asked for.
     if s.settings_open && s.system.side == 0.0 { s.settings_open = false }
-    if springline.settings_file(id).is_some() { s.asks.push(.Connect { id }) }
+    if springline.settings_file(id).is_some() && !s.is_sample { s.asks.push(.Connect { id }) }
     s.want_usage()
 }
 
@@ -319,10 +319,18 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .CheckEvery { minutes } => { s.settings.check_every = minutes; s.save() }
         .Appearance { to } => { s.settings.appearance = to; s.save() }
         .Look { to } => { s.settings.look = to.name(); s.save() }
+        // The server with the sample numbers knows nothing that would be lost.
+        .Start | .Restart if s.is_sample => s.wants_samples = .Some(true)
         .Start => { s.server = .Starting; s.asks.push(.Start) }
         .Restart => { s.server = .Starting; s.asks.push(.Restart) }
+        .Samples { on } => {
+            if on == s.is_sample { return }
+            s.wants_samples = .Some(on)
+            s.panel_open = false
+            s.shown = true
+        }
         // The settings aren't there again when the window next opens.
-        .Hide => { s.end_first(); s.shown = false; s.settings_open = false; s.paying = Paying {}; s.on_agent = false }
+        .Hide => { s.end_first(); s.shown = false; s.settings_open = false; s.paying = Paying {}; s.on_agent = false; if s.is_sample { s.wants_samples = .Some(false) } }
         .Show => { s.shown = true; s.on_agent = false; s.panel_open = false; if !s.is_first_start() { s.screen = .Limits }; if s.tokens.is_empty() { s.want_tokens() } }
         .ShowLimit { id } => {
             s.shown = true
@@ -331,6 +339,7 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             s.screen = .Limits
             s.open = .Limit { id: move id }
         }
+        .PasteKey { .. } | .DropKey { .. } if s.is_sample => s.say("With sample numbers no key is needed")
         .PasteKey { id, site } => s.errands.push(.PasteKey { id, site: move site })
         .DropKey { id } => s.asks.push(.Key { id, key: "", site: .None })
         .Pay { id, what } => s.on_pay(id, move what)

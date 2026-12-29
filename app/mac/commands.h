@@ -44,6 +44,8 @@
     line(SpringlineLightLook, "appearance light")  \
     line(SpringlineDarkLook, "appearance dark")    \
     line(SpringlineRestart, "restart")             \
+    line(SpringlineSamples, "samples")             \
+    line(SpringlineOwn, "own")                     \
     line(SpringlineAlertSettings, "notes")         \
     line(SpringlineArchLeft, "left")               \
     line(SpringlineArchLanded, "landed")           \

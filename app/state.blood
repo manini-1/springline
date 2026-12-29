@@ -36,6 +36,8 @@ pub struct AgentPage {
 }
 
 pub struct State {
+    /// The figures are made up, see `app/samples.blood`, and someone wants that to begin or to end.
+    pub is_sample: bool = false, pub wants_samples: Option<bool> = .None
     /// The time that the screens go by, in seconds.
     pub at: i64 = 0
     pub zone: springline.Zone = springline.Zone.fixed(0)

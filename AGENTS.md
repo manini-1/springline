@@ -45,6 +45,8 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - Blood's loop has no autorelease pool. `Mac.sweep` stands in for one, once per turn. Objective-C that Blood calls
   keeps its own `@autoreleasepool` all the same, so that nothing waits for the turn to end.
 - `scripts/drive.sh` keeps the app behind other windows. Set `SPRINGLINE_FRONT=1` only when the front itself is under test.
+- `back off` in `scripts/drive.sh` takes the backdrop away. Do it before the next panel opens, which would else come up
+  covered and not draw.
 - `use` and `press` in `scripts/drive.sh` go round the mouse. Test a control with `down`, `up` or `click` too.
 - Words that change go through `renewed` in `app/arrive.blood`, or they are gone for a moment.
   Inside it a text's key is its place, never its words: a new figure in a key fades in, which draws 40 pictures.
@@ -78,6 +80,13 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - `v.paint_rect` has no limit like a canvas has, and `v.tris` takes any number: use them for squares and bands.
 - `priv` reaches the item's own folder and the folders below it, and a `priv` method only its own file.
 - Whose tokens and which days are made up comes from `scripts/sample_tokens.py`, for the pictures and the sample server.
+- "Look Around with Sample Numbers" (`app/samples.blood`) starts a second server, `springline sample`, at the next port,
+  with its data in memory only. While `State.is_sample` holds the window and the panel have a `State` of their own, and
+  the real one goes on in `run`. So nothing made up may reach the menu bar item, an alert, the real data or how the Mac
+  starts the app. Only the look and light or dark stay. In the server it all hangs on `Places.sample`.
+- `core/sample.blood` makes up the same year as `scripts/sample_tokens.py`, and a test pins its sums: change both.
+- The pictures of the README come from `scripts/pictures.sh`, never from someone's own numbers. What Springline is made
+  with is in `THIRD-PARTY-NOTICES.md`, which goes into the app with `LICENSE`.
 - Blood's own SQLite engine can refuse a query on real data that passes in every small test, such as one over a view with
   joins. Try new SQL on a private copy of a real data file, never on the file itself.
 - Blood gives a text one colour. `marked_text` in `app/parts.blood` puts one together from pieces and breaks its lines.

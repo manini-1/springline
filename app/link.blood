@@ -15,7 +15,7 @@ priv fn read_token(site: springline.client.Site) -> str needs { std.sys.Fs } {
 }
 
 priv fn carry_out(
-    site: springline.client.Site, news: std.sync.Channel<News>, gate: std.sync.Mutex<bool>, ask: Ask
+    site: springline.client.Site, news: std.sync.Channel<News>, gate: std.sync.Mutex<bool>, up: std.sync.Channel<bool>, ask: Ask
 )
     needs {
         http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process
@@ -23,6 +23,20 @@ priv fn carry_out(
     let now = springline.client.seconds_now()
     let zone = if ask is .Usage { .. } { springline.client.local_zone(now) } else { springline.Zone.fixed(0) }
     let question = ask.question(now, zone) ?? {
+        if ask is .EndSamples { gate.with { mut started => stop_server(site); started = false }; return }
+        if ask is .Samples { settings } {
+            try {
+                gate.with { mut started =>
+                    // One can be left from an app that didn't end as it should.
+                    stop_server(site)
+                    started = true
+                    start_samples(site, settings)
+                    wait_for_start(site)?
+                }
+            } catch { NotStarted { why } => { send_news(news, .Down { why: .Some(why) }); return } }
+            let _ = up.send(true)
+            return
+        }
         try {
             gate.with { mut started =>
                 if ask is .Restart { stop_server(site) }
@@ -42,7 +56,7 @@ priv fn carry_out(
 /// Answers the window's questions in turn, until the window closes the channel.
 priv fn answer_asks(
     site: springline.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.Channel<News>,
-    gate: std.sync.Mutex<bool>
+    gate: std.sync.Mutex<bool>, up: std.sync.Channel<bool>
 ) needs { http.Client, Bell, std.sys.Fs, std.sys.Clock, std.sys.Process } {
     loop {
         let first = asks.recv() catch { _ => return }
@@ -52,7 +66,7 @@ priv fn answer_asks(
             let again = false
             for later in i + 1..list.len() { if covers(list[later], list[i]) { again = true } }
             if again { continue }
-            carry_out(site, news, gate, list[i]) catch {
+            carry_out(site, news, gate, up, list[i]) catch {
                 springline.client.Failed { text, down } => {
                     // A server that is gone is the listener's news, and it says so once. But a change
                     // that was shown as done has to be taken back.
@@ -100,6 +114,17 @@ priv fn follow_server(site: springline.client.Site, news: std.sync.Channel<News>
         if may_start || connected { send_news(news, .Down { why: reason }) }
         connected = false
         std.sys.Clock.sleep(std.time.seconds(1))
+    }
+}
+
+/// Follows the stream of the server with the sample numbers, each time that one is up. Until then it only sleeps.
+priv fn follow_samples(site: springline.client.Site, news: std.sync.Channel<News>, up: std.sync.Channel<bool>)
+    needs { http.Client, Bell, std.sys.Fs } {
+    loop {
+        let _ = up.recv() catch { _ => return }
+        let _ = read_stream(site, news)
+        if news.is_closed() { return }
+        send_news(news, .Down { why: .None })
     }
 }
 

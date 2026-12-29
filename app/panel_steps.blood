@@ -24,6 +24,8 @@ priv fn panel_place(s: State, item: ItemPlace) -> ui.app.Point {
 
 /// The agent in the menu bar, whose icon comes along into the panel, and where it rests there.
 pub fn State.flying_icon(s: State, view: Overview) -> Option<(springline.Agent, ui.Rect)> {
+    // Up there is the arch then, and it stays.
+    if s.is_sample { return .None }
     let now = s.now ?? return .None
     let spot = s.tray_spot() ?? return .None
     let agent = now.plans[spot.plan].id

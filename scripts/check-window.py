@@ -1048,6 +1048,11 @@ def from_the_choice_to_the_menu_bar():
     frames = lambda: int(drive("frames"))
     check("the first page counts the agents", until(lambda: says("Springline found four agents on this Mac.")), drive("tree"))
     time.sleep(1.5)
+    drive("press Look Around with Sample Numbers")
+    check("they can look around first", until(lambda: says("These are sample numbers, not yours.") and says("Codex, 5-hour"), 10), drive("tree"))
+    drive("press Use My Own")
+    check("and are back at the choice", until(lambda: says("Springline found four agents on this Mac.")), drive("tree"))
+    time.sleep(1.5)
     before = frames()
     time.sleep(1.5)
     check("and rests until someone chooses", frames() - before < 4, frames() - before)
@@ -1179,6 +1184,46 @@ def on_icon():
     on_a_test_copy(icon_only_settings, icon_only=True)
 
 
+def samples(log):
+    """Looking around with sample numbers, from the Help menu and back. The server beside the app makes them up."""
+    bar = "These are sample numbers, not yours."
+    asked = lambda: log.read_text().count("\n")
+    title = lambda: drive("title").strip()
+    look = lambda name: drive("menu Settings…", "wait 0.6", f"use {name}", "wait 0.4", "use Done", "wait 0.6")
+    until(lambda: "Codex, 5-hour" in drive("tree"))
+    before = until(title)
+    check("nothing is said of samples before", bar not in drive("tree"))
+    drive("menu Look Around with Sample Numbers")
+    check("the sample numbers come up", until(lambda: "Codex, 5-hour" in (now := drive("tree")) and bar in now, 10), drive("tree"))
+    check("from a server at the next port", listens(port + 1))
+    check("the menu bar shows none of them", title() == "TEST" and "showing sample numbers" in drive("item"), drive("item"))
+    for page in ("Tokens", "Limits"):
+        drive(f"menu {page}", "wait 1")
+        check(f"{page} says that they are samples", bar in drive("tree"), drive("tree"))
+    drive("tray", "wait 1.5")
+    check("and so does the panel", until(lambda: "Sample numbers" in drive("tree pop")), drive("tree pop"))
+    drive("tray", "wait 0.8")
+    alerts, quiet = int(drive("alerts")), asked()
+    news(alert={"title": "Codex runs out soon", "body": "Made up for a test"})
+    check("a real alert comes all the same", until(lambda: int(drive("alerts")) > alerts), drive("alerts"))
+    look("Air")
+    check("what is chosen there isn't saved with the real server", "PUT /v1/settings" not in log.read_text())
+    check("which is only asked what it was before", asked() - quiet < 8, log.read_text()[-600:])
+    drive("press Use My Own")
+    check("one click leads back", until(lambda: bar not in drive("tree") and title() == before), drive("tree"))
+    check("only the look stays", until(lambda: '"look":"air"' in log.read_text().rsplit("PUT /v1/settings", 1)[-1]), log.read_text()[-600:])
+    check("and its server is gone", until(lambda: not listens(port + 1)))
+    drive("menu Look Around with Sample Numbers")
+    until(lambda: bar in drive("tree"), 10)
+    until(lambda: listens(port + 1), 10)
+    drive("close")
+    check("closing the window ends it too", until(lambda: title() == before and not listens(port + 1)), drive("item"))
+    drive("item-menu Open Springline")
+    check("and the real numbers are there again", until(lambda: "Codex, 5-hour" in (now := drive("tree")) and bar not in now), drive("tree"))
+    drive("menu Look Around with Sample Numbers")
+    until(lambda: listens(port + 1), 10)
+
+
 def quits(cases):
     for case in cases:
         quits_in_time(*case)
@@ -1197,6 +1242,7 @@ PART = {
     **{look.lower(): lambda look=look: on_a_test_copy(in_look(look)) for look in (*PICKS, "Classic")},
     "plans": lambda: on_a_test_copy(plans, pose={"every": True}),
     "fresh": lambda: on_a_test_copy(fresh, pose={"every": True, "case": "refused", "unread": "agy", "slow": {"claude": 2}, "fails": ["zcode"]}),
+    "samples": lambda: on_a_test_copy(samples),
     "memory": lambda: on_a_test_copy(memory),
     "pictures": lambda: on_a_test_copy(pictures, pose={"every": True}),
     "icon": on_icon,
