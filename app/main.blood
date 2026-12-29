@@ -16,6 +16,7 @@ priv const TOOLTIP_AFTER: std.time.Duration = std.time.millis(600)
 /// way makes Blood draw every window again, also the ones that nobody can see.
 priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>) {
     let theme: ui.tokens.Theme = if s.system.dark { .Dark } else { .Light }
+    sh.on_quit(.Quit)
     if s.shown {
         let kind: ui.app.WindowKind = .Standard {
             initial_size: ui.Size { w: 1_060.0, h: 740.0 }, min: .Some(ui.Size { w: 800.0, h: 560.0 })

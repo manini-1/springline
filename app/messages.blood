@@ -160,6 +160,8 @@ pub enum Msg {
     /// Shows sample numbers, or their own again.
     Samples { on: bool }
     Hide
+    /// macOS wants the app to end.
+    Quit
     Show
     /// The window, with this limit opened.
     ShowLimit { id: str }

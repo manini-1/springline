@@ -331,6 +331,7 @@ pub fn State.on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         // The settings aren't there again when the window next opens.
         .Hide => { s.end_first(); s.shown = false; s.settings_open = false; s.paying = Paying {}; s.on_agent = false; if s.is_sample { s.wants_samples = .Some(false) } }
+        .Quit => cmds.quit()
         .Show => { s.shown = true; s.on_agent = false; s.panel_open = false; if !s.is_first_start() { s.screen = .Limits }; if s.tokens.is_empty() { s.want_tokens() } }
         .ShowLimit { id } => {
             s.shown = true

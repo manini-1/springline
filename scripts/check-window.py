@@ -899,7 +899,7 @@ def used_or_left(look, log):
 
 def quits_while_starting(env):
     """Quit right after the start, when the app is still starting a server of its own."""
-    for wait, icon_only in ((60, False), (150, False), (60, True), (150, True)):
+    for wait, icon_only in ((60, False), (150, False), (20, True), (40, True), (60, True), (80, True), (150, True)):
         port = free_port()
         start_with(icon_only)
         with tempfile.TemporaryDirectory(prefix="springline-quit-") as d:

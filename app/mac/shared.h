@@ -104,7 +104,8 @@ void SpringlineStartWithIcon(BOOL on);
 void SpringlineShowInDock(BOOL shown);
 
 // menu_bar.m
-// Takes over macOS's requests to quit and to open the app again.
+// Hears macOS's requests to quit and to open the app again before Blood does. Blood takes the first one over with its
+// first turn and tells it as `on_quit`.
 void SpringlineHearMac(void);
 
 // window.m

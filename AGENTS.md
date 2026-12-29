@@ -13,7 +13,8 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - A message from `sh.every` or `sh.fd` makes Blood draw every window, also a hidden one. So `run` in `app/main.blood`
   keeps the time itself, and draws the main window only while `State.is_seen`.
 - A test's window counts as seen, although it is behind others, until `cover` or `minimise` in `scripts/drive.sh`.
-- Blood reports Cmd-Q as a closed window, so `app/mac/menu_bar.m` takes the Quit item over.
+- Quit comes from two sides: the menus tell `springline_events` (Blood's own Quit item needs a window), and what macOS
+  asks comes from Blood as `on_quit`. `check-window.py APP starts` asks at the moments in between.
 - A label drawn with `v.text` has no background.
 - The toolbar, the menus and the settings are AppKit, one file each in `app/mac/`. The settings are a view over Blood's own
   in the same window: Blood sends such a view its clicks, and its keys while it has the keyboard. What Blood draws with

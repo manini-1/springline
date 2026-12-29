@@ -242,27 +242,30 @@ static void prepare(void) {
     }];
 }
 
-void SpringlineHearMac(void) {
-    prepare();
-    NSAppleEventManager *events = NSAppleEventManager.sharedAppleEventManager;
-    [events setEventHandler:g_target andSelector:@selector(quitEvent:reply:)
-              forEventClass:kCoreEventClass andEventID:kAEQuitApplication];
-    [events setEventHandler:g_target andSelector:@selector(openEvent:reply:)
-              forEventClass:kCoreEventClass andEventID:kAEReopenApplication];
-}
-
-// Blood reports quitting the app and closing its window as the same event, so the Quit menu item and
-// macOS's request to quit come here instead.
-static void take_quit(void) {
+// With each new main menu, because whoever makes one takes the request to open the app again for itself. Blood's own Quit
+// item needs a window, and Cmd-Q has to work without one too.
+static void take_over(void) {
     static __weak NSMenu *seen;
-    if (!NSApp || seen == NSApp.mainMenu) return;
-    SpringlineHearMac();
+    static BOOL heard;
+    if (!NSApp || (heard && seen == NSApp.mainMenu)) return;
+    prepare();
+    heard = YES;
     seen = NSApp.mainMenu;
+    [NSAppleEventManager.sharedAppleEventManager setEventHandler:g_target andSelector:@selector(openEvent:reply:)
+                                                   forEventClass:kCoreEventClass andEventID:kAEReopenApplication];
     for (NSMenuItem *item in seen.itemArray.firstObject.submenu.itemArray) {
         if (![item.keyEquivalent isEqualToString:@"q"]) continue;
         item.target = g_target;
         item.action = @selector(quit:);
     }
+}
+
+void SpringlineHearMac(void) {
+    prepare();
+    NSAppleEventManager *events = NSAppleEventManager.sharedAppleEventManager;
+    [events setEventHandler:g_target andSelector:@selector(quitEvent:reply:)
+              forEventClass:kCoreEventClass andEventID:kAEQuitApplication];
+    take_over();
 }
 
 // Springline's own gauge, for when there is no agent to show.
@@ -500,7 +503,7 @@ void SpringlineLightItem(BOOL on) {
 uint32_t springline_events(float *x, float *y, float *left, float *right) {
     *x = *y = *left = *right = 0;
     @autoreleasepool {
-        take_quit();
+        take_over();
         if (NSApp) [SpringlineMenus.shared fill];
         uint32_t events = atomic_exchange(&g_events, 0u);
         NSWindow *bar = g_item.button.window;
