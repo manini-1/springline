@@ -16,11 +16,12 @@ database. `springline-app` is the window. They talk over HTTP on this Mac only.
 | `client/` | Finding the server and asking it | Yes |
 | `server/` | The server and the command line | Yes |
 | `app/` | The window, and the Objective-C beside it in `app/mac/` | Yes, but never the database |
+| `launch/` | The app's `main`, a few lines that start what is in `app/` | No |
 | `shots/` | A tool that draws the screens into pictures, for the checks | A little |
 
 Each folder is a Blood package with one namespace. `core` is called plain `springline`, because the other
 packages name it all the time: `springline.Agent` reads better than `springline.core.Agent`. The others are
-`springline.client`, `springline.server` and `springline.app`. A subfolder such as `server/store/` groups
+`springline.client`, `springline.server`, `springline.app` and so on. A subfolder such as `server/store/` groups
 files for the reader and changes nothing for the compiler.
 
 ## One reply, from a file to the screen
@@ -247,7 +248,7 @@ the other, and `app/arrive_tests.blood` measures the bars in every picture until
 ### 12. `app/native.blood` and `app/mac/`: what Blood can't do
 
 ```blood
-priv extern service Mac {
+pub extern service Mac {
     fn rest(ms: u32) = "springline_rest"
 ```
 

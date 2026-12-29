@@ -1,0 +1,11 @@
+/// Where the Mac app begins. It wires what the app needs from this Mac and leaves the rest to `app/`, which the
+/// tool that draws the test pictures uses too: what others depend on can't be a program itself.
+Package {
+    name: "springline.launch"
+    entry: "springline.launch.main"
+    deps: [
+        Dep { name: "springline.app", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler], allow_ffi: true }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}

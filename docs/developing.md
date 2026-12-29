@@ -9,6 +9,7 @@ Mac. New to the code, or to Blood? [reading-guide.md](reading-guide.md) goes thr
 - `client/` finds the server and asks it. The command line and the app both use it.
 - `app/` is the Mac app: the window, the menu bar item and its panel. It only talks to the server.
   `screens/` draws, and `mac/` holds what is the system's own: the toolbar, the menus and the settings.
+- `launch/` is only the app's `main`: a package that another one uses, as `shots/` uses `app/`, can't be a program itself.
 - `shots/` draws the window's screens into pictures, so that a change that shows is noticed.
 - `fixtures/` holds answers in the form that each agent gives them. Every name, id, count and time is made up.
 

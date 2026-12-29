@@ -2,7 +2,6 @@
 /// ever opened here.
 Package {
     name: "springline.app"
-    entry: "springline.app.main"
     deps: [
         Dep { name: "springline" }
         Dep { name: "springline.client", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }

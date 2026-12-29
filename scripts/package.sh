@@ -12,7 +12,7 @@ fi
 mkdir -p "$tmp"
 
 # One after the other: a second build in the same folder cancels the first.
-blood build springline.app.main -o "$tmp/springline-app" --release
+blood build springline.launch.main -o "$tmp/springline-app" --release
 blood build springline.server.main -o "$tmp/springline" --release
 
 rm -rf "$app"

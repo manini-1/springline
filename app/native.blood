@@ -1,7 +1,7 @@
 /// The Objective-C side: see `mac/springline_mac.h`.
 namespace springline.app
 
-priv extern service Mac {
+pub extern service Mac {
     fn rest(ms: u32) = "springline_rest"
     fn item(json: [u8]) -> i32 = "springline_item"
     fn events(mut x: f32, mut y: f32, mut left: f32, mut right: f32) -> u32 = "springline_events"
@@ -40,7 +40,7 @@ priv extern service Mac {
 }
 
 /// The one call that any thread may make.
-priv shareable extern service Bell {
+pub shareable extern service Bell {
     fn wake() = "springline_wake"
 }
 

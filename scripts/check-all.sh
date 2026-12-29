@@ -74,7 +74,7 @@ room = re.compile("|".join((
     r"[Tt]he headroom (?:itself|in words)", r"to the mark: the headroom", r"points: headroom", r"[Ll]imit\.headroom\b", r"\)\.headroom\(", r"\bheadroom_bar\b",
 )))
 wrong = []
-for place in ("app", "client", "core", "docs", "fixtures", "scripts", "server", "shots", ".github", "AGENTS.md", "README.md", "CONTRIBUTING.md", "SECURITY.md"):
+for place in ("app", "client", "core", "docs", "fixtures", "launch", "scripts", "server", "shots", ".github", "AGENTS.md", "README.md", "CONTRIBUTING.md", "SECURITY.md"):
     place = pathlib.Path(place)
     for f in sorted(place.rglob("*")) if place.is_dir() else [place]:
         if not f.is_file() or "__pycache__" in f.parts: continue
