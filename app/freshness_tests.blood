@@ -335,7 +335,8 @@ test "on Tokens the window's upper left is about the count, whatever is wrong an
     assert s.status() == ["Counting…"]
     count_answer(mut s, 0, false, .Some(NOON - 720))
     assert s.status() == ["Counted 12 min ago", "12 min ago"]
-    s.sources[0].error = "It gave no answer."
+    s.sources[0].error = "2 files can't be read."
+    s.sources[0].token_error = "2 files can't be read."
     assert s.status() == [
         "Counted 12 min ago, Claude Code needs a look", "Counted 12 min ago, 1 needs a look", "12 min ago, 1 needs a look", "12 min ago"
     ]
@@ -352,6 +353,20 @@ test "on Tokens the window's upper left is about the count, whatever is wrong an
     s.server = .Up
     s.settings.reads_history = false
     assert s.status()[0] == "Not counted yet, Claude Code needs a look"
+}
+
+test "agents without an answer about their limits need a look on Limits, not beside the count" {
+    let s = State { screen: .Tokens, sources: [a_faulty(.Claude, "The key was refused."), a_faulty(.Codex, "")], ..at_noon() }
+    count_answer(mut s, 0, false, .Some(NOON - 720))
+    assert s.status() == ["Counted 12 min ago", "12 min ago"] && s.chrome().light == "up"
+    assert s.read("status") is .Some(.Agents)
+    // Only files that can't be read belong to the count, and the way leads to whose they are.
+    s.sources[1].error = "2 files can't be read."
+    s.sources[1].token_error = "2 files can't be read."
+    assert s.status()[0] == "Counted 12 min ago, Codex needs a look" && s.chrome().light == "look"
+    assert s.read("status") is .Some(.OpenAgent { id: .Codex })
+    s.screen = .Limits
+    assert s.status()[0].ends_with("2 need a look") && s.chrome().light == "look"
 }
 
 test "the limits and the count each have their own arrow, and changing the page in the middle mixes nothing" {

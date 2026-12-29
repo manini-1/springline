@@ -352,6 +352,11 @@ pub fn State.troubled(s: State) -> Vec<headroom.Agent> {
     [source.id for source in s.sources if source.enabled && source.error != ""]
 }
 
+/// Whom the window's upper left names. On Tokens it tells of the count, and a refused key has nothing to do with that.
+pub fn State.to_look_at(s: State) -> Vec<headroom.Agent> {
+    match s.screen { .Limits => s.troubled(), .Tokens => s.uncounted() }
+}
+
 /// While Headroom counts by itself, the server looks every ten seconds. It doesn't tell of each look, and the app asks
 /// once a minute, so up to this age of its last answer the count is newer than that says.
 priv const HEARD_OF: i64 = 90
@@ -397,7 +402,7 @@ priv fn State.freshness(s: State) -> Option<(str, str)> {
 /// The quiet words at the window's upper left, and shorter ones for less room. How old the figures are is in all of
 /// them, and what is wrong comes after it.
 pub fn State.status(s: State) -> Vec<str> {
-    let troubled = s.troubled()
+    let troubled = s.to_look_at()
     // Alone, after how old the figures are, and in short.
     let (alone, long, short): (str, str, str) = match s.server {
         .Starting => ("Server starting", "server starting", "starting")

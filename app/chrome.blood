@@ -74,7 +74,7 @@ pub fn State.chrome(s: State) -> Chrome {
         panel_ink: { let ink = panel_buttons(s, s.palette().for_panel()).ink; [ink.r, ink.g, ink.b] }
         status: s.status(), status_note: if s.screen is .Tokens { s.count_note() } else { "" }, agents: s.agent_rows()
         light: match s.server {
-            .Up => if s.troubled().is_empty() { "up" } else { "look" }
+            .Up => if s.to_look_at().is_empty() { "up" } else { "look" }
             .Starting => "starting"
             .Down { .. } => "down"
         }
@@ -129,7 +129,10 @@ pub fn State.read(s: State, line: str) -> Option<Msg> {
         "refresh-tokens" => .Some(.RefreshTokens)
         "refresh-both" => .Some(.RefreshBoth)
         "back" => .Some(.Back)
-        "status" => .Some(if s.troubled().len() == 1 && s.is_up() { .OpenAgent { id: s.troubled()[0] } } else { .Agents })
+        "status" => {
+            let who = s.to_look_at()
+            .Some(if who.len() == 1 && s.is_up() { .OpenAgent { id: who[0] } } else { .Agents })
+        }
         "copy" => .Some(.CopyAll)
         "export" => .Some(.ExportAll)
         "settings open" => .Some(.Settings { open: true })

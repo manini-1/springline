@@ -735,7 +735,8 @@ def fresh(log):
 
     # The Tokens page has a time and an arrow of its own.
     drive("menu Tokens", "wait 0.5")
-    check("on Tokens it is the time of the count, also with an error", re.match(r"Counted 3 hr ago, .*needs? a look", status()), status())
+    # Refused keys have nothing to do with the count, files that can't be read do.
+    check("on Tokens it is about the count alone", status() == "Counted 3 hr ago, Antigravity needs a look", status())
     drive("menu Refresh Tokens", "wait 0.3")
     check("the arrow turns while tokens are counted", wheel("window") == "turns" and "counting…" in status(), (drive("wheels"), status()))
     drive("menu Limits", "wait 0.2")
@@ -1074,7 +1075,7 @@ PART = {
     "walk": lambda: on_a_test_copy(walk),
     "agent": lambda: on_a_test_copy(agent_page, pose={"every": True, "wrong": "claude"}),
     **{look.lower(): lambda look=look: on_a_test_copy(in_look(look)) for look in (*PICKS, "Classic")},
-    "fresh": lambda: on_a_test_copy(fresh, pose={"every": True, "case": "refused", "slow": {"claude": 2}, "fails": ["zcode"]}),
+    "fresh": lambda: on_a_test_copy(fresh, pose={"every": True, "case": "refused", "unread": "agy", "slow": {"claude": 2}, "fails": ["zcode"]}),
     "memory": lambda: on_a_test_copy(memory),
     "icon": on_icon,
     "quits": lambda: quits([case for case in QUITS if not on_bar(case)]),
