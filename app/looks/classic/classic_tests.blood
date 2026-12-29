@@ -187,8 +187,14 @@ test "an agent without limits takes one line, and its place in the order" {
     let nowhere = ui.Rect.new(0.0, 0.0, 0.0, 0.0)
     let ids = [headroom.Agent.Claude, .OpenCode]
     let ys = [(classic_panel_icon(view, id) ?? nowhere).y for id in ids]
-    assert ys[0] > PANEL_TOP && ys[1] - ys[0] == plan_height(view.plans[1]) + GROUP_GAP
-    assert plan_height(view.plans[1]) < 45.0
+    let (own, rise) = (plan_height(view.plans[1]), plan_rise(view.plans[1]))
+    assert ys[0] > PANEL_TOP && ys[1] - ys[0] == own + GROUP_GAP + rise
+    assert own < 45.0
+    // As much space above its icon as below it, and its line of words is around the same middle.
+    let above = GROUP_EDGE + 1.0 - rise
+    assert above == own - above - PANEL_ICON
+    assert GROUP_EDGE - rise + (PANEL_ICON + 2.0) / 2.0 == own / 2.0
+    assert plan_rise(view.plans[0]) == 0.0
     assert tracks(flat_parts(move s)).len() == 3
 }
 

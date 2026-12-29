@@ -37,6 +37,10 @@ priv fn plan_height(plan: PlanView) -> f32 {
     GROUP_EDGE + std.num.max(h, icon) + GROUP_LOW
 }
 
+/// How much higher an agent without limits has its icon and its line, so that they are in the middle of the group.
+/// Above limits the icon stands beside the first one's words, and a bar ends the group.
+priv fn plan_rise(plan: PlanView) -> f32 { if plan.limits.is_empty() { (GROUP_EDGE - GROUP_LOW) / 2.0 } else { 0.0 } }
+
 priv fn plans_height(view: Overview) -> f32 {
     let h: f32 = 0.0
     for plan in view.plans { h += plan_height(plan) + GROUP_GAP }
@@ -54,7 +58,7 @@ priv fn classic_panel_icon(view: Overview, agent: headroom.Agent) -> Option<ui.R
     for plan in view.plans {
         if y + GROUP_EDGE + PANEL_ICON > PLANS_MOST { return .None }
         if plan.id == agent {
-            let top = PANEL_PAD + PANEL_TOP + y + GROUP_EDGE + 1.0
+            let top = PANEL_PAD + PANEL_TOP + y + GROUP_EDGE + 1.0 - plan_rise(plan)
             return .Some(ui.Rect.new(GROUP_X + GROUP_EDGE, top, PANEL_ICON, PANEL_ICON))
         }
         y += plan_height(plan) + GROUP_GAP
@@ -88,6 +92,7 @@ priv fn panel_plans(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview)
         let plan = view.plans[p]
         let there = arrival(mut v, s.panel_waits, p)
         let down = (1.0 - there) * 12.0
+        let rise = plan_rise(plan)
         let st = v.style(ui.Style { opacity: seen_at(there) })
         let h = plan_height(plan) + GROUP_GAP
         v.stack(plan.id.id(), ui.Box { style: st, w: .Fill, h: .Fixed(h) }) { mut v =>
@@ -98,7 +103,7 @@ priv fn panel_plans(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview)
             }
             v.decorative()
             if !s.is_flying(view, plan.id) {
-                let pad = ui.Insets { left: GROUP_EDGE, top: GROUP_EDGE + 1.0 + down, right: 0.0, bottom: 0.0 }
+                let pad = ui.Insets { left: GROUP_EDGE, top: GROUP_EDGE + 1.0 - rise + down, right: 0.0, bottom: 0.0 }
                 v.row("who", ui.Box { pad }) { mut v => agent_icon(mut v, s, pal, plan.id, PANEL_ICON) }
                 v.decorative()
             }
@@ -106,7 +111,7 @@ priv fn panel_plans(mut v: ui.View<Msg>, s: State, pal: Palette, view: Overview)
                 let at = ui.Insets { left: 0.0, top: GROUP_EDGE + PANEL_ICON + 4.0 + down, right: 0.0, bottom: 0.0 }
                 v.row("age", ui.Box { pad: at }) { mut v => age_under_icon(mut v, s, pal, plan) }
             }
-            let pad = ui.Insets { left: PANEL_WORDS, top: GROUP_EDGE + down, right: GROUP_RIGHT, bottom: 0.0 }
+            let pad = ui.Insets { left: PANEL_WORDS, top: GROUP_EDGE - rise + down, right: GROUP_RIGHT, bottom: 0.0 }
             v.col("words", ui.Box { w: .Fill, pad }) { mut v =>
                 if plan.limits.is_empty() { plan_without(mut v, s, pal, plan) }
                 for i in 0..plan.limits.len() {
