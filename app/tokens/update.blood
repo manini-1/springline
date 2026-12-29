@@ -3,8 +3,10 @@ namespace headroom.app
 
 pub fn State.shows_tokens(s: State) -> bool { s.shown && s.screen is .Tokens && !s.on_agent }
 
-/// Nothing on the Tokens page tells seconds, so while only that shows, a new minute is soon enough to draw it again.
-pub fn State.goes_by_minutes(s: State) -> bool { s.shows_tokens() && !s.settings_open && s.panel is .Closed }
+/// Nothing on the Tokens page tells seconds, so a new minute is soon enough to draw it again. The settings beside it
+/// do, but the Mac draws those, and the panel has pictures of its own. One of a large window costs 27 MB until it is
+/// let go.
+pub fn State.goes_by_minutes(s: State) -> bool { s.shows_tokens() }
 
 pub fn State.files_left(s: State) -> i64 {
     let left: i64 = 0

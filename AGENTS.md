@@ -98,5 +98,11 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
   enter one without a click, and offer none where the maker has no fixed price.
 - In "What your plans give you" each bar has room for 2, 4 or 8 times its plan's price, one scale for all, so that the
   marks stand below each other and never at the edge. A longer bar has a gap at its end, and the figure beside it is true.
+- A picture of the main window costs up to 27 MB until macOS has it back, and any redraw takes one more or two. So
+  draw that window only for what it shows: `panel_changed` in `app/main.blood` is for the panel alone, and what the Mac
+  draws (toolbar, menus, settings) needs neither. `Mac.settle` gives the spares back 0.25 s after the last picture.
+  Never let Blood have only two pictures to move with: twice as many then come late.
+- Measure memory only in a window that is really on screen: macOS keeps more for one that is covered. `ghost` in
+  `scripts/drive.sh` lays the test's window over all others, unseen, and `pictures` and `trace` count.
 - A layer draws an `NSImage` later, with the Mac's appearance and not the view's: give it a plain colour, no dynamic one.
 - What two looks need goes into `app/looks/drawing.blood`, not from one look's folder into another's.

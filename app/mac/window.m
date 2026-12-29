@@ -72,8 +72,11 @@ static void add_context_menu(void) {
     }];
 }
 
+static __weak NSWindow *g_panel;
+
 // Blood makes a new panel each time it opens. Only the view it draws in is of use.
 static void take_panel(NSWindow *w) {
+    g_panel = w;
     NSView *drawing = HeadroomDrawing(w);
     if (!drawing) return;
     for (NSView *v in w.contentView.subviews.copy) if (v != drawing) v.hidden = YES;
@@ -177,14 +180,16 @@ void headroom_sweep(void) {
     pool = objc_autoreleasePoolPush();
 }
 
+// Called with each picture that is drawn.
 void headroom_settle(void) {
     static NSTimer *still;
     static int left;
-    if (!NSThread.isMainThread || !g_window) return;
+    if (!NSThread.isMainThread || !(g_window || g_panel)) return;
     @autoreleasepool {
         if (!still) {
             still = [NSTimer timerWithTimeInterval:DBL_MAX repeats:YES block:^(NSTimer *t) {
                 HeadroomDropSpares(g_window);
+                HeadroomDropSpares(g_panel);
                 // The system hears the first call only in part: of four pictures three or all are still there.
                 // The second leaves one or two, and the fourth has never left more than the one on screen.
                 t.fireDate = --left > 0 ? [NSDate dateWithTimeIntervalSinceNow:0.4] : NSDate.distantFuture;
@@ -192,8 +197,9 @@ void headroom_settle(void) {
             [NSRunLoop.mainRunLoop addTimer:still forMode:NSRunLoopCommonModes];
         }
         // Where nobody can see the window nothing is drawn, so one call is enough.
-        left = g_window.occlusionState & NSWindowOcclusionStateVisible ? 4 : 1;
-        still.fireDate = [NSDate dateWithTimeIntervalSinceNow:1];
+        left = (g_window.occlusionState | g_panel.occlusionState) & NSWindowOcclusionStateVisible ? 4 : 1;
+        // Soon, but not between two pictures of one motion.
+        still.fireDate = [NSDate dateWithTimeIntervalSinceNow:0.25];
     }
 }
 

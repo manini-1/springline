@@ -47,6 +47,8 @@ priv fn declare(s: State, mut sh: ui.app.Shell<Win, Msg>) {
 
 /// Ten pictures a second while the first reading goes on, and none while nothing in it moves.
 priv const BEAT: u64 = 100_000_000
+/// So long after the first news from the server the next ones still go into the same picture.
+priv const GATHER: u64 = 50_000_000
 
 /// Runs until the app quits.
 fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.Channel<News>)
@@ -81,12 +83,15 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
     // The window's picture is older than what is known, because nobody could see it.
     let is_old = false
     let panel_closed_at: Option<u64> = .None
+    // When the server said the first thing that no picture shows yet.
+    let heard_at: Option<u64> = .None
     // When the first reading's last picture was made.
     let beat_at: u64 = 0
     while runner.next(
         mut s
         { s, mut sh => declare(s, mut sh) }
         { id, s, mut v =>
+            Mac.settle()
             match id { .Main => draw_window(mut v, s), .Panel => draw_panel(mut v, s) }
         }
         { mut s, move msg, mut cmds => State.on(mut s, move msg, mut cmds) }
@@ -94,7 +99,6 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         let was_dressed = s.is_dressed
         if s.shown {
             s.is_dressed = Mac.dress() == 1
-            Mac.settle()
         } else if was_dressed && !runner.is_open(.Main) {
             Mac.undress()
             s.is_dressed = false
@@ -104,15 +108,27 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
         Mac.sweep()
         s.catches_up = false
         let (was_old, had_panel) = (is_old, !(s.panel is .Closed))
-        let changed = take_in(mut s, news)
+        let (changed, heard) = take_in(mut s, news)
+        // One change at the server is up to five answers right after each other, which are worth one picture.
+        if heard && heard_at.is_none() { heard_at = .Some(std.sys.Clock.now()) }
+        if heard_at is .Some(from) {
+            if changed || s.page_waits || s.panel_waits || std.sys.Clock.now() >= from + GATHER {
+                changed = true
+                heard_at = .None
+            }
+        }
         let item = ItemPlace { x: 0.0, y: 0.0, left: 0.0, right: 0.0 }
         let events = Mac.events(mut item.x, mut item.y, mut item.left, mut item.right)
         if events & QUIT != 0 { runner.request_quit(); continue }
-        if take_clicks(mut s, mut panel_closed_at, events, item) { changed = true }
+        // The panel comes and goes in many small steps, and the window behind it has nothing to show of them. Only the
+        // first minute speaks of the panel there.
+        let (was_shown, pointed) = (s.shown, s.first.points_up)
+        let panel_changed = take_clicks(mut s, mut panel_closed_at, events, item)
 
         let at = headroom.client.seconds_now()
         let tick = at / 10 != s.at / 10
         if tick && (at / 60 != s.at / 60 || !s.goes_by_minutes()) { changed = true }
+        if tick { panel_changed = true }
         // The Mac can travel to another time zone while the app runs.
         let zone = s.zone.clone()
         if at - zone_read_at >= 60 || at < zone_read_at {
@@ -143,7 +159,8 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
             changed = true
         }
         if s.follow_order() { changed = true }
-        if follow_panel(mut s, mut runner) { changed = true }
+        if follow_panel(mut s, mut runner) { panel_changed = true }
+        if s.shown != was_shown || s.first.points_up != pointed { changed = true }
         if s.follow_page() { changed = true }
         if s.follow_tokens() { changed = true }
         if s.follow_seek(mut runner) { changed = true }
@@ -166,14 +183,17 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
             is_veiled = false
         }
         show_item(s, mut told_item)
-        if changed { is_old = true; runner.invalidate(.Panel) }
+        if changed { is_old = true; panel_changed = true }
+        if panel_changed { runner.invalidate(.Panel) }
         let draws = is_old && s.is_seen() && !waits_for_beat
         if draws {
             is_old = false
             s.catches_up = was_old && !s.page_waits
             runner.invalidate(.Main)
         }
-        runner.set_idle_wait_ms(if s.first_moves() {
+        runner.set_idle_wait_ms(if heard_at.is_some() {
+            GATHER / 1_000_000
+        } else if s.first_moves() {
             BEAT / 1_000_000
         } else if s.toast.is_some() || s.checks_by_seconds() {
             1_000
@@ -181,11 +201,11 @@ fn run(site: headroom.client.Site, asks: std.sync.Channel<Ask>, news: std.sync.C
             (10 - at % 10).to_u64() * 1_000
         })
         let steps_on = turns_up_or_goes || s.is_dressed != was_dressed
-        if draws || steps_on || (changed && (had_panel || !(s.panel is .Closed))) {
+        if draws || steps_on || (panel_changed && (had_panel || !(s.panel is .Closed))) {
             runner.wake_now()
         } else if s.panel is .Shown {
             // With a second window Blood goes round 60 times a second, even when nothing moves.
-            Mac.rest(if s.awaits_rest() { 50 } else { 500 })
+            Mac.rest(if s.awaits_rest() || heard_at.is_some() { 50 } else { 500 })
         }
     }
 }

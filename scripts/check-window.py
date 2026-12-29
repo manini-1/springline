@@ -9,7 +9,7 @@ The app runs on a made-up day from sample-server.py, behind other windows and wi
 keyboard. One or two more menu bar items show meanwhile. The app in build/ and its
 server stay as they are.
 """
-import concurrent.futures, json, os, pathlib, platform, re, shutil, socket, subprocess, sys, tempfile, time, urllib.request
+import concurrent.futures, json, os, pathlib, platform, re, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.request
 
 from footprint import megabytes
 
@@ -136,6 +136,45 @@ def cpu_seconds():
     text = subprocess.run(["ps", "-o", "time=", "-p", pid], capture_output=True, text=True).stdout.strip()
     minutes, seconds = text.split(":")[-2:]
     return int(minutes) * 60 + float(seconds)
+
+
+def pictures(log):
+    """A picture as large as the window costs up to 27 MB until the system has it back. So none is drawn without need, and
+    a moment after the last one only that is kept. macOS gives none back while something else covers the window: it lies
+    over all others here, and nobody sees it."""
+    drive("size 1312 930", "ghost", "trace", "menu Tokens", "wait 2")
+    pid = int((PARTS / "app.pid").read_text())
+    window = re.search(r'NSWindow "Tokens" visible 1 (\d+)x(\d+)', drive("windows"))
+    whole = "{}x{}".format(*(int(n) * 2 for n in window.groups()))
+
+    def drawn(does):
+        """How many pictures of the window, and how many of the panel, are drawn meanwhile."""
+        said = PARTS / "app.log"
+        start = len(said.read_text())
+        does()
+        sizes = re.findall(r"picture (\d+x\d+)", said.read_text()[start:])
+        return sizes.count(whole), len(sizes) - sizes.count(whole)
+
+    kept = lambda: int(drive("pictures"))
+    drive("menu Settings…", "wait 0.8")
+    check("a moment after the settings came only one picture is kept", until(lambda: kept() == 1, 1.5), kept())
+    heights = []
+    done = threading.Event()
+    watch = threading.Thread(target=lambda: [heights.append(megabytes(pid)) for _ in iter(lambda: done.wait(0.1), True)])
+    watch.start()
+    at_rest = drawn(lambda: drive("wait 45"))
+    done.set()
+    watch.join()
+    # One for a new minute, and one when the sample server takes up its line again.
+    check("beside the settings the page is hardly ever drawn while it rests", at_rest[0] <= 3, at_rest)
+    check("and less than 120 MB are held all the while", max(heights) < 120, max(heights))
+    drive("use Done", "wait 1.5")
+    told = drawn(lambda: (news(used=41), drive("wait 1")))
+    check("what the server says at once goes into one picture", 1 <= told[0] <= 2, told)
+    window_, panel_ = drawn(lambda: drive("tray", "wait 1.6"))
+    check("the window isn't drawn while the panel opens", window_ <= 2 and panel_ > 20, (window_, panel_))
+    check("and the panel's spare pictures go back too", until(lambda: kept() <= 2, 2), kept())
+    drive("tray", "wait 1")
 
 
 def memory(log):
@@ -1159,6 +1198,7 @@ PART = {
     "plans": lambda: on_a_test_copy(plans, pose={"every": True}),
     "fresh": lambda: on_a_test_copy(fresh, pose={"every": True, "case": "refused", "unread": "agy", "slow": {"claude": 2}, "fails": ["zcode"]}),
     "memory": lambda: on_a_test_copy(memory),
+    "pictures": lambda: on_a_test_copy(pictures, pose={"every": True}),
     "icon": on_icon,
     "quits": lambda: quits([case for case in QUITS if not on_bar(case)]),
     "quits-on-icon": lambda: quits([case for case in QUITS if on_bar(case)]),

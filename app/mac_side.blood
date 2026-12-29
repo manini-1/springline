@@ -73,9 +73,9 @@ priv fn show_item(s: State, mut told: Option<MenuBarItem>) needs { Mac } {
 }
 
 /// Takes in what someone did in the toolbar, the menus and the settings, and what the server
-/// said. Says whether there was anything.
-priv fn take_in(mut s: State, news: std.sync.Channel<News>) -> bool needs { Mac } {
-    let heard = false
+/// said. Says whether someone did something, and whether the server said something.
+priv fn take_in(mut s: State, news: std.sync.Channel<News>) -> (bool, bool) needs { Mac } {
+    let (did, heard) = (false, false)
     loop {
         let line: [u8; 128] = [0; 128]
         let length = Mac.action(mut line)
@@ -83,12 +83,12 @@ priv fn take_in(mut s: State, news: std.sync.Channel<News>) -> bool needs { Mac 
         let msg = s.read(std.text.from_utf8_lossy(line[0..length])) ?? continue
         let cmds = ui.Cmds.new<Msg>()
         State.on(mut s, move msg, mut cmds)
-        heard = true
+        did = true
     }
     loop {
         match news.try_recv() {
             .Ok(said) => { s.hear(move said); heard = true }
-            .Err(_) => return heard
+            .Err(_) => return (did, heard)
         }
     }
 }

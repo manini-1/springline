@@ -201,15 +201,16 @@ test "a large count has a mark between its thousands, as this Mac writes it" {
     assert headroom.count_text(zone.with_habits(true, 0, ""), 1_631) == "1631"
 }
 
-test "the Tokens page alone goes by minutes, and by less when something beside it tells seconds" {
+test "the Tokens page goes by minutes, also when something beside it tells seconds" {
     let s = on_wednesday([Used { ago: 1, session: 1, agent: .Claude, fresh: 6 }])
     assert s.goes_by_minutes()
+    // Neither is in the window's picture.
     s.settings_open = true
-    assert !s.goes_by_minutes()
-    s.settings_open = false
     s.panel = .Shown
+    assert s.goes_by_minutes()
+    s.on_agent = true
     assert !s.goes_by_minutes()
-    s.panel = .Closed
+    s.on_agent = false
     s.screen = .Limits
     assert !s.goes_by_minutes()
 }
