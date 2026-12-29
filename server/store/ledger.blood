@@ -116,6 +116,32 @@ priv fn Book.add(mut book: Book, stretch: (i64, i64, i64), step: i64) needs { sq
     for entry in entries { book.reply.entries.push(entry.numbers()) }
 }
 
+@derive(sql.Row)
+priv struct CostRow {
+    day: i64, model: str, input: i64, fresh: i64, cache_write: i64, write_long: i64, output: i64, cache_read: i64
+}
+
+/// What an agent's replies between two moments cost.
+pub fn Store.cost(from: i64, to: i64, zone: headroom.Zone, agent: headroom.Agent) -> headroom.Cost
+    needs { sql.Db } fails { sql.Error } {
+    let (prices, out) = (headroom.PriceList.known(), headroom.Cost {})
+    for (start, end, offset) in zone.stretches(from, to) {
+        let rows = sql"""
+            SELECT (at + $offset) / 86400 AS day, model, ${priced_size(prices.steps())} AS input, sum(input_fresh) AS fresh,
+              sum(cache_write) AS cache_write, sum(write_long) AS write_long, sum(output) AS output,
+              sum(cache_read) AS cache_read
+            FROM usage_event WHERE at >= $start AND at < $end AND source_id = ${agent.id()} GROUP BY 1, 2, 3
+            """.query_as<CostRow>()?
+        for row in rows {
+            let tokens = headroom.Tokens {
+                fresh: row.fresh, cache_write: row.cache_write, output: row.output, cache_read: row.cache_read
+            }
+            out.add(prices.cost(agent, row.model, row.day, row.input, tokens, row.write_long))
+        }
+    }
+    out
+}
+
 /// The ledger from a day on. `first` is the day of the very first reply, and `since` is as in `Book.begin`.
 pub fn Store.ledger(
     from: i64, first: Option<i64>, zone: headroom.Zone, now: i64, since: i64 = i64.MAX

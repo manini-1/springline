@@ -181,5 +181,6 @@ pub fn Store.usage(
         out.groups[group].sum.add(tokens)
         out.cells[group][column].add(tokens)
     }
+    if only is .Some(agent) { out.cost = .Some(Store.cost(from, to, zone, agent)?) }
     out
 }

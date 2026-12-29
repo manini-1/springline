@@ -166,6 +166,45 @@ pub fn count_text(zone: Zone, n: i64) -> str {
     "${count_text(zone.with_habits(false, 0, zone.thousands), n / 1_000)}${zone.thousands}${rest[1..]}"
 }
 
+/// `$0.42`, `$38` or `$1,240`, from billionths of a dollar. A little is `under $0.01`, and nothing `$0`.
+pub fn money_text(zone: Zone, n: i64) -> str {
+    if n <= 0 { return "$$0" }
+    if n < DOLLAR / 100 { return "under $$0.01" }
+    // Rounded once, or $9.996 would be $10.00.
+    let cents = round_div(n, DOLLAR / 100)
+    if cents >= 1_000 { return "$$${count_text(zone, round_div(n, DOLLAR))}" }
+    let rest = cents % 100
+    "$$${cents / 100}.${if rest < 10 { "0" } else { "" }}$rest"
+}
+
+/// The same where there is little room: `<$0.01`.
+pub fn money_cell(zone: Zone, n: i64) -> str {
+    if n > 0 && n < DOLLAR / 100 { "<$$0.01" } else { money_text(zone, n) }
+}
+
+/// The same with nothing left out, for other programs: `1.2045`.
+pub fn money_exact(n: i64) -> str {
+    let rest = "${n % DOLLAR + DOLLAR}"[1..].clone()
+    while rest.ends_with("0") { rest = rest[..rest.len() - 1].clone() }
+    if rest == "" { "${n / DOLLAR}" } else { "${n / DOLLAR}.$rest" }
+}
+
+/// A price for a million tokens, from millionths of a dollar: `$5`, `$0.50` or `$0.003625`.
+pub fn price_text(rate: i64) -> str {
+    with_cents(money_exact(rate * 1_000))
+}
+
+/// `$7.50` for `7.5`: money has no single digit after its point.
+priv fn with_cents(text: str) -> str {
+    let parts = text.split(".")
+    if parts.len() == 2 && parts[1].len() == 1 { "$$${text}0" } else { "$$$text" }
+}
+
+/// A step of a chart's scale, which is a round figure and needs no rounding: `$0.025`, `$60` or `$15K`.
+pub fn money_step(n: i64) -> str {
+    if n >= 10_000 * DOLLAR { "$$${money_exact(n / 1_000)}K" } else { with_cents(money_exact(n)) }
+}
+
 /// A day that is counted from 1970, whatever the time zone: `Dec 17`, `Thursday` or `Thu`.
 priv fn date_of(day: i64) -> std.time.Date { std.time.utc(std.time.Timestamp { ns: day * DAY * 1_000_000_000 }).date }
 pub fn short_date(day: i64) -> str { "${std.time.month_short(date_of(day).month)} ${date_of(day).day.to_i64()}" }

@@ -283,3 +283,19 @@ test "any time can be written down" (seed: u64, mut random: std.Tape) {
     assert when_text(z, at, T) != ""
     assert z.local(at).date.year >= 2019
 }
+
+test "money is rounded to what someone wants to read" {
+    let zone = Zone.fixed(0)
+    let cases = [
+        (0i64, "$$0"), (1, "under $$0.01"), (9_999_999, "under $$0.01"), (10_000_000, "$$0.01"), (424_000_000, "$$0.42")
+        (4 * DOLLAR, "$$4.00"), (9_994_000_000, "$$9.99"), (9_996_000_000, "$$10"), (37_600_000_000, "$$38")
+        (1_240 * DOLLAR, "$$1,240"), (1_234_567 * DOLLAR, "$$1,234,567")
+    ]
+    for (n, words) in cases { assert money_text(zone, n) == words }
+    assert money_cell(zone, 1) == "<$$0.01" && money_cell(zone, 0) == "$$0"
+    assert money_exact(1_204_500_000) == "1.2045" && money_exact(38 * DOLLAR) == "38" && money_exact(3) == "0.000000003"
+    assert [price_text(rate) for rate in [5_000_000i64, 500_000, 3_625, 0]] == ["$$5", "$$0.50", "$$0.003625", "$$0"]
+    assert money_step(25_000_000) == "$$0.025" && money_step(60 * DOLLAR) == "$$60"
+    assert money_step(7_500_000_000) == "$$7.50"
+    assert money_step(15_000 * DOLLAR) == "$$15K" && money_step(0) == "$$0"
+}

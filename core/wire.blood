@@ -122,6 +122,8 @@ pub struct UsageReply {
     pub buckets: Vec<i64> = []
     pub groups: Vec<UsageGroup> = []
     pub cells: Vec<Vec<Tokens>> = []
+    /// What all of it cost, when it is about a single agent.
+    pub cost: Option<Cost> = .None
 }
 
 /// Where a source's figures come from: from its maker's own service, from files on this Mac, or
