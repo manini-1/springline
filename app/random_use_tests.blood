@@ -3,19 +3,20 @@
 /// test's seed, so the same seed always does the same.
 namespace springline.app
 
-/// What the menus, the toolbar and the settings can send, see `mac/commands.h`. `ID` is any agent.
-priv const MENU_LINES: [str; 78] = [
+/// What the menus, the toolbar and the settings can send. `ID` is any agent. `scripts/check-bridge.py` fails when a
+/// command of `mac/commands.h` is missing.
+priv const MENU_LINES: [str; 80] = [
     "screen limits", "screen tokens", "mode used", "mode last", "by agent", "by model", "by project", "by kind"
     "unit tokens", "unit cost", "unit sessions", "unit replies", "period day", "period week", "period month"
-    "period year", "view lines", "view bars", "view table", "cache", "refresh", "refresh-tokens", "refresh-both", "back"
-    "status", "copy", "export", "settings open", "settings close", "settings agents", "amounts auto", "amounts used"
-    "amounts left", "appearance auto", "appearance light", "appearance dark", "restart", "notes", "left", "landed"
-    "unfold", "dry 0", "dry 1", "near 0", "near 1", "back 0", "back 1", "count 0", "count 1", "level 50", "level 95"
-    "level -9223372036854775808", "level x", "every 0", "every 2", "every 7", "tray tight", "tray ID", "look classic"
-    "look air", "look instrument", "look companion", "look x", "agent ID", "agent-on ID", "agent-off ID", "pay ID"
-    "pay-earlier ID", "pay-page ID", "pay-undo ID", "pay-amount ID 0 0 20", "pay-amount ID 0 1 199.99"
-    "pay-amount ID 9 0 1", "pay-amount ID 0 0 99999999999999999999", "pay-from ID 0 2026-12-01", "pay-drop ID 0"
-    "pay-offer ID 0", "pay-offer ID 99"
+    "period year", "view lines", "view bars", "view table", "cache", "refresh", "refresh-tokens", "refresh-both"
+    "back", "status", "copy", "export", "settings open", "settings close", "settings agents", "amounts auto"
+    "amounts used", "amounts left", "appearance auto", "appearance light", "appearance dark", "restart", "notes"
+    "left", "landed", "samples", "own", "unfold", "dry 0", "dry 1", "near 0", "near 1", "back 0", "back 1", "count 0"
+    "count 1", "level 50", "level 95", "level -9223372036854775808", "level x", "every 0", "every 2", "every 7"
+    "tray tight", "tray ID", "look classic", "look air", "look instrument", "look companion", "look x", "agent ID"
+    "agent-on ID", "agent-off ID", "pay ID", "pay-earlier ID", "pay-page ID", "pay-undo ID", "pay-amount ID 0 0 20"
+    "pay-amount ID 0 1 199.99", "pay-amount ID 9 0 1", "pay-amount ID 0 0 99999999999999999999"
+    "pay-from ID 0 2026-12-01", "pay-drop ID 0", "pay-offer ID 0", "pay-offer ID 99"
 ]
 priv const SOME_KEYS: [ui.KeyIn; 9] = [.Tab, .Enter, .Escape, .Space, .Left, .Right, .Up, .Down, .End]
 
@@ -43,7 +44,7 @@ priv fn Desk.input(mut d: Desk, what: ui.Input) { d.stage.scene.input_with(mut d
 
 /// Somewhere in the window.
 priv fn Desk.place(d: Desk, mut random: std.Tape) -> (f32, f32) {
-    (random.pick(d.width.to_u64()).to_f32(), random.pick(740).to_f32())
+    (random.pick(d.width.to_u64()).to_f32(), random.pick(STAGE_H.to_u64()).to_f32())
 }
 
 /// One thing that happens. In a closed window nobody can click, so then it opens.
@@ -83,7 +84,8 @@ priv fn Desk.something(mut d: Desk, mut random: std.Tape) {
     d.stage.frame()
 }
 
-/// The server saves all that it was asked to, or refuses everything.
+/// The server saves the settings that it was asked to, or refuses everything. A question about figures it never
+/// answers, as if it were slow, so the window has to do without.
 priv fn Desk.answer(mut d: Desk, takes: bool) {
     for ask in std.mem.replace(mut d.stage.s.asks, []) {
         if !takes {

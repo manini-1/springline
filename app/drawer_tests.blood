@@ -34,6 +34,9 @@ priv fn still_state() -> State {
     }
 }
 
+/// How high a window without a screen is.
+priv const STAGE_H: f32 = 740.0
+
 /// A window without a screen.
 pub struct Stage { s: State, scene: ui.Scene<Msg>, now: u64 = 1 }
 
@@ -45,7 +48,7 @@ priv fn step(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Ms
 priv fn draw(s: State, mut v: ui.View<Msg>) { draw_window(mut v, s) }
 
 pub fn Stage.open(move s: State, width: f32 = PAGE_W) -> Stage {
-    let stage = Stage { s: move s, scene: ui.Scene.open<Msg>(1_024, width, 740.0) }
+    let stage = Stage { s: move s, scene: ui.Scene.open<Msg>(1_024, width, STAGE_H) }
     stage.frame()
     stage
 }

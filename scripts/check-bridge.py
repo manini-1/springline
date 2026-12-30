@@ -42,6 +42,12 @@ same("command", set(listed.values()), set(re.findall(r'^        "([^"]+)" =>', u
 unused = [name for name in listed if not re.search(rf"\b{name}\b", controls)]
 wrong.extend(f"command {listed[name]!r}: no control does it" for name in unused)
 
+# The test that picks from the menus by chance has to know all of them too.
+tried = read("random_use_tests.blood")
+tried = re.findall(r'"([^"]+)"', tried[tried.index("MENU_LINES"):tried.index("\n]", tried.index("MENU_LINES"))])
+missing = [line for line in listed.values() if not any(f"{one} ".startswith(f"{line} ") for one in tried)]
+wrong.extend(f"command {line!r}: MENU_LINES in app/random_use_tests.blood lacks it" for line in missing)
+
 # What those parts show. A command such as `by model` also asks for the value of `by`.
 shown = chrome[chrome.index("struct Chrome {"):chrome.index("}", chrome.index("struct Chrome {"))]
 asked = set(re.findall(r'Springline(?:Value|Text|Yes|Is)\(@"(\w+)"', controls))
