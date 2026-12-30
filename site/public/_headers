@@ -1,8 +1,20 @@
+# no-transform: otherwise Cloudflare writes a script for its visitor statistics into every page that it sends. We want
+# none. It also keeps Cloudflare from compressing, so the scripts and styles, which are larger, go without it.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   Content-Security-Policy: default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/scripts/*
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+
+/styles/*
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
 
 /film/*
+  ! Cache-Control
   Cache-Control: public, max-age=86400
