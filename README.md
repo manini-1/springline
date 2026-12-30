@@ -52,7 +52,7 @@ past it is amber. Open a limit to see how you got there and where it leads.
 ## Installing it
 
 There is no finished download yet, so you build it yourself. You need a Mac with Apple silicon, macOS 15 or newer and
-Xcode's command line tools (`xcode-select --install`). It was made and tested on macOS 27.
+the command line tools of Xcode 26 or newer (`xcode-select --install`). It was made and tested on macOS 27.
 
 Springline is written in [Blood](https://github.com/anomalyco/blood), a young language. This is how its makers install
 it:

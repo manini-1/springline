@@ -35,7 +35,8 @@ scripts/check-all.sh
 ```
 
 It runs every check on made-up data, with servers of its own, and takes about 9 minutes on an M1 Max. Most of that is the
-real window, which stays behind yours. It needs Python 3.14 or newer and Xcode's command line tools.
+real window, which stays behind yours. It needs Python 3.14 or newer and the command line tools of
+Xcode 26 or newer.
 
 | Check | What it looks at |
 | --- | --- |

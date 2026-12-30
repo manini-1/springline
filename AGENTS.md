@@ -16,6 +16,8 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - Quit comes from two sides: the menus tell `springline_events` (Blood's own Quit item needs a window), and what macOS
   asks comes from Blood as `on_quit`. `check-window.py APP starts` asks at the moments in between.
 - A label drawn with `v.text` has no background.
+- The app must build with the tools of Xcode 26 too, or nobody on macOS 15 or 26 can. What only macOS 27's know is
+  declared in `app/mac/newer.h`.
 - The toolbar, the menus and the settings are AppKit, one file each in `app/mac/`. The settings are a view over Blood's own
   in the same window: Blood sends such a view its clicks, and its keys while it has the keyboard. What Blood draws with
   `overlay: true` lies over even that view, and costs a second picture of the whole window. `State.chrome` tells them

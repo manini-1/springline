@@ -1,5 +1,6 @@
 // The menu bar item, what the system tells the app (a click, a wish to quit), and what wakes Blood's loop
 // for it.
+#import "newer.h"
 #import "shared.h"
 #include <stdatomic.h>
 
