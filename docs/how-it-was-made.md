@@ -69,7 +69,7 @@ it:
 | The window was drawn again for words that the Mac itself draws, and its spare pictures stayed for seconds | Only for what it shows, and the spares go back after a quarter of a second ([9ce97d2](../../../commit/9ce97d2)) |
 
 That last step alone took the app from 121 to 75 MB while its panel was open over a large window. In a move the pictures
-still need room, and the peak is around 105 MB.
+still need room: app and server together reach about 120 MB for a moment when the settings open or close.
 
 **What we learned:** the number that you see isn't the memory that you use. Several times it looked like a leak, and it
 was macOS keeping pictures for a moment. Counting the pictures told us more than watching the megabytes. And a limit in

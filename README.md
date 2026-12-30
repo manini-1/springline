@@ -149,18 +149,20 @@ files. Readings of the limits go after 40 days. Prompts, replies and email addre
 | | |
 | --- | --- |
 | Memory with only the icon | 21 MB, and about 30 MB once the window was open |
-| Memory with the panel open | 47 MB |
-| Memory with the window open | 64 MB on the Tokens page, and up to about 105 MB for a moment while things move |
-| Processor with only the icon, no agent working | 2 seconds an hour, or 4 with "Count new tokens automatically" |
+| Memory with the panel open | 46 MB |
+| Memory with the window open | 57 MB on the Tokens page, and up to about 120 MB for a moment, when the settings open or close |
+| Processor with only the icon, no agent working | about 4 seconds an hour, or 10 with "Count new tokens automatically" |
 | Processor with only the icon, while agents work | about 16 seconds an hour with "Count new tokens automatically", and about 10 more for the agents' own programs, which it starts to ask for limits |
 | From the click to the panel's first picture | 0.1 seconds |
-| Reading a history for the first time | 95,000 replies, about 1 GB of files, in 12 seconds |
-| On the disk | 17 MB, and the data beside it |
+| Reading a history for the first time | 95,000 replies, about 1 GB of files, in 9 seconds |
+| On the disk | 16 MB, and the data beside it |
 
-Measured on 29 December 2026 on an M1 Max with 32 GB and macOS 27.3.1, with a made-up history of 95,000 replies from
+Measured on 30 December 2026 on an M1 Max with 32 GB and macOS 27.3.1, with a made-up history of 95,000 replies from
 four agents. Memory is what Activity Monitor shows, the app and its server together. The limits were checked every 5
-minutes. The processor time without agents is from half an hour of that, doubled. The one while agents work is from 40
-minutes of one real day with three agents, taken up to an hour, so yours will differ.
+minutes. The processor time without agents is from half an hour of that, doubled. It depends on what else the Mac does:
+on another evening the same test took less than half. The one while agents work is from 40 minutes of one real day with
+three agents, taken up to an hour, so yours will differ. That was the day before, with an older version of Blood that
+took a little more in every test here.
 
 ## What hasn't been tried
 
