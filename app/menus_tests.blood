@@ -10,7 +10,7 @@ priv layer Menus.Played(lines: view Vec<str>): Menus {
     }
 }
 
-test "what someone picks is done in order, and only a line that nobody knows is passed over" {
+test "what someone picks is done in order without the lines that nobody knows, and the server's news is taken in" {
     let s = still_state()
     let news: std.sync.Channel<News> = std.sync.Channel.new<News>(4)
     defer std.sync.Channel.release(move news)
