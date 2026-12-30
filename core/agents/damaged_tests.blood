@@ -10,7 +10,7 @@ namespace springline
 @derive(Copy, Eq, std.Variants)
 priv enum Form {
     ClaudeLine, ClaudeStatus, ClaudeUsage, ClaudeLogs
-    CodexRecord, CodexCount, CodexLimits, CodexLogs
+    CodexRecord, CodexCount, CodexLimits, CodexPools, CodexLogs
     OpenCodeRow, GoUsage
     AgyRows, AgyStatus, AgyUsage
     DevinRow
@@ -21,7 +21,7 @@ priv enum Form {
 priv fn Form.agent(form: Form) -> Agent {
     match form {
         .ClaudeLine | .ClaudeStatus | .ClaudeUsage | .ClaudeLogs => .Claude
-        .CodexRecord | .CodexCount | .CodexLimits | .CodexLogs => .Codex
+        .CodexRecord | .CodexCount | .CodexLimits | .CodexPools | .CodexLogs => .Codex
         .OpenCodeRow | .GoUsage => .OpenCode
         .AgyRows | .AgyStatus | .AgyUsage => .Antigravity
         .DevinRow => .Devin
@@ -78,6 +78,10 @@ priv fn Form.whole(form: Form) -> str {
             "primary":{"usedPercent":12, "windowDurationMins":300, "resetsAt":1798100000},
             "secondary":{"usedPercent":40, "windowDurationMins":10080, "resetsAt":1798500000}
         }}"#
+        .CodexPools => r#"{"rateLimitsByLimitId":{
+            "codex":{"limitId":"codex", "planType":"plus", "primary":{"usedPercent":12, "windowDurationMins":300}},
+            "x":{"limitId":"x", "limitName":"X", "secondary":{"usedPercent":40, "resetsAt":1798500000}}
+        }}"#
         .CodexLogs => logs([
             ("event.name", "codex.sse_event"), ("event.kind", "response.completed"), ("conversation.id", "t")
             ("event.timestamp", "2026-12-24T05:00:00Z"), ("input_token_count", "1000"), ("cached_token_count", "600")
@@ -93,6 +97,7 @@ priv fn Form.whole(form: Form) -> str {
             "monthly":{"percent":41, "resetsAt":"2027-01-06T00:00:00Z"}
         }}"#
         .AgyRows => {
+            // Written with the helpers of `antigravity_files_tests.blood`.
             let folder = row("t", [msg(1, [txt(1, "file:///w/my%20shop")])])
             let call = row("g", [msg(1, [use(4, "r", 100, 20, 900), txt(19, "gemini-neon")])])
             "$folder$call${step(1_798_000_000, [use(9, "r", 100, 20, 900)])}"
@@ -136,7 +141,7 @@ priv fn Form.read(form: Form, text: [u8]) -> u64 fails { std.json.Bad, Strange, 
         .AgyRows => checked_replies(parse_agy_rows("s", std.text.from_utf8_lossy(text), T, mut Map.new()).usages)?
         .ClaudeStatus => checked_limits(parse_claude_status(text, T)?)?
         .ClaudeUsage => checked_limits(parse_claude_usage(std.json.Cursor.new(text), T)?)?
-        .CodexLimits => checked_limits(parse_codex_limits(std.json.Cursor.new(text), T)?)?
+        .CodexLimits | .CodexPools => checked_limits(parse_codex_limits(std.json.Cursor.new(text), T)?)?
         .GoUsage => checked_limits(parse_go_usage(text, T)?)?
         .AgyStatus => checked_limits(parse_antigravity_status(text, T)?)?
         .AgyUsage => checked_limits(parse_agy_usage(text, T)?)?
@@ -150,10 +155,16 @@ priv fn checked_reply(one: Option<Usage>) -> u64 fails { Impossible } {
 
 priv fn checked_replies(all: Vec<Usage>) -> u64 fails { Impossible } {
     for u in all {
+        if !u.id.starts_with("${u.source.id()}:") { fail Impossible { what: "the id ${u.id}" } }
         if !is_moment(u.at) { fail Impossible { what: "the time ${u.at}" } }
         // Reasoning that isn't in OpenCode's output yet is added to it, and each of the two has the limit for itself.
-        for n in [u.fresh, u.cache_read, u.cache_write, u.write_long, u.reasoning, u.output / 2] {
-            if n < 0 || n > MOST_TOKENS { fail Impossible { what: "$n tokens" } }
+        let most_output = if u.source is .OpenCode { 2 * MOST_TOKENS } else { MOST_TOKENS }
+        for (kind, n, most) in [
+            ("fresh", u.fresh, MOST_TOKENS), ("cache read", u.cache_read, MOST_TOKENS)
+            ("cache write", u.cache_write, MOST_TOKENS), ("hour-long cache write", u.write_long, MOST_TOKENS)
+            ("reasoning", u.reasoning, MOST_TOKENS), ("output", u.output, most_output)
+        ] {
+            if n < 0 || n > most { fail Impossible { what: "$n $kind tokens" } }
         }
         if u.write_long > u.cache_write { fail Impossible { what: "more kept for an hour than was written" } }
     }
@@ -162,6 +173,8 @@ priv fn checked_replies(all: Vec<Usage>) -> u64 fails { Impossible } {
 
 priv fn checked_limits(said: Status) -> u64 fails { Impossible } {
     for r in said.readings {
+        if r.kind == "" { fail Impossible { what: "a limit without a name" } }
+        if !is_moment(r.at) { fail Impossible { what: "a reading at ${r.at}" } }
         if !(r.used >= 0.0 && r.used <= 100.0) { fail Impossible { what: "${r.used}% used" } }
         if r.resets_at is .Some(at) && !is_moment(at) { fail Impossible { what: "a reset at $at" } }
         if r.minutes is .Some(long) && (long < 1 || long > LONGEST_WINDOW) {
@@ -178,7 +191,8 @@ priv const ODD_NUMBERS: [str; 9] = [
 /// What may stand where a letter was: nothing, an end that comes too early, or a letter that takes several bytes.
 priv const ODD_LETTERS: [str; 7] = ["", "\"", "}", "\n", "\\", "\u{e9}", "\u{1f36a}"]
 
-/// The text with up to four places damaged. Each is a number, a letter, a byte or all that comes after it.
+/// The text with up to four places damaged. In each a byte or a number is another one, a letter is gone, another one or
+/// one too many, or all that comes after it is missing.
 priv fn damaged(text: str, mut random: std.Tape) -> Vec<u8> {
     let out = std.bytes.of_str(text).view_of().to_vec()
     for _ in 0..random.pick(4) + 1 {
@@ -187,7 +201,7 @@ priv fn damaged(text: str, mut random: std.Tape) -> Vec<u8> {
         match random.pick(8) {
             0 => out[at] = random.pick(256).to_u8()
             1 => out.truncate(at)
-            2 | 3 => out = exchanged(out, at, at + 1, ODD_LETTERS[random.pick(ODD_LETTERS.len())])
+            2 | 3 => out = exchanged(out, at, at + random.pick(2), ODD_LETTERS[random.pick(ODD_LETTERS.len())])
             _ => {
                 // The next number from there on, if there is one.
                 while at < out.len() && !is_digit(out[at]) { at += 1 }
@@ -225,7 +239,7 @@ test "damaged data never stops a reader, and no figure that can't be right gets 
                 std.json.Bad { .. } | Strange {} => .None
                 Impossible { what } => .Some("$what, from ${std.text.from_utf8_lossy(text)}")
             }
-            assert wrong == .None
+            std.test.assert_msg(wrong.is_none(), wrong ?? "")
         }
     }
 }
