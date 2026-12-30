@@ -261,6 +261,9 @@ The two sides exchange text: the app sends its state as JSON, and a click comes 
 `by model`, which `State.read` in `app/chrome.blood` turns into a `Msg`. All of those lines are listed in
 `app/mac/commands.h`. `scripts/check-bridge.py` fails when one side knows a line that the other doesn't.
 
+A test can't put anything in the place of an extern service like `Mac`. So the lines come through `app/menus.blood`, an
+ordinary service with two layers: `Menus.Live` asks `Mac`, and `Menus.Played` in `app/menus_tests.blood` has a list.
+
 One setting never crosses over: whether to start with only the menu bar icon. macOS keeps it for the app, and
 `start.m` reads it before the first window, long before the server could answer. Opening at login is kept by macOS too:
 `login.m` asks for it and says how it stands. `flight.m` is the arch's way up to the menu bar, in a window of its own.

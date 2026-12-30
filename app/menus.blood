@@ -1,0 +1,17 @@
+namespace springline.app
+
+/// What someone picks in the menus, the toolbar and the settings. Nothing can stand in for an extern service like
+/// `Mac`, but a test can give this one a list of lines.
+pub service Menus {
+    /// The next line, see `mac/commands.h`. None when all have been told.
+    fn next() -> Option<str>
+}
+
+/// The real ones, on the Objective-C side.
+pub layer Menus.Live: Menus needs { Mac } {
+    fn next() -> Option<str> {
+        let line: [u8; 128] = [0; 128]
+        let length = Mac.action(mut line)
+        if length == 0 { .None } else { .Some(std.text.from_utf8_lossy(line[0..length])) }
+    }
+}
