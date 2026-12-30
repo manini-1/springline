@@ -260,6 +260,7 @@ def walk(log):
         "the window opens on Limits", shows("Codex, 5-hour: 82% used") and until(lambda: re.fullmatch(r"Checked \d0 sec ago", drive("status").strip())),
         drive("tree", "status"),
     )
+    check("and the app is in the Dock", "policy 0" in drive("windows"), drive("windows"))
     screens_are_full()
     said = "Codex, 18% left, running low, 5-hour limit"
     check("the menu bar shows the tightest limit", drive("title").startswith("+18%"), drive("title"))
@@ -955,7 +956,7 @@ def icon_only(log):
     check("opening the app again opens its window", until(lambda: ours() == ["Limits"]), drive("windows"))
     check("and puts it in the Dock", in_dock(), drive("windows"))
     menu = drive("app-menu")
-    check("its menu has the app's name", "Quit Springline\n" in menu and "Hide Springline\n" in menu, menu)
+    check("its menu has the app's name", "Quit Springline Test\n" in menu and "Hide Springline Test\n" in menu, menu)
     drive("close", "wait 1")
     check("closing it takes it out again", (ours(), in_dock()) == ([], False), drive("windows"))
     check("and the app holds less than 40 MB", until(lambda: held() < 40, 15), held())
@@ -966,7 +967,7 @@ def icon_only_settings(log):
     check("Settings opens the window from the icon's own menu", until(lambda: visible("Limits")), drive("windows"))
     check("with the settings in it", until(is_beside), beside())
     drive("active", "wait 1")
-    check("and a menu for its keys", "Quit Springline\n" in drive("app-menu"), drive("app-menu"))
+    check("and a menu for its keys", "Quit Springline Test\n" in drive("app-menu"), drive("app-menu"))
     drive("close", "wait 1", "item-menu Open Springline")
     check("Open Springline opens the window", until(lambda: visible("Limits")), drive("windows"))
     check("without them", beside()[0] == 0, beside())

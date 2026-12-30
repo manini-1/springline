@@ -1,6 +1,6 @@
 # Third-party notices
 
-Springline is written in [Blood](https://github.com/anomalyco/blood) 0.0.26. A program that Blood builds holds parts of
+Springline is written in [Blood](https://github.com/anomalyco/blood) 0.0.28. A program that Blood builds holds parts of
 Blood's own library, so its licence and the notices that come with it belong to Springline too. They follow here as
 Blood ships them, for all of Blood: Springline uses only some of what they name.
 
@@ -43,6 +43,7 @@ copyright notice, and the license that applies.
 Unicode character data and property tables used by `std/unicode.blood`, `std/unicode_tests.blood`,
 `std/url/idna/data.blood`, and `pkg/regex/` are Copyright © 1991-2026 Unicode, Inc.
 Licensed under the Unicode License V3; the full text is at the end of this file.
+This notice also covers the normalization tables in `std/text/norm_data.blood`.
 
 ## notcurses — Apache License 2.0
 

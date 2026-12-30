@@ -63,11 +63,11 @@ curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
 export PATH="$HOME/.blood/bin:$PATH"
 ```
 
-Springline needs exactly Blood 0.0.26, and the installer brings the newest. So this gets that version too, beside the
+Springline needs exactly Blood 0.0.28, and the installer brings the newest. So this gets that version too, beside the
 other, and builds the app:
 
 ```sh
-blood toolchain install 0.0.26
+blood toolchain install 0.0.28
 git clone https://github.com/manini-1/springline.git
 cd springline
 scripts/package.sh
