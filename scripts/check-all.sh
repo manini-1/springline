@@ -25,12 +25,10 @@ step() { # NAME COMMAND...
         wrong=1; echo "FAIL  $name"
         # First every check that failed, with the part it belongs to, and then what was said last.
         awk '/^# /{part = $2} /FAIL/{print (part ? part ": " : "") $0}' "$out/$name.txt" | sed 's/^/      /'
-        grep -v '^ok\|lint\|^FAIL\|^all passed\|^# \|^$' "$out/$name.txt" | tail -40 | sed 's/^/      /'
+        # Blood repeats its lint's advice in every answer. That is for whoever reads the code, and stops nothing.
+        grep -v '^ok\|: advice lint\[\|^FAIL\|^all passed\|^# \|^$' "$out/$name.txt" | tail -40 | sed 's/^/      /'
     fi
 }
-
-# What Blood's lint warns of. Its advice is for whoever reads the code, `blood lint` shows both.
-lint() { blood lint >"$out/notes.txt" 2>&1 || { grep -v ' advice lint' "$out/notes.txt" | sed 's/ lint\[/ [/'; return 1; }; }
 
 # The menu bar, the toolbar and the like: no warnings, also about what may be nil.
 objective_c() {
@@ -123,7 +121,7 @@ pictures() {
 }
 
 step check blood check
-step lint lint
+step lint blood lint
 step objective-c objective_c
 step bridge python3 scripts/check-bridge.py
 step tests blood test
