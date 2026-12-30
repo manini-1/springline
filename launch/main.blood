@@ -3,7 +3,7 @@ namespace springline.launch
 
 pub fn main() -> u8 needs { std.sys.Host } {
     provide {
-        std.tasks.PoolTasks, http.DnsLookup, http.Client.Reactor(http.ClientReactorConfig {
+        std.tasks.PoolTasks, tls.Disabled, http.DnsLookup, http.Client.Reactor(http.ClientReactorConfig {
             allow_http: true, allow_private_ips: true
         }), ui.WindowHost, springline.app.Mac, springline.app.Menus.Live, springline.app.Bell
     } { springline.app.start() }

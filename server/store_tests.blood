@@ -18,7 +18,7 @@ priv fn reply(id: str, at: i64, project: str = "") -> springline.Usage {
 
 test "a repeated reading refreshes its age without growing the history" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -37,7 +37,7 @@ test "a repeated reading refreshes its age without growing the history" {
 
 test "one reply seen twice is counted once and gains its project" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -53,7 +53,7 @@ test "one reply seen twice is counted once and gains its project" {
 
 test "one agent's tokens and its first reply can be asked for alone" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -72,7 +72,7 @@ test "one agent's tokens and its first reply can be asked for alone" {
 
 test "a session's folder reaches replies stored before it was known" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -85,7 +85,7 @@ test "a session's folder reaches replies stored before it was known" {
 
 test "usage falls in the reader's own day" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -103,7 +103,7 @@ test "usage falls in the reader's own day" {
 
 test "an alert is sent once until the limit resets, even when the reset time wanders" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -115,7 +115,7 @@ test "an alert is sent once until the limit resets, even when the reset time wan
 
 test "limits a plan no longer has are dropped" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -127,7 +127,7 @@ test "limits a plan no longer has are dropped" {
 
 test "a limit that will run out and is past the level interrupts once" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -150,7 +150,7 @@ test "an alert says how much is used, or how much is left to someone who looks a
         (.Left, "Claude weekly limit has 13% left")
     ] {
         provide {
-            std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+            std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
                 migrations: Store.migrations()
             })
         } {
@@ -168,7 +168,7 @@ test "an alert says how much is used, or how much is left to someone who looks a
 
 test "an answer older than the last reading doesn't replace it" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -180,7 +180,7 @@ test "an answer older than the last reading doesn't replace it" {
 
 test "new tokens don't hide why the limits are missing" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -202,7 +202,7 @@ priv fn found(ids: Vec<str>, at: i64, offset: i64) -> Found {
 
 test "a reading that was cut off goes on without counting twice" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -218,7 +218,7 @@ test "a reading that was cut off goes on without counting twice" {
 
 test "a reply from a fork takes the time of the original" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -231,7 +231,7 @@ test "a reply from a fork takes the time of the original" {
 
 test "replies never expire, and limits do" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -245,7 +245,7 @@ test "replies never expire, and limits do" {
 
 test "a long history adds up in weeks and in months" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -263,7 +263,7 @@ test "a long history adds up in weeks and in months" {
 
 test "figures stored before they were checked neither stop the server nor count" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -296,7 +296,7 @@ test "figures stored before they were checked neither stop the server nor count"
 
 test "a wrong reset time is told, and the next good answer settles it" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -316,7 +316,7 @@ test "a wrong reset time is told, and the next good answer settles it" {
 
 test "it is kept when an agent was last asked, whether or not it answered, and its last figures stay" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -339,7 +339,8 @@ test "it is kept when an agent was last asked, whether or not it answered, and i
 
 test "a question to an agent is only news while someone looks" {
     provide {
-        std.sys.Clock.Live, std.sys.Stdio.Null, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Live, std.sys.Random.Fixed, std.sys.Stdio.Null
+        sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -370,7 +371,8 @@ priv fn codex_told(wanted: std.sync.Shared<std.sync.Mutex<Wanted>>) -> springlin
 
 test "an agent is being asked and its round isn't over until what it said is saved" {
     provide {
-        std.sys.Clock.Live, std.sys.Stdio.Null, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Live, std.sys.Random.Fixed, std.sys.Stdio.Null
+        sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -407,7 +409,8 @@ test "an agent whose files can't all be read keeps the time when they could" {
 
 test "a batch that can't be saved waits, and nothing newer overtakes it" {
     provide {
-        std.sys.Clock.Live, std.sys.Stdio.Null, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Live, std.sys.Random.Fixed, std.sys.Stdio.Null
+        sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -437,7 +440,8 @@ test "a batch that can't be saved waits, and nothing newer overtakes it" {
 
 test "a menu bar choice from a newer version is the tightest limit, and the other settings stay" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
+        std.sys.Clock.Fixed, std.sys.Random.Fixed
+        sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
     } {
         for (tray, read) in [("agy", "agy"), ("tight", "tight"), ("grok", "tight")] {
             Store.put_settings(springline.Settings { tray: tray.clone(), level: 65, look: "air", setup: true })?
@@ -450,7 +454,7 @@ test "a menu bar choice from a newer version is the tightest limit, and the othe
 
 test "damaged settings are kept aside and told, and the first start doesn't come back" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -468,7 +472,7 @@ test "damaged settings are kept aside and told, and the first start doesn't come
 
 test "telemetry is saved whole or not at all" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -487,7 +491,10 @@ test "telemetry is saved whole or not at all" {
 
 test "Claude's files are read again for the writes that stay for an hour, and a reply without its file keeps all it has" {
     let before = Store.migrations()[0..10].to_vec()
-    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: before }) } {
+    provide {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed
+        sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: before })
+    } {
         let _ = sql"""
             INSERT INTO usage_event VALUES
               ('claude:here', 'claude', $T, 's', 'opus', 'shop', 10, 100, 20, 5, 2),
@@ -514,7 +521,8 @@ test "Claude's files are read again for the writes that stay for an hour, and a 
 
 test "a reply of OpenCode's can get a smaller output, any other only a larger one" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
+        std.sys.Clock.Fixed, std.sys.Random.Fixed
+        sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
     } {
         for source in [springline.Agent.OpenCode, .Claude] {
             for output in [13i64, 9] {
@@ -529,7 +537,10 @@ test "a reply of OpenCode's can get a smaller output, any other only a larger on
 
 test "a data file from the first version keeps its replies and settings, and learns the new columns" {
     let first = Store.migrations()[0..1].to_vec()
-    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: first }) } {
+    provide {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed
+        sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: first })
+    } {
         let _ = sql"""
             INSERT INTO usage_event VALUES
               ('a', 'claude', ${T - 500}, 's1', 'opus', 'shop', 10, 100, 20, 5, 2),
@@ -558,7 +569,8 @@ test "a data file from the first version keeps its replies and settings, and lea
 
 test "an agent that is new gets its row, and nobody else's row changes" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
+        std.sys.Clock.Fixed, std.sys.Random.Fixed
+        sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
     } {
         // As in the data files that people have: four rows from the first version, in this order.
         assert Store.sources()?.map({ r => "${r.id} ${r.name}" }) == ["claude Claude", "codex Codex", "go OpenCode", "agy Antigravity"]
@@ -594,7 +606,7 @@ priv fn judged(used: f64, end: i64, at: i64, state: springline.State) -> springl
 
 test "passing the level and opening again each interrupt once, and only when wanted" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -622,7 +634,8 @@ test "passing the level and opening again each interrupt once, and only when wan
 
 test "a limit without a reset time interrupts too, and again once it has been lower" {
     provide {
-        std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
+        std.sys.Clock.Fixed, std.sys.Random.Fixed
+        sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
     } {
         let (z, all) = (springline.Zone.fixed(0), springline.Settings { level: 80 })
         for (used, told) in [(70.0f64, false), (85.0, true), (96.0, false), (100.0, false), (3.0, false), (81.0, true)] {
@@ -638,7 +651,8 @@ test "a limit without a reset time interrupts too, and again once it has been lo
 
 test "what a status line says is saved whole or not at all" {
     provide {
-        std.sys.Clock.Fixed, http.SseHub.None, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed, http.SseHub.None
+        sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions {
             migrations: Store.migrations()
         })
     } {
@@ -678,7 +692,8 @@ test "a session belongs to the project it began in, in whatever order its replie
     ]
     for order in [[0u64, 1, 2, 3], [3, 2, 1, 0], [2, 0, 3, 1]] {
         provide {
-            std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
+            std.sys.Clock.Fixed, std.sys.Random.Fixed
+            sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
         } {
             for i in order { Store.put_reply(read[i])? }
             assert projects()? == ["other", "shop"]
@@ -693,7 +708,10 @@ test "a session belongs to the project it began in, in whatever order its replie
 
 test "reading everything again finds the projects, and leaves replies alone whose file is gone" {
     let before = Store.migrations()[0..5].to_vec()
-    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: before }) } {
+    provide {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed
+        sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: before })
+    } {
         // Stored as an earlier Springline did: each with the folder of its own reply.
         let _ = sql"""
             INSERT INTO usage_event VALUES
@@ -723,7 +741,10 @@ test "reading everything again finds the projects, and leaves replies alone whos
 
 test "only what holds a reply without a model is read again, and that fills in nothing but the model" {
     let before = Store.migrations()[0..6].to_vec()
-    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: before }) } {
+    provide {
+        std.sys.Clock.Fixed, std.sys.Random.Fixed
+        sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: before })
+    } {
         let _ = sql"""
             INSERT INTO usage_event VALUES
               ('codex:t1', 'codex', $T, 't1', '', 'shop', 10, 100, 20, 5, 2),

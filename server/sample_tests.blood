@@ -8,7 +8,10 @@ test "the store holds the made-up year as if each reply had come by itself" {
         let replies = [reply.clone() for reply in springline.sample_replies(THEN, springline.Zone.fixed(0)) if reply.at > THEN - 9 * springline.DAY]
         let told: Vec<str> = []
         for at_once in [true, false] {
-            provide { sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() }) } {
+            provide {
+                std.sys.Random.Fixed
+                sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: Store.migrations() })
+            } {
                 Store.add_agents()?
                 if at_once { Store.put_new(replies)? } else { for reply in replies { Store.put_reply(reply)? } }
                 let ledger = Store.ledger(0, .None, springline.Zone.fixed(0), THEN)?

@@ -47,10 +47,13 @@ static void keep_out_of_the_dock(void) {
 }
 
 uint32_t springline_start(void) {
-    if (!NSThread.isMainThread || !SpringlineStartsWithIcon()) return 0;
+    if (!NSThread.isMainThread) return 0;
     @autoreleasepool {
         [NSApplication sharedApplication];
-        [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+        // Info.plist keeps the app out of the Dock, and Blood leaves it as it finds it here.
+        BOOL small = SpringlineStartsWithIcon();
+        SpringlineShowInDock(!small);
+        if (!small) return 0;
         g_start = [SpringlineStart new];
         NSApp.delegate = g_start;
         [NSApp finishLaunching];
