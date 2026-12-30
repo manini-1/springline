@@ -16,7 +16,8 @@ Mac. New to the code, or to Blood? [reading-guide.md](reading-guide.md) goes thr
 
 The app starts the server it carries and ends it on quitting. A server that already runs is used and left alone.
 
-Blood is pinned in `workspace.blood`. The language still changes, so move the pin on purpose.
+Blood is pinned in `workspace.blood`. The language still changes, so move the pin on purpose,
+and with it the version in the README.
 
 ## Building
 

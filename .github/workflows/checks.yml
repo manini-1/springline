@@ -38,5 +38,8 @@ jobs:
           curl -fsSLO --output-dir "$RUNNER_TEMP" https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
           sh "$RUNNER_TEMP/install.sh"
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      # The installer brings the newest Blood, and Springline needs the one that it is pinned to.
+      - name: Get the pinned Blood
+        run: blood toolchain install "$(sed -n 's/.*toolchain: "\(.*\)".*/\1/p' workspace.blood)"
       # The real window and the pictures need a screen and macOS 27, so they run on the maker's Mac.
       - run: scripts/check-all.sh --no-screen
