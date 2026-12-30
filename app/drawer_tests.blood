@@ -112,6 +112,7 @@ test "every screen can be drawn in a window that is far too narrow" {
             s.screen = screen
             let stage = Stage.open(move s, width)
             stage.frame()
+            assert (stage.scene.rect_of(ui.key("root")) ?? ui.Rect.zero()).w == width
         }
     }
 }

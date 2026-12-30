@@ -29,6 +29,9 @@ step() { # NAME COMMAND...
     fi
 }
 
+# What Blood's lint warns of. Its advice is for whoever reads the code, `blood lint` shows both.
+lint() { blood lint >"$out/notes.txt" 2>&1 || { grep -v ' advice lint' "$out/notes.txt" | sed 's/ lint\[/ [/'; return 1; }; }
+
 # The menu bar, the toolbar and the like: no warnings, also about what may be nil.
 objective_c() {
     for f in app/mac/*.m; do
@@ -120,6 +123,7 @@ pictures() {
 }
 
 step check blood check
+step lint lint
 step objective-c objective_c
 step bridge python3 scripts/check-bridge.py
 step tests blood test

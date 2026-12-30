@@ -131,9 +131,12 @@ priv fn series_names(mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, 
     if from >= count { return }
     let lines: Vec<Vec<u64>> = [[]]
     let used: f32 = 0.0
+    let font = ui.Font.sized(SMALL, SANS)
     for row in from..count {
-        let name = if row < chart.series.len() { p.series_name(chart, row) } else { was.clone() }
-        let long = std.f32.ceil(v.measure_text(name, ui.Font.sized(SMALL, SANS))) + 15.0 + 18.0
+        let name_w = if row == chart.series.len() { v.measure_text(was, font) } else {
+            v.measure_text(p.series_name(chart, row), font)
+        }
+        let long = std.f32.ceil(name_w) + 15.0 + 18.0
         if used > 0.0 && used + long > w + 16.0 { lines.push([]); used = 0.0 }
         lines[lines.len() - 1].push(row)
         used += long
@@ -177,7 +180,6 @@ priv fn chart_plot(
     mut v: ui.View<Msg>, s: State, pal: Palette, chart: Chart, before: str, there: f32, w: f32
 ) {
     let p = s.tokens
-    let today = s.zone.day(s.at)
     let plot = Plot.of(chart, w)
     let chosen: Option<(u64, u64)> = match p.drag {
         .Some(.Chart { from, to }) => .Some((std.num.min(from, to), std.num.max(from, to))), _ => .None

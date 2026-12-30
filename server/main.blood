@@ -90,7 +90,7 @@ pub fn main() -> u8 needs { std.sys.Host } {
     } {
         try { std.sys.Stdio.write_out(run(springline.client.Site.find(), std.os.args())?)?; 0 } catch {
             Stop { text } => { std.sys.Stdio.eprintln("springline: $text"); 1 }
-            _ => 1
+            std.sys.IoError { .. } => { std.sys.Stdio.eprintln("springline: the answer couldn't be written"); 1 }
         }
     }
 }

@@ -15,7 +15,7 @@ pub fn State.tokens_as_csv(s: State) -> str {
     let parts: Vec<Vec<springline.Entry>> = [[] for _ in 0..count]
     for e in entries {
         let at = if is_hours { hour_of(s.zone, e) } else { (e.day - sums.days.from).to_u64() }
-        parts[at].push(e.clone())
+        parts[at].push(e)
     }
     let head: Vec<str> = if is_hours { ["Date", "Hour"] } else { ["Date"] }
     head.push(p.facet.one())

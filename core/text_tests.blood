@@ -78,7 +78,7 @@ test "the headline only speaks for plans with a reading that still counts" {
     assert some.say(zone()) == ("Nothing is running out.", "There's no current reading of Antigravity.")
     // One that waits for its key has nothing to read yet.
     let keyless = NowPlan { id: .ZCode, name: "ZCode", needs_key: true }
-    assert Now { at: T, plans: [fine.clone(), keyless.clone()] }.say(zone()) == all.say(zone())
+    assert Now { at: T, plans: [fine.clone(), keyless] }.say(zone()) == all.say(zone())
     // Each plan on its own, for its agent's page.
     assert all.say_of(fine, zone()) == "${fine.name} lasts until it resets."
     assert all.say_of(low, zone()).contains(" runs out ")
