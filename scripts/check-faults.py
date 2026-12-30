@@ -45,22 +45,32 @@ class Case:
             f.writelines(lines)
 
 
+def longest_wait(c, times):
+    """Asks what the panel asks, over and over, and tells how long the slowest answer took, in seconds."""
+    waits = []
+    for _ in range(times):
+        began = time.time()
+        c.srv.ask("GET", "/v1/now")
+        waits.append(time.time() - began)
+        time.sleep(0.1)
+    return max(waits)
+
+
 def locked(c):
     c.add(claude_line("r1", NOW - 500))
     c.on("claude")
     until(lambda: c.fresh() == 10)
+    free = longest_wait(c, 20)
     db = c.data()
     db.execute("BEGIN IMMEDIATE")
     c.add(claude_line("r2", NOW - 400))
     told = until(lambda: c.source("claude")["error"], 20)
     # As long as this window's questions may take before it says that the server is gone.
-    waits = []
-    for _ in range(60):
-        began = time.time()
-        c.srv.ask("GET", "/v1/now")
-        waits.append(time.time() - began)
-        time.sleep(0.1)
-    yield "a locked data file holds no question up for a second", max(waits) < 1, True
+    wait = longest_wait(c, 60)
+    yield (
+        "a locked data file holds no question up for a second",
+        "under 1 s" if wait < 1 else f"{wait:.2f} s, and {free:.2f} s while it was free", "under 1 s",
+    )
     c.srv.ask("POST", "/v1/refresh")
     time.sleep(3)
     now = c.srv.ask("GET", "/v1/now")[1]
