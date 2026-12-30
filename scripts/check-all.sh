@@ -25,7 +25,8 @@ step() { # NAME COMMAND...
         wrong=1; echo "FAIL  $name"
         # First every check that failed, with the part it belongs to, and then what was said last.
         awk '/^# /{part = $2} /FAIL/{print (part ? part ": " : "") $0}' "$out/$name.txt" | sed 's/^/      /'
-        grep -v '^ok\|lint\|^FAIL\|^all passed\|^# \|^$' "$out/$name.txt" | tail -40 | sed 's/^/      /'
+        # Blood repeats its lint's advice in every answer. That is for whoever reads the code, and stops nothing.
+        grep -v '^ok\|: advice lint\[\|^FAIL\|^all passed\|^# \|^$' "$out/$name.txt" | tail -40 | sed 's/^/      /'
     fi
 }
 
@@ -120,6 +121,7 @@ pictures() {
 }
 
 step check blood check
+step lint blood lint
 step objective-c objective_c
 step bridge python3 scripts/check-bridge.py
 step tests blood test

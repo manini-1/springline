@@ -42,6 +42,7 @@ Xcode 26 or newer.
 
 | Check | What it looks at |
 | --- | --- |
+| `blood lint` | What Blood's own lint warns of, such as a needless copy. Its advice doesn't stop anything |
 | `blood test` | The rules, the store and the app's state |
 | `scripts/check-live.py` | The real server on a made-up home folder |
 | `scripts/check-first.py` | The first minute: nothing is opened before the choice, and the order changes no total |
@@ -49,6 +50,10 @@ Xcode 26 or newer.
 | `scripts/check-bridge.py` | Whether Blood and `app/mac/` know the same commands, values and numbers |
 | `scripts/check-window.py` | The real app: its window, menus, memory and what it asks the server |
 | `shots/shoot.sh` | Pictures of every screen, compared by their sums. `check-all.sh --accept` takes new ones for right |
+
+`blood-lint.json` turns one of the lint's rules off, `silent_catch`. It wants every kind of failure named where it is
+caught. Here most have one and the same answer: a broken line is counted as strange, and a file that can't be opened as
+closed. So look at a new `catch { _ => … }` yourself: does someone get to know what they need to?
 
 The pictures' sums are from macOS 27. On another version the letters differ a little, and so do the sums.
 

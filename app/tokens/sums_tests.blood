@@ -455,7 +455,7 @@ test "with and without cache reads every part of the page adds up to the headlin
         for agent in [Option<springline.Agent>.None, .Some(.Claude)] {
             let sums: Vec<i64> = []
             for reads in [false, true] {
-                let s = on_wednesday(used.clone())
+                let s = on_wednesday(used)
                 s.settings.cache_reads = reads
                 // The list of sessions with the biggest first, and the export by days.
                 s.tokens.day_way = .Sessions

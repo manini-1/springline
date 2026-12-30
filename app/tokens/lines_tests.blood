@@ -78,7 +78,7 @@ test "the lines have the same numbers as the bars and the list, whatever is coun
     ]
     for facet in FACETS {
         for (unit, reads) in [(Unit.Tokens, false), (Unit.Tokens, true), (Unit.Replies, false)] {
-            let s = on_wednesday(used.clone())
+            let s = on_wednesday(used)
             s.settings.cache_reads = reads
             told(mut s, .Tokens { what: .Facet { facet } })
             told(mut s, .Tokens { what: .Unit { unit } })

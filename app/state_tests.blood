@@ -520,7 +520,7 @@ test "a part of the Tokens page that couldn't be loaded says so until it is ther
     // An answer that nobody waits for any more changes nothing.
     s.hear(.Refused { ask: .Week { only: all.clone() }, why: "busy" })
     assert s.tokens.failed.is_empty()
-    s.hear(.Refused { ask: .Week { only: claude.clone() }, why: "busy" })
+    s.hear(.Refused { ask: .Week { only: claude }, why: "busy" })
     s.hear(.Refused { ask: .Shares, why: "busy" })
     assert s.tokens.failed == [.Week, .Shares] && s.toast.is_none()
     s.asks = []
