@@ -1,0 +1,311 @@
+/* Memory, work, click and reading, drawn to scale. */
+
+#speed {
+  background: var(--ground);
+  padding: clamp(64px, 9vw, 120px) 0;
+}
+.scale-ends {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  margin-top: clamp(34px, 4.5vw, 56px);
+}
+.scale-ends b {
+  display: block;
+  font: 500 clamp(46px, 8vw, 96px)/0.95 var(--serif);
+  letter-spacing: -0.03em;
+  margin-top: 6px;
+}
+.scale-ends div:first-child b {
+  color: var(--leaf);
+}
+.scale-ends div:last-child {
+  text-align: right;
+  color: var(--ground-soft);
+}
+#memory {
+  display: block;
+  width: 100%;
+  margin-top: 14px;
+  overflow: visible;
+}
+#memory path {
+  fill: var(--ground-empty);
+}
+#memory .springline {
+  fill: var(--leaf);
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+.in-view #memory .column {
+  animation: wave 0.7s calc(0.022s * var(--order)) ease-out both;
+}
+@keyframes wave {
+  from {
+    opacity: 0;
+    transform: translateY(-9px);
+  }
+}
+.in-view #memory .springline {
+  animation: pop 0.8s 1.25s var(--spring) both;
+}
+#trio {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(28px, 4.5vw, 64px);
+  margin-top: clamp(64px, 8vw, 104px);
+}
+#trio > * {
+  display: block;
+  padding: 0;
+  width: 100%;
+  text-align: left;
+  border-radius: 20px;
+}
+#trio .picture {
+  display: block;
+  height: 280px;
+  position: relative;
+}
+#trio .picture svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+#trio b {
+  display: block;
+  font: 500 clamp(40px, 4.4vw, 56px)/1 var(--serif);
+  letter-spacing: -0.02em;
+  margin-top: 22px;
+  font-variant-numeric: tabular-nums;
+}
+#trio small {
+  display: block;
+  color: var(--ground-soft);
+  font-size: 17px;
+  margin-top: 6px;
+}
+#minutes path {
+  stroke: #5a6054;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+#minutes .five {
+  stroke: var(--ground-text);
+  stroke-width: 3;
+}
+.hand {
+  transform: rotate(240deg);
+}
+.in-view .hand {
+  animation: turn 9s linear infinite;
+}
+@keyframes turn {
+  from {
+    transform: none;
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+.in-view .sleeping-ball {
+  animation: jump 9s linear infinite;
+}
+@keyframes jump {
+  0%,
+  7%,
+  100% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+  }
+  3% {
+    transform: translateY(-190px);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.3);
+  }
+}
+.snore {
+  font:
+    600 17px ui-rounded,
+    -apple-system,
+    system-ui,
+    sans-serif;
+  fill: var(--ground-soft);
+}
+.in-view .snore {
+  animation: snore 3s calc(1s * var(--order)) linear infinite both;
+}
+@keyframes snore {
+  0% {
+    opacity: 0;
+    transform: translate(-8px, 10px) scale(0.5);
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(14px, -26px) scale(1.15);
+  }
+}
+#click-picture {
+  border-radius: 20px;
+  overflow: hidden;
+  background: linear-gradient(var(--sky1), var(--sky2) 55%, var(--sky3));
+  color: var(--ink);
+}
+#click-picture .mini-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 34px;
+  background: light-dark(#ffffffb8, #0d1631b8);
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  padding-right: 18px;
+  font-size: 14px;
+  font-weight: 550;
+}
+#click-picture .mini-item {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 7px;
+}
+#click-picture.open .mini-item {
+  background: light-dark(#0002, #fff3);
+}
+#click-picture .mini-item i {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--codex);
+}
+#click-picture .mini-panel {
+  position: absolute;
+  top: 42px;
+  right: 18px;
+  width: min(238px, 84%);
+  border-radius: 16px;
+  background: var(--panel);
+  padding: 14px 12px;
+  display: grid;
+  gap: 9px;
+  box-shadow: 0 14px 40px #0004;
+  transform-origin: 80% 0;
+  opacity: 0;
+  transform: scale(0.3);
+}
+#click-picture.open .mini-panel {
+  opacity: 1;
+  transform: none;
+  transition:
+    transform 0.55s var(--spring),
+    opacity 0.08s;
+}
+#click-picture .mini-panel span {
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  gap: 10px;
+  align-items: center;
+  background: var(--card);
+  border-radius: 10px;
+  padding: 8px;
+}
+#click-picture i {
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-weight: 600;
+  font-size: 11px;
+  color: #fff;
+}
+#click-picture .mini-panel i {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  font-size: 15px;
+  background: var(--color);
+}
+#click-picture .mini-panel u {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(var(--color), var(--color)) 0 / var(--level) 100% no-repeat var(--track);
+}
+#click-picture #pointer {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  right: 26px;
+  top: 22px;
+  z-index: 2;
+  transform: translate(-120px, 150px);
+}
+#click-picture.pointer-there #pointer {
+  transform: none;
+  transition: transform 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+}
+#click-picture.open #pointer {
+  scale: 0.86;
+  transition: scale 0.1s;
+}
+#calendar rect {
+  fill: var(--ground-empty);
+}
+#calendar rect.done {
+  fill: var(--leaf);
+}
+#calendar text {
+  font:
+    600 11px -apple-system,
+    system-ui,
+    sans-serif;
+  fill: var(--ground-soft);
+}
+#more-figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px 28px;
+  margin: clamp(56px, 7vw, 88px) 0 0;
+  padding-top: 28px;
+  border-top: 1px solid #ffffff24;
+}
+#more-figures div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+}
+#more-figures dd {
+  margin: 0;
+  font: 500 clamp(24px, 2.6vw, 32px)/1.1 var(--serif);
+}
+#more-figures dt {
+  color: var(--ground-soft);
+  font-size: 16px;
+  margin-top: 4px;
+}
+.how-measured {
+  color: var(--ground-soft);
+  font-size: 15px;
+  margin-top: 32px;
+  max-width: 78ch;
+}
+.how-measured summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 860px) {
+  #trio {
+    grid-template-columns: minmax(0, 420px);
+    justify-content: center;
+    gap: 56px;
+  }
+  #more-figures {
+    grid-template-columns: 1fr 1fr;
+  }
+}

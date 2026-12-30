@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Springline: how much AI is left, in your Mac’s menu bar</title>
+    <meta
+      name="description"
+      content="A free, open source Mac app that shows how much of your Claude Code, Codex and other AI limits is left, and where your tokens went. Your numbers stay on your Mac."
+    />
+    <link rel="canonical" href="https://springline.fun/" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Springline" />
+    <meta property="og:title" content="Springline: how much AI is left, in your Mac’s menu bar" />
+    <meta
+      property="og:description"
+      content="A free, open source Mac app that shows how much of your Claude Code, Codex and other AI limits is left, and where your tokens went. Your numbers stay on your Mac."
+    />
+    <meta property="og:url" content="https://springline.fun/" />
+    <meta property="og:image" content="https://springline.fun/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="stylesheet" href="styles/tokens.css" />
+    <link rel="stylesheet" href="styles/base.css" />
+    <link rel="stylesheet" href="styles/menu-bar.css" />
+    <link rel="stylesheet" href="styles/hero.css" />
+    <link rel="stylesheet" href="styles/panel.css" />
+    <link rel="stylesheet" href="styles/film.css" />
+    <link rel="stylesheet" href="styles/looks.css" />
+    <link rel="stylesheet" href="styles/year.css" />
+    <link rel="stylesheet" href="styles/plan.css" />
+    <link rel="stylesheet" href="styles/privacy.css" />
+    <link rel="stylesheet" href="styles/speed.css" />
+    <link rel="stylesheet" href="styles/end.css" />
+    <script type="module" src="scripts/main.js"></script>
+  </head>
+  <body>
+    <nav id="menu-bar" aria-label="Page">
+      <a href="#top"><svg viewBox="210 178 604 662" aria-hidden="true"><use href="#mark" /></svg>Springline</a>
+      <a href="#film">Film</a>
+      <a href="#looks">Looks</a>
+      <a href="#year">Your year</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#speed">Speed</a>
+      <a href="how.html">How it was made</a>
+      <a href="https://github.com/manini-1/springline">GitHub</a>
+      <i></i>
+      <button
+        id="status-item"
+        aria-expanded="false"
+        aria-controls="popup"
+        aria-label="Open the Springline panel, 18 percent left"
+      >
+        <span class="agent-icon" aria-hidden="true">C</span>
+        <span>+18%</span>
+      </button>
+      <span id="clock"></span>
+    </nav>
+    <div id="hint">Click it. This one works.</div>
+    <div id="popup" class="panel-shell" hidden></div>
+    <span id="flying-icon" class="agent-icon" aria-hidden="true" hidden>C</span>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <g id="mark" fill="currentColor">
+          <path
+            d="M218 770V480A294 294 0 0 1 806 480V770A62 62 0 0 1 682 770V480A170 170 0 0 0 342 480V770A62 62 0 0 1 218 770Z"
+            opacity=".34"
+          />
+          <path
+            d="M218 770V480A294 294 0 0 1 669.14 231.49A62 62 0 0 1 602.86 336.31A170 170 0 0 0 342 480V770A62 62 0 0 1 218 770Z"
+          />
+          <circle cx="512" cy="742" r="90" />
+        </g>
+      </defs>
+    </svg>
+
+    <section id="top">
+      <div id="sun"></div>
+      <svg id="sky" aria-hidden="true"></svg>
+      <div class="hero-text wide">
+        <h1>Know how much room you have left.</h1>
+        <p id="verdict" aria-live="polite">Drag the ball.</p>
+      </div>
+      <svg id="arch" viewBox="-10 40 620 390" preserveAspectRatio="xMidYMax meet">
+        <defs>
+          <linearGradient id="arch-fill" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#93d272" />
+            <stop offset="1" stop-color="#3f8a2e" />
+          </linearGradient>
+          <clipPath id="arch-clip"><rect x="-200" y="-200" width="1000" height="630" /></clipPath>
+        </defs>
+        <g clip-path="url(#arch-clip)">
+          <g id="rising-arch">
+            <path
+              d="M160 432V240A140 140 0 0 1 440 240V432"
+              fill="none"
+              stroke="light-dark(#ffffffa8,#ffffff2b)"
+              stroke-width="73"
+            />
+            <path
+              id="used-arc"
+              d="M160 432V240A140 140 0 0 1 440 240V432"
+              pathLength="100"
+              fill="none"
+              stroke="url(#arch-fill)"
+              stroke-width="73"
+            />
+          </g>
+        </g>
+        <path
+          id="room-line"
+          stroke="var(--ink)"
+          stroke-width="2.5"
+          stroke-dasharray="2 8"
+          stroke-linecap="round"
+          opacity=".6"
+        />
+        <g
+          id="ball"
+          role="slider"
+          tabindex="0"
+          aria-label="How much of your limit is used"
+          aria-valuemin="0"
+          aria-valuemax="100"
+        >
+          <ellipse id="ball-shadow" cx="300" cy="424" ry="5" fill="#0004" />
+          <circle id="ball-body" r="46" fill="light-dark(#fff,#f4f3ef)" />
+        </g>
+        <text id="room-percent" x="494" y="250"></text>
+        <text id="room-label" x="494" y="274">headroom</text>
+      </svg>
+      <div id="ground-line"></div>
+    </section>
+
+    <section id="film">
+      <div class="wide">
+        <h2>See the real thing move</h2>
+        <p class="lead">
+          42 seconds, without sound. The app is real and at its real speed. Only its numbers are made up, and
+          the desktop around it is drawn.
+        </p>
+        <div id="reel">
+          <video
+            id="film-video"
+            width="1920"
+            height="1200"
+            poster="film/poster.jpg"
+            preload="none"
+            playsinline
+            muted
+            aria-label="Film of Springline: the panel springs out of the menu bar, a year of days fills in, a plan pays for itself, and the four looks take turns"
+          >
+            <source src="film/springline.mp4" type="video/mp4" /></video
+          ><button type="button" id="film-play">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8A.8.8 0 0 0 8 5.2z"
+                fill="currentColor"
+              /></svg
+            >Watch the film
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section id="looks">
+      <div class="wide two-columns">
+        <div>
+          <h2>One panel, four characters</h2>
+          <p>
+            It lives in your menu bar and springs out from its own icon. Pick the look that suits you. They
+            all tell the same truth.
+          </p>
+          <div id="look-picker"></div>
+        </div>
+        <div id="stage"></div>
+      </div>
+    </section>
+
+    <section id="year">
+      <div class="wide">
+        <div class="year-head">
+          <div>
+            <h2>Your year, square by square</h2>
+            <p class="lead" id="year-tip">Keep scrolling and the year fills up. Then drag across the days.</p>
+          </div>
+          <svg
+            viewBox="210 178 604 662"
+            fill="none"
+            stroke-width="124"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M280 770V480A232 232 0 0 1 744 480V770" stroke="#ffffff24" />
+            <path
+              id="year-arch"
+              d="M280 770V480A232 232 0 0 1 744 480V770"
+              pathLength="100"
+              stroke="#9bdb78"
+            />
+            <circle cx="512" cy="742" r="90" fill="#9bdb78" />
+          </svg>
+        </div>
+        <svg id="year-squares" role="img" aria-label="A year of days, coloured by the agent used most"></svg>
+        <div id="year-figures"></div>
+        <svg id="year-lines" aria-hidden="true"></svg>
+        <div id="year-legend"></div>
+      </div>
+    </section>
+
+    <section id="plan">
+      <div class="wide">
+        <h2>The day your plan pays for itself</h2>
+        <p class="lead">
+          Tell Springline what you pay. It compares that with what the same tokens would cost at API prices,
+          and shows you the day the line is crossed.
+        </p>
+        <svg id="plan-bar" height="150" aria-hidden="true"></svg>
+        <p id="plan-verdict" aria-live="polite"></p>
+        <div class="controls">
+          <button class="button" id="plan-play">Let a month pass</button
+          ><input id="plan-day" type="range" min="1" max="30" value="6" aria-label="Day of the month" />
+        </div>
+      </div>
+    </section>
+
+    <section id="privacy">
+      <div class="wide">
+        <h2>Your numbers stay on your Mac</h2>
+        <p class="lead">Don’t take our word for it. Grab something and try to throw it out.</p>
+      </div>
+      <div id="mac">
+        <div id="mac-screen">
+          <div id="room" aria-hidden="true"></div>
+          <p id="left-count" aria-live="polite"><b>0</b> things left this Mac</p>
+        </div>
+        <div id="mac-base"></div>
+      </div>
+      <div class="wide">
+        <div class="one-question">
+          <div>
+            <h3>One question goes out</h3>
+            <p>
+              “How much is left?” Your agent’s own program asks its maker, just as it does when you work with
+              it. For OpenCode and ZCode, Springline asks with a key you gave it, and that key goes to nobody
+              else.
+            </p>
+          </div>
+          <div id="wire" aria-hidden="true">
+            <span class="asker"
+              ><svg viewBox="210 178 604 662"><use href="#mark" /></svg></span
+            ><i><em class="question">How much is left?</em><em class="answer">62%</em></i
+            ><span id="maker">C</span>
+          </div>
+        </div>
+        <div class="facts">
+          <div>
+            <h3>No account</h3>
+            <p>Nothing to sign up for. We don’t know you exist, unless you say hello.</p>
+          </div>
+          <div>
+            <h3>No tracking</h3>
+            <p>
+              Springline sends nothing to us or to anyone else: no statistics, no crash reports, not even a
+              check for updates. When it asks Claude Code and Codex for your limits, it tells them to send no
+              statistics either.
+            </p>
+          </div>
+          <div>
+            <h3>No prompts kept</h3>
+            <p>It counts the tokens and leaves your words where they are.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="speed">
+      <div class="wide">
+        <h2>So light you’ll forget it’s there</h2>
+        <div class="scale-ends">
+          <div>Springline<b>21 MB</b></div>
+          <div>A Mac’s memory<b>16 GB</b></div>
+        </div>
+        <svg
+          id="memory"
+          role="img"
+          aria-label="780 equal squares stand for 16 GB of memory. Springline is one of them."
+        ></svg>
+        <div id="trio">
+          <div role="img" aria-label="Springline works 16 seconds in a busy hour">
+            <span class="picture"
+              ><svg viewBox="-130 -130 260 260">
+                <circle r="100" fill="none" stroke="#333830" stroke-width="20" />
+                <g id="minutes"></g>
+                <path id="work-arc" fill="none" stroke="var(--leaf)" stroke-width="44" />
+                <g class="hand">
+                  <path d="M0-91V-109" stroke="#8b9184" stroke-width="2.5" stroke-linecap="round" />
+                </g>
+                <svg
+                  x="-45"
+                  y="-46"
+                  width="90"
+                  height="99"
+                  viewBox="210 178 604 662"
+                  fill="#f4f3ef"
+                  style="overflow: visible"
+                >
+                  <path
+                    d="M218 770V480A294 294 0 0 1 806 480V770A62 62 0 0 1 682 770V480A170 170 0 0 0 342 480V770A62 62 0 0 1 218 770Z"
+                    opacity=".34"
+                  />
+                  <path
+                    d="M218 770V480A294 294 0 0 1 669.14 231.49A62 62 0 0 1 602.86 336.31A170 170 0 0 0 342 480V770A62 62 0 0 1 218 770Z"
+                  />
+                  <circle class="sleeping-ball" fill="var(--leaf)" cx="512" cy="742" r="90" />
+                </svg>
+                <g transform="translate(46 -34)">
+                  <text class="snore" style="--order: 0">z</text>
+                  <text class="snore" style="--order: 1">z</text>
+                  <text class="snore" style="--order: 2">z</text>
+                </g>
+              </svg></span
+            ><b>16 sec</b><small>of work in a busy hour</small>
+          </div>
+          <button type="button" id="click" aria-label="Play the click again: the panel opens in 0.1 seconds">
+            <span class="picture" id="click-picture"
+              ><span class="mini-bar"
+                ><span class="mini-item"><i>C</i>+18%</span></span
+              ><span class="mini-panel"
+                ><span style="--color: var(--codex); --level: 82%"><i>C</i><u></u></span
+                ><span style="--color: var(--claude); --level: 61%"><i>C</i><u></u></span
+                ><span style="--color: var(--opencode); --level: 41%"><i>O</i><u></u></span></span
+              ><svg id="pointer" viewBox="0 0 24 24">
+                <path
+                  d="M5 2v17l4.6-4.2 3 6.7 3-1.3-3-6.6H19z"
+                  fill="#111"
+                  stroke="#fff"
+                  stroke-width="1.5"
+                  stroke-linejoin="round"
+                /></svg></span
+            ><b>0.1 sec</b><small>from click to panel</small>
+          </button>
+          <button type="button" id="read" aria-label="Play again: 95,000 replies are read in 9 seconds">
+            <span class="picture"><svg id="calendar" viewBox="0 0 332 270"></svg></span
+            ><b id="read-seconds">9 sec</b
+            ><small><span id="read-count">95,000</span> replies read, just once</small>
+          </button>
+        </div>
+        <dl id="more-figures">
+          <div>
+            <dt>to start</dt>
+            <dd>0.5 sec</dd>
+          </div>
+          <div>
+            <dt>of memory, window open</dt>
+            <dd>57 MB</dd>
+          </div>
+          <div>
+            <dt>on your disk</dt>
+            <dd>16 MB</dd>
+          </div>
+          <div>
+            <dt>of frames on time</dt>
+            <dd>99.5%</dd>
+          </div>
+        </dl>
+        <details class="how-measured">
+          <summary>How we measured</summary>
+          <p>
+            On 30 December 2026, on a MacBook Pro with M1 Max and macOS 27.3. Typical values of several runs
+            with a made-up history. The 21 MB are with only the icon showing, until the window is opened for
+            the first time; after that it stays at about 31 MB. The 57 MB are with the window at rest; while
+            something moves, it can take up to about 120 MB for a moment. The busy hour comes from a real day
+            with agents running, a version earlier; the agents’ own programs added about 10 seconds. Frames
+            were counted at 120 Hz while the panel opens.
+          </p>
+        </details>
+      </div>
+    </section>
+
+    <section id="end">
+      <div class="wide">
+        <h2>Springline</h2>
+        <p>The line where an arch begins to rise.</p>
+        <a class="get-code" href="https://github.com/manini-1/springline">Get the code on GitHub</a>
+        <p>Free and open source. You build it yourself, and the README shows how.</p>
+      </div>
+      <svg viewBox="210 178 604 520" fill="none" stroke-width="124" aria-hidden="true">
+        <path d="M280 760V480A232 232 0 0 1 744 480V760" stroke="light-dark(#ffffffa8,#ffffff2b)" />
+        <path d="M280 760V480A232 232 0 0 1 636 283.900" stroke="url(#arch-fill)" />
+        <circle cx="512" cy="608" r="90" fill="light-dark(#fff,#f4f3ef)" />
+      </svg>
+    </section>
+    <div id="foot">
+      <div class="wide">
+        <span
+          >Free and open source, MIT licence. For Macs with Apple silicon and macOS 15 or newer, tested on
+          macOS 27 so far.</span
+        ><span
+          >Not affiliated with Anthropic, OpenAI, Google, OpenCode, Cognition or Z.ai. Their names belong to
+          them.</span
+        ><span>All numbers in the examples are made up.</span>
+      </div>
+    </div>
+  </body>
+</html>

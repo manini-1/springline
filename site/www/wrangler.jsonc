@@ -1,0 +1,10 @@
+{
+  // www.springline.fun only leads to springline.fun.
+  "name": "springline-www",
+  "compatibility_date": "2026-12-22",
+  "assets": { "directory": "./public" },
+  "routes": [{ "pattern": "www.springline.fun", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "send_metrics": false
+}

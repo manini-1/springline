@@ -1,0 +1,117 @@
+/* The big arch with the ball, and the balloons. */
+
+#top {
+  position: relative;
+  height: max(660px, min(100svh, 980px));
+  background: linear-gradient(var(--sky1), var(--sky2) 55%, var(--sky3));
+  color: var(--ink);
+  overflow: hidden;
+  text-align: center;
+}
+#top .hero-text {
+  position: relative;
+  z-index: 3;
+  padding-top: clamp(82px, 12svh, 132px);
+  pointer-events: none;
+}
+#verdict {
+  font-size: clamp(18px, 2vw, 22px);
+  color: var(--soft);
+  margin-top: 14px;
+  min-height: 1.6em;
+}
+#sun {
+  position: absolute;
+  left: 50%;
+  bottom: -6%;
+  width: min(120vw, 900px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  translate: -50% 0;
+  background: radial-gradient(closest-side, light-dark(#fff5e0cc, #a7bbf055), transparent);
+}
+#sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.balloon {
+  cursor: pointer;
+}
+.balloon text {
+  font:
+    700 21px -apple-system,
+    system-ui,
+    sans-serif;
+  text-anchor: middle;
+}
+#arch {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  height: min(56%, 480px);
+  translate: -50% 0;
+  overflow: visible;
+  z-index: 2;
+  max-width: 100vw;
+}
+#rising-arch {
+  animation: rise 1.5s 0.15s var(--spring) both;
+}
+@keyframes rise {
+  from {
+    transform: translateY(430px);
+  }
+}
+#ball {
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+}
+#ball:active {
+  cursor: grabbing;
+}
+#ball:focus-visible circle {
+  stroke: var(--ink);
+  stroke-width: 5;
+}
+#ground-line {
+  position: absolute;
+  inset: auto 0 0;
+  height: 5px;
+  background: var(--leaf);
+  z-index: 3;
+  animation: draw 0.8s ease-out both;
+}
+@keyframes draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+#room-percent {
+  font: 500 34px var(--serif);
+  fill: var(--ink);
+}
+#room-label {
+  font:
+    15px -apple-system,
+    system-ui,
+    sans-serif;
+  fill: var(--soft);
+}
+@media (max-width: 560px) {
+  #arch {
+    height: min(50%, 400px);
+  }
+  #room-percent {
+    font-size: 46px;
+  }
+  #room-label {
+    font-size: 17px;
+  }
+  #room-percent,
+  #room-label {
+    transform: translateX(-10px);
+  }
+}

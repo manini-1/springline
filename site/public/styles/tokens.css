@@ -1,0 +1,49 @@
+/* Colours, letters and springs that all pages share. light-dark() follows the system. */
+
+:root {
+  color-scheme: light dark;
+  --sky1: light-dark(#aeb4ee, #0d1631);
+  --sky2: light-dark(#dcc9e2, #263a68);
+  --sky3: light-dark(#fbdcc4, #4b5f95);
+  --ink: light-dark(#1d1c2b, #f4f3ef);
+  --soft: light-dark(#45425c, #c6cbe0);
+  --paper: light-dark(#fff, #1f211d);
+  --panel-ink: light-dark(#1c1c1a, #f1f0ec);
+  --panel-soft: light-dark(#5a5a55, #b0b0a8);
+  --ground: #171916;
+  --ground-text: #c9ccc2;
+  --ground-soft: #b4b8ab;
+  --ground-empty: #333830;
+  --leaf: #9bdb78;
+  --green: #2f6f22;
+  --panel: light-dark(#fff, #1e1e1e);
+  --card: light-dark(#f8f8f8, #38373a);
+  --track: light-dark(#dad9dc, #4d4c51);
+  --warning: light-dark(#8f4a1d, #e8a35a);
+  --air-ink: light-dark(#15203a, #fff);
+  --codex: light-dark(#367ee7, #5093ee);
+  --claude: light-dark(#d7724d, #ce7352);
+  --opencode: light-dark(#499d91, #4a9f8e);
+  --antigravity: light-dark(#d2a13b, #ca9e44);
+  --zcode: light-dark(#ad2469, #eaa5d5);
+  --serif: ui-serif, 'New York', 'Iowan Old Style', Georgia, serif;
+  --spring: linear(
+    0,
+    0.009,
+    0.035 2.1%,
+    0.141 4.4%,
+    0.723 12.9%,
+    0.938 16.7%,
+    1.077 20.5%,
+    1.149 24.3%,
+    1.163 27%,
+    1.154 29.9%,
+    1.051 39.6%,
+    0.991 46%,
+    0.974 53.8%,
+    0.997 69.8%,
+    1.004 83.8%,
+    1
+  );
+  --calm: linear(0, 0.02 4%, 0.32 17%, 0.68 30%, 0.9 43%, 1.01 58%, 1.02 70%, 1);
+}

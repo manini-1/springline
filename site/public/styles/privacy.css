@@ -1,0 +1,240 @@
+/* The Mac with things that can't leave, and the one question that does. */
+
+#privacy {
+  background: var(--paper);
+  color: var(--panel-ink);
+  padding: clamp(64px, 9vw, 120px) 0;
+}
+#privacy .lead {
+  color: var(--panel-soft);
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(20px, 4vw, 52px);
+  margin-top: 44px;
+}
+.facts h3 {
+  font: 500 25px/1.15 var(--serif);
+  margin: 0 0 8px;
+}
+.facts p {
+  color: var(--panel-soft);
+}
+#privacy h2,
+#privacy .lead {
+  text-align: center;
+  margin-inline: auto;
+}
+#mac {
+  max-width: 1080px;
+  margin: 40px auto 0;
+  padding: 0 clamp(10px, 3vw, 40px);
+}
+#mac-screen {
+  position: relative;
+  border: clamp(8px, 1.3vw, 14px) solid #1a1a1c;
+  border-radius: 26px 26px 0 0;
+  background: linear-gradient(var(--sky1), var(--sky2) 55%, var(--sky3));
+  height: clamp(380px, 46vw, 520px);
+  overflow: hidden;
+  box-shadow: 0 0 0 1px light-dark(#0000, #ffffff2e);
+}
+#mac-screen::before {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  top: -1px;
+  left: 50%;
+  translate: -50% 0;
+  width: 120px;
+  height: 18px;
+  border-radius: 0 0 10px 10px;
+  background: #1a1a1c;
+}
+#mac-base {
+  height: 18px;
+  margin: 0 -2.5%;
+  border-radius: 3px 3px 16px 16px;
+  background: linear-gradient(light-dark(#d9d9dc, #77777c), light-dark(#a9a9ae, #3d3d42));
+  position: relative;
+}
+#mac-base::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  width: 15%;
+  height: 7px;
+  border-radius: 0 0 9px 9px;
+  background: light-dark(#9a9aa0, #2f2f33);
+}
+#room {
+  position: absolute;
+  inset: 0;
+  touch-action: pan-y;
+}
+.thing {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: #1b1512;
+  font-weight: 650;
+  font-size: clamp(13px, 1.5vw, 16px);
+  line-height: 1.15;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  padding: 8px;
+  will-change: transform;
+}
+.thing:active {
+  cursor: grabbing;
+}
+.wall-glow {
+  position: absolute;
+  width: 150px;
+  height: 150px;
+  margin: -75px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #9bdb78, transparent);
+  pointer-events: none;
+  animation: glow 0.6s ease-out both;
+}
+@keyframes glow {
+  to {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+#left-count {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 36px;
+  text-align: center;
+  color: var(--ink);
+  font-size: 18px;
+  pointer-events: none;
+}
+#left-count b {
+  display: block;
+  font: 500 clamp(72px, 11vw, 128px)/0.95 var(--serif);
+}
+.one-question {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: clamp(24px, 5vw, 72px);
+  align-items: center;
+  margin-top: clamp(44px, 6vw, 76px);
+}
+.one-question h3 {
+  font: 500 clamp(26px, 3vw, 34px)/1.1 var(--serif);
+  margin: 0 0 10px;
+}
+.one-question p {
+  color: var(--panel-soft);
+}
+#wire {
+  display: flex;
+  align-items: center;
+}
+#wire span {
+  width: 68px;
+  height: 68px;
+  border-radius: 18px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 700;
+  font-size: 28px;
+}
+#wire .asker {
+  background: linear-gradient(#8ccb6b, #3f8a2e);
+}
+#wire .asker svg {
+  width: 44px;
+}
+#maker {
+  transition: background 0.3s;
+}
+#wire > i {
+  flex: 1;
+  height: 3px;
+  background: repeating-linear-gradient(90deg, var(--panel-soft) 0 3px, transparent 3px 11px);
+  position: relative;
+  font-style: normal;
+  margin: 0 10px;
+}
+#wire em {
+  position: absolute;
+  top: 0;
+  font-style: normal;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  padding: 6px 12px;
+  border-radius: 12px;
+  color: #fff;
+  background: var(--green);
+  /* With reduced motion both stand still, the question above the line and the answer below. */
+  transform: translateY(-115%);
+  animation: question 4.4s ease-in-out infinite;
+}
+#wire .answer {
+  left: 100%;
+  transform: translate(-100%, 25%);
+  background: var(--panel-ink);
+  color: var(--paper);
+  animation-name: answer;
+}
+@keyframes question {
+  0% {
+    left: 0;
+    transform: translate(0, -50%) scale(0);
+  }
+  8% {
+    transform: translate(0, -50%);
+  }
+  38% {
+    left: 100%;
+    transform: translate(-100%, -50%);
+  }
+  44%,
+  100% {
+    left: 100%;
+    transform: translate(-60%, -50%) scale(0);
+  }
+}
+@keyframes answer {
+  0%,
+  48% {
+    left: 100%;
+    transform: translate(-100%, -50%) scale(0);
+  }
+  55% {
+    left: 100%;
+    transform: translate(-100%, -50%);
+  }
+  82% {
+    left: 0;
+    transform: translate(0, -50%);
+  }
+  90%,
+  100% {
+    left: 0;
+    transform: translate(-20%, -50%) scale(0);
+  }
+}
+@media (max-width: 860px) {
+  .facts,
+  .one-question {
+    grid-template-columns: 1fr;
+  }
+}

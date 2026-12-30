@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>How Springline was made</title>
+    <meta
+      name="description"
+      content="Why Springline is written in Blood, how its panel springs out of the menu bar, how it stays light, and what it was like to build it with Claude."
+    />
+    <link rel="canonical" href="https://springline.fun/how" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Springline" />
+    <meta property="og:title" content="How Springline was made" />
+    <meta
+      property="og:description"
+      content="Why Springline is written in Blood, how its panel springs out of the menu bar, how it stays light, and what it was like to build it with Claude."
+    />
+    <meta property="og:url" content="https://springline.fun/how" />
+    <meta property="og:image" content="https://springline.fun/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="stylesheet" href="styles/tokens.css" />
+    <link rel="stylesheet" href="styles/how.css" />
+  </head>
+  <body>
+    <nav aria-label="Page">
+      <a href="index.html"
+        ><svg viewBox="210 178 604 662" aria-hidden="true"><use href="#mark" /></svg>Springline</a
+      >
+    </nav>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <g id="mark" fill="currentColor">
+          <path
+            d="M218 770V480A294 294 0 0 1 806 480V770A62 62 0 0 1 682 770V480A170 170 0 0 0 342 480V770A62 62 0 0 1 218 770Z"
+            opacity=".34"
+          />
+          <path
+            d="M218 770V480A294 294 0 0 1 669.14 231.49A62 62 0 0 1 602.86 336.31A170 170 0 0 0 342 480V770A62 62 0 0 1 218 770Z"
+          />
+          <circle cx="512" cy="742" r="90" />
+        </g>
+      </defs>
+    </svg>
+    <header>
+      <div class="in">
+        <h1>How it was made</h1>
+        <p>
+          Springline is a small Mac app with a panel that springs out of the menu bar. It is written in a
+          language that few people have used, and Claude wrote most of it while one person, Mosab Anini,
+          decided what it should be. This page is for developers who know neither Blood nor Mac apps and want
+          to know how such a thing is made: what was hard, what went wrong, and what we’d do again.
+        </p>
+      </div>
+    </header>
+    <main class="in">
+      <p>
+        It was called Headroom until the end of December 2026, so the older commits say that. The figures are
+        from the commits or were measured on an M1 Max with macOS 27.
+      </p>
+      <h2>Why Blood, and what it couldn’t do</h2>
+      <p>
+        <a href="https://github.com/anomalyco/blood">Blood</a> compiles to native code, has no garbage
+        collector and brings a server, SQL and a user interface that draws with the graphics chip. One
+        language could do the rules, the server and the pictures. Two of its ideas shaped the code:
+      </p>
+      <ul>
+        <li>
+          <b>A function says what it needs.</b> <code>needs { std.sys.Fs }</code> in its first line means that
+          it touches files. <code>core/</code> has no such line for files, network or clock, so all of its
+          rules can be tested without a Mac around them.
+        </li>
+        <li>
+          <b>An overflow ends the program.</b> That is safe, and it was a problem at once: one reset time in
+          milliseconds instead of seconds stopped the server, and since the time was stored, it stopped again
+          after every start. Now everything that another program wrote goes through one file,
+          <code>core/bounds.blood</code>.
+        </li>
+      </ul>
+      <p>
+        The first window was drawn by Blood alone, down to the sidebar, and it looked like a website in a
+        frame. A Mac app has a toolbar, menus and sheets that people use without thinking. Blood has none of
+        them, so they are AppKit, in Objective-C, one file for each part. Blood still draws the page. What
+        that costs us is <code>blood_views.m</code>: the one file that knows how Blood builds its windows
+        inside, which Blood doesn’t promise to keep. If that changes, a line in the log says so.
+      </p>
+      <h2>The panel that springs out</h2>
+      <figure>
+        <img
+          src="film/panel-opens.webp"
+          width="1860"
+          height="1740"
+          loading="lazy"
+          alt="Eight moments of the panel opening: the icon leaves the menu bar, a small drop grows into the panel, the words come up row by row, and the bars fill"
+        />
+      </figure>
+      <p>
+        Most panels appear. This one grows out of its own icon, and closing takes it back. The pictures above
+        are the real app with made-up numbers, and the times count from the first one. The film on the first
+        page shows the real app too, at its real speed. What is drawn there is only what is around it: the
+        desktop, the strip of menu bar and the pointer.
+      </p>
+      <ul>
+        <li>
+          <b>Three windows take part.</b> One has the words, on glass. One above it has only the flying icon,
+          and one below it the shadow, because both reach out of the panel (<code>stage.m</code>).
+        </li>
+        <li>
+          <b>Springs, not curves.</b> Width, height and the icon’s place each have a spring with a speed of
+          its own. A click halfway gives the springs a new goal and they turn around where they are. With a
+          fixed curve that would be a jump.
+        </li>
+        <li>
+          <b>Closing is quicker, and it doesn’t swing.</b> Opening may be fun to watch, but whoever closes it
+          wants to go on working.
+        </li>
+        <li>
+          <b>Then the bars fill, one after the other.</b> The figure beside each is right from the first
+          moment: nobody should have to wait for an animation to read a number.
+        </li>
+        <li><b>Reduce Motion</b> turns all of it into a short fade.</li>
+      </ul>
+      <p>
+        The hardest lesson was a click on the icon. The menu bar of macOS 27 keeps the second click to itself,
+        so our panel opened but didn’t close. Our tests pressed the button in code, skipped exactly the step
+        that was missing, and passed. Since then they take the whole way of a real click.
+      </p>
+      <h2>Why a small app needed 125 MB, and what helped</h2>
+      <p>
+        Nobody wants a menu bar app that uses much memory or battery. The code is small, but the pictures that
+        it draws aren’t: one of the whole window takes up to 27 MB, and the system often keeps three. What
+        helped, in the order in which we found it:
+      </p>
+      <dl>
+        <div>
+          <dt>Two windows, even a hidden one, make Blood run its loop 60 times a second</dt>
+          <dd>The app waits in between by itself: 4.4% of a processor became 0.8%</dd>
+        </div>
+        <div>
+          <dt>Waiting for a tooltip was an animation, and drew the window 120 times a second</dt>
+          <dd>A timer counts now: 22 to 28% became 3 to 6%</dd>
+        </div>
+        <div>
+          <dt>A window that nobody sees was drawn all the same</dt>
+          <dd>It isn’t any more</dd>
+        </div>
+        <div>
+          <dt>Closing the window only hid it, with all its pictures</dt>
+          <dd>Closing ends it, and opening makes a new one</dd>
+        </div>
+        <div>
+          <dt>Freed memory stayed with the app</dt>
+          <dd>macOS takes it back at once</dd>
+        </div>
+        <div>
+          <dt>With only the icon, the graphics were loaded for nothing</dt>
+          <dd>They aren’t, until something is drawn: 11 MB in place of 25</dd>
+        </div>
+        <div>
+          <dt>
+            The window was drawn again for words that the Mac itself draws, and its spare pictures stayed for
+            seconds
+          </dt>
+          <dd>Only for what it shows, and the spares go back after a quarter of a second</dd>
+        </div>
+      </dl>
+      <p>
+        That last step alone took the app from 121 to 75 MB while its panel was open over a large window. In a
+        move the pictures still need room: app and server together reach about 120 MB for a moment when the
+        settings open or close.
+      </p>
+      <p>
+        <b>What we learned:</b> the number that you see isn’t the memory that you use. Several times it looked
+        like a leak, and it was macOS keeping pictures for a moment. Counting the pictures told us more than
+        watching the megabytes. And a limit in a test makes sure that it stays that way.
+      </p>
+      <h2>Counting everything twice</h2>
+      <p>
+        A wrong number is worse than none, because nobody notices it. The agents’ files make it easy to count
+        wrong: a reply is written several times while it grows, a copied session repeats its replies, one
+        agent counts the cache as input and another doesn’t, and one had its reasoning in the output already,
+        so that we counted it twice.
+      </p>
+      <p>
+        So everything is counted a second time, by something that shares no code with the app. The checks make
+        up a home folder with more than a year of sessions and add them up in Python. Then they let the real
+        server read them, stop it halfway and let it go on. Both have to come to the same number, to the last
+        token (<code>check-first.py</code>). Another check damages the files, locks the database and fills the
+        disk.
+      </p>
+      <p>
+        The same idea holds for prices. Each has the maker’s page and the day beside it. A model that isn’t in
+        the list has no price, and the app says how much is missing, instead of guessing.
+      </p>
+      <h2>Asking for limits without borrowing anyone’s sign-in</h2>
+      <p>
+        The easy way to somebody’s limits is to take the login that an agent keeps on the Mac and call its
+        maker with it. Springline never does that. It isn’t ours to use, and the more programs hold a sign-in,
+        the easier it is to steal.
+      </p>
+      <p>
+        Instead it asks the agent. Codex, Claude Code and Antigravity each have a program that can tell its
+        own limits, and it uses its own login to do so. For OpenCode Go and ZCode you can save a key, and it
+        goes only to the site that it is from. Devin tells nobody, so the app says that it doesn’t know.
+      </p>
+      <p>
+        We also take care not to ask too often. All are asked in one round, every five minutes at first. One
+        that gives no answer is left out of the next rounds, and one that says “too often” gets ten minutes at
+        least.
+      </p>
+      <p>
+        Before the choice in the first minute the app opens none of the agents’ files, not even a folder. A
+        check proves it: macOS writes down when a file was last opened, so the check sets those times back,
+        starts the server and looks again.
+      </p>
+      <h2>What we tried and threw away</h2>
+      <ul>
+        <li>
+          <b>Warm paper, three fonts of our own and floating cards.</b> The first design came from a design
+          system for the web. On a Mac it looked out of place. Only its colours for the data are left.
+        </li>
+        <li>
+          <b>The sidebar, built twice.</b> First painted, then the system’s own. Two pages don’t need one.
+          Tabs in the toolbar do it, and the settings stand beside the page, so that you see at once what a
+          switch does.
+        </li>
+        <li>
+          <b>The first icon.</b> macOS 27 put it into a grey frame, because it had only one look. That is when
+          we drew the arch.
+        </li>
+        <li>
+          <b>JavaScript in the tests.</b> It came with the first prototype. The same made-up day in Python
+          gave the same pictures, so nobody needs Node now.
+        </li>
+        <li>
+          <b>Two pictures in place of three.</b> It would have saved 27 MB while something moves. More than
+          twice as many pictures came late, 2.5 instead of 1.1 in a hundred. We kept the smooth one.
+        </li>
+        <li>
+          <b>A framework for agents.</b> Each agent has a plain reader of its own. They have less in common
+          than it seems, and one entry with everything about an agent is enough for the compiler to say what a
+          new one lacks.
+        </li>
+      </ul>
+      <h2>Working with Claude</h2>
+      <p>
+        Claude wrote the code, the tests and the commits, and is named as co-author in each. Mosab said what
+        was wanted, tried every version in the real app, chose between drawings and sent things back. The best
+        finds often came from using it: a flicker nobody had seen in a test, a panel that didn’t close, a line
+        that vanished just when there was an error.
+      </p>
+      <p>
+        What made that work wasn’t trust but checks. A machine writes much, and quickly, also when it is
+        wrong. So there are more than 500 tests, more than 250 compared pictures, and a driver that clicks
+        through the real app. When something broke that they hadn’t seen, the first question was why, and the
+        check was mended before the fault.
+      </p>
+      <p>
+        <a href="https://github.com/manini-1/springline">Read the code on GitHub</a>, or go
+        <a href="index.html">back to Springline</a>.
+      </p>
+    </main>
+  </body>
+</html>

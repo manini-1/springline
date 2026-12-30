@@ -1,0 +1,52 @@
+/* The end of the page. */
+
+#end {
+  position: relative;
+  background: linear-gradient(var(--sky1), var(--sky2) 55%, var(--sky3));
+  color: var(--ink);
+  text-align: center;
+  overflow: hidden;
+  padding-top: clamp(72px, 10vw, 130px);
+}
+#end h2 {
+  font-size: clamp(52px, 10vw, 132px);
+  letter-spacing: -0.035em;
+}
+#end p {
+  color: var(--soft);
+  font-size: 20px;
+  margin-top: 14px;
+}
+.get-code {
+  display: inline-flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 28px;
+  margin-top: 32px;
+  border-radius: 17px;
+  background: var(--green);
+  color: #fff;
+  font-weight: 600;
+  font-size: 19px;
+  text-decoration: none;
+  transition: scale 0.5s var(--spring);
+}
+.get-code:active {
+  scale: 0.94;
+}
+#end svg {
+  display: block;
+  margin: 44px auto 0;
+  width: min(420px, 76vw);
+}
+#foot {
+  background: var(--ground);
+  border-top: 5px solid var(--leaf);
+  padding: 28px 0 44px;
+  color: var(--ground-soft);
+  font-size: 15px;
+}
+#foot .wide {
+  display: grid;
+  gap: 8px;
+}

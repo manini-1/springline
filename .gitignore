@@ -11,3 +11,7 @@ build/
 
 # Python
 __pycache__/
+
+# The website: its film is too large for the history, and Cloudflare's tool keeps notes here
+site/public/film/*.mp4
+.wrangler/

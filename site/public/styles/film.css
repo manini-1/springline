@@ -1,0 +1,55 @@
+/* The film. */
+
+#film {
+  background: var(--ground);
+  padding: clamp(64px, 9vw, 120px) 0 0;
+}
+#film .lead {
+  max-width: 60ch;
+}
+#reel {
+  position: relative;
+  margin-top: clamp(26px, 4vw, 48px);
+}
+#reel video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: clamp(14px, 2vw, 24px);
+  background: #dfe7d9;
+}
+#film-play {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(16px, 4vw, 40px);
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--green);
+  color: #fff;
+  font-weight: 600;
+  border-radius: 16px;
+  min-height: 52px;
+  padding: 0 24px 0 18px;
+  white-space: nowrap;
+  box-shadow: 0 8px 28px #0005;
+  transition: scale 0.5s var(--spring);
+}
+#film-play:active {
+  scale: 0.94;
+}
+#film-play svg {
+  width: 24px;
+}
+#film-play[hidden] {
+  display: none;
+}
+@media (min-width: 861px) {
+  #film-play {
+    left: 4.2%;
+    top: 54%;
+    bottom: auto;
+    translate: none;
+  }
+}

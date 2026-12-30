@@ -71,16 +71,16 @@ old_name() {
 import pathlib, re, sys
 room = re.compile("|".join((
     r"[Yy]our headroom", r"(line|points?|\$many) of headroom", r"is(?: no)? headroom (?:or not|to draw)", r"its headroom",
-    r"[Tt]he headroom (?:itself|in words)", r"to the mark: the headroom", r"points: headroom", r"[Ll]imit\.headroom\b", r"\)\.headroom\(", r"\bheadroom_bar\b",
+    r"[Tt]he headroom (?:itself|in words)", r"to the mark: the headroom", r"points: headroom", r"[Ll]imit\.headroom\b", r"\)\.headroom\(", r"\bheadroom_bar\b", r"is the headroom\.", r">headroom<",
 )))
 wrong = []
-for place in ("app", "client", "core", "docs", "fixtures", "launch", "scripts", "server", "shots", ".github", "AGENTS.md", "README.md", "CONTRIBUTING.md", "SECURITY.md"):
+for place in ("app", "client", "core", "docs", "fixtures", "launch", "scripts", "server", "shots", "site", ".github", "AGENTS.md", "README.md", "CONTRIBUTING.md", "SECURITY.md"):
     place = pathlib.Path(place)
     for f in sorted(place.rglob("*")) if place.is_dir() else [place]:
         if not f.is_file() or "__pycache__" in f.parts: continue
         if "headroom" in f.name.lower() and f.name != "headroom_bar.blood": wrong.append(f"{f}: its name")
-        # This one checks for it, and the other tells the story.
-        if f in (pathlib.Path("scripts/check-all.sh"), pathlib.Path("docs/how-it-was-made.md")): continue
+        # This one checks for it, and the others tell the story.
+        if str(f) in ("scripts/check-all.sh", "docs/how-it-was-made.md", "site/public/how.html"): continue
         for at, line in enumerate(f.read_bytes().decode("utf8", "replace").split("\n"), 1):
             if "headroom" in room.sub("", line).lower(): wrong.append(f"{f}:{at}: {line.strip()[:100]}")
 print("\n".join(wrong))

@@ -11,6 +11,7 @@ Mac. New to the code, or to Blood? [reading-guide.md](reading-guide.md) goes thr
   `screens/` draws, and `mac/` holds what is the system's own: the toolbar, the menus and the settings.
 - `launch/` is only the app's `main`: a package that another one uses, as `shots/` uses `app/`, can't be a program itself.
 - `shots/` draws the window's screens into pictures, so that a change that shows is noticed.
+- `site/` is the website, springline.fun. The app doesn't use it. See [site/README.md](../site/README.md).
 - `fixtures/` holds answers in the form that each agent gives them. Every name, id, count and time is made up.
 
 The app starts the server it carries and ends it on quitting. A server that already runs is used and left alone.

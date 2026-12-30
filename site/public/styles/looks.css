@@ -1,0 +1,69 @@
+/* The four looks, with the list to pick from. */
+
+#looks {
+  padding: clamp(64px, 9vw, 128px) 0;
+  background: var(--ground);
+}
+@media (min-width: 861px) {
+  #looks .two-columns {
+    grid-template-columns: minmax(0, 0.7fr) minmax(0, 1fr);
+  }
+}
+#look-picker {
+  display: grid;
+  gap: 4px;
+  margin-top: 28px;
+}
+#look-picker button {
+  display: grid;
+  grid-template-columns: minmax(136px, 0.4fr) 1fr;
+  gap: 12px;
+  text-align: left;
+  padding: 13px 16px;
+  border-radius: 14px;
+  align-items: baseline;
+  transition: background 0.2s;
+}
+#look-picker b {
+  font: 500 24px var(--serif);
+}
+#look-picker span {
+  color: var(--ground-soft);
+  font-size: 16px;
+}
+#look-picker button:not([aria-pressed='true']):hover {
+  background: #ffffff12;
+}
+#look-picker [aria-pressed='true'] {
+  background: var(--leaf);
+  color: #14200e;
+}
+#look-picker [aria-pressed='true'] span {
+  color: #2a3b20;
+}
+#stage {
+  border-radius: 28px;
+  background: linear-gradient(var(--sky1), var(--sky2) 60%, var(--sky3));
+  padding: clamp(16px, 3vw, 40px);
+  min-height: 828px;
+  display: grid;
+  place-items: center;
+}
+#stage .panel-shell {
+  max-width: 100%;
+}
+@media (max-width: 860px) {
+  #stage {
+    min-height: 0;
+  }
+}
+@media (max-width: 560px) {
+  #stage {
+    padding: 14px 8px;
+    border-radius: 24px;
+  }
+  #look-picker button {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}

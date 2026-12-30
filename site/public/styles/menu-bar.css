@@ -1,0 +1,134 @@
+/* The menu bar, and the panel that springs out of it. */
+
+#menu-bar {
+  position: fixed;
+  z-index: 20;
+  inset: 0 0 auto;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 max(8px, 1.2vw);
+  color: var(--ink);
+  background: light-dark(#ffffffeb, #0d1631c9);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+  font-size: 15px;
+}
+#menu-bar a {
+  text-decoration: none;
+  padding: 0 11px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+#menu-bar a:first-child {
+  font-weight: 650;
+  gap: 8px;
+}
+#menu-bar a:first-child svg {
+  width: 18px;
+}
+#menu-bar i {
+  flex: 1;
+}
+#status-item {
+  height: 32px;
+  margin-block: 6px;
+  padding: 0 10px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  position: relative;
+}
+#status-item::before {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+#status-item[aria-expanded='true'] {
+  background: light-dark(#0002, #fff3);
+}
+#status-item .agent-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  background: var(--codex);
+  color: #fff;
+}
+#status-item.icon-away .agent-icon {
+  visibility: hidden;
+}
+#clock {
+  padding: 0 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#hint {
+  position: fixed;
+  z-index: 19;
+  top: 52px;
+  right: max(64px, 6vw);
+  background: var(--paper);
+  color: var(--panel-ink);
+  padding: 8px 14px;
+  border-radius: 12px;
+  font-size: 15px;
+  box-shadow: 0 6px 24px #0003;
+  animation: nod 2.6s 1.6s 3 var(--spring) both;
+}
+#hint::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  right: 44px;
+  width: 14px;
+  height: 14px;
+  background: inherit;
+  transform: rotate(45deg);
+  border-radius: 3px;
+}
+@keyframes nod {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translateY(8px);
+  }
+}
+#popup {
+  position: fixed;
+  z-index: 18;
+  top: 50px;
+}
+#popup[hidden],
+#flying-icon[hidden] {
+  display: none;
+}
+#flying-icon {
+  position: fixed;
+  z-index: 21;
+  left: 0;
+  top: 0;
+  width: 28px;
+  height: 28px;
+  transform-origin: 0 0;
+  pointer-events: none;
+  background: var(--codex);
+  color: #fff;
+}
+@media (max-width: 860px) {
+  #menu-bar a:not(:first-child) {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  #clock {
+    display: none;
+  }
+}

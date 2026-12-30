@@ -1,1 +1,4 @@
 * text=auto eol=lf
+# GitHub counts what the app is written in, and the website is something else. Blood itself is missing there:
+# GitHub does not know the language yet.
+site/** -linguist-detectable

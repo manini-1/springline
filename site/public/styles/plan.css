@@ -1,0 +1,52 @@
+/* The day a plan pays for itself. */
+
+#plan {
+  background: var(--green);
+  color: #fff;
+  padding: clamp(64px, 9vw, 120px) 0;
+}
+#plan .lead {
+  color: #e4f3dd;
+}
+#plan-bar {
+  width: 100%;
+  display: block;
+  margin-top: -6px;
+  overflow: visible;
+}
+#plan-bar text {
+  font:
+    600 15px -apple-system,
+    system-ui,
+    sans-serif;
+  fill: #fff;
+}
+.controls {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  margin-top: 20px;
+  flex-wrap: wrap;
+}
+.button {
+  background: #fff;
+  color: #1c3a13;
+  border-radius: 14px;
+  min-height: 48px;
+  padding: 0 22px;
+  font-weight: 600;
+  transition: scale 0.5s var(--spring);
+}
+.button:active {
+  scale: 0.94;
+}
+#plan-day {
+  flex: 1 1 220px;
+  height: 44px;
+  accent-color: #fff;
+}
+#plan-verdict {
+  font: 500 clamp(24px, 3.2vw, 38px)/1.15 var(--serif);
+  margin-top: 26px;
+  min-height: 1.2em;
+}

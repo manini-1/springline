@@ -1,0 +1,84 @@
+/* The year of squares. */
+
+#year {
+  height: 230vh;
+  background: var(--ground);
+}
+#year .wide {
+  position: sticky;
+  top: 44px;
+  min-height: calc(100svh - 44px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-block: 24px;
+}
+.year-head {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 24px;
+}
+.year-head svg {
+  width: clamp(74px, 10vw, 120px);
+  flex: none;
+}
+#year-squares {
+  width: 100%;
+  display: block;
+  margin: 26px 0 14px;
+  touch-action: pan-y;
+  cursor: crosshair;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#year-squares rect {
+  transition: transform 0.5s var(--spring);
+}
+#year-figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 12px;
+}
+#year-figures b {
+  display: block;
+  font-size: clamp(23px, 3vw, 36px);
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+#year-figures span {
+  color: var(--ground-soft);
+  font-size: 15px;
+}
+#year-lines {
+  width: 100%;
+  height: clamp(120px, 22svh, 210px);
+  display: block;
+}
+#year-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  font-size: 15px;
+  color: var(--ground-text);
+  margin-top: 10px;
+}
+#year-legend i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  margin-right: 7px;
+}
+@media (max-width: 560px) {
+  #year-figures {
+    grid-template-columns: 1fr 1fr;
+  }
+  #year {
+    height: 200vh;
+  }
+}
