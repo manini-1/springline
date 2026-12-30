@@ -1,0 +1,245 @@
+/// What an agent writes can be damaged: by a full disk, a program that ended halfway, or a new version with a fault.
+/// Here every reader gets what it knows with some of it damaged. It may refuse that or read what is left, but it may
+/// never stop the program or let through a figure that can't be right. Which damage it is comes from the test's seed.
+namespace springline
+
+/// A figure that a reader let through and that can't be right.
+@derive(Show) struct Impossible { what: str }
+
+/// Every form that an agent's data comes in.
+@derive(Copy, Eq, std.Variants)
+priv enum Form {
+    ClaudeLine, ClaudeStatus, ClaudeUsage, ClaudeLogs
+    CodexRecord, CodexCount, CodexLimits, CodexPools, CodexLogs
+    OpenCodeRow, GoUsage
+    AgyRows, AgyStatus, AgyUsage
+    DevinRow
+    ZCodeRow, ZaiLimits
+}
+
+/// Whose it is. A new agent needs a form here, which the first test asks for.
+priv fn Form.agent(form: Form) -> Agent {
+    match form {
+        .ClaudeLine | .ClaudeStatus | .ClaudeUsage | .ClaudeLogs => .Claude
+        .CodexRecord | .CodexCount | .CodexLimits | .CodexPools | .CodexLogs => .Codex
+        .OpenCodeRow | .GoUsage => .OpenCode
+        .AgyRows | .AgyStatus | .AgyUsage => .Antigravity
+        .DevinRow => .Devin
+        .ZCodeRow | .ZaiLimits => .ZCode
+    }
+}
+
+/// How it looks when nothing is wrong with it.
+priv fn Form.whole(form: Form) -> str {
+    match form {
+        .ClaudeLine => r#"{
+            "type":"assistant", "requestId":"r", "sessionId":"s", "timestamp":"2026-12-24T05:10:00Z", "cwd":"/w/shop",
+            "message":{"model":"m", "usage":{
+                "input_tokens":2, "cache_creation_input_tokens":50, "cache_read_input_tokens":4, "output_tokens":5,
+                "cache_creation":{"ephemeral_1h_input_tokens":30}, "output_tokens_details":{"thinking_tokens":1}
+            }}
+        }"#
+        .ClaudeStatus => r#"{
+            "session_id":"s", "workspace":{"project_dir":"/w/shop"},
+            "rate_limits":{
+                "five_hour":{"used_percentage":5, "resets_at":1798100000},
+                "seven_day":{"used_percentage":87.5, "resets_at":1798500000}
+            }
+        }"#
+        .ClaudeUsage => r#"{
+            "subscription_type":"pro",
+            "rate_limits":{
+                "five_hour":{"utilization":42, "utilization_precise":41.5, "resets_at":"2026-12-24T09:00:00+00:00"},
+                "seven_day":{"utilization":63, "resets_at":null},
+                "seven_day_breakdown":{"as_of":"2026-12-24T05:00:00Z"},
+                "model_scoped":[{"display_name":"Opus", "utilization":12, "resets_at":null}]
+            }
+        }"#
+        .ClaudeLogs => logs([
+            ("event.name", "api_request"), ("request_id", "r"), ("event.timestamp", "2026-12-24T05:10:00Z")
+            ("input_tokens", "2"), ("output_tokens", "5"), ("cache_read_tokens", "4"), ("cache_creation_tokens", "50")
+        ])
+        .CodexRecord => r#"{
+            "type":"token_usage_record", "timestamp":"2026-12-24T05:00:00Z",
+            "payload":{"thread_id":"t", "model":"m", "usage":{
+                "input_tokens":1000, "cached_input_tokens":600, "cache_write_input_tokens":7, "output_tokens":50,
+                "reasoning_output_tokens":9
+            }}
+        }"#
+        .CodexCount => r#"{
+            "type":"event_msg", "timestamp":"2026-12-24T05:00:00Z",
+            "payload":{"type":"token_count", "info":{
+                "total_token_usage":{"input_tokens":3000, "cached_input_tokens":900, "output_tokens":80},
+                "last_token_usage":{"input_tokens":1000, "cached_input_tokens":600, "output_tokens":50}
+            }}
+        }"#
+        .CodexLimits => r#"{"rateLimits":{
+            "planType":"plus",
+            "primary":{"usedPercent":12, "windowDurationMins":300, "resetsAt":1798100000},
+            "secondary":{"usedPercent":40, "windowDurationMins":10080, "resetsAt":1798500000}
+        }}"#
+        .CodexPools => r#"{"rateLimitsByLimitId":{
+            "codex":{"limitId":"codex", "planType":"plus", "primary":{"usedPercent":12, "windowDurationMins":300}},
+            "x":{"limitId":"x", "limitName":"X", "secondary":{"usedPercent":40, "resetsAt":1798500000}}
+        }}"#
+        .CodexLogs => logs([
+            ("event.name", "codex.sse_event"), ("event.kind", "response.completed"), ("conversation.id", "t")
+            ("event.timestamp", "2026-12-24T05:00:00Z"), ("input_token_count", "1000"), ("cached_token_count", "600")
+            ("output_token_count", "50"), ("reasoning_token_count", "20")
+        ])
+        .OpenCodeRow => r#"{
+            "id":"m", "session":"s", "at":1798024800, "model":"m", "dir":"/w/shop", "input":1, "output":9,
+            "reasoning":3, "cache_read":4, "cache_write":5, "total":19
+        }"#
+        .GoUsage => r#"{"usage":{
+            "rolling":{"percent":12, "resetsAt":"2026-12-24T18:05:00Z"},
+            "weekly":{"percent":30, "resetsAt":"2026-12-28T00:00:00Z"},
+            "monthly":{"percent":41, "resetsAt":"2027-01-06T00:00:00Z"}
+        }}"#
+        .AgyRows => {
+            // Written with the helpers of `antigravity_files_tests.blood`.
+            let folder = row("t", [msg(1, [txt(1, "file:///w/my%20shop")])])
+            let call = row("g", [msg(1, [use(4, "r", 100, 20, 900), txt(19, "gemini-neon")])])
+            "$folder$call${step(1_798_000_000, [use(9, "r", 100, 20, 900)])}"
+        }
+        .AgyStatus => r#"{
+            "session_id":"s", "plan_tier":"pro", "workspace":{"project_dir":"/w/shop"},
+            "quota":{
+                "3p-5h":{"remaining_fraction":1},
+                "gemini-weekly":{"remaining_fraction":0.25, "reset_time":"2026-12-27T12:00:00Z"}
+            }
+        }"#
+        .AgyUsage => r#"{"status":"SUCCESS", "command":{"data":{"groups":[{"buckets":[
+            {"id":"gemini-weekly", "remaining_fraction":0.25, "reset_time":"2026-12-27T12:00:00Z"},
+            {"id":"gemini-5h", "remaining_fraction":1, "reset_time":"1970-01-01T00:00:00Z"}
+        ]}]}}}"#
+        .DevinRow | .ZCodeRow => r#"{
+            "place":7, "row":3, "saved":1798024800, "id":"m", "session":"s", "at":1798024795, "model":"m",
+            "dir":"/w/shop", "input":500, "output":40, "reasoning":25, "cache_read":400, "cache_write":30
+        }"#
+        .ZaiLimits => r#"{"code":200, "data":{"limits":[
+            {"type":"TIME_LIMIT", "percentage":7}, {"type":"TOKENS_LIMIT", "percentage":42.5}
+        ]}}"#
+    }
+}
+
+/// One record of telemetry with these attributes.
+priv fn logs(attributes: Vec<(str, str)>) -> str {
+    let each = ["{\"key\":\"$key\", \"value\":{\"stringValue\":\"$value\"}}" for (key, value) in attributes]
+    "{\"resourceLogs\":[{\"scopeLogs\":[{\"logRecords\":[{\"attributes\":[${std.text.join(each, ", ")}]}]}]}]}"
+}
+
+/// Reads it the way the server does, and says how many replies and limits were in it.
+priv fn Form.read(form: Form, text: [u8]) -> u64 fails { std.json.Bad, Strange, Impossible } {
+    match form {
+        .ClaudeLine => checked_reply(parse_claude_line(text)?)?
+        .CodexRecord | .CodexCount => { let file = CodexFile {}; checked_reply(file.line(text)?)? }
+        .ClaudeLogs | .CodexLogs => checked_replies(parse_logs(text)?.usages)?
+        .OpenCodeRow => checked_replies([std.json.decode<OpenCodeRow>(std.text.from_utf8_lossy(text))?.usage()?])?
+        .DevinRow => checked_replies([devin_usage(std.json.decode<TokenRow>(std.text.from_utf8_lossy(text))?)?])?
+        .ZCodeRow => checked_replies([zcode_usage(std.json.decode<TokenRow>(std.text.from_utf8_lossy(text))?)?])?
+        .AgyRows => checked_replies(parse_agy_rows("s", std.text.from_utf8_lossy(text), T, mut Map.new()).usages)?
+        .ClaudeStatus => checked_limits(parse_claude_status(text, T)?)?
+        .ClaudeUsage => checked_limits(parse_claude_usage(std.json.Cursor.new(text), T)?)?
+        .CodexLimits | .CodexPools => checked_limits(parse_codex_limits(std.json.Cursor.new(text), T)?)?
+        .GoUsage => checked_limits(parse_go_usage(text, T)?)?
+        .AgyStatus => checked_limits(parse_antigravity_status(text, T)?)?
+        .AgyUsage => checked_limits(parse_agy_usage(text, T)?)?
+        .ZaiLimits => checked_limits(parse_zai_limits(text, T)?)?
+    }
+}
+
+priv fn checked_reply(one: Option<Usage>) -> u64 fails { Impossible } {
+    match one { .Some(u) => checked_replies([u.clone()])?, .None => 0 }
+}
+
+priv fn checked_replies(all: Vec<Usage>) -> u64 fails { Impossible } {
+    for u in all {
+        if !u.id.starts_with("${u.source.id()}:") { fail Impossible { what: "the id ${u.id}" } }
+        if !is_moment(u.at) { fail Impossible { what: "the time ${u.at}" } }
+        // Reasoning that isn't in OpenCode's output yet is added to it, and each of the two has the limit for itself.
+        let most_output = if u.source is .OpenCode { 2 * MOST_TOKENS } else { MOST_TOKENS }
+        for (kind, n, most) in [
+            ("fresh", u.fresh, MOST_TOKENS), ("cache read", u.cache_read, MOST_TOKENS)
+            ("cache write", u.cache_write, MOST_TOKENS), ("hour-long cache write", u.write_long, MOST_TOKENS)
+            ("reasoning", u.reasoning, MOST_TOKENS), ("output", u.output, most_output)
+        ] {
+            if n < 0 || n > most { fail Impossible { what: "$n $kind tokens" } }
+        }
+        if u.write_long > u.cache_write { fail Impossible { what: "more kept for an hour than was written" } }
+    }
+    all.len()
+}
+
+priv fn checked_limits(said: Status) -> u64 fails { Impossible } {
+    for r in said.readings {
+        if r.kind == "" { fail Impossible { what: "a limit without a name" } }
+        if !is_moment(r.at) { fail Impossible { what: "a reading at ${r.at}" } }
+        if !(r.used >= 0.0 && r.used <= 100.0) { fail Impossible { what: "${r.used}% used" } }
+        if r.resets_at is .Some(at) && !is_moment(at) { fail Impossible { what: "a reset at $at" } }
+        if r.minutes is .Some(long) && (long < 1 || long > LONGEST_WINDOW) {
+            fail Impossible { what: "a window of $long minutes" }
+        }
+    }
+    said.readings.len()
+}
+
+/// What may stand where a number was.
+priv const ODD_NUMBERS: [str; 9] = [
+    "0", "-1", "9223372036854775807", "-9223372036854775808", "18446744073709551616", "1e308", "-0.5", "null", "[]"
+]
+/// What may stand where a letter was: nothing, an end that comes too early, or a letter that takes several bytes.
+priv const ODD_LETTERS: [str; 7] = ["", "\"", "}", "\n", "\\", "\u{e9}", "\u{1f36a}"]
+
+/// The text with up to four places damaged. In each a byte or a number is another one, a letter is gone, another one or
+/// one too many, or all that comes after it is missing.
+priv fn damaged(text: str, mut random: std.Tape) -> Vec<u8> {
+    let out = std.bytes.of_str(text).view_of().to_vec()
+    for _ in 0..random.pick(4) + 1 {
+        if out.is_empty() { break }
+        let at = random.pick(out.len())
+        match random.pick(8) {
+            0 => out[at] = random.pick(256).to_u8()
+            1 => out.truncate(at)
+            2 | 3 => out = exchanged(out, at, at + random.pick(2), ODD_LETTERS[random.pick(ODD_LETTERS.len())])
+            _ => {
+                // The next number from there on, if there is one.
+                while at < out.len() && !is_digit(out[at]) { at += 1 }
+                let end = at
+                while end < out.len() && is_digit(out[end]) { end += 1 }
+                if end > at { out = exchanged(out, at, end, ODD_NUMBERS[random.pick(ODD_NUMBERS.len())]) }
+            }
+        }
+    }
+    out
+}
+
+/// The bytes with other ones from `from` up to `to`.
+priv fn exchanged(bytes: [u8], from: u64, to: u64, other: str) -> Vec<u8> {
+    let out = bytes[..from].to_vec()
+    for b in std.bytes.of_str(other) { out.push(b) }
+    for b in bytes[to..] { out.push(b) }
+    out
+}
+
+priv fn is_digit(b: u8) -> bool { b >= '0' && b <= '9' }
+
+test "every agent has a form here, and its reader finds something in it" {
+    for agent in Agent.values() { assert Form.values().any({ form => form.agent() == agent }) }
+    for form in Form.values() { assert form.read(std.bytes.of_str(form.whole()))? > 0 }
+}
+
+test "damaged data never stops a reader, and no figure that can't be right gets through" (
+    seed: u64, mut random: std.Tape
+) {
+    for _ in 0..16 {
+        for form in Form.values() {
+            let text = damaged(form.whole(), mut random)
+            let wrong: Option<str> = try { let _ = form.read(text)?; .None } catch {
+                std.json.Bad { .. } | Strange {} => .None
+                Impossible { what } => .Some("$what, from ${std.text.from_utf8_lossy(text)}")
+            }
+            std.test.assert_msg(wrong.is_none(), wrong ?? "")
+        }
+    }
+}

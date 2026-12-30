@@ -19,6 +19,8 @@ entry, and the compiler or a test tells you what is still missing.
 1. **Read its data.** `core/agents/` gets a file that turns its answer into a `Status` and its replies into `Usage`,
    with tests beside it. Every number goes through `core/bounds.blood`. A reply's `id` begins with the agent's own id
    and is the same each time the reply is read, or it would be counted twice.
+   Then add each form of its data to `Form` in `core/agents/damaged_tests.blood`, where a test damages them by chance.
+   The compiler asks for what a form needs, and a test for at least one form of every agent.
 2. **Fetch its data.** `server/collect/` gets a file that knows where the agent's files are and how its program is
    asked. Copy the one that is most like it: `codex.blood` for log files with one JSON value on each line,
    `devin.blood` for a database, which `databases.blood` reads in parts and without leaving anything beside it. Wrap
