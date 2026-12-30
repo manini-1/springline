@@ -48,7 +48,12 @@ icon() {
     looks=$(assetutil --info "$in/Resources/Assets.car") || return 1
     looks=$(python3 -c 'import json, sys
 for a in json.load(sys.stdin)[1:]:
-    if a.get("AssetType") == "IconImageStack" and a["Name"] == "Springline": print(a["Appearance"])' <<<"$looks")
+    if a.get("Name") != "Springline": continue
+    if a.get("AssetType") == "IconImageStack": print(a["Appearance"])
+    if a.get("AssetType") == "Icon Image": print("picture")' <<<"$looks")
+    # macOS 15 shows a plain picture. It can't read the looks, so there they can't be checked either.
+    grep -qx picture <<<"$looks" || { echo "Assets.car has no picture for macOS 15"; return 1; }
+    [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 26 ] || return 0
     for look in NSAppearanceNameAqua NSAppearanceNameDarkAqua ISAppearanceTintable; do
         grep -qx $look <<<"$looks" || { echo "Assets.car has no icon for $look"; return 1; }
     done
