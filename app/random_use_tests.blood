@@ -1,0 +1,123 @@
+/// Someone clicks, drags, types and picks from the menus in any order, while the server answers, refuses or is gone.
+/// The window has to draw all of it, and what it says about the settings has to stay true. What happens comes from the
+/// test's seed, so the same seed always does the same.
+namespace springline.app
+
+/// What the menus, the toolbar and the settings can send. `ID` is any agent. `scripts/check-bridge.py` fails when a
+/// command of `mac/commands.h` is missing.
+priv const MENU_LINES: [str; 80] = [
+    "screen limits", "screen tokens", "mode used", "mode last", "by agent", "by model", "by project", "by kind"
+    "unit tokens", "unit cost", "unit sessions", "unit replies", "period day", "period week", "period month"
+    "period year", "view lines", "view bars", "view table", "cache", "refresh", "refresh-tokens", "refresh-both"
+    "back", "status", "copy", "export", "settings open", "settings close", "settings agents", "amounts auto"
+    "amounts used", "amounts left", "appearance auto", "appearance light", "appearance dark", "restart", "notes"
+    "left", "landed", "samples", "own", "unfold", "dry 0", "dry 1", "near 0", "near 1", "back 0", "back 1", "count 0"
+    "count 1", "level 50", "level 95", "level -9223372036854775808", "level x", "every 0", "every 2", "every 7"
+    "tray tight", "tray ID", "look classic", "look air", "look instrument", "look companion", "look x", "agent ID"
+    "agent-on ID", "agent-off ID", "pay ID", "pay-earlier ID", "pay-page ID", "pay-undo ID", "pay-amount ID 0 0 20"
+    "pay-amount ID 0 1 199.99", "pay-amount ID 9 0 1", "pay-amount ID 0 0 99999999999999999999"
+    "pay-from ID 0 2026-12-01", "pay-drop ID 0", "pay-offer ID 0", "pay-offer ID 99"
+]
+priv const SOME_KEYS: [ui.KeyIn; 9] = [.Tab, .Enter, .Escape, .Space, .Left, .Right, .Up, .Down, .End]
+
+/// The window, a server that has the settings, and what happened so far, the last first, for whoever looks for a fault.
+priv struct Desk { stage: Stage, server: springline.Settings, width: f32, did: str = "" }
+
+priv fn Desk.new(width: f32) -> Desk {
+    let used: Vec<Used> = []
+    for ago in 0..40i64 {
+        let agent: springline.Agent = if ago % 3 == 0 { .Codex } else { .Claude }
+        used.push(Used {
+            ago, session: ago / 2 + 1, agent, fresh: 100 + ago * 37, is_second: ago % 5 == 0, is_mini: ago % 4 == 0
+        })
+    }
+    let s = on_wednesday(used)
+    let plans: Vec<springline.NowPlan> = [a_plan(.Claude), a_plan(.Codex), a_plan(.OpenCode), a_plan(.Antigravity)]
+    s.now = .Some(springline.Now { at: s.at, plans })
+    s.asks = []
+    let server = s.settings.clone()
+    s.saved = server.clone()
+    Desk { stage: Stage.open(move s, width), server, width }
+}
+
+priv fn Desk.input(mut d: Desk, what: ui.Input) { d.stage.scene.input_with(mut d.stage.s, what, draw, step) }
+
+/// Somewhere in the window.
+priv fn Desk.place(d: Desk, mut random: std.Tape) -> (f32, f32) {
+    (random.pick(d.width.to_u64()).to_f32(), random.pick(STAGE_H.to_u64()).to_f32())
+}
+
+/// One thing that happens. In a closed window nobody can click, so then it opens.
+priv fn Desk.something(mut d: Desk, mut random: std.Tape) {
+    let kind = if d.stage.s.shown { random.pick(20) } else { 20 }
+    let what = match kind {
+        0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 => {
+            let (x, y) = d.place(mut random)
+            d.input(.Move { x, y })
+            d.input(.Down { x, y })
+            // Now and then the pointer goes somewhere else before the button is up.
+            let (to_x, to_y) = if random.pick(4) == 1 { d.place(mut random) } else { (x, y) }
+            d.input(.Move { x: to_x, y: to_y })
+            d.input(.Up { x: to_x, y: to_y })
+            "click $x,$y to $to_x,$to_y"
+        }
+        8 | 9 => { let at = random.pick(SOME_KEYS.len()); d.input(.Key { key: SOME_KEYS[at] }); "key $at" }
+        10 => {
+            let dy = random.pick(2_000).to_f32() - 1_000.0
+            d.input(.Wheel { x: 400.0, y: 400.0, dy })
+            "scroll $dy"
+        }
+        11 => { let by = random.pick(100_000).to_i64(); d.stage.s.at += by; "wait $by" }
+        12 => { d.stage.send(.Hide); "close" }
+        13 => { d.stage.s.hear(.Down { why: .None }); "server gone" }
+        14 => { d.stage.s.hear(.Up); "server there" }
+        15 => { let takes = random.pick(2) == 0; d.answer(takes); "server answers $takes" }
+        20 => { d.stage.send(.Show); "open" }
+        _ => {
+            let agents = springline.Agent.values()
+            let line = MENU_LINES[random.pick(MENU_LINES.len())].replace("ID", agents[random.pick(agents.len())].id())
+            if d.stage.s.read(line) is .Some(msg) { d.stage.send(move msg) }
+            line
+        }
+    }
+    d.did = "$what; ${d.did}"
+    d.stage.frame()
+}
+
+/// The server saves the settings that it was asked to, or refuses everything. A question about figures it never
+/// answers, as if it were slow, so the window has to do without.
+priv fn Desk.answer(mut d: Desk, takes: bool) {
+    for ask in std.mem.replace(mut d.stage.s.asks, []) {
+        if !takes {
+            d.stage.s.hear(.Refused { ask: ask.clone(), why: "the disk is full" })
+        } else if ask is .Save { settings } {
+            d.server = settings.clone()
+            d.stage.s.hear(.Settings { settings: d.server.clone() })
+        }
+    }
+}
+
+/// What can't be, whatever someone does.
+priv fn fault_in(s: State) -> str {
+    let days = s.tokens.days
+    if s.settings.problem() is .Some(why) { return "settings that the server would refuse: $why" }
+    if !s.shown && s.settings_open { return "open settings in a closed window" }
+    if days.from > days.to || days.to > s.zone.day(s.at) { return "days $days on the Tokens page" }
+    ""
+}
+
+test "whatever someone does, the window can draw it, and the settings end up as the server has them" (seed: u64) {
+    let random = std.tape.fresh(seed)
+    for width in [720.0f32, PAGE_W, PAGE_W, 1_600.0] {
+        let d = Desk.new(width)
+        for _ in 0..60 {
+            d.something(mut random)
+            let fault = fault_in(d.stage.s)
+            if fault != "" { fault.push(", after ${d.did}") }
+            assert fault == ""
+        }
+        d.answer(random.pick(2) == 0)
+        let after = if d.stage.s.settings == d.server { "" } else { d.did.clone() }
+        assert after == ""
+    }
+}

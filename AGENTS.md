@@ -21,7 +21,8 @@ Run `blood check` and `blood test` after edits (both auto-sync disk), and `scrip
 - The toolbar, the menus and the settings are AppKit, one file each in `app/mac/`. The settings are a view over Blood's own
   in the same window: Blood sends such a view its clicks, and its keys while it has the keyboard. What Blood draws with
   `overlay: true` lies over even that view, and costs a second picture of the whole window. `State.chrome` tells them
-  what to show, `State.read` hears what someone did. A new command goes into `app/mac/commands.h` too.
+  what to show, `State.read` hears what someone did. A new command goes into `app/mac/commands.h` too,
+  and into `MENU_LINES` in `app/random_use_tests.blood`, which picks from the menus by chance.
 - Blood paints whatever has the keyboard as if it were pressed: `Palette.ringed` makes that a focus ring,
   clear unless the keyboard was used last (`System.keys`).
 - Agents are asked for their limits in rounds (`server/collect/rounds.blood`), all at once, as often as `check_every`
