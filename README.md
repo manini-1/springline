@@ -1,6 +1,7 @@
 # Springline
 
 **What is left on every AI plan, and where your tokens go.** A Mac app that lives in your menu bar.
+Have a look at it on [springline.fun](https://springline.fun).
 
 You pay for a plan, and the plan has limits: so much in five hours, so much in a week. Springline shows them all in one
 place, says which one runs out before it resets, and counts where your tokens went.
