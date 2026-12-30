@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,10 +15,19 @@ concurrency:
 
 jobs:
   checks:
-    # A private repository pays for each minute on a Mac, a public one doesn't.
-    if: ${{ !github.event.repository.private }}
-    runs-on: macos-26
-    timeout-minutes: 30
+    # A private repository pays for each minute on a Mac, a public one doesn't. There it only runs when someone asks.
+    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
+    # The oldest macOS that the app is for, and the one before the maker's own. Both have the tools of Xcode 26.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { macos: macos-15, xcode: Xcode_26.3 }
+          - { macos: macos-26, xcode: Xcode_26.6 }
+    runs-on: ${{ matrix.macos }}
+    env:
+      DEVELOPER_DIR: /Applications/${{ matrix.xcode }}.app/Contents/Developer
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
